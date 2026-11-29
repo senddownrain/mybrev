@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import moment from '../src/utils/moment-be.js';
 import {
   applySeasonalWeekdayAntiphons,
+  resolveAdventDateAgainstPeriod,
   getFixedCelebrationKey,
   getFixedDayTemplateKey,
   getDaytimeHourField,
@@ -400,4 +401,67 @@ test('detects one antiphon surrounding a complete group of three psalms', () => 
   assert.equal(hasSingleAntiphonPsalmody({
     ant1: '<p>Антыфона</p>', ant2: '', ant3: '', ps1: '1', ps2: '', ps3: '3',
   }), false);
+});
+
+test('ADV-12: a dated Advent document keeps its own Lauds antiphons over the weekday set', () => {
+  const period = { id: 'advent-w4-d5', laudesHymn: '<p>Гімн</p>' };
+  const weekdaySet = '<p>1 ант. Тыдзень</p><p>2 ант. Тыдзень</p><p>3 ант. Тыдзень</p>';
+  const own = resolveAdventDateAgainstPeriod({
+    id: 'advent-24-12',
+    laudesAnt1: '<p>1 ант. Ты, Бэтлеем</p>',
+    laudesAnt2: '<p>2 ант. Падыміце</p>',
+    laudesAnt3: '<p>3 ант. Заўтра</p>',
+    thursday: weekdaySet,
+  }, period, 5);
+  assert.match(own.laudesAnt1, /Ты, Бэтлеем/u);
+  assert.match(own.laudesAnt3, /Заўтра/u);
+  // 17–23 December: no own antiphons, the weekday set still applies.
+  const plain = resolveAdventDateAgainstPeriod({ id: 'advent-19-12', thursday: weekdaySet }, period, 5);
+  assert.match(plain.laudesAnt1, /Тыдзень/u);
+  assert.match(plain.vesperAnt2, /Тыдзень/u);
+});
+
+test('ADV-10: Sunday IV of Advent takes verse and readings from the calendar date, the rest from the Sunday', () => {
+  const sunday = {
+    id: 'advent-w4-d1', _periodType: 'advent', _periodWeekNumber: 4,
+    officeOfReadingsHymn: '<p>Гімн нядзелі</p>',
+    officeOfReadingsVers: '<p>Верш 21</p>', officeOfReadingsR1: '<p>Чытанне 21.12</p>', officeOfReadingsR2: '<p>Чытанне 2 21.12</p>',
+  };
+  const dated = {
+    id: 'advent-20-12',
+    officeOfReadingsVers: '<p>Верш 20</p>', officeOfReadingsR1: '<p>Чытанне 20.12</p>', officeOfReadingsR2: '<p>Чытанне 2 20.12</p>',
+    officeOfReadingsHymn: '<p>Гімн даты</p>',
+  };
+  const resolved = resolveAdventDateAgainstPeriod(dated, sunday, 1, { periodWeek: 4 });
+  assert.equal(resolved.officeOfReadingsR1, '<p>Чытанне 20.12</p>');
+  assert.equal(resolved.officeOfReadingsR2, '<p>Чытанне 2 20.12</p>');
+  assert.equal(resolved.officeOfReadingsVers, '<p>Верш 20</p>');
+  assert.equal(resolved.officeOfReadingsHymn, '<p>Гімн нядзелі</p>');
+  assert.equal(resolved._fieldSources.officeOfReadingsR1.document, 'advent-20-12');
+  // A missing dated reading never blanks the Hour: the Sunday's text stays.
+  const fallback = resolveAdventDateAgainstPeriod({ id: 'advent-20-12' }, sunday, 1, { periodWeek: 4 });
+  assert.equal(fallback.officeOfReadingsR1, '<p>Чытанне 21.12</p>');
+});
+
+test('III Sunday of Advent on 17 December takes the dated hymns, readings and intercessions (2028)', () => {
+  const fields = ['officeOfReadingsHymn', 'officeOfReadingsVers', 'officeOfReadingsR1', 'officeOfReadingsR2',
+    'laudesHymn', 'laudesInter', 'vesperHymn', 'vesperInter', 'sext1Hymn', 'sext2Hymn', 'sext3Hymn'];
+  const fill = (id, mark) => ({ id, ...Object.fromEntries([...fields, 'vesperAnt1', 'vesper1Inter'].map((f) => [f, `${mark}:${f}`])) });
+  const dated = fill('advent-17-12', '17');
+  const sunday = resolveAdventDateAgainstPeriod(dated, fill('advent-w3-d1', 'w3'), 1, { periodWeek: 3 });
+  for (const field of fields) assert.equal(sunday[field], `17:${field}`, field);
+  assert.equal(sunday.vesperAnt1, 'w3:vesperAnt1');
+  assert.equal(sunday.vesper1Inter, 'w3:vesper1Inter', 'I Vespers stays the Sunday\'s');
+  const other = resolveAdventDateAgainstPeriod({ ...dated, id: 'advent-13-12' }, fill('advent-w3-d1', 'w3'), 1, { periodWeek: 3 });
+  for (const field of fields) assert.equal(other[field], `w3:${field}`, field);
+});
+
+test('IV Advent Sunday on 24 December: the daytime Hours take the dated texts, psalms stay (2028)', () => {
+  const dated = { id: 'advent-24-12', sext1R: 'date R', sext2Pr: 'date Pr', sext1Ps1: '', sext3Ant1: '' };
+  const sunday = { id: 'advent-w4-d1', sext1R: 'w4 R', sext2Pr: 'w4 Pr', sext1Ps1: 'w4 Ps', sext3Ant1: 'w4 Ant' };
+  const result = resolveAdventDateAgainstPeriod(dated, sunday, 1, { periodWeek: 4 });
+  assert.equal(result.sext1R, 'date R');
+  assert.equal(result.sext2Pr, 'date Pr');
+  assert.equal(result.sext1Ps1, 'w4 Ps');
+  assert.equal(result.sext3Ant1, 'w4 Ant');
 });

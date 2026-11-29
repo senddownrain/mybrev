@@ -321,6 +321,16 @@ export function resolveChristmasDateAgainstPeriod(dateDay, periodDay) {
   return resolveDateDayAgainstPeriod(dateDay, periodDay);
 }
 
+const SUNDAY_IV_DATED_READING_FIELDS = Object.freeze(['officeOfReadingsVers', 'officeOfReadingsR1', 'officeOfReadingsR2']);
+
+// III Sunday of Advent on 17 December: hymns, verse, readings, gospel antiphons and
+// intercessions are those of 17 December («Тэксты на розныя перыяды», ІІІ нядзеля).
+// The antiphons are dated for every Sunday; I Vespers (vesper1*) stays the Sunday's.
+const SUNDAY_III_ON_17_FIELDS = Object.freeze([
+  'officeOfReadingsHymn', 'officeOfReadingsVers', 'officeOfReadingsR1', 'officeOfReadingsR2',
+  'laudesHymn', 'laudesInter', 'vesperHymn', 'vesperInter', 'sext1Hymn', 'sext2Hymn', 'sext3Hymn',
+]);
+
 /** Late Advent combines three sources, rather than treating a saved date page
  * as an entire Office. Sundays retain their proper Office; weekday evening
  * psalmody belongs to the current psalter, even when a source-year page has
@@ -330,6 +340,7 @@ export function resolveAdventDateAgainstPeriod(dateDay, periodDay, dayOfWeek, { 
   const sunday = Number(dayOfWeek) === 1;
   const fourthSunday = sunday && (periodDay?.id === 'advent-w4-d1' || Number(periodWeek ?? periodDay?._periodWeekNumber) === 4);
   const christmasEveLauds = fourthSunday && dateDay?.id === 'advent-24-12';
+  const thirdSundayOn17 = sunday && !fourthSunday && dateDay?.id === 'advent-17-12';
   const resolved = resolveDateDayAgainstPeriod(dateDay, periodDay);
   if (!resolved) return null;
   const sources = { ...periodDay?._fieldSources };
@@ -343,6 +354,14 @@ export function resolveAdventDateAgainstPeriod(dateDay, periodDay, dayOfWeek, { 
     }
     // 24 December has its own complete Lauds. Its psalms remain the current
     // Sunday IV psalter; the dated document stores those psalms as gaps.
+    // «Калі гэтая нядзеля прыпадае на 24 снежня, усё чытаецца» as 24 December:
+    // the daytime Hours too, wherever the dated page has its own text.
+    if (christmasEveLauds && /^sext/.test(field) && !/^sext\dPs[123]$/.test(field)
+      && !isMissing(dateDay?.[field]) && !isFromDayReference(dateDay[field])) {
+      resolved[field] = dateDay[field];
+      sources[field] = dateDay?._fieldSources?.[field] || { document: dateDay.id, field };
+      return;
+    }
     const mandatoryDateBenedictus = fourthSunday && field === 'laudesAntBen'
       && ['advent-21-12', 'advent-23-12', 'advent-24-12'].includes(dateDay?.id);
     if (mandatoryDateBenedictus || (christmasEveLauds && field.startsWith('laudes') && !/^laudesPs[123]$/.test(field))) {
@@ -350,6 +369,22 @@ export function resolveAdventDateAgainstPeriod(dateDay, periodDay, dayOfWeek, { 
       sources[field] = { ...(dateDay?._fieldSources?.[field] || { document: dateDay?.id, field }),
         ...(!resolved[field] ? { status: 'missing-source-text' } : {}),
       };
+      return;
+    }
+    // Sunday IV of Advent on 17–24 December: «Верш, чытанні і рэспансорыі
+    // бяруцца з бягучага дня» (Тэксты на розныя перыяды, IV нядзеля Адвэнту).
+    // Hymn, antiphons and psalms stay the Sunday's; the verse and both readings
+    // (each with its responsory) belong to the calendar date.
+    if (fourthSunday && SUNDAY_IV_DATED_READING_FIELDS.includes(field)
+      && !isMissing(dateDay?.[field]) && !isFromDayReference(dateDay[field])) {
+      resolved[field] = dateDay[field];
+      sources[field] = dateDay?._fieldSources?.[field] || { document: dateDay.id, field };
+      return;
+    }
+    if (thirdSundayOn17 && SUNDAY_III_ON_17_FIELDS.includes(field)
+      && !isMissing(dateDay?.[field]) && !isFromDayReference(dateDay[field])) {
+      resolved[field] = dateDay[field];
+      sources[field] = dateDay?._fieldSources?.[field] || { document: dateDay.id, field };
       return;
     }
     const dateProper = ['laudesAntBen', 'vesperAntMag'].includes(field);
@@ -367,7 +402,7 @@ export function resolveAdventDateAgainstPeriod(dateDay, periodDay, dayOfWeek, { 
   // Do not let the route resolver reapply a date's old from-day instructions
   // after this deliberate source selection.
   delete resolved._fromDayFields;
-  return sunday ? resolved : applySeasonalWeekdayAntiphons(resolved, dayOfWeek);
+  return sunday ? resolved : applySeasonalWeekdayAntiphons(resolved, dayOfWeek, dateDay);
 }
 
 function splitAntiphons(html) {
@@ -380,13 +415,17 @@ function splitAntiphons(html) {
  * Dec 17–24 documents keep the three Lauds/Vespers antiphons under weekday
  * field names. Expand the current weekday into the regular rendering fields.
  */
-export function applySeasonalWeekdayAntiphons(day, dayOfWeek) {
+export function applySeasonalWeekdayAntiphons(day, dayOfWeek, ownDay = null) {
   if (!day) return day;
   const value = day[WEEKDAY_FIELD[Number(dayOfWeek)]];
   const antiphons = splitAntiphons(value);
   if (antiphons.length < 3) return day;
   const resolved = { ...day };
   ['laudes', 'vesper'].forEach((office) => {
+    // A date document that carries its own antiphons for this Hour (24 December:
+    // «Ты, Бэтлеем…») keeps them; the weekday set is only the 17–23 Dec default.
+    const own = ownDay?.[`${office}Ant1`];
+    if (!isMissing(own) && !isFromDayReference(own)) return;
     antiphons.forEach((antiphon, index) => {
       resolved[`${office}Ant${index + 1}`] = antiphon;
       if (resolved._fieldSources) {
