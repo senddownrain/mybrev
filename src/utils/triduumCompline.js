@@ -33,6 +33,13 @@ export function triduumComplineNotice(day) {
     : '';
 }
 
+// 24 December, «Тэксты на розныя перыяды» (Нараджэнне Пана), verbatim.
+export function complineNotice(day) {
+  return String(day?._calendarDate || '').endsWith('-12-24')
+    ? 'Камплету чытаюць толькі тыя, хто не ўдзельнічае ў Гадзіне чытанняў і ў Імшы ўначы.'
+    : triduumComplineNotice(day);
+}
+
 export function triduumAntiphon(day) {
   const text = TRIDUUM_RESPONSORIES[triduumWeekday(day)];
   return text ? `<p><span style="color:red">Ант.</span> ${text}</p>` : '';

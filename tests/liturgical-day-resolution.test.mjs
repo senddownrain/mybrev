@@ -442,3 +442,16 @@ test('ADV-10: Sunday IV of Advent takes verse and readings from the calendar dat
   const fallback = resolveAdventDateAgainstPeriod({ id: 'advent-20-12' }, sunday, 1, { periodWeek: 4 });
   assert.equal(fallback.officeOfReadingsR1, '<p>Чытанне 21.12</p>');
 });
+
+test('III Sunday of Advent on 17 December takes the dated hymns, readings and intercessions (2028)', () => {
+  const fields = ['officeOfReadingsHymn', 'officeOfReadingsVers', 'officeOfReadingsR1', 'officeOfReadingsR2',
+    'laudesHymn', 'laudesInter', 'vesperHymn', 'vesperInter', 'sext1Hymn', 'sext2Hymn', 'sext3Hymn'];
+  const fill = (id, mark) => ({ id, ...Object.fromEntries([...fields, 'vesperAnt1', 'vesper1Inter'].map((f) => [f, `${mark}:${f}`])) });
+  const dated = fill('advent-17-12', '17');
+  const sunday = resolveAdventDateAgainstPeriod(dated, fill('advent-w3-d1', 'w3'), 1, { periodWeek: 3 });
+  for (const field of fields) assert.equal(sunday[field], `17:${field}`, field);
+  assert.equal(sunday.vesperAnt1, 'w3:vesperAnt1');
+  assert.equal(sunday.vesper1Inter, 'w3:vesper1Inter', 'I Vespers stays the Sunday\'s');
+  const other = resolveAdventDateAgainstPeriod({ ...dated, id: 'advent-13-12' }, fill('advent-w3-d1', 'w3'), 1, { periodWeek: 3 });
+  for (const field of fields) assert.equal(other[field], `w3:${field}`, field);
+});

@@ -9,7 +9,7 @@
         </v-col>
         <v-col v-else-if="day" class="liturgical-hour-column">
                 <day-title :day-data="selectedDay" />
-                <p v-if="triduumComplineNotice(selectedDay)" class="ora-text" style="color:var(--rubric-color)">{{ triduumComplineNotice(selectedDay) }}</p>
+                <p v-if="complineNotice(selectedDay)" class="ora-text" style="color:var(--rubric-color)">{{ complineNotice(selectedDay) }}</p>
                 <intro :title="title"    />
                 <v-select
                     v-if="selectedDay?._ordo?.complineChoice"
@@ -39,7 +39,7 @@ import { computed, ref, watch } from 'vue';
 import moment from '@/utils/moment-be';
 import { useRoute } from 'vue-router';
 import { useCompletorium } from '@/composables/useCompletorium';
-import { applyComplineRubrics, triduumComplineNotice } from '@/utils/triduumCompline';
+import { applyComplineRubrics, complineNotice } from '@/utils/triduumCompline';
 import { useResolvedLiturgicalDay } from '@/composables/useResolvedLiturgicalDay';
 import { logger } from '@/utils/logger';
 import { firestoreErrorMessage } from '@/utils/firestoreErrors.mjs';

@@ -323,6 +323,14 @@ export function resolveChristmasDateAgainstPeriod(dateDay, periodDay) {
 
 const SUNDAY_IV_DATED_READING_FIELDS = Object.freeze(['officeOfReadingsVers', 'officeOfReadingsR1', 'officeOfReadingsR2']);
 
+// III Sunday of Advent on 17 December: hymns, verse, readings, gospel antiphons and
+// intercessions are those of 17 December («Тэксты на розныя перыяды», ІІІ нядзеля).
+// The antiphons are dated for every Sunday; I Vespers (vesper1*) stays the Sunday's.
+const SUNDAY_III_ON_17_FIELDS = Object.freeze([
+  'officeOfReadingsHymn', 'officeOfReadingsVers', 'officeOfReadingsR1', 'officeOfReadingsR2',
+  'laudesHymn', 'laudesInter', 'vesperHymn', 'vesperInter', 'sext1Hymn', 'sext2Hymn', 'sext3Hymn',
+]);
+
 /** Late Advent combines three sources, rather than treating a saved date page
  * as an entire Office. Sundays retain their proper Office; weekday evening
  * psalmody belongs to the current psalter, even when a source-year page has
@@ -332,6 +340,7 @@ export function resolveAdventDateAgainstPeriod(dateDay, periodDay, dayOfWeek, { 
   const sunday = Number(dayOfWeek) === 1;
   const fourthSunday = sunday && (periodDay?.id === 'advent-w4-d1' || Number(periodWeek ?? periodDay?._periodWeekNumber) === 4);
   const christmasEveLauds = fourthSunday && dateDay?.id === 'advent-24-12';
+  const thirdSundayOn17 = sunday && !fourthSunday && dateDay?.id === 'advent-17-12';
   const resolved = resolveDateDayAgainstPeriod(dateDay, periodDay);
   if (!resolved) return null;
   const sources = { ...periodDay?._fieldSources };
@@ -359,6 +368,12 @@ export function resolveAdventDateAgainstPeriod(dateDay, periodDay, dayOfWeek, { 
     // Hymn, antiphons and psalms stay the Sunday's; the verse and both readings
     // (each with its responsory) belong to the calendar date.
     if (fourthSunday && SUNDAY_IV_DATED_READING_FIELDS.includes(field)
+      && !isMissing(dateDay?.[field]) && !isFromDayReference(dateDay[field])) {
+      resolved[field] = dateDay[field];
+      sources[field] = dateDay?._fieldSources?.[field] || { document: dateDay.id, field };
+      return;
+    }
+    if (thirdSundayOn17 && SUNDAY_III_ON_17_FIELDS.includes(field)
       && !isMissing(dateDay?.[field]) && !isFromDayReference(dateDay[field])) {
       resolved[field] = dateDay[field];
       sources[field] = dateDay?._fieldSources?.[field] || { document: dateDay.id, field };
