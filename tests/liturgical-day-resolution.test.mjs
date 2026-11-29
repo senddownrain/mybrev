@@ -455,3 +455,13 @@ test('III Sunday of Advent on 17 December takes the dated hymns, readings and in
   const other = resolveAdventDateAgainstPeriod({ ...dated, id: 'advent-13-12' }, fill('advent-w3-d1', 'w3'), 1, { periodWeek: 3 });
   for (const field of fields) assert.equal(other[field], `w3:${field}`, field);
 });
+
+test('IV Advent Sunday on 24 December: the daytime Hours take the dated texts, psalms stay (2028)', () => {
+  const dated = { id: 'advent-24-12', sext1R: 'date R', sext2Pr: 'date Pr', sext1Ps1: '', sext3Ant1: '' };
+  const sunday = { id: 'advent-w4-d1', sext1R: 'w4 R', sext2Pr: 'w4 Pr', sext1Ps1: 'w4 Ps', sext3Ant1: 'w4 Ant' };
+  const result = resolveAdventDateAgainstPeriod(dated, sunday, 1, { periodWeek: 4 });
+  assert.equal(result.sext1R, 'date R');
+  assert.equal(result.sext2Pr, 'date Pr');
+  assert.equal(result.sext1Ps1, 'w4 Ps');
+  assert.equal(result.sext3Ant1, 'w4 Ant');
+});

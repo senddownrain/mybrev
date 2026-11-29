@@ -354,6 +354,14 @@ export function resolveAdventDateAgainstPeriod(dateDay, periodDay, dayOfWeek, { 
     }
     // 24 December has its own complete Lauds. Its psalms remain the current
     // Sunday IV psalter; the dated document stores those psalms as gaps.
+    // «Калі гэтая нядзеля прыпадае на 24 снежня, усё чытаецца» as 24 December:
+    // the daytime Hours too, wherever the dated page has its own text.
+    if (christmasEveLauds && /^sext/.test(field) && !/^sext\dPs[123]$/.test(field)
+      && !isMissing(dateDay?.[field]) && !isFromDayReference(dateDay[field])) {
+      resolved[field] = dateDay[field];
+      sources[field] = dateDay?._fieldSources?.[field] || { document: dateDay.id, field };
+      return;
+    }
     const mandatoryDateBenedictus = fourthSunday && field === 'laudesAntBen'
       && ['advent-21-12', 'advent-23-12', 'advent-24-12'].includes(dateDay?.id);
     if (mandatoryDateBenedictus || (christmasEveLauds && field.startsWith('laudes') && !/^laudesPs[123]$/.test(field))) {
