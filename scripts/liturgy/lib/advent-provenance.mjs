@@ -12,6 +12,9 @@ import { contentFor } from './snapshot-content.mjs';
 import { plain } from './lh-catholic-by.mjs';
 
 const SUFFIXES = ['Hymn', 'Ant1', 'Ant2', 'Ant3', 'Ps1', 'Ps2', 'Ps3', 'R', 'AntMag', 'Inter', 'Pr'];
+// III Sunday on 17 December (doc3 l.1504, 1549): these come from 17 December.
+const SUNDAY_III_ON_17 = new Set(['officeOfReadingsHymn', 'officeOfReadingsVers', 'officeOfReadingsR1', 'officeOfReadingsR2',
+  'laudesHymn', 'laudesInter', 'vesperHymn', 'vesperInter', 'sext1Hymn', 'sext2Hymn', 'sext3Hymn']);
 const WEEKDAYS = ['', 'sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const valueAt = (source, document, field) => {
   const raw = source.daysById.get(document)?.[field];
@@ -37,6 +40,7 @@ export function checkAdventProvenance(source, date, diocese, content = contentFo
   const dated = `advent-${m.format('DD')}-12`;
   const sunday = m.day() === 0;
   const rows = [];
+  const thirdOn17 = sunday && m.date() === 17;
   const assertField = (day, field, expectedDocument, expectedField = field, expectedValue, cycle) => {
     const expected = expectedValue ?? valueAt(source, expectedDocument, expectedField);
     const actualSource = day?._fieldSources?.[field] || null;
@@ -57,7 +61,7 @@ export function checkAdventProvenance(source, date, diocese, content = contentFo
       } else if (first) {
         assertField(actualDay, field, 'advent-w4-d1', `vesper1${suffix}`);
       } else if (sunday) {
-        assertField(actualDay, field, period);
+        assertField(actualDay, field, thirdOn17 && SUNDAY_III_ON_17.has(field) ? dated : period);
       } else if (/^Ps[123]$/.test(suffix)) {
         assertField(actualDay, field, `ordinary-w${content.context.periodWeek}-d${content.context.dayOfWeek}`);
       } else if (/^Ant[123]$/.test(suffix)) {
@@ -83,7 +87,11 @@ export function checkAdventProvenance(source, date, diocese, content = contentFo
         continue;
       }
       const dateLauds = m.date() === 24 && field.startsWith('laudes') && !/^laudesPs[123]$/.test(field);
-      const expectedDocument = field === 'laudesAntBen' || dateLauds ? dated : period;
+      // 24 December on a Sunday: the daytime Hours too, where the dated page has the text (doc3 l.2210).
+      const dateDaytime = m.date() === 24 && /^sext/.test(field) && !/^sext\dPs[123]$/.test(field)
+        && present(valueAt(source, dated, field));
+      const expectedDocument = field === 'laudesAntBen' || dateLauds || dateDaytime
+        || (thirdOn17 && SUNDAY_III_ON_17.has(field)) ? dated : period;
       const expected = valueAt(source, expectedDocument, field);
       // Some optional daytime/Te Deum fields are absent from both sources.
       if (expected === undefined || typeof expected === 'boolean' || !present(expected)) continue;
