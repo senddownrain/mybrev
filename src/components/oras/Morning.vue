@@ -80,7 +80,7 @@
           :ps3="day.laudesPs3"
         />
         <reading :text="day.laudesR" />
-        <benedictus :ant="day.laudesAntBen" />
+        <benedictus :ant="day.laudesAntBen" :office-date="day._calendarDate" />
         <inters :text="day.laudesInter" />
         <pater-noster />
         <last-prayer :text="day.laudesPr" full-conclusion />
