@@ -5,6 +5,15 @@
  "documents": [
   "days/01-01-holy-mary-mother-of-god",
   "days/08-12-immaculate-conception",
+  "days/29-12-sv-thomas-becket",
+  "days/30-11-sv-andrew-apostle",
+  "days/advent-17-12",
+  "days/advent-18-12",
+  "days/advent-19-12",
+  "days/advent-20-12",
+  "days/advent-22-12",
+  "days/advent-23-12",
+  "days/advent-24-12",
   "days/advent-w2-d4",
   "days/advent-w2-d5",
   "days/advent-w3-d4",
@@ -23,22 +32,30 @@
   "days/christmas-29-12",
   "days/christmas-30-12",
   "days/christmas-31-12",
+  "days/christmas-w2-d1",
   "liturgicalCalendarMeta/current",
   "liturgicalCelebrations/sv-juan-diego",
   "liturgicalProperTexts/01-01-holy-mary-mother-of-god",
-  "liturgicalProperTexts/08-12-immaculate-conception"
+  "liturgicalProperTexts/08-12-immaculate-conception",
+  "liturgicalProperTexts/30-11-sv-andrew-apostle"
  ],
- "patchSha256": "18333c16c89b21caa526f52e25d0fb876496702c5c4c68eede25e714addfa7f0",
- "rollbackSha256": "0d89ebab7d0240c862ec2ded8f5a2274b29a6091a7df37e8089526ae49060023",
+ "patchSha256": "c22cb77dbbbcafaffeca633df9fb6f46befa659bb31a0971572cfb3ddbe10771",
+ "rollbackSha256": "ed80d7231e2e26987a94f1d18df0addb3d4d94b46a7dfb6428175e05bfa9cee4",
  "counts": {
-  "documents": 24,
-  "fields": 50,
+  "documents": 35,
+  "fields": 69,
   "byId": {
    "ADV-06": 6,
    "ADV-11": 3,
    "CAL-01": 3,
    "NEW-01": 5,
    "NEW-02": 1,
+   "NEW-05": 2,
+   "NEW-08": 6,
+   "TXT-ANDREW": 1,
+   "TXT-LIBAN": 7,
+   "TXT-NARODU": 2,
+   "TXT-USIO": 1,
    "XMAS-DAYANT": 18,
    "XMAS-RESP": 14
   }
@@ -180,6 +197,24 @@
    "afterSha256": "7b06632529d549a9d7c6e6408319690477075fdb666ab068e86f8f3afd9741a3"
   },
   {
+   "id": "NEW-05",
+   "collection": "liturgicalProperTexts",
+   "document": "30-11-sv-andrew-apostle",
+   "field": "laudesHymn",
+   "source": "doc7.txt l.34-57",
+   "beforeSha256": "9be49bfdf37fb139b9cc4681c7e2ffcca7b992ba72f9f8b0e9b4eab87cefd3df",
+   "afterSha256": "393c1cb3fa4a854c7d05725a5ddefb5dada990d16a0ae3b7ea99a9d264ef2fad"
+  },
+  {
+   "id": "NEW-05",
+   "collection": "days",
+   "document": "30-11-sv-andrew-apostle",
+   "field": "laudesHymn",
+   "source": "doc7.txt l.34-57",
+   "beforeSha256": "9be49bfdf37fb139b9cc4681c7e2ffcca7b992ba72f9f8b0e9b4eab87cefd3df",
+   "afterSha256": "393c1cb3fa4a854c7d05725a5ddefb5dada990d16a0ae3b7ea99a9d264ef2fad"
+  },
+  {
    "id": "XMAS-DAYANT",
    "collection": "days",
    "document": "christmas-02-01",
@@ -292,54 +327,207 @@
    "collection": "days",
    "document": "christmas-07-01",
    "field": "sext2Ant1",
-   "source": "existing sext1Ant2 (doc3 l.5827 «Хрыстус»; l.6478 reads «Езус» — editor list)",
+   "source": "doc3 l.6478 (section of the day; l.5827 «Хрыстус» belongs to the regions with a transferred Epiphany)",
    "beforeSha256": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
-   "afterSha256": "fccac3be729ba6792cc5b892b4536578a71033c0e7a2b1659a565cfe306f9a1f"
+   "afterSha256": "d5e91fa5b046c29d53be13bfd8d707cba0e9365d1ca9ec4a8844f522117825ae"
   },
   {
    "id": "XMAS-DAYANT",
    "collection": "days",
    "document": "christmas-07-01",
    "field": "sext3Ant1",
-   "source": "existing sext1Ant3 = doc3 l.6484",
+   "source": "doc3 l.6484",
    "beforeSha256": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
    "afterSha256": "61042f7118f56fb162b0e504ed610d65fdae24e0c847260ce6a5f3e2c62e48b4"
+  },
+  {
+   "id": "NEW-08",
+   "collection": "days",
+   "document": "christmas-07-01",
+   "field": "sext1Ant2",
+   "source": "doc3 l.6472..6484: one antiphon per daytime Hour; empty as in christmas-29-12",
+   "beforeSha256": "fccac3be729ba6792cc5b892b4536578a71033c0e7a2b1659a565cfe306f9a1f",
+   "afterSha256": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126"
+  },
+  {
+   "id": "NEW-08",
+   "collection": "days",
+   "document": "christmas-07-01",
+   "field": "sext1Ant3",
+   "source": "doc3 l.6472..6484: one antiphon per daytime Hour; empty as in christmas-29-12",
+   "beforeSha256": "61042f7118f56fb162b0e504ed610d65fdae24e0c847260ce6a5f3e2c62e48b4",
+   "afterSha256": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126"
   },
   {
    "id": "XMAS-DAYANT",
    "collection": "days",
    "document": "christmas-08-01",
    "field": "sext2Ant1",
-   "source": "existing sext1Ant2 (doc3 l.5827 «Хрыстус»; l.6478 reads «Езус» — editor list)",
+   "source": "doc3 l.6576 (section of the day; l.5827 «Хрыстус» belongs to the regions with a transferred Epiphany)",
    "beforeSha256": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
-   "afterSha256": "fccac3be729ba6792cc5b892b4536578a71033c0e7a2b1659a565cfe306f9a1f"
+   "afterSha256": "d5e91fa5b046c29d53be13bfd8d707cba0e9365d1ca9ec4a8844f522117825ae"
   },
   {
    "id": "XMAS-DAYANT",
    "collection": "days",
    "document": "christmas-08-01",
    "field": "sext3Ant1",
-   "source": "existing sext1Ant3 = doc3 l.6484",
+   "source": "doc3 l.6582",
    "beforeSha256": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
-   "afterSha256": "61042f7118f56fb162b0e504ed610d65fdae24e0c847260ce6a5f3e2c62e48b4"
+   "afterSha256": "2e63da25d2b41eaf6994cf7c0df044f09989cfc141e48371a31607b7e7eb9074"
+  },
+  {
+   "id": "NEW-08",
+   "collection": "days",
+   "document": "christmas-08-01",
+   "field": "sext1Ant2",
+   "source": "doc3 l.6570..6582: one antiphon per daytime Hour; empty as in christmas-29-12",
+   "beforeSha256": "fccac3be729ba6792cc5b892b4536578a71033c0e7a2b1659a565cfe306f9a1f",
+   "afterSha256": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126"
+  },
+  {
+   "id": "NEW-08",
+   "collection": "days",
+   "document": "christmas-08-01",
+   "field": "sext1Ant3",
+   "source": "doc3 l.6570..6582: one antiphon per daytime Hour; empty as in christmas-29-12",
+   "beforeSha256": "61042f7118f56fb162b0e504ed610d65fdae24e0c847260ce6a5f3e2c62e48b4",
+   "afterSha256": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126"
   },
   {
    "id": "XMAS-DAYANT",
    "collection": "days",
    "document": "christmas-09-01",
    "field": "sext2Ant1",
-   "source": "existing sext1Ant2 (doc3 l.5827 «Хрыстус»; l.6478 reads «Езус» — editor list)",
+   "source": "doc3 l.6672 (section of the day; l.5827 «Хрыстус» belongs to the regions with a transferred Epiphany)",
    "beforeSha256": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
-   "afterSha256": "fccac3be729ba6792cc5b892b4536578a71033c0e7a2b1659a565cfe306f9a1f"
+   "afterSha256": "d5e91fa5b046c29d53be13bfd8d707cba0e9365d1ca9ec4a8844f522117825ae"
   },
   {
    "id": "XMAS-DAYANT",
    "collection": "days",
    "document": "christmas-09-01",
    "field": "sext3Ant1",
-   "source": "existing sext1Ant3 = doc3 l.6484",
+   "source": "doc3 l.6678",
    "beforeSha256": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
    "afterSha256": "61042f7118f56fb162b0e504ed610d65fdae24e0c847260ce6a5f3e2c62e48b4"
+  },
+  {
+   "id": "NEW-08",
+   "collection": "days",
+   "document": "christmas-09-01",
+   "field": "sext1Ant2",
+   "source": "doc3 l.6666..6678: one antiphon per daytime Hour; empty as in christmas-29-12",
+   "beforeSha256": "fccac3be729ba6792cc5b892b4536578a71033c0e7a2b1659a565cfe306f9a1f",
+   "afterSha256": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126"
+  },
+  {
+   "id": "NEW-08",
+   "collection": "days",
+   "document": "christmas-09-01",
+   "field": "sext1Ant3",
+   "source": "doc3 l.6666..6678: one antiphon per daytime Hour; empty as in christmas-29-12",
+   "beforeSha256": "61042f7118f56fb162b0e504ed610d65fdae24e0c847260ce6a5f3e2c62e48b4",
+   "afterSha256": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126"
+  },
+  {
+   "id": "TXT-LIBAN",
+   "collection": "days",
+   "document": "advent-17-12",
+   "field": "saturday",
+   "source": "doc3 l.2429, doc5 l.7373/7392; lh.catholic.by 19.12.2026",
+   "beforeSha256": "f7f89bdeefeceb0107bf09db7e3756481e1d17ad9e5b22fddf09bafdfd151b92",
+   "afterSha256": "648a3c40b9b69e406bcde101ce86ed22c79955e2c05ed6c99104a3bbcdc63dfc"
+  },
+  {
+   "id": "TXT-LIBAN",
+   "collection": "days",
+   "document": "advent-18-12",
+   "field": "saturday",
+   "source": "doc3 l.2429, doc5 l.7373/7392; lh.catholic.by 19.12.2026",
+   "beforeSha256": "f7f89bdeefeceb0107bf09db7e3756481e1d17ad9e5b22fddf09bafdfd151b92",
+   "afterSha256": "648a3c40b9b69e406bcde101ce86ed22c79955e2c05ed6c99104a3bbcdc63dfc"
+  },
+  {
+   "id": "TXT-LIBAN",
+   "collection": "days",
+   "document": "advent-19-12",
+   "field": "saturday",
+   "source": "doc3 l.2429, doc5 l.7373/7392; lh.catholic.by 19.12.2026",
+   "beforeSha256": "f7f89bdeefeceb0107bf09db7e3756481e1d17ad9e5b22fddf09bafdfd151b92",
+   "afterSha256": "648a3c40b9b69e406bcde101ce86ed22c79955e2c05ed6c99104a3bbcdc63dfc"
+  },
+  {
+   "id": "TXT-LIBAN",
+   "collection": "days",
+   "document": "advent-20-12",
+   "field": "saturday",
+   "source": "doc3 l.2429, doc5 l.7373/7392; lh.catholic.by 19.12.2026",
+   "beforeSha256": "f7f89bdeefeceb0107bf09db7e3756481e1d17ad9e5b22fddf09bafdfd151b92",
+   "afterSha256": "648a3c40b9b69e406bcde101ce86ed22c79955e2c05ed6c99104a3bbcdc63dfc"
+  },
+  {
+   "id": "TXT-LIBAN",
+   "collection": "days",
+   "document": "advent-22-12",
+   "field": "saturday",
+   "source": "doc3 l.2429, doc5 l.7373/7392; lh.catholic.by 19.12.2026",
+   "beforeSha256": "f7f89bdeefeceb0107bf09db7e3756481e1d17ad9e5b22fddf09bafdfd151b92",
+   "afterSha256": "648a3c40b9b69e406bcde101ce86ed22c79955e2c05ed6c99104a3bbcdc63dfc"
+  },
+  {
+   "id": "TXT-LIBAN",
+   "collection": "days",
+   "document": "advent-23-12",
+   "field": "saturday",
+   "source": "doc3 l.2429, doc5 l.7373/7392; lh.catholic.by 19.12.2026",
+   "beforeSha256": "f7f89bdeefeceb0107bf09db7e3756481e1d17ad9e5b22fddf09bafdfd151b92",
+   "afterSha256": "648a3c40b9b69e406bcde101ce86ed22c79955e2c05ed6c99104a3bbcdc63dfc"
+  },
+  {
+   "id": "TXT-LIBAN",
+   "collection": "days",
+   "document": "advent-24-12",
+   "field": "saturday",
+   "source": "doc3 l.2429, doc5 l.7373/7392; lh.catholic.by 19.12.2026",
+   "beforeSha256": "f7f89bdeefeceb0107bf09db7e3756481e1d17ad9e5b22fddf09bafdfd151b92",
+   "afterSha256": "648a3c40b9b69e406bcde101ce86ed22c79955e2c05ed6c99104a3bbcdc63dfc"
+  },
+  {
+   "id": "TXT-NARODU",
+   "collection": "days",
+   "document": "christmas-29-12",
+   "field": "laudesR",
+   "source": "doc3 l.4318 (29 December)",
+   "beforeSha256": "fbae7c116bd045deb7166d943fafc299cb014900bfb9bc78a0df20244c514d51",
+   "afterSha256": "30a1e5e108d5060ab3d43d97c87b77c65cfae3bdc7438da1b22f08125e09ec75"
+  },
+  {
+   "id": "TXT-NARODU",
+   "collection": "days",
+   "document": "29-12-sv-thomas-becket",
+   "field": "laudesR",
+   "source": "doc3 l.4318 (29 December)",
+   "beforeSha256": "cf2ff4d0abcb51ec7e6c18306a6291ba3ab9279b99ada467bd408ae780b98e1b",
+   "afterSha256": "2cb0df5393403e4d8d8153bcde259fc366c222a67d79e593e21689c2fd450d9d"
+  },
+  {
+   "id": "TXT-USIO",
+   "collection": "days",
+   "document": "christmas-w2-d1",
+   "field": "sext3Hymn",
+   "source": "doc3 l.3318 (Christmas time)",
+   "beforeSha256": "4eeed8f12a0e398a459de2d6103cec72099079fdb9904e145472a757199b3400",
+   "afterSha256": "c20ddd5d11f76578ad219e19d4b43935b4053a5aaebf2f77833afe6d4c1c60a6"
+  },
+  {
+   "id": "TXT-ANDREW",
+   "collection": "days",
+   "document": "30-11-sv-andrew-apostle",
+   "field": "vesper1Inter",
+   "source": "doc7 l.106/884, doc8 l.1065; lh.catholic.by 30.11.2026",
+   "beforeSha256": "6c1d5ce679fb129ccdd819a03dcd7feb9027676b529096a894b709d95c7a28d1",
+   "afterSha256": "631576cfa7052c32eadf6c84dddef0b7e005afa2ae56222ae807b6bf1b5dcf01"
   },
   {
    "id": "XMAS-RESP",
@@ -495,20 +683,5 @@
    "afterSha256": "7902699be42c8a8e46fbbb4501726517e86b22c56a189f7625a6da49081b2451"
   }
  ],
- "blocked": [
-  {
-   "id": "NEW-05",
-   "collection": "liturgicalProperTexts",
-   "document": "30-11-sv-andrew-apostle",
-   "field": "laudesHymn",
-   "source": "doc7.txt l.34-57"
-  },
-  {
-   "id": "NEW-05",
-   "collection": "days",
-   "document": "30-11-sv-andrew-apostle",
-   "field": "laudesHymn",
-   "source": "doc7.txt l.34-57"
-  }
- ]
+ "blocked": []
 }

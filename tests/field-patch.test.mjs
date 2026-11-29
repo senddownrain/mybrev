@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { applyPlan, planFieldPatch, valueHash } from '../scripts/liturgy/lib/field-patch.mjs';
+import { CONTENT_SCHEMA_VERSION, collectionDigest, documentHash, storedDocument } from '../scripts/content/lib/app-content.mjs';
+import { planPatchManifest } from '../scripts/content/publish-patch-manifest.mjs';
 
 const change = (field, before, after) => ({
   collection: 'days', document: 'a', field, before, after,
@@ -35,4 +37,24 @@ test('reviewed Advent manifest: calendar revision matches the bundled definition
   const manifest = read('../reports/liturgy/advent-christmas-2026/manifest.json');
   const revision = manifest.changes.find((item) => item.document === 'current' && item.field === 'revision');
   assert.equal(revision.afterSha256, valueHash(read('../src/data/ordo/calendar-definitions.json').revision));
+});
+
+test('targeted manifest: only patched documents change, and only after the patch is applied', () => {
+  const live = { _periodType: 'advent', x: 'new' };
+  const other = documentHash(storedDocument('b', { x: 'untouched' }));
+  const hashes = { a: documentHash(storedDocument('a', { _periodType: 'advent', x: 'old' })), b: other };
+  const digest = collectionDigest(hashes);
+  const input = {
+    patch: { changes: [change('x', 'old', 'new')] },
+    documents: new Map([['days/a', live]]),
+    current: { schemaVersion: CONTENT_SCHEMA_VERSION, contentVersion: 5, collections: { days: { digest, version: 1, count: 2, bytes: 10 } } },
+    indexes: new Map([['days', { collection: 'days', hashes, sizes: { a: 5, b: 5 }, digest, version: 1 }]]),
+    now: 100,
+  };
+  const plan = planPatchManifest(input);
+  assert.equal(plan.nextIndexes.get('days').hashes.b, other);
+  assert.notEqual(plan.nextIndexes.get('days').hashes.a, hashes.a);
+  assert.equal(plan.nextCurrent.collections.days.version, 2);
+  assert.equal(plan.nextCurrent.contentVersion, 100);
+  assert.throws(() => planPatchManifest({ ...input, documents: new Map([['days/a', { x: 'old' }]]) }), /not applied/);
 });

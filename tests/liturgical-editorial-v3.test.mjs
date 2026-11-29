@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
+import { createHash } from 'node:crypto';
 import { parse } from 'node-html-parser';
 import { expandEditorialResponsories,editorialHash } from '../scripts/liturgy/lib/editorial-responsories.mjs';
 import { expandApprovedEditorial,preEditorialComparison } from '../scripts/liturgy/lib/editorial-policy.mjs';
@@ -12,9 +13,11 @@ import { getLiturgicalAlternatives } from '../src/utils/liturgicalAlternatives.j
 const dir='docs/audits/liturgical-common-texts-2026-11',gz=f=>JSON.parse(zlib.gunzipSync(fs.readFileSync(dir+'/'+f))),proof=gz('v3/editorial-source-proofs.json.gz');
 const ownerProof=gz('v4/source-proofs.json.gz');
 const historicalOwnerValue=(value,file,field)=>{const r=ownerProof.records.find(r=>r.file===file&&r.field===field&&r.afterHtml===value);return r?r.beforeHtml:value;};
-const historicalOwnerDoc=(doc,file)=>{const d=structuredClone(doc);for(const r of ownerProof.records.filter(r=>r.file===file)){const keys=r.field.split('.'),last=keys.pop(),node=keys.reduce((v,k)=>v[k],d);node[last]=historicalOwnerValue(node[last],file,r.field);}return restoreAdventPsalms(d,file);};
+const historicalOwnerDoc=(doc,file)=>{const d=structuredClone(doc);for(const r of ownerProof.records.filter(r=>r.file===file)){const keys=r.field.split('.'),last=keys.pop(),node=keys.reduce((v,k)=>v[k],d);node[last]=historicalOwnerValue(node[last],file,r.field);}return restoreAndrewHymn(restoreAdventPsalms(d,file),file);};
 // ADV-06 (28.11.2026): the three 8 December psalm slots held only the substitution rubric.
 // The rubric stays, followed by the psalm; compare the proof baseline with the rubric alone.
+// NEW-05 (29.11.2026): the St Andrew Lauds hymn now follows doc7 l.34-57; the proof baseline holds the former wording.
+const restoreAndrewHymn=(d,file)=>{if(!file.endsWith('feasts/30-11-sv-andrew-apostle.json'))return d;assert.equal(createHash('sha256').update(d.laudesHymn).digest('hex'),'f7569188915181e10ec2a086e46482568f6777f223cc604cdcf7bd36b2108123');d.laudesHymn=baseline[file].laudesHymn;return d;};
 const restoreAdventPsalms=(d,file)=>{if(!file.endsWith('feasts/08-12-immaculate-conception.json'))return d;for(const f of ['sext1Ps1','sext2Ps1','sext3Ps1']){const rubric=/^<p data-liturgical-subheading[^>]*><span[^>]*>([^<]+)<\/span><\/p>\n<p/u.exec(d[f]);assert.ok(rubric,f);d[f]=[rubric[1]];}return d;};
 const baseline=gz('v3/source-baseline.json.gz'),at=(d,p)=>p.split('.').reduce((v,k)=>v?.[k],d);
 const words=s=>(s.toLocaleLowerCase('be').match(/[\p{L}\p{N}]+(?:[’'ʼ][\p{L}\p{N}]+)*/gu)||[]);

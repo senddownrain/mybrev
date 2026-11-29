@@ -65,6 +65,7 @@ async function live() {
   if (key.project_id !== patch.project) fail(`Wrong project ${key.project_id}`);
   const app = admin.initializeApp({ credential: admin.credential.cert(key) }, 'field-patch');
   const db = app.firestore();
+  db.settings({ preferRest: true });
   const refs = paths.map((item) => db.doc(item));
   const read = (snapshots) => new Map(snapshots.map((snap, i) => [paths[i], snap.exists ? snap.data() : undefined]));
   try {
