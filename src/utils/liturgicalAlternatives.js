@@ -441,7 +441,7 @@ export function omitTrailingPaterNoster(html) {
     if (!text) continue;
     if (!/^Ойча\s+наш[.]?$/iu.test(text)) break;
     // Do not remove a paragraph if subsequent non-block text exists.
-    if (textOf(root.toString().slice(node.range[1]))) break;
+    if (textOf(source.slice(node.range[1]))) break;
     node.remove();
     changed = true;
     break;
@@ -458,8 +458,8 @@ export function normalizeGospelAntiphonColor(html) {
     if (!text || /^(?:[*/†]+|(?:[1-9]\s*)?ант\.(?:\s+да\s+песні\s+(?:Захарыі|Марыі|Сімяона))?:?)$/iu.test(text)) continue;
     if (/^(?:Потым|Пасля|Перад|Паводле)\b/iu.test(text)) continue;
     const style = node.getAttribute('style');
-    if (style) node.setAttribute('style', style.replace(/(?:^|;)\s*color\s*:\s*(?:red|#f00(?:000)?|rgb\(\s*255\s*,\s*0\s*,\s*0\s*\))\s*(?:!important)?(?=;|$)/giu, ''));
-    if (/^(?:red|#f00(?:000)?)$/iu.test(node.getAttribute('color') || '')) node.removeAttribute('color');
+    if (style) node.setAttribute('style', style.replace(/(?:^|;)\s*color\s*:\s*(?:red|(?:#f00|#ff0000)|rgb\(\s*255\s*,\s*0\s*,\s*0\s*\))\s*(?:!important)?(?=;|$)/giu, ''));
+    if (/^(?:red|(?:#f00|#ff0000))$/iu.test(node.getAttribute('color') || '')) node.removeAttribute('color');
   }
   return root.toString();
 }
