@@ -50,6 +50,7 @@ export function formatOfficeReadingPresentation(html) {
       node.setAttribute('data-liturgical-heading', '');
       node.innerHTML = `<span data-office-label>${escape(match[1])}</span>${match[2] ? ` <span data-office-reference>${escape(match[2])}</span>` : ''}`;
       responsory = /РЭСПАНСОРЫЙ/iu.test(match[1]);
+      if (responsory) node.setAttribute('data-office-responsory-heading', '');
       continue;
     }
     if (isReference(text) && (responsory || node.hasAttribute('data-liturgical-subheading'))) {
