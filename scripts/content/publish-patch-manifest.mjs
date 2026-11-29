@@ -29,7 +29,11 @@ export function planPatchManifest({ patch, documents, current, indexes, now = Da
     check(valueHash(documents.get(documentPath(change))?.[change.field]) === change.afterSha256,
       `Patch is not applied: ${documentPath(change)} ${change.field}`);
   }
-  const names = [...new Set(patch.changes.map((change) => change.collection))].sort();
+  const patched = [...new Set(patch.changes.map((change) => change.collection))].sort();
+  // Collections the published manifest does not carry yet (the Ordo calendar) stay out of it,
+  // as in the full publisher: installed apps only get them with an app release.
+  const heldBack = patched.filter((name) => !current.collections?.[name]);
+  const names = patched.filter((name) => current.collections?.[name]);
   const nextIndexes = new Map();
   const collections = { ...current.collections };
   const diffs = [];
@@ -58,12 +62,12 @@ export function planPatchManifest({ patch, documents, current, indexes, now = Da
     nextIndexes.set(name, { ...index, hashes, sizes, digest, version });
     collections[name] = { ...advertised, digest, bytes, version, count: Object.keys(hashes).length };
   }
-  if (!diffs.length) return { changed: false, nextIndexes, nextCurrent: current, diffs, verdict: 'NOTHING' };
+  if (!diffs.length) return { changed: false, nextIndexes, nextCurrent: current, diffs, heldBack, verdict: 'NOTHING' };
   const { verdict, reasons } = classifyPatch(diffs, { publishedSchema: current.schemaVersion });
   check(verdict === 'SAFE CONTENT PATCH', `Refused: ${verdict} ${reasons.join('; ')}`);
   const contentVersion = Math.max(now, Number(current.contentVersion || 0) + 1);
   return {
-    changed: true, nextIndexes, diffs, verdict,
+    changed: true, nextIndexes, diffs, verdict, heldBack,
     nextCurrent: { ...current, contentVersion, publishedAt: new Date(contentVersion).toISOString(), collections },
   };
 }
@@ -83,12 +87,15 @@ async function main() {
   const paths = [...new Set(patch.changes.map(documentPath))];
   const names = [...new Set(patch.changes.map((change) => change.collection))].sort();
   const refs = [...paths.map((p) => db.doc(p)), db.doc('contentManifest/current'), ...names.map((n) => db.doc(`contentManifest/${n}`))];
+  // A held-back collection has no index document; every other reference must exist.
   let reads = 0;
   try {
     const plan = await db.runTransaction(async (transaction) => {
       const snapshots = await transaction.getAll(...refs);
       reads += refs.length;
-      check(snapshots.every((snap) => snap.exists), 'A required document is missing');
+      const published = snapshots[paths.length].data()?.collections || {};
+      check(snapshots.every((snap, i) => snap.exists || (i > paths.length && !published[names[i - paths.length - 1]])),
+        'A required document is missing');
       const planned = planPatchManifest({
         patch,
         documents: new Map(paths.map((p, i) => [p, snapshots[i].data()])),
@@ -108,7 +115,7 @@ async function main() {
     }
     console.log(JSON.stringify({
       mode: apply ? 'apply' : 'dry-run', patchSha256: createHash('sha256').update(bytes).digest('hex'),
-      verdict: plan.verdict, contentVersion: plan.nextCurrent.contentVersion,
+      verdict: plan.verdict, contentVersion: plan.nextCurrent.contentVersion, heldBack: plan.heldBack,
       changed: plan.diffs.map((d) => ({ collection: d.collection, documents: d.changed.length, added: d.added.length, removed: d.removed.length })),
       reads, writes: apply && plan.changed ? plan.nextIndexes.size + 1 : 0,
     }, null, 2));

@@ -57,4 +57,12 @@ test('targeted manifest: only patched documents change, and only after the patch
   assert.equal(plan.nextCurrent.collections.days.version, 2);
   assert.equal(plan.nextCurrent.contentVersion, 100);
   assert.throws(() => planPatchManifest({ ...input, documents: new Map([['days/a', { x: 'old' }]]) }), /not applied/);
+  const extra = { ...change('revision', 6, 7), collection: 'liturgicalCalendarMeta', document: 'current' };
+  const held = planPatchManifest({
+    ...input,
+    patch: { changes: [...input.patch.changes, extra] },
+    documents: new Map([...input.documents, ['liturgicalCalendarMeta/current', { revision: 7 }]]),
+  });
+  assert.deepEqual(held.heldBack, ['liturgicalCalendarMeta']);
+  assert.equal(held.nextCurrent.collections.liturgicalCalendarMeta, undefined);
 });
