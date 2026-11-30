@@ -110,6 +110,30 @@ function structuredAlternatives(root) {
   }));
 }
 
+/**
+ * The printed «Год X:» marks the cycle for the choice (it stays in the option
+ * title and in the stored data) and is not shown inside the prayed antiphon.
+ * Same expression as the app (`_removeGospelCycleMarker`).
+ */
+const GOSPEL_CYCLE_LABEL = /^\s*(?:(?:<[^>]+>)|&nbsp;|\s)*Год(?:(?:<[^>]+>)|&nbsp;|\s)+[АAВBСC](?:(?:<[^>]+>)|&nbsp;|\s)*:(?:(?:<\/[^>]+>)|&nbsp;|\s)*/iu;
+
+function removeGospelCycleLabel(line) {
+  const stripped = line.replace(GOSPEL_CYCLE_LABEL, '').trim();
+  return textOf(stripped) ? stripped : textOf(line).replace(GOSPEL_CYCLE_MARKER, '').trim();
+}
+
+/** A single labelled antiphon (no choice) loses its label too. */
+function withoutGospelCycleLabels(html) {
+  const root = parse(html);
+  let changed = false;
+  root.querySelectorAll('p').forEach((paragraph) => {
+    if (!GOSPEL_CYCLE_MARKER.test(textOf(paragraph.toString()))) return;
+    paragraph.innerHTML = removeGospelCycleLabel(paragraph.innerHTML);
+    changed = true;
+  });
+  return changed ? root.toString() : html;
+}
+
 function gospelCycleAlternatives(root) {
   const shared = [];
   const options = [];
@@ -130,9 +154,10 @@ function gospelCycleAlternatives(root) {
       const cycle = text.match(GOSPEL_CYCLE_MARKER);
       const html = `<p${attributes}>${line.trim()}</p>`;
       if (cycle) {
+        const content = removeGospelCycleLabel(line);
         current = {
           explicitTitle: `Год ${cycle[1].toLocaleUpperCase('be')}`,
-          parts: [html],
+          parts: textOf(content) ? [`<p${attributes}>${content}</p>`] : [],
         };
         options.push(current);
       } else if (current) {
@@ -172,8 +197,10 @@ function substantiveText(html) {
 function uniqueOptions(options) {
   const seen = new Set();
   return options.filter((option) => {
-    const key = substantiveText(option.html);
-    if (!key || seen.has(key)) return false;
+    const text = substantiveText(option.html);
+    // Two cycles may share one antiphon: both choices stay.
+    const key = option.explicitTitle?.startsWith('Год ') ? `${option.explicitTitle}:${text}` : text;
+    if (!text || seen.has(key)) return false;
     seen.add(key);
     return true;
   });
@@ -331,7 +358,7 @@ export function getLiturgicalAlternatives(html, kind = 'generic') {
   const options = uniqueOptions(rawOptions).map((option, index) => {
     const reference = kind === 'office-reading' && isReadingReference(option.html);
     return {
-      html: removeBreakAfterPsalmCadenceSign(option.html),
+      html: removeBreakAfterPsalmCadenceSign(kind === 'gospel-antiphon' ? withoutGospelCycleLabels(option.html) : option.html),
       title: reference ? 'Адсылка' : optionTitle(option, index, kind),
       ...(reference ? { reference: true } : {}),
     };

@@ -12,7 +12,7 @@
                 <lectio title="Першае чытанне" :text="day.officeOfReadingsR1" field="officeOfReadingsR1" />
                 <lectio title="Другое чытанне" :text="day.officeOfReadingsR2" field="officeOfReadingsR2" />
                 <te-deum v-if="showTeDeum" />
-                <last-prayer :text="day.officeOfReadingsPr" />
+                <last-prayer :text="day.officeOfReadingsPr" full-conclusion />
                 <end-of-sext/>
             </v-col>
         </v-row>

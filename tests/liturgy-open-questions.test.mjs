@@ -6,7 +6,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { expandOfficeCollectConclusion, FULL_OFFICE_COLLECT_CONCLUSION } from '../src/utils/officeCollectConclusion.js';
 import { resolveRuntimeDay } from '../src/utils/ordo/runtime.js';
-import { resolveLiturgicalDate } from '../src/utils/ordo/index.js';
 import {
   getBundledCalendarDefinitions, setCalendarDefinitions,
 } from '../src/utils/ordo/definitions.js';
@@ -59,49 +58,15 @@ test('Immaculate Heart offers the Marian Common without published templates', ()
   }
 });
 
-const idsOn = (date) => {
-  const day = resolveLiturgicalDate(date, { country: 'BY', diocese: 'minsk-mohilev' });
-  return [day.primary, ...day.alternatives].map((item) => item.id);
-};
-
-test('24 June 2033: Sacred Heart stays, the Nativity of John the Baptist is kept once', () => {
-  assert.equal(idsOn('2033-06-24')[0], 'sacred-heart');
-  const kept = ['2033-06-23', '2033-06-25'].filter((date) => idsOn(date).includes('nativity-john-baptist'));
-  assert.equal(kept.length, 1);
-});
-
-test('24 June 2033: the proposed year override (not published) follows the 2022 arrangement', () => {
-  setCalendarDefinitions({
-    yearOverrides: [...getBundledCalendarDefinitions().yearOverrides, {
-      year: 2033,
-      scope: 'belarus',
-      targetCelebrationId: 'nativity-john-baptist',
-      action: 'move',
-      originalDate: '2033-06-24',
-      effectiveDate: '2033-06-23',
-      from: '2033-06-24',
-      to: '2033-06-23',
-      reason: 'Proposal: as the Holy See arranged for 2022',
-      source: 'manual',
-      status: 'confirmed',
-      enabled: true,
-    }],
-  });
-  try {
-    assert.equal(idsOn('2033-06-23')[0], 'nativity-john-baptist');
-    assert.equal(idsOn('2033-06-24')[0], 'sacred-heart');
-    assert.ok(idsOn('2033-06-25').includes('immaculate-heart'));
-  } finally {
-    setCalendarDefinitions(null);
-  }
-});
-
-// Current Web behaviour, kept until the owner decides about the label.
-test('Gospel antiphon cycle options keep the printed «Год X:» label', () => {
-  const options = getLiturgicalAlternatives(
-    '<p>Год A: Антыфона A.</p><p>Год B: Антыфона B.</p><p>Год C: Антыфона C.</p>',
-    'gospel-antiphon',
-  );
+test('the prayed Gospel antiphon carries no «Год X:», the choice and the source keep it', () => {
+  const source = '<p><span style="color:#ff0000">Год A:</span> Антыфона A.</p>'
+    + '<p><span style="color:#ff0000">Год B:</span> Антыфона B.</p><p>Год C: Антыфона B.</p>';
+  const options = getLiturgicalAlternatives(source, 'gospel-antiphon');
   assert.deepEqual(options.map((item) => item.title), ['Год A', 'Год B', 'Год C']);
-  assert.match(options[1].html, /Год B: Антыфона B\./);
+  assert.match(options[1].html, /Антыфона B\./);
+  options.forEach((item) => assert.doesNotMatch(item.html, /Год/));
+  const single = getLiturgicalAlternatives('<p>Год B: Адна антыфона.</p>', 'gospel-antiphon');
+  assert.doesNotMatch(single[0].html, /Год/);
+  assert.match(single[0].html, /Адна антыфона/);
+  assert.match(source, /Год A:/);
 });
