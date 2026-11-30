@@ -262,6 +262,12 @@ export function buildOrdoDayOptions({ resolved, daysResult, context, date, dioce
     }
 
     if (option.kind === 'dynamic' || option.feastCode) {
+      // The Common of the Blessed Virgin Mary belongs to the Immaculate Heart
+      // even when the published calendar definition carries no `templates`
+      // (same fallback as the app, liturgical_content_service.dart).
+      if (option.id === 'immaculate-heart' && !option.templates?.length) {
+        option = { ...option, templates: ['blessed-virgin-mary'], defaultTemplate: option.defaultTemplate || 'blessed-virgin-mary' };
+      }
       let docs = dynamicDocuments(option, daysResult);
       // Ash Wednesday, Palm Sunday, Easter, Pentecost ARE the temporal day:
       // without a dynamic document the period document carries the Office.
