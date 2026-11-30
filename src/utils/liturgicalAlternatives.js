@@ -118,7 +118,9 @@ function structuredAlternatives(root) {
 const GOSPEL_CYCLE_LABEL = /^\s*(?:(?:<[^>]+>)|&nbsp;|\s)*Год(?:(?:<[^>]+>)|&nbsp;|\s)+[АAВBСC](?:(?:<[^>]+>)|&nbsp;|\s)*:(?:(?:<\/[^>]+>)|&nbsp;|\s)*/iu;
 
 function removeGospelCycleLabel(line) {
-  const stripped = line.replace(GOSPEL_CYCLE_LABEL, '').trim();
+  // The rewritten line is stored as characters, as the app's parser does.
+  const stripped = line.replace(GOSPEL_CYCLE_LABEL, '').trim()
+    .replace(/&ndash;/gu, '–').replace(/&mdash;/gu, '—').replace(/&rsquo;/gu, '’');
   return textOf(stripped) ? stripped : textOf(line).replace(GOSPEL_CYCLE_MARKER, '').trim();
 }
 
