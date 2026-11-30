@@ -1,0 +1,85 @@
+name: Liturgy guard
+
+# Contract: ibreviarybyapp docs/liturgical-parity.md. Offline — no Firebase, no secrets.
+on:
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '47 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: liturgy-guard-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  full-suite:
+    # The whole suite takes under a minute; no hand-picked list to forget.
+    name: Full web test suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run icons:generate
+      - run: npm test
+
+  changes:
+    name: Liturgy files changed?
+    runs-on: ubuntu-latest
+    outputs:
+      liturgy: ${{ steps.diff.outputs.liturgy }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        run: |
+          if [ "${{ github.event_name }}" != pull_request ]; then
+            echo liturgy=true >> "$GITHUB_OUTPUT"
+          elif git diff --name-only "origin/${{ github.base_ref }}...HEAD" \
+              | grep -qE '^(src/(utils|constants|data|services|stores)/|scripts/(ordo|liturgy|content|lectionary|lib)/|patchs/)'; then
+            echo liturgy=true >> "$GITHUB_OUTPUT"
+          else
+            echo liturgy=false >> "$GITHUB_OUTPUT"
+          fi
+
+  parity-with-flutter-main:
+    # A red result means the change behaves differently from the app: port it,
+    # or record the accepted difference in the app's known_differences.json.
+    name: Parity with Flutter main
+    needs: changes
+    if: needs.changes.outputs.liturgy == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: web
+          fetch-depth: 0
+      - uses: actions/checkout@v4
+        with:
+          repository: senddownrain/ibreviarybyapp
+          ref: main
+          path: app
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+        working-directory: web
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.41.4'
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+        working-directory: app
+      - run: node scripts/parity/run.mjs --web ../web --allow-unmerged-web
+        working-directory: app
