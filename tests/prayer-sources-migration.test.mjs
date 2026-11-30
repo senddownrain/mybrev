@@ -49,7 +49,8 @@ test('moves identical localized source notes into one source field', () => {
   }]);
   assert.equal(plan.changes.length, 1);
   assert.deepEqual(plan.changes[0].updates, {
-    source: 'Бог добры',
+    // Owner-approved canonical name of this book.
+    source: '«Бог Добры» (Пінск, 2022)',
     textVersions: { be: 'Тэкст.', ru: 'Текст.' },
   });
   assert.deepEqual(plan.ambiguous, []);

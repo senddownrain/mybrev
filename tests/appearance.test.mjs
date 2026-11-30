@@ -60,7 +60,10 @@ test('first paint, saved theme, runtime status bar and PWA manifest agree', () =
           const theme = resolveTheme(loadThemePreference(storage), systemDark);
           let themeColor = html.match(/name="theme-color" content="([^"]+)"/)[1];
           const dataset = {};
-          runInNewContext(html.match(/<script>([\s\S]*?)<\/script>/)[1], {
+          // The first inline script may be the load recovery; take the theme one.
+          const themeScript = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]
+            .map((match) => match[1]).find((source) => source.includes('themePreference'));
+          runInNewContext(themeScript, {
             localStorage: storage,
             matchMedia: () => ({ matches: systemDark }),
             document: {
