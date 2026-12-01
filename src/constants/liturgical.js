@@ -38,6 +38,9 @@ export const RANK_LABEL_MAP = Object.freeze({
   solemnity: 'Урачыстасць',
   feast: 'Свята',
   memorial: 'Успамін',
+  // Display-only aliases for the commemoration status in legacy metadata.
+  commemoration: 'Неабавязковы ўспамін',
+  commemoratio: 'Неабавязковы ўспамін',
 });
 
 /** @deprecated Новы код павінен выкарыстоўваць RANK_LABEL_MAP. */
