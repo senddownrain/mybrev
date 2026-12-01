@@ -32,6 +32,8 @@ const sourceHtml = (date) => fs.readFileSync(new URL(`../docs/sources/issue-216/
 // runtime alternatives parser or the assembled document's nonempty value.
 const lines = reviewed.value.split(/<br\s*\/?>/iu);
 const cycleLine = (cycle) => lines.find((line) => plain(line).startsWith(`Год ${cycle === 'A' ? 'А' : cycle}:`));
+// The prayed antiphon carries no «Год X:».
+const body = (cycle) => plain(cycleLine(cycle)).replace(/^Год [AАBВCС]:\s*/u, '');
 
 test('reviewed Belarusian ABC field is verbatim from two independently dated source pages', () => {
   for (const date of ['2022-12-18', '2024-12-22']) {
@@ -57,8 +59,8 @@ for (const [date, cycle, document] of cases) {
       if (document === 'advent-w4-d1') {
         assert.equal(origin.cycle, cycle);
         assert.equal(origin.edition, reviewed.source.file);
-        assert.equal(plain(day.laudesAntBen), `${plain(lines[0])} ${plain(cycleLine(cycle))}`);
-        for (const other of ['A', 'B', 'C'].filter((c) => c !== cycle)) assert.ok(!day.laudesAntBen.includes(cycleLine(other).trim()));
+        assert.equal(plain(day.laudesAntBen), `${plain(lines[0])} ${body(cycle)}`);
+        for (const other of ['A', 'B', 'C'].filter((c) => c !== cycle && body(c) !== body(cycle))) assert.ok(!plain(day.laudesAntBen).includes(body(other)));
         assert.notEqual(plain(day.laudesAntBen), plain(source.daysById.get(`advent-${date.slice(-2)}-12`).laudesAntBen));
       } else {
         assert.equal(day.laudesAntBen, source.daysById.get(document).laudesAntBen);
@@ -87,14 +89,14 @@ test('24 December uses its verified complete Lauds; the psalm texts stay Sunday 
 test('cycle selection handles Latin/Cyrillic labels, <br> and separate paragraphs, and A is reachable', () => {
   for (const cycle of ['A', 'B', 'C']) {
     const selected = selectAdventBenedictus(reviewed.value, cycle);
-    assert.equal(plain(selected), `${plain(lines[0])} ${plain(cycleLine(cycle))}`);
+    assert.equal(plain(selected), `${plain(lines[0])} ${body(cycle)}`);
     const paragraphs = reviewed.value.replace(/<br\s*\/?>/giu, '</p><p>')
       .replace('Год B:', 'Год В:').replace('Год C:', 'Год С:').replace('Год А:', 'Год A:');
-    assert.ok(plain(selectAdventBenedictus(paragraphs, cycle)).endsWith(plain(cycleLine(cycle)).replace(/^Год [АBC]:/, `Год ${cycle === 'B' ? 'В' : cycle === 'C' ? 'С' : 'A'}:`)));
+    assert.ok(plain(selectAdventBenedictus(paragraphs, cycle)).endsWith(body(cycle)));
   }
   const c = contentFor(source, '2022-12-18');
   assert.equal(c.resolved.readingCycle.sunday, 'A');
-  assert.equal(plain(c.dayOptions[0].day.laudesAntBen), `${plain(lines[0])} ${plain(cycleLine('A'))}`);
+  assert.equal(plain(c.dayOptions[0].day.laudesAntBen), `${plain(lines[0])} ${body('A')}`);
 });
 
 test('future editions win; missing or ambiguous variants do not silently fall back', () => {

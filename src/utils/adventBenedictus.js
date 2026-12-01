@@ -12,8 +12,11 @@ export function selectAdventBenedictus(html, cycle) {
   const options = getLiturgicalAlternatives(html, 'gospel-antiphon')
     .filter((option) => CYCLES[option.title.match(/^Год ([AАBВCС])(?: · \d+)?$/u)?.[1]] === cycle);
   if (options.length !== 1) return '';
-  const text = parse(options[0].html).text.replace(/\s+/g, ' ');
-  return /Год [AАBВCС]:\s*\S/u.test(text) ? options[0].html : '';
+  // The option no longer carries its label: check in the source that the label
+  // of this cycle is followed by an antiphon, not by nothing or the next year.
+  const source = parse(String(html || '')).text.replace(/\s+/g, ' ');
+  const letters = Object.keys(CYCLES).filter((key) => CYCLES[key] === cycle).join('');
+  return new RegExp(`Год [${letters}]:\\s*(?!Год [AАBВCС]:)\\S`, 'u').test(source) ? options[0].html : '';
 }
 
 /** Bridge only the verified legacy value. Preserve any later editorial edition. */
