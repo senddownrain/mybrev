@@ -39,9 +39,10 @@ export function decoratePsalmody(root, { mode = 'left-break', dimmedSide = null,
     const markers = [...p.querySelectorAll('.psalm-marker')].reverse();
     for (const marker of markers) {
       const range = root.ownerDocument.createRange();
-      // Default: break AFTER both † and * (as the user's mode requests).
-      // The marked † introduces the continuation and stays with its first word.
+      // Mode 1 breaks at ordinary † and *. Mode 2 breaks only at *.
+      // A continuation † never terminates its line.
       if (marker.classList.contains('psalm-opening-flexa')) continue;
+      if (mode === 'left-break-indent' && marker.textContent.trim() !== '*') continue;
       range.setStartAfter(marker);
       range.setEnd(p, p.childNodes.length);
       if (!range.toString().trim()) continue;
