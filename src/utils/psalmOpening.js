@@ -81,7 +81,7 @@ function placeOpeningDagger(paragraph, cadence) {
   paragraph.setAttribute('data-psalm-strophe', '');
 }
 
-/** Keep a fully echoed opening verse and omit an echoed first hemistich. */
+/** Keep the full psalm and mark where reading can resume. */
 export function formatPsalmOpening(psalmHtml, selectedAntiphonHtml) {
   const antiphon = normalizeWords(liturgicalText(selectedAntiphonHtml).replace(antiphonLabel, ''));
   if (!antiphon) return psalmHtml;
@@ -89,7 +89,7 @@ export function formatPsalmOpening(psalmHtml, selectedAntiphonHtml) {
   const root = parse(String(psalmHtml || ''));
   const paragraph = root.querySelectorAll('p[data-psalm-strophe]').find(isPsalmParagraph);
   const cadence = paragraph?.querySelector('.psalm-marker');
-  if (!cadence) return psalmHtml;
+  if (!cadence || root.querySelector('.psalm-opening-flexa')) return psalmHtml;
 
   const firstHalf = normalizeWords(precedingText(paragraph, cadence));
   if (!firstHalf) return psalmHtml;
@@ -114,15 +114,23 @@ export function formatPsalmOpening(psalmHtml, selectedAntiphonHtml) {
   if (antiphon !== firstHalf) return psalmHtml;
   if (splitHalf) {
     placeOpeningDagger(next);
-    paragraph.remove();
   } else {
     if (opening === firstHalf) return psalmHtml;
-    // Keep the markup of the continuation, including the cadence wrapper.
-    for (let node = cadence; node !== paragraph; node = node.parentNode) {
-      const siblings = node.parentNode.childNodes;
-      siblings.slice(0, siblings.indexOf(node)).forEach((sibling) => sibling.remove());
+    // Keep the original cadence († or *) and all echoed words. Reuse an
+    // adjacent source continuation dagger, or insert a distinct one.
+    let marker = paragraph.querySelectorAll('.psalm-marker').slice(1)
+      .find((other) => other.text.trim() === '†'
+        && normalizeWords(precedingText(paragraph, other)) === firstHalf);
+    if (!marker) {
+      cadence.insertAdjacentHTML('afterend', ' <span class="psalm-marker">†</span>');
+      marker = paragraph.querySelectorAll('.psalm-marker')[1];
     }
-    placeOpeningDagger(paragraph, cadence);
+    marker.classList.add('psalm-opening-flexa');
+    for (let node = marker; node !== paragraph; node = node.parentNode) {
+      const siblings = node.parentNode.childNodes;
+      if (trimLeadingSpace(siblings.slice(siblings.indexOf(node) + 1))) break;
+    }
+    marker.insertAdjacentHTML('afterend', '&nbsp;');
   }
   return root.innerHTML;
 }
