@@ -51,6 +51,7 @@ import { computed, getCurrentInstance, nextTick, ref, watch } from 'vue';
 import { formatIntercessions, getLiturgicalAlternatives } from '@/utils/liturgicalAlternatives';
 import { markAntiphonLabel } from '@/utils/liturgicalHtml';
 import { formatPsalmOpening, addOpeningAntiphonFlexa } from '@/utils/psalmOpening';
+import { keepCadenceWithWord } from '@/utils/psalmodyDisplay';
 import { expandOfficeResponsoryRepeats } from '@/utils/officeResponsoryRepeats';
 import { formatOfficeCollectConclusion } from '@/utils/officeCollectConclusion';
 
@@ -95,6 +96,11 @@ const displayedHtml = computed(() => {
   // Only the opening antiphon directly before its psalm gets †.
   if (props.followingPsalmHtml && formatPsalmOpening(props.followingPsalmHtml, html) !== props.followingPsalmHtml) {
     formatted = addOpeningAntiphonFlexa(formatted);
+  }
+  if (props.highlightAntiphonLabel) {
+    const root = document.createElement('div');
+    root.innerHTML = formatted;
+    formatted = keepCadenceWithWord(root).innerHTML;
   }
   return formatted;
 });

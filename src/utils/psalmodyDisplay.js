@@ -35,6 +35,19 @@ export function decoratePsalmody(root, { mode = 'left-break', dimmedSide = null,
       return;
     }
 
+    if (mode === 'left-break-indent') {
+      // Ignore residual legacy breaks immediately after ordinary or
+      // continuation daggers, even across nested inline elements.
+      for (const br of p.querySelectorAll('br')) {
+        const before = root.ownerDocument.createRange();
+        before.selectNodeContents(p);
+        before.setEndBefore(br);
+        if (before.toString().trimEnd().endsWith('†')) {
+          br.replaceWith(root.ownerDocument.createTextNode(' '));
+        }
+      }
+    }
+
     // Work backwards so Range boundaries remain valid even for nested spans.
     const markers = [...p.querySelectorAll('.psalm-marker')].reverse();
     for (const marker of markers) {
@@ -54,5 +67,63 @@ export function decoratePsalmody(root, { mode = 'left-break', dimmedSide = null,
       p.append(continuation);
     }
   });
+  keepCadenceWithWord(root);
+  return root;
+}
+
+/** Render-only, across inline styling boundaries; never join across a line. */
+export function cadenceBindingEdits(plain, continuationOffsets = new Set()) {
+  const edits = new Map();
+  for (const match of plain.matchAll(/\S[ \t\u00a0]+[*†]/gu)) {
+    const marker = match.index + match[0].length - 1;
+    if (continuationOffsets.has(marker)) continue;
+    edits.set(match.index + 1, '\u00a0');
+    for (let i = match.index + 2; i < marker; i++) edits.set(i, '');
+    edits.set(marker, '\u2060' + plain[marker]);
+  }
+  for (const match of plain.matchAll(/†[ \t\u00a0]+(?=\S)/gu)) {
+    if (!continuationOffsets.has(match.index)) continue;
+    edits.set(match.index + 1, '\u2060\u00a0\u2060');
+    for (let i = match.index + 2; i < match.index + match[0].length; i++) edits.set(i, '');
+  }
+  return edits;
+}
+
+export function keepCadenceWithWord(root) {
+  const run = [];
+  const flush = () => {
+    if (!run.length) return;
+    let plain = '';
+    const offsets = new Set();
+    for (const node of run) {
+      if (node.parentElement?.closest('.psalm-opening-flexa')) {
+        const i = node.data.indexOf('†');
+        if (i >= 0) offsets.add(plain.length + i);
+      }
+      plain += node.data;
+    }
+    const edits = cadenceBindingEdits(plain, offsets);
+    let offset = 0;
+    for (const node of run) {
+      const original = node.data;
+      let result = '';
+      for (let i = 0; i < original.length; i++) result += edits.get(offset + i) ?? original[i];
+      node.data = result;
+      offset += original.length;
+    }
+    run.length = 0;
+  };
+  const walk = (node) => {
+    if (node.nodeType === 3) {
+      run.push(node);
+      return;
+    }
+    const boundary = node.nodeType === 1 && (node.matches('p, div, br, hr, li, h1, h2, h3, h4, h5, h6, .psalm-continuation'));
+    if (boundary) flush();
+    for (const child of node.childNodes) walk(child);
+    if (boundary) flush();
+  };
+  walk(root);
+  flush();
   return root;
 }
