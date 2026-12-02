@@ -47,73 +47,58 @@ jobs:
           umask 077
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-catalog-credentials.json"
           echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/firebase-catalog-credentials.json" >> "$GITHUB_ENV"
-      - name: Update the existing canonicalCatalog source
+      - name: Record and validate the existing Callable configuration
         run: |
-          set -euo pipefail
-          (
-            cd reports/access-sets-v2-s4/callable-source
-            zip -q -r "$RUNNER_TEMP/canonical-catalog.zip" . -x 'node_modules/*' 'firebase-debug*.log'
-          )
-          node --input-type=module <<'JS'
-          import { readFile } from 'node:fs/promises';
+          cat > "$RUNNER_TEMP/verify-catalog.mjs" <<'JS'
+          import { readFile, writeFile } from 'node:fs/promises';
           import { createRequire } from 'node:module';
           import { resolve } from 'node:path';
-          import { setTimeout } from 'node:timers/promises';
+          import { createHash } from 'node:crypto';
           const packageFile = resolve('reports/access-sets-v2-s4/callable-source/package.json');
           const { GoogleAuth } = createRequire(packageFile)('google-auth-library');
           const auth = new GoogleAuth({ scopes: ['https://www.googleapis.com/auth/cloud-platform'] });
           const client = await auth.getClient();
-          const base = 'https://cloudfunctions.googleapis.com/v2/';
-          const location = 'projects/ibreviaryby/locations/europe-west1';
-          const name = location + '/functions/canonicalCatalog';
-          const runtimeAccount = 'mybrev-catalog-writer@ibreviaryby.iam.gserviceaccount.com';
-          async function request(url, options = {}) {
-            try {
-              return (await client.request({ url: base + url, timeout: 60000, ...options })).data;
-            } catch (error) {
-              const reason = error.response?.data?.error;
-              const message = (reason?.message ?? error.code ?? 'Request failed').toString().replace(/https?:\/\/[^\s]+/g, '[URL]');
-              throw new Error((reason?.status ?? error.response?.status ?? 'Cloud Functions') + ' ' + message);
+          const account = (await auth.getCredentials()).client_email;
+          console.log('Deploy credential identity digest ' + createHash('sha256').update(account).digest('hex'));
+          const url = 'https://cloudfunctions.googleapis.com/v2/projects/ibreviaryby/locations/europe-west1/functions/canonicalCatalog';
+          let fn;
+          try {
+            ({ data: fn } = await client.request({ url, timeout: 60000 }));
+          } catch (error) {
+            const reason = error.response?.data?.error;
+            throw new Error(reason?.message ?? error.code ?? 'Cloud Functions metadata request failed');
+          }
+          const {serviceConfig: service, buildConfig: build} = fn;
+          const config = {
+            runtime: build.runtime, entryPoint: build.entryPoint, environment: fn.environment,
+            serviceAccountEmail: service.serviceAccountEmail, timeoutSeconds: service.timeoutSeconds,
+            minInstanceCount: service.minInstanceCount ?? 0, maxInstanceCount: service.maxInstanceCount,
+            concurrency: service.maxInstanceRequestConcurrency, availableMemory: service.availableMemory,
+            availableCpu: service.availableCpu, ingressSettings: service.ingressSettings,
+          };
+          if (config.environment !== 'GEN_2' || config.runtime !== 'nodejs22' || config.entryPoint !== 'canonicalCatalog'
+            || config.serviceAccountEmail !== 'mybrev-catalog-writer@ibreviaryby.iam.gserviceaccount.com'
+            || config.timeoutSeconds !== 60 || config.minInstanceCount !== 0 || config.maxInstanceCount !== 2
+            || config.concurrency !== 1) throw new Error('Production Callable configuration differs from the release contract: ' + JSON.stringify(config));
+          const snapshot = { state: fn.state, revision: service.revision, updateTime: fn.updateTime, config };
+          const path = process.env.RUNNER_TEMP + '/catalog-before.json';
+          if (process.argv[2] === 'before') {
+            console.log('Before ' + JSON.stringify(snapshot));
+            await writeFile(path, JSON.stringify(snapshot), {mode: 0o600});
+          } else {
+            const before = JSON.parse(await readFile(path, 'utf8'));
+            console.log('After ' + JSON.stringify(snapshot));
+            if (snapshot.state !== 'ACTIVE' || snapshot.revision === before.revision
+              || JSON.stringify(snapshot.config) !== JSON.stringify(before.config)) {
+              throw new Error('Could not verify an active new revision with identical runtime settings');
             }
           }
-          const check = (fn) => {
-            if (fn.name !== name || fn.environment !== 'GEN_2'
-              || fn.serviceConfig?.serviceAccountEmail !== runtimeAccount
-              || fn.buildConfig?.runtime !== 'nodejs22'
-              || fn.buildConfig?.entryPoint !== 'canonicalCatalog') throw new Error('Production Callable configuration mismatch');
-          };
-          const before = await request(name);
-          check(before);
-          const source = await request(location + '/functions:generateUploadUrl', {
-            method: 'POST', data: { environment: 'GEN_2' },
-          });
-          const upload = await fetch(source.uploadUrl, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/zip' },
-            body: await readFile(process.env.RUNNER_TEMP + '/canonical-catalog.zip'),
-            signal: AbortSignal.timeout(60000),
-          });
-          if (!upload.ok) throw new Error('Source upload failed with HTTP ' + upload.status);
-          let operation = await request(name + '?updateMask=buildConfig.source', {
-            method: 'PATCH', data: { name, buildConfig: { source: { storageSource: source.storageSource } } },
-          });
-          console.log('Source update started for canonicalCatalog in europe-west1.');
-          for (let attempt = 0; !operation.done && attempt < 75; attempt++) {
-            await setTimeout(10000);
-            operation = await request(operation.name);
-          }
-          if (operation.error) {
-            const message = operation.error.message?.replace(/https?:\/\/[^\s]+/g, '[URL]') ?? '';
-            throw new Error('Function update failed (' + operation.error.code + ') ' + message);
-          }
-          if (!operation.done) throw new Error('Function update is still running.');
-          const after = await request(name);
-          check(after);
-          if (after.state !== 'ACTIVE' || after.serviceConfig.revision === before.serviceConfig.revision) {
-            throw new Error('Could not verify the new active Callable revision.');
-          }
-          console.log('Active revision ' + after.serviceConfig.revision);
           JS
+          node "$RUNNER_TEMP/verify-catalog.mjs" before
+      - name: Deploy canonicalCatalog only
+        run: npx --yes firebase-tools@15.28.1 deploy --config firebase.s4-catalog.json --project ibreviaryby --only functions:s4-catalog:canonicalCatalog --non-interactive
+      - name: Verify the new active Callable revision
+        run: node "$RUNNER_TEMP/verify-catalog.mjs" after
       - name: Check that the live Callable rejects unauthenticated requests
         run: |
           set -euo pipefail
