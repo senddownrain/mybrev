@@ -354,7 +354,8 @@ import { validateCategory } from '@/utils/validators';
 import CategoryIcon from '@/components/prayers/CategoryIcon.vue';
 import CategoryIconPicker from '@/components/prayers/CategoryIconPicker.vue';
 import { DEFAULT_CATEGORY_ICON_KEY, displayCategoryIconKey, normalizeCategoryIconKey, suggestCategoryIconKey } from '@/constants/prayerCategoryIcons';
-import { firestoreErrorMessage } from '@/utils/firestoreErrors.mjs';
+import { ADMIN_TAG_SAVE_DEADLINE } from '@/utils/adminCatalogDeadline.mjs';
+import { firestoreErrorCode, firestoreErrorMessage } from '@/utils/firestoreErrors.mjs';
 import { previewPrayerTagChange, savePrayerTagChange, verifyPrayerTagChange } from '@/services/prayerStorageService';
 import { createPrayerCategory, updatePrayerCategory, deletePrayerCategory, restoreDefaultPrayerCategories } from '@/services/prayerCategoryService';
 import { matchesPrayerAccessFilter, prayerAccessFilters, prayerAccessLabel, storedPrayerAccess } from '@/utils/prayerAccessPresentation.mjs';
@@ -649,13 +650,14 @@ function tagErrorMessage(error) {
     case 'prayer-tag-access-change': return 'Змена закранае доступ да малітваў. Спачатку змяніце залежныя катэгорыі.';
     case 'prayer-tag-staged-catalog': return 'Ідзе пераход каталога. Паспрабуйце пасля яго завяршэння.';
     case 'content-transaction-too-large': return 'Занадта шмат звязаных запісаў для адной аперацыі.';
-    default: return firestoreErrorMessage(error);
+    default: return firestoreErrorMessage({
+      code: firestoreErrorCode(error).replace(/^functions\//, ''), message: error?.message,
+    });
   }
 }
 
 const reloadNotice = 'Змены захаваны. Не ўдалося абнавіць спіс. Праверце злучэнне і паўтарыце праверку.';
 const settlingNotice = 'Сервер яшчэ можа заканчваць захаванне. Пачакайце хвіліну і паўтарыце праверку.';
-const saveSettlementWindow = 85_000;
 const unconfirmedNotice = 'Вынік захавання не пацверджаны. Праверце стан на серверы перад наступнай зменай.';
 
 async function refreshTags(owner, version, visibility) {
@@ -677,6 +679,7 @@ async function recoverTagChange() {
   if (tagOperation.value || !tagRecovery.value || !session.value) return;
   const owner = session.value;
   const recovery = tagRecovery.value;
+  if (recovery.waiting && Date.now() < recovery.retryAfter) return;
   tagOperation.value = { type: 'recovery' };
   try {
     let version = recovery.version;
@@ -688,7 +691,7 @@ async function recoverTagChange() {
         // A timed-out write may still be running. Never start a new mutation
         // while the prior request can still commit against the same version.
         if (Date.now() < recovery.retryAfter) {
-          tagRecovery.value = { ...recovery, message: settlingNotice };
+          tagRecovery.value = { ...recovery, waiting: true, message: settlingNotice };
           return;
         }
       }
@@ -704,7 +707,7 @@ async function recoverTagChange() {
 async function handleTagFailure(error, owner, preview, startedAt, visibility) {
   if (owner !== session.value || clearOnAccessError(error, owner)) return;
   if (error?.message === 'tag-save-unconfirmed') {
-    tagRecovery.value = { preview, visibility, retryAfter: startedAt + saveSettlementWindow, message: unconfirmedNotice };
+    tagRecovery.value = { preview, visibility, retryAfter: startedAt + ADMIN_TAG_SAVE_DEADLINE, message: unconfirmedNotice };
     notifyError(unconfirmedNotice);
   } else {
     if (error?.message === 'content-snapshot-drift') await refreshTags(owner);
@@ -839,6 +842,13 @@ function pluralize(count, one, few, many) {
 .state-panel--error strong { color: rgb(var(--v-theme-error)); }
 .empty-icon { width: 54px; height: 54px; margin-bottom: 4px; font-size: 1.55rem; }
 .tag-actions :deep(.v-label) { font-size: .75rem; }
+.tag-actions :deep(.v-selection-control:not(.v-selection-control--disabled):not(.v-selection-control--dirty) .v-switch__track) {
+  background: var(--nav-muted);
+  opacity: .8;
+}
+.tag-actions :deep(.v-selection-control:not(.v-selection-control--disabled):not(.v-selection-control--dirty) .v-switch__thumb) {
+  background: var(--nav-on-surface);
+}
 .tag-actions :deep([aria-disabled="true"]), .workspace-toolbar--tags :deep([aria-disabled="true"]) { cursor: not-allowed; }
 .tag-detail, .tag-save-status { min-block-size: 1.5em; line-height: 1.5; }
 .tag-main .tag-save-status { color: var(--nav-on-surface); }

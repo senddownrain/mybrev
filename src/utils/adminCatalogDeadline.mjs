@@ -1,3 +1,5 @@
+export const ADMIN_TAG_SAVE_DEADLINE = 85_000;
+
 export async function withAdminCatalogDeadline(operation, timeout) {
   let timer;
   try {

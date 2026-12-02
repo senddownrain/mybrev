@@ -57,7 +57,7 @@ catalogSmoke: try {
         if (file.endsWith('/src/plugins/firebase.js')) return 'export const firebaseApp = null; export const db = null; export const firestoreCacheRecovery = {};';
         if (file.endsWith('/src/stores/auth.js')) return "import { reactive } from 'vue'; export const authFixture = reactive({ isAdmin: false, init: async () => {} }); export const useAuthStore = () => authFixture;";
         if (file.endsWith('/src/services/prayerStorageService.js')) return source.replace(
-          /export async function readAdminPrayerContent\(\) \{[\s\S]*?\n\}/,
+          /export async function readAdminPrayerContent\([^\n]*\) \{[\s\S]*?\n\}/,
           'export async function readAdminPrayerContent() { return window.catalogHarness.adminContent(); }',
         );
         if (file.endsWith('/src/components/admin/accessSets/client.js')) return "export const createAccessAdminClient = () => ({list: async () => ({rows: window.catalogHarness.sets})});";

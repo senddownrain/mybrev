@@ -110,12 +110,13 @@ server.middlewares.use('/__admin_catalog_refresh', async (_req, res) => {
  res.end(JSON.stringify({ error: step?.before }));
 });
 server.middlewares.use((req,res,next)=>{if(!req.url.startsWith('/__category_ui'))return next();res.setHeader('Content-Type','text/html');res.end('<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="app"></div><script type="module" src="/tests/ui/prayer-categories-harness.mjs"></script></body></html>');});},
- async transform(source,id){const file=id.replaceAll('\\','/').split('?')[0];
-  const sourcePath = file.slice(file.lastIndexOf('/src/') + 1);
-  const baselineSource = baselineRoot && [
+ async load(id) {
+  const relative = id.slice(id.lastIndexOf('/src/') + 1);
+  if (baselineRoot && [
     'src/views/admin/PrayerCategories.vue', 'src/composables/useAdminPrayerCatalog.js', 'src/services/prayerStorageService.js',
-  ].includes(sourcePath) ? await readFile(join(baselineRoot, sourcePath), 'utf8') : null;
-  source = baselineSource ?? source;
+  ].includes(relative)) return readFile(join(baselineRoot, relative), 'utf8');
+ },
+ transform(source,id){const file=id.replaceAll('\\','/').split('?')[0];
   if(file.endsWith('/src/plugins/firebase.js'))return firebaseModule;
   if (visibilityOnly && file.endsWith('/src/services/prayerStorageService.js')) {
     return source.replace('export async function readAdminPrayerContent(', 'async function readAdminContentFixture(') + `
@@ -147,7 +148,6 @@ server.middlewares.use((req,res,next)=>{if(!req.url.startsWith('/__category_ui')
    .replace("return { app, db: initializeFirestore(app, { localCache: memoryLocalCache() }) };",`const db=initializeFirestore(app,{localCache:memoryLocalCache()});connectFirestoreEmulator(db,'${firestoreHost.split(':')[0]}',${firestoreHost.split(':')[1]});return {app,db};`)
    .replace('initializeAuth(priestFirebase.app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence] })','testAuth(initializeAuth(priestFirebase.app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence] }))')
    .replace('initializeAuth(priestEditorFirebase.app, { persistence: inMemoryPersistence })','testAuth(initializeAuth(priestEditorFirebase.app, { persistence: inMemoryPersistence }))');
-  return baselineSource;
  }}]});
 await server.listen();
 await server.waitForRequestsIdle();
@@ -184,6 +184,9 @@ async function checkVisibility() {
   top: el.getBoundingClientRect().top + window.scrollY,
   opacity: getComputedStyle(el.closest('.v-selection-control')).opacity,
  }));
+ const otherValues = () => page.locator('.tag-item input').evaluateAll((inputs, label) =>
+  inputs.filter(input => input.getAttribute('aria-label') !== label)
+   .map(input => [input.getAttribute('aria-label'), input.checked]), 'Паказваць у фільтрах: ' + tag);
  const readMembers = async () => {
   const snapshot = await Promise.all(['prayers','prayerCategories','protectedPrayers','protectedCategories','priestProtectedPrayers','priestProtectedCategories'].map(path => db.collection(path).get()));
   return snapshot.map(collection => collection.docs.map(entry => {
@@ -216,9 +219,10 @@ async function checkVisibility() {
    await page.setViewportSize({ width, height });
    await page.evaluate(value => { window.__categoryUi.settings.themePreference = value; }, theme);
    await page.locator('.v-theme--' + theme).first().waitFor();
+   await page.evaluate(top => window.scrollTo(0, top), width === 390 ? 310 : 0);
    await target.scrollIntoViewIfNeeded();
    const before = await target.isChecked();
-   const otherBefore = await other.isChecked();
+   const otherBefore = await otherValues();
    const position = await geometry();
    const scroll = await page.evaluate(() => window.scrollY);
    const name = `${width}-${theme}`;
@@ -234,10 +238,7 @@ async function checkVisibility() {
    assert.equal(await other.getAttribute('aria-disabled'), 'true');
    assert.deepEqual(await geometry(), position);
    assert.equal(await edit.getAttribute('aria-disabled'), 'true');
-   await page.evaluate(() => {
-    const buttons = [...document.querySelectorAll('.tag-item input')];
-    buttons[1].focus({ preventScroll: true });
-   });
+   await other.evaluate(el => el.focus({ preventScroll: true }));
    await page.keyboard.press('Space'); // keyboard must respect the same serialization guard
    await edit.dispatchEvent('click');
    assert.equal(await page.getByRole('dialog').count(), 0);
@@ -245,11 +246,11 @@ async function checkVisibility() {
    const reloadRequest = await reloadStarted;
    const reloadStart = performance.now();
    assert.equal(await row.count(), 1, 'reload keeps the existing tag DOM');
-   assert.equal(await other.isChecked(), otherBefore);
+   assert.deepEqual(await otherValues(), otherBefore);
    await reloadRequest.response();
    await open();
    assert.equal(await target.isChecked(), !before);
-   assert.equal(await other.isChecked(), otherBefore);
+   assert.deepEqual(await otherValues(), otherBefore);
    assert.equal(await selectedTab.getAttribute('aria-selected'), 'true');
    assert.equal(await search.inputValue(), tag);
    assert.ok(Math.abs((await page.evaluate(() => window.scrollY)) - scroll) <= 2);
@@ -300,11 +301,22 @@ async function checkVisibility() {
  await open();
  assert.equal(await target.isChecked(), !unchanged);
 
- scenario = { preview: { before: 'permission-denied' } };
+ scenario = { reload: { delay: 26_000 } };
+ await target.click();
+ await recovery.waitFor({ timeout: 32_000 });
+ assert.equal(await target.isChecked(), unchanged, 'successful receipt survives a reload deadline');
+ scenario = {};
+ await recovery.click();
+ await open();
+ assert.equal(await target.isChecked(), unchanged);
+
+ const admin = db.doc('admins/' + primaryUid);
+ await admin.delete();
  await target.click();
  await page.locator('.tag-list').waitFor({ state: 'hidden' });
  assert.equal(await page.locator('.tag-item').count(), 0);
  await page.evaluate(() => { window.__categoryUi.auth.isAdmin = false; });
+ await admin.set({ priestAccess: true });
  scenario = {};
  await page.evaluate(() => { window.__categoryUi.auth.isAdmin = true; });
  await target.waitFor();
@@ -317,7 +329,7 @@ async function checkVisibility() {
  assert.equal(await page.locator('.tag-item').count(), 0, 'late calls cannot restore protected rows');
  assert.deepEqual(await readMembers(), members);
  assert.deepEqual(failures, []);
- await writeFile(`${evidence}/results.json`, JSON.stringify({ viewports: [1280, 390], themes: ['light','dark'], regressions: ['slow preview/save/reload', 'preview failure', 'save failure', 'version conflict', 'uncertain save verification', 'verify failure and recovery', 'reload failure and recovery', 'access denied', 'logout during preview', 'preserved category membership and access'] }, null, 2));
+ await writeFile(`${evidence}/results.json`, JSON.stringify({ viewports: [1280, 390], themes: ['light','dark'], regressions: ['slow preview/save/reload', 'preview failure', 'save failure', 'version conflict', 'uncertain save verification', 'verify failure and recovery', 'reload failure and recovery', 'reload deadline', 'access denied', 'logout during preview', 'preserved category membership and access'] }, null, 2));
  console.log('PASS: visibility recovery, session isolation, snapshots, layout, membership and access.');
 }
 const adminDialog=()=>page.getByRole('dialog').filter({has:page.getByText('Рэдагаванне катэгорыі',{exact:true})});

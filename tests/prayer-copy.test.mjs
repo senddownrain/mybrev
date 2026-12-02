@@ -6,6 +6,7 @@ import { parse, compileScript } from '@vue/compiler-sfc';
 import { computed, effectScope, nextTick, onScopeDispose, reactive, ref, shallowRef, watch } from 'vue';
 import { createPinia, setActivePinia, storeToRefs } from 'pinia';
 import { useUiStore } from '../src/stores/ui.js';
+import { firestoreErrorCode } from '../src/utils/firestoreErrors.mjs';
 import * as markdown from '../src/utils/prayerMarkdown.js';
 import { inheritedPrayerAccess } from '../src/utils/prayerAccessPresentation.mjs';
 import { MASS_RITUAL } from '../src/utils/massRitual.js';
@@ -47,7 +48,9 @@ async function createEditor(t, options = {}) {
     computed, ref, watch, shallowRef, onScopeDispose,
     useAuthStore: () => reactive({ isAdmin: true, user: { uid: 'synthetic-editor' } }),
     usePrayers: () => ({}),
-    buildPrayerTagStats,
+    buildPrayerTagStats, firestoreErrorCode,
+    withAdminCatalogDeadline: (operation) => operation(),
+    createAccessAdminClient: () => ({ list: async () => ({ rows: [] }) }),
     readAdminPrayerContent: async () => ({ prayers: [{ ...original }], categories: [], mode: 'legacy' }),
     comparePrayerCategories: () => 0,
     prayerService: {
