@@ -13,7 +13,7 @@ import { usePrayerCategoriesStore } from '/src/stores/prayerCategories.js';
 import { usePrayersFiltersStore } from '/src/stores/prayersFilters.js';
 import { usePrayersStore } from '/src/stores/prayers.js';
 import { vReaderProse } from '/src/directives/readerProse.js';
-const ReaderLayout = new URLSearchParams(location.search).has('readerLayout')
+const ReaderLayout = new URLSearchParams(window.location.search).has('readerLayout')
   ? (await import('/src/layouts/default/Default.vue')).default : null;
 const Dummy = { render: () => h('p', 'Fixture destination') };
 const router = createRouter({ history: createWebHashHistory(), scrollBehavior: (_to, _from, saved) => saved || { top: 0, left: 0 }, routes: [
