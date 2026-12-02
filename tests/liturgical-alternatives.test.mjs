@@ -5,9 +5,14 @@ import test from 'node:test';
 import { parse } from 'node-html-parser';
 import {
   formatIntercessions,
+  gospelCycleIndex,
+  omitTrailingPaterNoster,
+  normalizeGospelAntiphonColor,
   getLiturgicalAlternatives,
   hasLiturgicalAlternatives,
 } from '../src/utils/liturgicalAlternatives.js';
+
+import { lectionaryCyclesFor } from '../src/utils/ordo/season.js';
 
 const templatesDirectory = path.resolve('patchs/feasts/common-texts');
 
@@ -295,4 +300,47 @@ test('Quill empty paragraphs never turn into repeated empty intercession refrain
   assert.equal(root.querySelectorAll('.intercessions__petition').length, 1);
   assert.equal(root.querySelectorAll('.intercessions__response').length, 1);
   assert.ok(root.querySelectorAll('p').every((paragraph) => paragraph.text.trim()));
+});
+
+test('Gospel antiphon uses printed cycle, including Advent rollover', () => {
+  const html = '<p>Ант. да песні Марыі<br>Год С: Тэкст трэці.<br>Год А: Тэкст першы.<br>Год В: Тэкст другі.</p>';
+  assert.equal(gospelCycleIndex(html, 'A'), 1);
+  assert.equal(gospelCycleIndex(html, 'B'), 2);
+  assert.equal(gospelCycleIndex(html, 'C'), 0);
+  assert.equal(gospelCycleIndex('<p>Адзіная антыфона.</p>', 'B'), 0);
+  for (const [date, cycle] of [
+    ['2025-11-30', 'A'], ['2026-11-28', 'A'], ['2026-11-29', 'B'],
+    ['2027-11-28', 'C'], ['2028-12-03', 'A'], ['2029-12-02', 'B'],
+    ['2030-12-01', 'C'], ['2031-11-30', 'A'], ['2032-11-28', 'B'],
+  ]) {
+    assert.equal(lectionaryCyclesFor(date).sunday, cycle, date);
+    assert.equal(gospelCycleIndex(html, lectionaryCyclesFor(date).sunday), { A: 1, B: 2, C: 0 }[cycle]);
+  }
+});
+
+test('Pater Noster is removed only as the trailing standalone shorthand', () => {
+  const petition = '<p>Ойча, Ты пажадаў, каб мы служылі Табе.</p>';
+  assert.equal(omitTrailingPaterNoster(petition + '<p>Ойча наш.</p>'), petition);
+  assert.equal(omitTrailingPaterNoster(petition), petition);
+  const interior = '<p>Ойча наш.</p>' + petition;
+  assert.equal(omitTrailingPaterNoster(interior), interior);
+  const subsequent = '<p>Ойча наш.</p>Іншы тэкст.';
+  assert.equal(omitTrailingPaterNoster(subsequent), subsequent);
+  assert.equal(omitTrailingPaterNoster('<p>Ойча наш, каторы ёсць у небе.</p>'), '<p>Ойча наш, каторы ёсць у небе.</p>');
+});
+
+test('Gospel antiphon prayer text loses red, while label and cadence keep it', () => {
+  const html = '<p style="color: #ff0000"><span style="color:red">Ант. да песні Захарыі:</span> <span style="color: #ff0000">Калі б гаспадар дому ведаў.</span> <span style="color:red">*</span></p>';
+  const out = parse(normalizeGospelAntiphonColor(html));
+  assert.equal(out.querySelector('p').getAttribute('style'), '');
+  const spans = out.querySelectorAll('span');
+  assert.equal(spans[0].getAttribute('style'), 'color:red');
+  assert.equal(spans[1].getAttribute('style'), '');
+  assert.equal(spans[2].getAttribute('style'), 'color:red');
+  assert.equal(out.text, parse(html).text);
+});
+
+test('Gospel antiphon keeps the color of a Belarusian instruction', () => {
+  const rubric = '<p style="color:red">Пасля гэтага паўтараецца антыфона.</p>';
+  assert.equal(normalizeGospelAntiphonColor(rubric), rubric);
 });

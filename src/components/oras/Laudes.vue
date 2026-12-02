@@ -9,7 +9,7 @@
                 <psalms :ant1="day.laudesAnt1" :ant2="day.laudesAnt2" :ant3="day.laudesAnt3" :ps1="day.laudesPs1"
                     :ps2="day.laudesPs2" :ps3="day.laudesPs3" />
                 <reading :text="day.laudesR" />
-                <benedictus :ant="day.laudesAntBen" />
+                <benedictus :ant="day.laudesAntBen" :office-date="day._calendarDate" />
                 <inters :text="day.laudesInter" />
                 <pater-noster />
                 <last-prayer :text="day.laudesPr" full-conclusion />
