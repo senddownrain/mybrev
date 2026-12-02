@@ -1,6 +1,7 @@
 import { GeoPoint, Timestamp } from 'firebase-admin/firestore';
 import { openFirestoreSnapshot } from './firestore-snapshot.mjs';
 import { catalogError } from '../../src/utils/accessSetsV2Policy.mjs';
+import { LEGACY_PRAYER_TAG_REVISION, PRAYER_TAG_REGISTRY, PUBLIC_PRAYER_TAG_REVISION, protectedPrayerTagRevision } from '../../src/utils/prayerTags.mjs';
 import { CONTENT_CONTROL } from '../../src/utils/prayerStoragePlan.mjs';
 import { CATALOG_KINDS, CATALOG_PATHS } from './access-sets-v2-storage-plan.mjs';
 
@@ -41,6 +42,16 @@ export async function readCanonicalCatalogSnapshot(directory, { reference }) {
   const documents = new Map();
   for (const path of paths) {
     for (const [id, data] of await entries(path)) documents.set(`${path}/${id}`, data);
+  }
+  for (const path of [LEGACY_PRAYER_TAG_REVISION, PRAYER_TAG_REGISTRY, PUBLIC_PRAYER_TAG_REVISION]) {
+    const row = control.get(path.split('/')[1]);
+    if (row) documents.set(path, row);
+  }
+  for (const set of sets.keys()) {
+    const path = protectedPrayerTagRevision(set);
+    const collection = path.split('/').slice(0, -1).join('/');
+    const row = await snapshot.document(collection, 'prayerTags');
+    if (row) documents.set(path, restoreSnapshotValue(row, reference));
   }
   return { version, sets, documents };
 }

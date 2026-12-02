@@ -206,6 +206,7 @@ import { useAuthStore } from '@/stores/auth';
 import { useSettingsStore } from '@/stores/settings';
 import { useNotifier } from '@/composables/useNotifier';
 import { usePrayersFilters } from '@/composables/usePrayersFilters';
+import { prayerTagEntries } from '@/utils/prayerTags.mjs';
 import { matchesPrayerTags } from '@/utils/prayerTagFilter';
 import { prayerCategoryMatch } from '@/utils/prayerCategoryMembership.mjs';
 import { PhMagnifyingGlass, PhSlidersHorizontal, PhX, PhArrowLeft, PhCaretRight } from '@phosphor-icons/vue';
@@ -315,7 +316,7 @@ const filteredPrayers = computed(() => {
     ? new Map(category.prayerIds.map((id, position) => [id, position])) : null;
   const useExplicitOrder = explicitOrder && filtered.every(({ id }) => explicitOrder.has(id));
   if (selectedTags.value && selectedTags.value.length > 0) {
-    filtered = filtered.filter((prayer) => matchesPrayerTags(prayer.tags, selectedTags.value));
+    filtered = filtered.filter((prayer) => matchesPrayerTags(prayerTagEntries(prayer).filter((tag) => tag.visibleInFilters).map((tag) => tag.id), selectedTags.value));
   }
   
   // Поиск

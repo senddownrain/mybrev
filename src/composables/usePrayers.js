@@ -5,11 +5,11 @@ export function usePrayers() {
   const prayersStore = usePrayersStore();
   
   // Используем storeToRefs для сохранения реактивности computed свойств
-  const { prayers, allTags, isLoading, error } = storeToRefs(prayersStore);
+  const { prayers, allTags, filterTags, isLoading, error } = storeToRefs(prayersStore);
 
   return {
     prayers,
-    allTags,
+    allTags, filterTags,
     isLoading,
     error,
     init: prayersStore.init,

@@ -7,6 +7,8 @@ import vuetify from 'vite-plugin-vuetify';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { initializeApp,deleteApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
+import { createCanonicalCatalogWriter } from './lib/access-sets-v2-writer.mjs';
 import { getFirestore } from 'firebase-admin/firestore';
 import { codeProof } from '../src/utils/priestCode.mjs';
 import { prayerStoragePlan } from '../src/utils/prayerStoragePlan.mjs';
@@ -16,11 +18,19 @@ const firestoreHost=process.env.FIRESTORE_EMULATOR_HOST,authHost=process.env.FIR
 const projectId = process.env.PRAYER_CATEGORY_TEST_PROJECT || 'demo-rules';
 assert.match(projectId, /^demo-[a-z0-9-]+$/);
 const uiPort=Number(process.env.PRIEST_UI_PORT||5173);
-const registration=await fetch(`http://${authHost}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo-key`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'categories-ui@example.test',password:'Local-test-password-2345',returnSecureToken:true})});
-const result=await registration.json();
+const authRequest = (method) => fetch(`http://${authHost}/identitytoolkit.googleapis.com/v1/accounts:${method}?key=demo-key`, {
+ method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'categories-ui@example.test',password:'Local-test-password-2345',returnSecureToken:true}),
+});
+let registration = await authRequest('signUp');
+let result = await registration.json();
+if (result.error?.message === 'EMAIL_EXISTS') {
+ registration = await authRequest('signInWithPassword');
+ result = await registration.json();
+}
 if(!registration.ok)throw new Error(`Auth emulator user setup failed: ${result.error?.message}`);
 const primaryUid=result.localId;
 const owner=initializeApp({projectId},'categories-ui-seed'),db=getFirestore(owner);
+const catalogWriter = createCanonicalCatalogWriter(db);
 const initialCode='A2B3-C4D5-E6F7-G8H9-J2K3-L4M5';
 await db.doc(`admins/${primaryUid}`).set({priestAccess:true});
 for(const name of ['prayers','prayerCategories','priestProtectedPrayers','priestProtectedCategories','priestDeviceGrants','priestActivationClaims'])await db.recursiveDelete(db.collection(name));
@@ -28,15 +38,48 @@ const fixture=JSON.parse(await readFile(new URL('../shared/prayer-categories/fix
 const content=new Map([['prayers',[...fixture.prayers.map(p=>({...p,text:'Synthetic local fixture text, not production content.'})),...Array.from({length:75},(_,i)=>({id:`catalog-${i}`,title:`Каталог ${String(i).padStart(2,'0')}`,tags:[],text:'Synthetic local catalog fixture.'}))]],['prayerCategories',fixture.categories]]);
 content.get('prayerCategories').push({id:'nav-folder',name:'Fixture grouping folder',parentId:'root',order:30,tags:[],prayerIds:[],iconKey:'church'},{id:'nav-folder-child',name:'Fixture grouping child',parentId:'nav-folder',order:0,tags:[],prayerIds:['catalog-74'],iconKey:'candle'});
 for(const [name,rows] of prayerStoragePlan(content).desired)for(const {id,...data} of rows)await db.doc(`${name}/${id}`).set(data);
+await db.doc('priestContentControl/prayerTags').delete();
+await db.doc('priestContentControl/publicPrayerTags').delete();
+await db.recursiveDelete(db.collection('priestContentControl/accessSetsV2/catalogAudit'));
 await db.doc('priestContentControl/state').set({version:0,lockUid:'',updatedAt:new Date()});
 await db.doc('priestAccess/settings').set({activeCodeProof:await codeProof(initialCode),changedAt:new Date(),helpText:''});
 const firebaseModule=`import {initializeApp} from 'firebase/app';import {initializeFirestore,memoryLocalCache,connectFirestoreEmulator} from 'firebase/firestore';import {getAuth,connectAuthEmulator,signInWithEmailAndPassword} from 'firebase/auth';
 export const firebaseApp=initializeApp({projectId:'${projectId}',apiKey:'demo-key',authDomain:'${projectId}.firebaseapp.com'});export const db=initializeFirestore(firebaseApp,{localCache:memoryLocalCache()});connectFirestoreEmulator(db,'${firestoreHost.split(':')[0]}',${firestoreHost.split(':')[1]});export const firestoreCacheRecovery={usesMemoryCache:()=>true};
 const auth=getAuth(firebaseApp);connectAuthEmulator(auth,'http://${authHost}',{disableWarnings:true});await auth.authStateReady();if(!auth.currentUser)await signInWithEmailAndPassword(auth,'categories-ui@example.test','Local-test-password-2345');`;
 const server=await createServer({configFile:false,cacheDir:'node_modules/.vite-categories-ui',resolve:{alias:{'@':fileURLToPath(new URL('../src',import.meta.url))}},optimizeDeps:{noDiscovery:true,entries:[],include:['vue','pinia','vue-router','vuetify','vuetify/components','markdown-it','node-html-parser','turndown','firebase/app','firebase/auth','firebase/firestore','firebase/firestore/lite']},server:{host:'127.0.0.1',port:uiPort,strictPort:true,warmup:{clientFiles:['tests/ui/prayer-categories-harness.mjs','src/views/admin/PrayerCategories.vue','src/components/prayers/PrayersList.vue','src/components/prayers/PrayerView.vue']}},plugins:[vue(),vuetify({styles:false}),{
- name:'category-local-emulator-only',enforce:'pre',configureServer(server){server.middlewares.use((req,res,next)=>{if(!req.url.startsWith('/__category_ui'))return next();res.setHeader('Content-Type','text/html');res.end('<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="app"></div><script type="module" src="/tests/ui/prayer-categories-harness.mjs"></script></body></html>');});},
+ name:'category-local-emulator-only',enforce:'pre',configureServer(server){
+ server.middlewares.use('/__prayer_tags_callable', async (req, res) => {
+  res.setHeader('Content-Type', 'application/json');
+  try {
+   const { uid } = await getAuth(owner).verifyIdToken(req.headers.authorization?.slice(7) || '');
+   assert.equal(uid, primaryUid);
+   const chunks = [];
+   for await (const chunk of req) chunks.push(chunk);
+   const data = await catalogWriter.call({ auth: { uid }, data: JSON.parse(Buffer.concat(chunks).toString()) });
+   res.end(JSON.stringify(data));
+  } catch (error) {
+   res.statusCode = 400;
+   res.end(JSON.stringify({ code: error.code, message: error.message }));
+  }
+ });
+server.middlewares.use((req,res,next)=>{if(!req.url.startsWith('/__category_ui'))return next();res.setHeader('Content-Type','text/html');res.end('<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="app"></div><script type="module" src="/tests/ui/prayer-categories-harness.mjs"></script></body></html>');});},
  transform(source,id){const file=id.replaceAll('\\','/').split('?')[0];
   if(file.endsWith('/src/plugins/firebase.js'))return firebaseModule;
+  if(file.endsWith('/src/services/canonicalPrayerCallable.js'))return `
+    import {getAuth} from 'firebase/auth';
+    import {firebaseApp} from '@/plugins/firebase';
+    import {createCanonicalPrayerSaveApi} from './prayerStorageService';
+    export function connectCanonicalPrayerSaveApi() {
+      return createCanonicalPrayerSaveApi(async (body) => {
+        const token = await getAuth(firebaseApp).currentUser.getIdToken();
+        const response = await fetch('/__prayer_tags_callable', {
+          method: 'POST', headers: {authorization: 'Bearer ' + token}, body: JSON.stringify(body),
+        });
+        const result = await response.json();
+        if (!response.ok) throw Object.assign(new Error(result.message), {code: result.code});
+        return result;
+      });
+    }`;
   if(file.endsWith('/src/stores/auth.js'))return `import {defineStore} from 'pinia';import {ref} from 'vue';export const useAuthStore=defineStore('auth',()=>({isAdmin:ref(sessionStorage.getItem('categoryPublic')!=='true'),canManagePriestAccess:true,loading:false,user:ref({uid:'fixture-admin'}),init:async()=>{}}));`;
   if(file.endsWith('/src/plugins/priestFirebase.js'))return `import {connectFirestoreEmulator} from 'firebase/firestore';import {connectFirestoreEmulator as connectActivationEmulator} from 'firebase/firestore/lite';import {connectAuthEmulator} from 'firebase/auth';let activationEmulatorConnected=false,editorWriteEmulatorConnected=false;const testAuth=auth=>{connectAuthEmulator(auth,'http://${authHost}',{disableWarnings:true});return auth;};\n`+source
    .replace('return getActivationFirestore(priestFirebase.app);',`const db=getActivationFirestore(priestFirebase.app);if(!activationEmulatorConnected){connectActivationEmulator(db,'${firestoreHost.split(':')[0]}',${firestoreHost.split(':')[1]});activationEmulatorConnected=true;}return db;`)
@@ -129,15 +172,63 @@ try {
  const cleared = await folder.ref.get();
  assert.equal(cleared.exists, true);
  assert.equal(Object.hasOwn(cleared.data(), 'comment'), false);
- // Last tag removal in the actual UI preserves both parent and descendants.
+ // A mandatory selector is previewed with its dependency and cannot be deleted.
  await page.getByRole('tab',{name:'Тэгі',exact:true}).click();
  await page.getByLabel('Выдаліць тэг root-tag з усіх малітваў',{exact:true}).click();
- await page.getByRole('dialog').getByRole('button',{name:'Выдаліць усюды',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});
- assert.equal((await db.doc('prayerCategories/root').get()).exists,true);assert.equal((await db.doc('prayerCategories/middle').get()).exists,true);
- assert.deepEqual((await db.doc('prayerCategories/root').get()).data().tags,[]);
- assert.ok((await db.doc('prayerCategories/root').get()).data().prayerIds.includes('manual'));
- // Restore only synthetic local fixtures for repeatable visual and public navigation checks.
- await db.doc('prayerCategories/root').update({tags:['root-tag']});for(const id of ['tagged','both'])await db.doc(`prayers/${id}`).update({tags:['root-tag']});
+ const tagDialog = page.getByRole('dialog');
+ await tagDialog.getByText('Марыйныя малітвы · адзіны тэг катэгорыі').waitFor();
+ assert.equal(await tagDialog.getByRole('button',{name:'Пацвердзіць',exact:true}).isEnabled(),false);
+ await tagDialog.getByRole('button',{name:'Скасаваць',exact:true}).click();
+
+ const toggle = (name) => page.getByLabel('Паказваць у фільтрах: ' + name,{exact:true});
+ await page.screenshot({path:`${evidence}/tags-visible-1280.png`,fullPage:true});
+ async function captureReaderFilter(file, visibleName) {
+  const reader = await context.newPage({ viewport: { width: 1280, height: 900 } });
+  try {
+   await reader.goto(`http://127.0.0.1:${uiPort}/__category_ui?readerLayout=1#/prayers/list`);
+   await reader.waitForFunction(() => window.__categoryUi?.prayers.filterTags.some((tag) => tag.name === 'legacy-tag'));
+   await reader.evaluate(() => { window.__categoryUi.filters.isFilterExpanded = true; });
+   const chips = reader.locator('.filter-chip-group');
+   await chips.getByText('legacy-tag', { exact: true }).waitFor();
+   if (visibleName) await chips.getByText(visibleName, { exact: true }).waitFor();
+   else assert.equal(await chips.getByText(/root-tag|Новы тэг/).count(), 0);
+   await reader.screenshot({ path: `${evidence}/${file}.png` });
+  } finally {
+   await reader.close();
+  }
+ }
+ await captureReaderFilter('filters-visible-1280', 'root-tag');
+ await toggle('root-tag').click();
+ await page.getByText('Схаваны ў фільтрах',{exact:true}).waitFor();
+ assert.equal((await db.doc('prayers/tagged').get()).data().prayerTagRefs[0].visibleInFilters,false);
+
+ async function renameTag(from, to) {
+  await page.getByLabel('Рэдагаваць тэг ' + from,{exact:true}).click();
+  await tagDialog.getByLabel('Назва тэга',{exact:true}).fill(to);
+  await tagDialog.getByRole('button',{name:'Праверыць',exact:true}).click();
+  await tagDialog.getByRole('button',{name:'Пацвердзіць',exact:true}).click();
+  await tagDialog.waitFor({state:'hidden'});
+ }
+ await renameTag('root-tag', 'Новы тэг');
+ assert.deepEqual((await db.doc('prayerCategories/root').get()).data().tags,['Новы тэг']);
+ assert.equal((await db.doc('prayers/tagged').get()).data().prayerTagRefs[0].visibleInFilters,false);
+ await page.setViewportSize({width:375,height:850});await overflow();
+ await page.screenshot({path:`${evidence}/tags-renamed-hidden-375.png`,fullPage:true});
+ await captureReaderFilter('filters-hidden-1280');
+ await renameTag('Новы тэг', 'root-tag');
+ await toggle('root-tag').click();
+ await page.getByText('Схаваны ў фільтрах',{exact:true}).waitFor({state:'hidden'});
+ // Remove an unused tag without affecting any prayer or category.
+ await page.getByRole('button',{name:'Дадаць тэг',exact:true}).click();
+ await tagDialog.getByLabel('Назва тэга',{exact:true}).fill('Часовы тэг');
+ await tagDialog.getByRole('button',{name:'Праверыць',exact:true}).click();
+ await tagDialog.getByRole('button',{name:'Пацвердзіць',exact:true}).click();
+ await tagDialog.waitFor({state:'hidden'});
+ await page.getByLabel('Выдаліць тэг Часовы тэг з усіх малітваў',{exact:true}).click();
+ await tagDialog.getByRole('button',{name:'Пацвердзіць',exact:true}).click();
+ await tagDialog.waitFor({state:'hidden'});
+ assert.equal((await db.doc('prayerCategories/root').get()).exists,true);
+ assert.equal((await db.doc('prayerCategories/middle').get()).exists,true);
  await page.getByRole('tab',{name:'Катэгорыі',exact:true}).click();
  for(const theme of ['light','dark','marian'])for(const width of [320,375,768,1280]){
   await page.setViewportSize({width,height:900});await page.evaluate(theme=>{window.__categoryUi.settings.themePreference=theme;},theme);
@@ -210,11 +301,12 @@ try {
  await page.getByText('Fixture leaf prayer',{exact:true}).waitFor();
  await page.evaluate(async()=>{await window.__categoryUi.router.push('/prayers?category=root');});await page.getByText('Fixture manual',{exact:true}).waitFor();
  // Extra tag filters survive reader/back without changing manual membership.
- await page.evaluate(()=>window.__categoryUi.filters.setSelectedTags(['root-tag']));
+ await page.evaluate(()=>window.__categoryUi.filters.setSelectedTags([window.__categoryUi.prayers.filterTags.find(({name})=>name==='root-tag').id]));
  assert.equal(await page.getByText('Fixture manual',{exact:true}).count(),0);
  await page.getByText('Fixture tagged',{exact:true}).click();await page.locator('.prayer-title').filter({hasText:'Fixture tagged'}).waitFor();await page.goBack();
  await page.getByText('Fixture tagged',{exact:true}).waitFor();
- assert.deepEqual(await page.evaluate(()=>window.__categoryUi.filters.selectedTags),['root-tag']);
+ assert.deepEqual(await page.evaluate(()=>window.__categoryUi.filters.selectedTags),
+  [await page.evaluate(()=>window.__categoryUi.prayers.filterTags.find(({name})=>name==='root-tag').id)]);
  assert.equal(await page.getByText('Fixture manual',{exact:true}).count(),0);
  await page.evaluate(()=>{window.__categoryUi.filters.setSelectedTags([]);window.__categoryUi.settings.addCategory({name:'Fixture personal',tags:['root-tag']});});
  await page.getByRole('button',{name:'Меню катэгорый',exact:true}).click();
