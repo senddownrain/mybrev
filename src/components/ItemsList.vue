@@ -204,7 +204,7 @@ const getOptionMeta = (option) => {
   chunks.push(...badges);
   // A memorial on a privileged weekday is only commemorated in the Office
   // of the day (never a separate card).
-  (option?.ordo?.commemorations || []).forEach((item) => chunks.push(`Успамін (commemoratio): ${item.title}`));
+  (option?.ordo?.commemorations || []).forEach((item) => chunks.push(`Неабавязковы ўспамін: ${item.title}`));
 
   return [...new Set(chunks.filter(Boolean))].join(' · ');
 };
