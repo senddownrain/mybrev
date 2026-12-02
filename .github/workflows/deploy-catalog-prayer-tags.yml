@@ -71,15 +71,20 @@ jobs:
                 return { status: error.response?.status, code: error.response?.data?.error?.status ?? error.code };
               }
             }
-            const [functionRole, runtimeAccount, defaultAccount] = await Promise.all([
+            const [functionRole, runtimeAccount, defaultAccount, buildAccount] = await Promise.all([
               permissions(url, ['cloudfunctions.functions.get', 'cloudfunctions.functions.update', 'cloudfunctions.functions.sourceCodeSet']),
-              ...['mybrev-catalog-writer@ibreviaryby.iam.gserviceaccount.com', 'ibreviaryby@appspot.gserviceaccount.com']
+              ...[
+                'mybrev-catalog-writer@ibreviaryby.iam.gserviceaccount.com',
+                'ibreviaryby@appspot.gserviceaccount.com',
+                '344097781816-compute@developer.gserviceaccount.com',
+              ]
                 .map(account => permissions('https://iam.googleapis.com/v1/projects/ibreviaryby/serviceAccounts/' + account,
                   ['iam.serviceAccounts.actAs'])),
             ]);
-            console.log('Deploy IAM permissions ' + JSON.stringify({ functionRole, runtimeAccount, defaultAccount }));
+            console.log('Deploy IAM permissions ' + JSON.stringify({ functionRole, runtimeAccount, defaultAccount, buildAccount }));
             if (functionRole.granted?.length !== 3 || !runtimeAccount.granted?.includes('iam.serviceAccounts.actAs')
-              || !defaultAccount.granted?.includes('iam.serviceAccounts.actAs')) {
+              || !defaultAccount.granted?.includes('iam.serviceAccounts.actAs')
+              || !buildAccount.granted?.includes('iam.serviceAccounts.actAs')) {
               throw new Error('Production Callable deployment permissions are missing');
             }
           }
