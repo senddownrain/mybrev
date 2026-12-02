@@ -124,9 +124,14 @@
               hide-details
               class="search-field"
             />
-            <p>Выдаленне тэга прыбярэ яго з усіх малітваў і катэгорый.</p>
+            <p>Схаваныя тэгі застаюцца ў катэгорыях і формах рэдагавання.</p>
+            <v-btn prepend-icon="mdi-plus" color="primary" variant="flat" class="text-none"
+              :disabled="!canManageTags || prayersLoading" @click="openTagEditor()">Дадаць тэг</v-btn>
           </div>
 
+          <v-alert v-if="mode === 'suspended'" type="info" variant="tonal" class="ma-4">
+            Рэдагаванне каталога часова спынена.
+          </v-alert>
           <div v-if="prayersLoading" class="state-panel">
             <v-progress-circular indeterminate color="primary" size="30" />
             <span>Загрузка тэгаў…</span>
@@ -137,7 +142,7 @@
             <span>{{ errorMessage(prayersError, 'Праверце злучэнне і абнавіце старонку.') }}</span>
           </div>
           <div v-else-if="filteredTagStats.length" class="tag-list">
-            <article v-for="tag in filteredTagStats" :key="tag.name" class="tag-item">
+            <article v-for="tag in filteredTagStats" :key="tag.id || tag.name" class="tag-item">
               <span class="tag-icon"><v-icon icon="mdi-tag-outline" /></span>
               <div class="tag-main">
                 <strong>{{ tag.name }}</strong>
@@ -145,15 +150,26 @@
                   {{ pluralize(tag.prayerCount, 'малітва', 'малітвы', 'малітваў') }}
                   <template v-if="tag.categoryCount"> · {{ pluralize(tag.categoryCount, 'катэгорыя', 'катэгорыі', 'катэгорый') }}</template>
                 </span>
+                <span v-if="tag.visibleInFilters === false || tag.technical">
+                  {{ [tag.visibleInFilters === false ? 'Схаваны ў фільтрах' : '', tag.technical ? 'Службовы тэг' : ''].filter(Boolean).join(' · ') }}
+                </span>
               </div>
-              <v-btn
-                icon="mdi-delete-outline"
-                variant="text"
-                color="error"
-                size="small"
-                :aria-label="`Выдаліць тэг ${tag.name} з усіх малітваў`"
-                @click="tagToDelete = tag"
-              />
+              <div class="tag-actions">
+                <v-switch
+                  :model-value="tag.visibleInFilters !== false"
+                  label="Паказваць у фільтрах"
+                  :aria-label="`Паказваць у фільтрах: ${tag.name}`"
+                  :disabled="!canManageTags || tagBusy"
+                  color="primary" density="compact" hide-details
+                  @update:model-value="changeTagVisibility(tag, $event)"
+                />
+                <v-btn icon="mdi-pencil-outline" variant="text" size="small"
+                  :disabled="!canManageTags || tagBusy" :aria-label="`Рэдагаваць тэг ${tag.name}`"
+                  @click="openTagEditor(tag)" />
+                <v-btn icon="mdi-delete-outline" variant="text" color="error" size="small"
+                  :disabled="!canManageTags || tagBusy" :aria-label="`Выдаліць тэг ${tag.name} з усіх малітваў`"
+                  @click="openTagEditor(tag, 'delete')" />
+              </div>
             </article>
           </div>
           <div v-else class="state-panel state-panel--empty">
@@ -185,7 +201,7 @@
                 <ContentAccessSets :sets="sets" :canonical="canonical" :inherited="inheritedAccess"
                   :model-value="categoryDraft.accessSets ?? (categoryDraft.priestOnly ? ['priest'] : [])"
                   @update:model-value="categoryDraft.accessSets = $event" />
-                <v-combobox v-model="categoryDraft.tags" :items="availableTagNames" label="Тэгі"
+                <component :is="tagAssignmentsManaged ? VAutocomplete : VCombobox" v-model="categoryDraft.tags" :items="availableTagNames" label="Тэгі"
                   hint="Можна выбраць існуючыя або ўвесці новыя" persistent-hint multiple chips closable-chips variant="outlined" />
               </section>
             </div>
@@ -282,18 +298,36 @@
       </v-card>
     </v-dialog>
 
-    <v-dialog :model-value="Boolean(tagToDelete)" max-width="480" @update:model-value="!$event && (tagToDelete = null)">
-      <v-card class="dialog-card confirm-card">
-        <v-card-title>Выдаліць тэг усюды?</v-card-title>
+    <v-dialog :model-value="Boolean(tagEditor)" max-width="540" :persistent="tagBusy"
+      @update:model-value="!$event && (tagEditor = null)">
+      <v-card v-if="tagEditor" class="dialog-card confirm-card">
+        <v-card-title>{{ tagEditor.type === 'delete' ? 'Выдаліць тэг?' : tagEditor.type === 'rename' ? 'Рэдагаваць тэг' : 'Дадаць тэг' }}</v-card-title>
         <v-card-text>
-          <p>Тэг «{{ tagToDelete?.name }}» будзе выдалены з {{ pluralize(tagToDelete?.prayerCount || 0, 'малітвы', 'малітваў', 'малітваў') }}.</p>
-          <p v-if="tagToDelete?.categoryCount">Таксама зменяцца {{ pluralize(tagToDelete.categoryCount, 'катэгорыя', 'катэгорыі', 'катэгорый') }}. Катэгорыі, падкатэгорыі і асобна прызначаныя малітвы застануцца.</p>
-          <strong>Гэта дзеянне нельга адмяніць.</strong>
+          <v-text-field v-if="tagEditor.type !== 'delete'" v-model="tagEditor.name"
+            label="Назва тэга" variant="outlined" maxlength="120" :readonly="Boolean(tagPreview) || tagBusy"
+            @keydown.enter.prevent="submitTagEditor" />
+          <p v-else>Тэг «{{ tagEditor.name }}» будзе выдалены са звязаных малітваў. Самі малітвы застануцца.</p>
+          <template v-if="tagPreview">
+            <p>{{ pluralize(tagPreview.impact.prayerCount, 'малітва', 'малітвы', 'малітваў') }}
+              · {{ tagPreview.writes }} запісаў у каталогу</p>
+            <p v-if="tagPreview.impact.technical">Тэг выкарыстоўваецца ў службовых падборках.</p>
+            <ul v-if="tagPreview.impact.categories.length" class="tag-dependencies">
+              <li v-for="category in tagPreview.impact.categories" :key="category.id">
+                {{ category.name }}<template v-if="category.losesSelector"> · адзіны тэг катэгорыі</template>
+              </li>
+            </ul>
+            <v-alert v-if="tagPreview.impact.blocked" type="warning" variant="tonal" class="mt-3">
+              Спачатку змяніце залежныя катэгорыі або службовую падборку.
+            </v-alert>
+          </template>
+          <v-alert v-if="tagError" type="error" variant="tonal" class="mt-3">{{ tagError }}</v-alert>
         </v-card-text>
         <v-card-actions>
           <v-spacer />
-          <v-btn variant="text" class="text-none" @click="tagToDelete = null">Скасаваць</v-btn>
-          <v-btn color="error" variant="flat" class="text-none" :loading="deletingTag" @click="removeTag">Выдаліць усюды</v-btn>
+          <v-btn variant="text" :disabled="tagBusy" @click="tagEditor = null">Скасаваць</v-btn>
+          <v-btn :color="tagEditor.type === 'delete' ? 'error' : 'primary'" variant="flat"
+            :disabled="tagPreview?.impact.blocked || !tagEditor.name.trim()" :loading="tagBusy"
+            @click="submitTagEditor">{{ tagPreview ? 'Пацвердзіць' : 'Праверыць' }}</v-btn>
         </v-card-actions>
       </v-card>
     </v-dialog>
@@ -304,14 +338,15 @@
 import ContentAccessSets from '@/components/admin/accessSets/ContentAccessSets.vue';
 import { computed, defineAsyncComponent, ref, watch, onBeforeUnmount } from 'vue';
 import { useDisplay } from 'vuetify';
+import { VAutocomplete, VCombobox } from 'vuetify/components';
 import { useNotifier } from '@/composables/useNotifier';
 import { useAdminPrayerCatalog } from '@/composables/useAdminPrayerCatalog';
 import { validateCategory } from '@/utils/validators';
 import CategoryIcon from '@/components/prayers/CategoryIcon.vue';
 import CategoryIconPicker from '@/components/prayers/CategoryIconPicker.vue';
 import { DEFAULT_CATEGORY_ICON_KEY, displayCategoryIconKey, normalizeCategoryIconKey, suggestCategoryIconKey } from '@/constants/prayerCategoryIcons';
-import { buildPrayerTagStats } from '@/utils/prayerCategoryAdmin';
-import { createPrayerCategory, updatePrayerCategory, deletePrayerCategory, deletePrayerTagEverywhere, restoreDefaultPrayerCategories } from '@/services/prayerCategoryService';
+import { previewPrayerTagChange, savePrayerTagChange } from '@/services/prayerStorageService';
+import { createPrayerCategory, updatePrayerCategory, deletePrayerCategory, restoreDefaultPrayerCategories } from '@/services/prayerCategoryService';
 import { matchesPrayerAccessFilter, prayerAccessFilters, prayerAccessLabel, storedPrayerAccess } from '@/utils/prayerAccessPresentation.mjs';
 import { directCategoryPrayers, prayerCategoryMatch, MAX_CATEGORY_DEPTH } from '@/utils/prayerCategoryMembership.mjs';
 import { buildCategoryTree, flattenCategoryTree } from '@/utils/prayerCategoryTree.mjs';
@@ -322,7 +357,7 @@ import { PRAYER_SOURCE_REGISTRY } from '@/utils/prayerSource.mjs';
 const PrayerMarkdownEditor = defineAsyncComponent(() => import('@/components/prayers/PrayerMarkdownEditor.vue'));
 
 const { xs } = useDisplay();
-const { categories, prayers, getTitle, sets, mode, isLoading: categoriesLoading, error: categoriesError, reload } = useAdminPrayerCatalog();
+const { categories, prayers, getTitle, sets, mode, tagAssignmentsManaged, tags: tagStats, isLoading: categoriesLoading, error: categoriesError, reload } = useAdminPrayerCatalog();
 const prayersLoading = categoriesLoading;
 const prayersError = categoriesError;
 const { notifyError, notifySuccess } = useNotifier();
@@ -351,15 +386,17 @@ const categoryFormRef = ref(null);
 const categoryDraft = ref(emptyCategory());
 const originalComment = ref(null);
 const canonical = computed(() => mode.value === 'canonical');
+const canManageTags = computed(() => mode.value === 'canonical' || mode.value === 'legacy');
 const inheritedAccess = computed(() => [storedPrayerAccess(categories.value.find((row) => row.id === categoryDraft.value.parentId))]);
 const categoryToDelete = ref(null);
-const tagToDelete = ref(null);
+const tagEditor = ref(null);
+const tagPreview = ref(null);
+const tagError = ref('');
+const tagBusy = ref(false);
 const savingDialog = ref(false);
 const deletingCategory = ref(false);
-const deletingTag = ref(false);
 const restoringDefaults = ref(false);
 
-const tagStats = computed(() => buildPrayerTagStats(prayers.value, categories.value));
 const availableTagNames = computed(() => tagStats.value.map((tag) => tag.name));
 const isFiltering = computed(() => Boolean(normalizeQuery(categoryQuery.value)) || accessFilter.value !== 'all');
 const filteredCategories = computed(() => flattenCategoryTree(buildCategoryTree(categories.value), isFiltering.value ? (category) => {
@@ -551,18 +588,65 @@ async function restoreDefaults() {
   }
 }
 
-async function removeTag() {
-  if (!tagToDelete.value || deletingTag.value) return;
-  deletingTag.value = true;
+function tagTarget(tag) {
+  return tag?.id ? { id: tag.id } : { legacyName: tag?.name };
+}
+
+function openTagEditor(tag, type = tag ? 'rename' : 'create') {
+  tagEditor.value = { type, name: tag?.name || '', ...(tag ? tagTarget(tag) : {}) };
+  tagPreview.value = null;
+  tagError.value = '';
+  if (type !== 'delete') return;
+  void submitTagEditor();
+}
+
+function tagErrorMessage(error) {
+  switch (error?.message) {
+    case 'duplicate-prayer-tag': return 'Тэг з такой назвай ужо існуе або выкарыстоўваўся раней.';
+    case 'invalid-prayer-tag-name': return 'Увядзіце сапраўдную назву тэга.';
+    case 'content-snapshot-drift': return 'Каталог змяніўся. Праверце змены яшчэ раз.';
+    case 'prayer-tag-access-change': return 'Змена закранае доступ да малітваў. Спачатку змяніце залежныя катэгорыі.';
+    case 'prayer-tag-staged-catalog': return 'Ідзе пераход каталога. Паспрабуйце пасля яго завяршэння.';
+    case 'content-transaction-too-large': return 'Занадта шмат звязаных запісаў для адной аперацыі.';
+    default: return errorMessage(error, 'Не ўдалося захаваць тэг.');
+  }
+}
+
+async function submitTagEditor() {
+  if (!tagEditor.value || tagBusy.value || tagPreview.value?.impact.blocked) return;
+  tagBusy.value = true;
+  tagError.value = '';
+  const change = { ...tagEditor.value };
   try {
-    const result = await deletePrayerTagEverywhere(tagToDelete.value.name);
+    if (!tagPreview.value) {
+      tagPreview.value = await previewPrayerTagChange(change);
+      return;
+    }
+    await savePrayerTagChange(change, tagPreview.value);
     await reload();
-    tagToDelete.value = null;
-    notifySuccess(`Тэг выдалены з малітваў: ${result.prayers}`);
+    tagEditor.value = null;
+    notifySuccess(change.type === 'delete' ? 'Тэг выдалены' : 'Тэг захаваны');
   } catch (error) {
-    notifyError(errorMessage(error, 'Не ўдалося выдаліць тэг'));
+    tagError.value = tagErrorMessage(error);
+    tagPreview.value = null;
   } finally {
-    deletingTag.value = false;
+    tagBusy.value = false;
+  }
+}
+
+async function changeTagVisibility(tag, visibleInFilters) {
+  if (tagBusy.value) return;
+  tagBusy.value = true;
+  const change = { type: 'visibility', ...tagTarget(tag), visibleInFilters };
+  try {
+    const preview = await previewPrayerTagChange(change);
+    await savePrayerTagChange(change, preview);
+    await reload();
+    notifySuccess('Бачнасць тэга захавана');
+  } catch (error) {
+    notifyError(tagErrorMessage(error));
+  } finally {
+    tagBusy.value = false;
   }
 }
 
@@ -632,6 +716,9 @@ function pluralize(count, one, few, many) {
 .state-panel--empty > span:last-child { font-size: .82rem; }
 .state-panel--error strong { color: rgb(var(--v-theme-error)); }
 .empty-icon { width: 54px; height: 54px; margin-bottom: 4px; font-size: 1.55rem; }
+.tag-actions :deep(.v-label) { font-size: .75rem; }
+.tag-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; }
+.tag-dependencies { padding-inline-start: 20px; }
 .tag-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 18px 20px 22px; }
 .tag-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 11px; min-width: 0; min-height: 68px; padding: 10px 10px 10px 13px; border: 1px solid var(--nav-border); border-radius: 16px; background: var(--nav-active); }
 .tag-icon { width: 36px; height: 36px; }
@@ -660,6 +747,10 @@ function pluralize(count, one, few, many) {
   .workspace-toolbar--tags p { max-width: none; text-align: left; }
   .category-item { grid-template-columns: auto minmax(0, 1fr) auto; padding-block: 14px; }
   .tag-list { grid-template-columns: 1fr; }
+  .tag-item { grid-template-columns: auto minmax(0, 1fr); }
+  .tag-actions { grid-column: 2; justify-content: flex-start; }
+  .tag-actions :deep(.v-label) { white-space: normal; }
+  .tag-actions :deep(.v-switch) { flex: 1 1 130px; }
 }
 @media (max-width: 430px) {
   .page-hero h1 { font-size: 2rem; }

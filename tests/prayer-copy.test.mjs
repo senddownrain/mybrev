@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { buildPrayerTagStats } from '../src/utils/prayerCategoryAdmin.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parse, compileScript } from '@vue/compiler-sfc';
@@ -46,6 +47,7 @@ async function createEditor(t, options = {}) {
     computed, ref, watch, shallowRef, onScopeDispose,
     useAuthStore: () => reactive({ isAdmin: true, user: { uid: 'synthetic-editor' } }),
     usePrayers: () => ({}),
+    buildPrayerTagStats,
     readAdminPrayerContent: async () => ({ prayers: [{ ...original }], categories: [], mode: 'legacy' }),
     comparePrayerCategories: () => 0,
     prayerService: {

@@ -1,6 +1,11 @@
 /** Shared Web / bundle contract: direct membership never includes descendants. */
+import { prayerTagEntries } from './prayerTags.mjs';
+
 export function prayerCategoryMatch(prayer, category) {
-  const tagged = (category.tags || []).some((tag) => (prayer.tags || []).includes(tag));
+  const groupingTags = category.scope === 'personal' || category.scope === 'user'
+    ? [...(prayer.tags || []), ...prayerTagEntries(prayer).flatMap((tag) => tag.aliases)]
+    : prayer.tags || [];
+  const tagged = (category.tags || []).some((tag) => groupingTags.includes(tag));
   const manual = (category.prayerIds || []).includes(prayer.id);
   const legacy = Boolean(category.id) && (prayer.categoryId === category.id || (prayer.categoryIds || []).includes(category.id));
   return { tagged, manual, legacy, matches: tagged || manual || legacy };

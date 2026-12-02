@@ -1,4 +1,4 @@
-export function buildPrayerTagStats(prayers = [], categories = []) {
+export function buildPrayerTagStats(prayers = [], categories = [], registry) {
   const stats = new Map();
   const ensureTag = (name) => {
     const normalizedName = String(name || '').trim();
@@ -12,6 +12,10 @@ export function buildPrayerTagStats(prayers = [], categories = []) {
     (tags || []).map((tag) => String(tag || '').trim()).filter(Boolean),
   )];
 
+  for (const tag of registry?.tags ?? []) {
+    if (tag.deleted) continue;
+    Object.assign(ensureTag(tag.name), { id: tag.id, visibleInFilters: tag.visibleInFilters, technical: tag.technical });
+  }
   prayers.forEach((prayer) => {
     normalizedTags(prayer.tags).forEach((tag) => {
       const stat = ensureTag(tag);

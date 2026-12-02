@@ -4,6 +4,7 @@ import { usePrayers } from './usePrayers';
 import { createAccessAdminClient } from '@/components/admin/accessSets/client';
 import { comparePrayerCategories } from '@/utils/prayerCategoryMembership.mjs';
 import { readAdminPrayerContent } from '@/services/prayerStorageService';
+import { buildPrayerTagStats } from '@/utils/prayerCategoryAdmin';
 import * as prayerService from '@/services/prayerService';
 
 export function useAdminPrayerCatalog() {
@@ -79,10 +80,13 @@ export function useAdminPrayerCatalog() {
     await reload();
   }
 
+  const tags = computed(() => buildPrayerTagStats(content.value?.prayers, content.value?.categories, content.value?.tagRegistry));
   return {
+    tags,
+    tagAssignmentsManaged: computed(() => Boolean(content.value?.tagRegistry)),
     prayers: computed(() => content.value?.prayers || []),
     categories: computed(() => [...(content.value?.categories || [])].sort(comparePrayerCategories)),
-    allTags: computed(() => [...new Set(content.value?.prayers.flatMap((row) => row.tags || []))]),
+    allTags: computed(() => tags.value.map((tag) => tag.name)),
     mode: computed(() => content.value?.mode),
     sets, isLoading, error, reload, getTitle, getText, addPrayer, updatePrayer, deletePrayer,
   };

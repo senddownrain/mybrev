@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia';
 import { onScopeDispose, ref, watch } from 'vue';
 import { prayerCatalogRevision } from '@/services/prayerCatalogAccess';
+import { usePrayersStore } from './prayers';
+import { filterablePrayerTags, reconcilePrayerTagSelection } from '@/utils/prayerTags.mjs';
 import { isProtectedPrayerRow } from '@/utils/accessSetsV2Policy.mjs';
 
 /**
@@ -19,12 +21,19 @@ export function createPrayersFiltersState(reader = true) {
   const isSearchExpanded = ref(false);
   const isFilterExpanded = ref(false);
   const categoryReturnFocus = ref({});
-  if (reader) watch(prayerCatalogRevision, () => {
-    if (isProtectedPrayerRow(selectedCategory.value)) selectedCategory.value = null;
-    selectedTags.value = [];
-    lastOpenedPrayerId.value = null;
-    categoryReturnFocus.value = {};
-  }, { flush: 'sync' });
+  if (reader) {
+    const catalog = usePrayersStore();
+    const reconcile = (tags) => {
+      selectedTags.value = reconcilePrayerTagSelection(selectedTags.value, tags);
+    };
+    watch(() => catalog.filterTags, reconcile, { flush: 'sync' });
+    watch(prayerCatalogRevision, () => {
+      if (isProtectedPrayerRow(selectedCategory.value)) selectedCategory.value = null;
+      reconcile(filterablePrayerTags(catalog.prayers.filter((row) => !isProtectedPrayerRow(row))));
+      lastOpenedPrayerId.value = null;
+      categoryReturnFocus.value = {};
+    }, { flush: 'sync' });
+  }
 
   // Debounced version of searchQuery — no onUnmounted needed since the store
   // is a singleton that lives for the entire app lifetime.

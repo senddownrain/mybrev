@@ -54,12 +54,13 @@ service cloud.firestore {
     function contentWrite() {
       return isAdmin()
         && legacyCatalogEditing()
+        && !exists(/databases/$(database)/documents/priestContentControl/prayerTags)
         && (!exists(/databases/$(database)/documents/priestContentControl/state)
           || get(/databases/$(database)/documents/priestContentControl/state).data.lockUid == '')
         && getAfter(/databases/$(database)/documents/priestContentControl/state).data.version == contentVersion() + 1;
     }
     function legacyAccessFields() {
-      return !request.resource.data.keys().hasAny(['accessSchemaVersion', 'accessSets', 'effectiveAccessSets', 'contentHash']);
+      return !request.resource.data.keys().hasAny(['accessSchemaVersion', 'accessSets', 'effectiveAccessSets', 'contentHash', 'prayerTagRefs']);
     }
     function publicContent() {
       return legacyAccessFields() && request.resource.data.get('priestOnly', false) == false
@@ -399,12 +400,25 @@ service cloud.firestore {
             && request.resource.data.status == 'revoked'));
     }
 
+    match /priestContentControl/prayerTags {
+      allow get: if isAdmin();
+    }
+    match /priestContentControl/legacyPrayerTags {
+      allow get: if hasGrant();
+    }
+    match /priestContentControl/publicPrayerTags {
+      allow get: if true;
+    }
     match /priestContentControl/accessSetsV2 {
       allow get: if request.auth != null;
     }
     match /accessSetsV2/{setId} {
       allow get, list: if isAdmin();
       allow create, update: if isAdmin() && validAccessV2Set(request.resource.data, setId);
+
+      match /catalogRevision/prayerTags {
+        allow get: if accessV2Permits([setId]);
+      }
 
       // The index contains only IDs. Rules authorize by the set in the path
       // and independently check each canonical read.
