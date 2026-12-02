@@ -18,6 +18,8 @@ Applies to mybrev and ibreviarybyapp. Display-only; never change Firestore, cano
 ## Typography
 Ordinary †, trailing antiphon † and * stay attached to the preceding word (including punctuation). Continuation † stays attached to the following word. Neither sign may occupy a line by itself. Protect across inline formatting and choir links; a nonbreaking space plus word joiner or equivalent may be used. Do not bind a continuation mark to the preceding phrase. Natural wraps are allowed; preserve automatic word hyphenation.
 
+A dagger already at the start of a strophe stays with its following word even when the chosen antiphon does not match.
+
 ## Acceptance
 Cover exact, incomplete and different antiphons, split source paragraphs, nested inline markup, adjacent crosses and repeat rendering in focused tests. Check all three modes. Capture Psalm 27 and Psalm 18 (mode 2) in each reader at mobile width with enlarged text. Check the visible lines for isolated signs and verify that choir dimming and strophe spacing still work.
 

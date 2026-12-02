@@ -28,6 +28,15 @@ export function decoratePsalmody(root, { mode = 'left-break', dimmedSide = null,
       p.setAttribute('aria-label', `Частка ${p.dataset.psalmSide}: ${p.textContent.replace(/\s+/gu, ' ').trim()}`);
       p.setAttribute('aria-description', 'Націсніце, каб зацямніць гэтую частку ва ўсёй гадзіне або аднавіць яе.');
     }
+    const first = p.querySelector('.psalm-marker');
+    if (first?.textContent.trim() === '†') {
+      const before = root.ownerDocument.createRange();
+      before.selectNodeContents(p);
+      before.setEndBefore(first);
+      // An existing strophe-initial dagger already cues the following word,
+      // including when the selected antiphon does not echo the opening.
+      if (!before.toString().trim()) first.classList.add('psalm-opening-flexa');
+    }
     // Structural paragraphs own strophe boundaries. Only the continuous
     // stanza mode removes source line breaks inside those boundaries.
     if (mode === 'alternating-stanzas') {
@@ -83,10 +92,15 @@ export function cadenceBindingEdits(plain, continuationOffsets = new Set()) {
     if (!continuation) edits.set(marker, '\u2060' + plain[marker]);
     else if (!gap) edits.set(marker, ' †');
   }
-  for (const match of plain.matchAll(/†[ \t\r\n\u00a0]+(?=\S)/gu)) {
+  for (const match of plain.matchAll(/†[ \t\r\n\u00a0]*(?=[^\s\u2060])/gu)) {
     if (!continuationOffsets.has(match.index)) continue;
-    edits.set(match.index + 1, '\u2060\u00a0\u2060');
-    for (let i = match.index + 2; i < match.index + match[0].length; i++) edits.set(i, '');
+    const join = '\u2060\u00a0\u2060';
+    if (match[0].length === 1) {
+      edits.set(match.index, (edits.get(match.index) ?? '†') + join);
+    } else {
+      edits.set(match.index + 1, join);
+      for (let i = match.index + 2; i < match.index + match[0].length; i++) edits.set(i, '');
+    }
   }
   return edits;
 }
