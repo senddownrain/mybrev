@@ -5,7 +5,7 @@
             МАЛІТВА
             </v-card-title>
             <v-card-text class="ora-text reader-align-office">
-                <alternative-text :text="text" kind="prayer" :expand-collect-conclusion="fullConclusion" aria-label="Выбар малітвы" />
+                <alternative-text :text="text" kind="prayer" :collect-conclusion="fullConclusion ? 'full' : 'short'" aria-label="Выбар малітвы" />
             </v-card-text>
         </v-card>
     </div>
