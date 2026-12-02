@@ -10,6 +10,8 @@ import { withFirestoreQuota } from '@/utils/firestoreErrors.mjs';
 import { normalizePrayerSource, normalizePrayerSourceFields } from '@/utils/prayerSource.mjs';
 import { prayerAccessPolicy } from '@/utils/priestPolicy.mjs';
 import { assertPrayerSaveConfirmed } from '@/utils/prayerSaveVerification.mjs';
+import { advancePrayerCatalogRevision } from './prayerCatalogRevision';
+import { PRAYER_TAG_REGISTRY } from '@/utils/prayerTags.mjs';
 import { createAccessSetsV2Gateway } from './accessSetsV2Gateway.mjs';
 
 const rows = (snapshot) => snapshot.docs.map((item) => ({ ...item.data(), id: item.id }));
@@ -19,6 +21,9 @@ const firestoreFns = { doc, collection, getDocFromServer, getDocsFromServer, run
 // Calls pass plain request data. Firestore mutations stay inside the Callable.
 export function createCanonicalPrayerSaveApi(invoke) {
   return {
+    previewTag: (tagChange) => invoke({ action: 'preview', tagChange }),
+    saveTag: (tagChange, preview) => invoke({ action: 'save', tagChange,
+      expectedVersion: preview.version, planDigest: preview.planDigest }),
     preview: (edits) => invoke({ action: 'preview', edits }),
     save: (edits, preview) => invoke({ action: 'save', edits,
       expectedVersion: preview.version, planDigest: preview.planDigest }),
@@ -39,10 +44,41 @@ export async function getCatalogEditorMode(db) {
   });
 }
 
+async function readTagRegistry(db) {
+  return withFirestoreQuota(() => getLiteDoc(liteDoc(db, PRAYER_TAG_REGISTRY))).then((doc) => doc.data())
+    .catch((error) => {
+      if (error?.code === 'permission-denied') return undefined;
+      throw error;
+    });
+}
+
 export async function usesCanonicalCatalogWriter() {
-  const mode = await getCatalogEditorMode();
+  const db = await getPriestEditorWriteDb();
+  const mode = await getCatalogEditorMode(db);
   if (mode === 'suspended') throw new Error('Рэдагаванне каталога часова спынена.');
-  return mode === 'canonical';
+  return mode === 'canonical' || Boolean(await readTagRegistry(db));
+}
+
+async function tagApi() {
+  const { connectCanonicalPrayerSaveApi } = await import('./canonicalPrayerCallable');
+  return connectCanonicalPrayerSaveApi(import.meta.env.VITE_CANONICAL_CATALOG_REGION || 'europe-west1');
+}
+
+export async function previewPrayerTagChange(change) {
+  const api = await tagApi();
+  return withFirestoreQuota(() => api.previewTag(change));
+}
+
+export async function savePrayerTagChange(change, preview) {
+  const api = await tagApi();
+  try {
+    await withFirestoreQuota(() => api.saveTag(change, preview));
+  } catch (error) {
+    if (!['functions/unavailable', 'functions/deadline-exceeded', 'functions/unknown', 'functions/internal'].includes(error?.code)) throw error;
+  }
+  await withFirestoreQuota(() => api.verify(preview));
+  requestContentRefresh();
+  advancePrayerCatalogRevision();
 }
 
 export async function commitCanonicalCatalog({ edits, draft }) {
@@ -92,7 +128,11 @@ export async function readAdminPrayerContent() {
   const db = await getPriestEditorWriteDb();
   const mode = await getCatalogEditorMode(db);
   const privatePaths = mode === 'legacy' ? PRAYER_STORAGE : canonicalPaths;
-  return { ...(await readEditorContent(db, privatePaths)), mode };
+  const [content, tags] = await Promise.all([
+    readEditorContent(db, privatePaths),
+    readTagRegistry(db),
+  ]);
+  return { ...content, mode, tagRegistry: tags };
 }
 
 export async function readStoredPrayerForEditor(id) {
@@ -104,7 +144,9 @@ export async function readStoredPrayerForEditor(id) {
     return publicRow.exists() ? { ...publicRow.data(), id } : null;
   }
   const snapshot = await withFirestoreQuota(() => getLiteDoc(liteDoc(db, PRAYER_STORAGE.prayers, id)));
-  return snapshot.exists() ? { ...snapshot.data(), id, effectivePriestOnly: true } : null;
+  if (snapshot.exists()) return { ...snapshot.data(), id, effectivePriestOnly: true };
+  const publicRow = await withFirestoreQuota(() => getLiteDoc(liteDoc(db, 'prayers', id)));
+  return publicRow.exists() ? { ...publicRow.data(), id } : null;
 }
 export async function getPrayerContentWriter() {
   const db = await getPriestEditorDb();
@@ -121,7 +163,10 @@ export async function saveStoredPrayer(id, data, create = false) {
   if (await usesCanonicalCatalogWriter()) {
     const { priestOnly, accessSets, ...patch } = normalizePrayerSourceFields(data, { editor: true });
     if (typeof patch.source === 'string') patch.sourceManual = normalizePrayerSource(patch.source) !== patch.source;
-    if (accessSets !== undefined || (create && priestOnly)) patch.accessSets = accessSets ?? ['priest'];
+    const legacy = await getCatalogEditorMode() === 'legacy';
+    if (accessSets !== undefined || (legacy && priestOnly !== undefined) || (create && priestOnly)) {
+      patch.accessSets = accessSets ?? (priestOnly ? ['priest'] : []);
+    }
     await commitCanonicalCatalog({ edits: [{ kind: 'prayers', id: key, action: create ? 'create' : 'update', patch }] });
     const prayer = await readStoredPrayerForEditor(key);
     if (!prayer) throw new Error('Захаванне пацверджана, але паўторнае чытанне недаступнае.');

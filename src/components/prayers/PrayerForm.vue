@@ -147,7 +147,7 @@
                   <span>{{ tag }}</span>
                 </button>
               </div>
-              <p class="tags-hint">Выберыце падказку або націсніце Enter, каб дадаць новы тэг.</p>
+              <p class="tags-hint">{{ tagAssignmentsManaged ? 'Новыя тэгі можна стварыць у раздзеле «Катэгорыі → Тэгі».' : 'Выберыце падказку або націсніце Enter, каб дадаць новы тэг.' }}</p>
             </div>
           </section>
 
@@ -286,7 +286,7 @@ import {
 
 const route = useRoute();
 const router = useRouter();
-const { prayers, categories, sets, mode, isLoading, addPrayer, updatePrayer, allTags } = useAdminPrayerCatalog();
+const { prayers, categories, sets, mode, tagAssignmentsManaged, isLoading, addPrayer, updatePrayer, allTags } = useAdminPrayerCatalog();
 const { notifySuccess, notifyError } = useNotifier();
 const uiStore = useUiStore();
 
@@ -427,6 +427,7 @@ const addTagQuery = () => {
   const existingTag = availableTags.value.find(
     (tag) => tag.toLocaleLowerCase('be') === query.toLocaleLowerCase('be'),
   );
+  if (tagAssignmentsManaged.value && !existingTag) return;
   addTag(existingTag || query);
   tagQuery.value = '';
 };

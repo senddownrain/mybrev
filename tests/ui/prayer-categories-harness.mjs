@@ -13,6 +13,8 @@ import { usePrayerCategoriesStore } from '/src/stores/prayerCategories.js';
 import { usePrayersFiltersStore } from '/src/stores/prayersFilters.js';
 import { usePrayersStore } from '/src/stores/prayers.js';
 import { vReaderProse } from '/src/directives/readerProse.js';
+const ReaderLayout = new URLSearchParams(window.location.search).has('readerLayout')
+  ? (await import('/src/layouts/default/Default.vue')).default : null;
 const Dummy = { render: () => h('p', 'Fixture destination') };
 const router = createRouter({ history: createWebHashHistory(), scrollBehavior: (_to, _from, saved) => saved || { top: 0, left: 0 }, routes: [
   { path: '/', component: () => import('/src/views/admin/PrayerCategories.vue'), name: 'Admin' },
@@ -26,6 +28,7 @@ const router = createRouter({ history: createWebHashHistory(), scrollBehavior: (
 const app=createApp({setup(){
   const ui=useUiStore(),auth=useAuthStore(),settings=useSettingsStore(),categories=usePrayerCategoriesStore(),prayers=usePrayersStore();
   window.__categoryUi={router,ui,auth,settings,categories,prayers,filters:usePrayersFiltersStore()};
+  if (ReaderLayout) return () => h(ReaderLayout);
   return ()=>h(VApp,{},()=>[h(NavigationDrawer),h(VMain,{},()=>[h(VBtn,{onClick:()=>ui.toggleDrawer()},()=> 'Меню катэгорый'),h(RouterView)])]);
 }});
 app.use(createPinia()).use(vuetify).use(router).directive('reader-prose',vReaderProse).mount('#app');

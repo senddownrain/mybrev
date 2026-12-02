@@ -11,6 +11,8 @@ const inputs = [
   'scripts/lib/access-sets-v2-writer.mjs',
   'scripts/lib/access-sets-v2-draft-publication.mjs',
   'scripts/lib/access-sets-v2-storage-plan.mjs',
+  'scripts/lib/prayer-tags-plan.mjs',
+  'src/utils/prayerTags.mjs',
   'scripts/lib/access-sets-v2-content-values.mjs',
   'src/utils/accessSetsV2Code.mjs',
   'src/utils/accessSetsV2Paths.mjs',

@@ -5,6 +5,7 @@ import { useAuthStore } from '@/stores/auth';
 import { canReadPrayerCatalog, prayerCatalogDemand, prayerCatalogRevision } from '@/services/prayerCatalogAccess';
 import { clearEditorPrayerReads, getPublicPrayerContent } from '@/services/prayerContentService';
 import { isProtectedPrayerRow } from '@/utils/accessSetsV2Policy.mjs';
+import { filterablePrayerTags, prayerTagEntries } from '@/utils/prayerTags.mjs';
 import { requestContentRefresh } from '@/utils/publicContentCache';
 
 /**
@@ -24,7 +25,9 @@ import { requestContentRefresh } from '@/utils/publicContentCache';
 
 export const usePrayersStore = defineStore('prayers', () => {
   const prayers = ref([]);
-  const allTags = ref([]);
+  const filterTags = computed(() => filterablePrayerTags(prayers.value));
+  const allTags = computed(() => [...new Set(prayers.value.flatMap((prayer) =>
+    prayerTagEntries(prayer).map((tag) => tag.name)))].sort());
   const isLoading = ref(true);
   const error = ref(null);
 
@@ -32,25 +35,18 @@ export const usePrayersStore = defineStore('prayers', () => {
   let loadSequence = 0;
   let protectedRevision;
 
-  function refreshAllTags() {
-    const tagsArray = prayers.value.flatMap(prayer => prayer.tags || []);
-    allTags.value = [...new Set(tagsArray)].sort();
-  }
-
-  async function loadPrayers(includeProtected) {
+  async function loadPrayers(includeProtected, checkRevision) {
     const sequence = ++loadSequence;
     isLoading.value = includeProtected || !prayers.value.length;
     try {
-      const publicData = await getPublicPrayerContent();
+      const publicData = await getPublicPrayerContent({ checkRevision });
       if (sequence !== loadSequence) return;
       prayers.value = publicData.prayers;
-      refreshAllTags();
       error.value = null;
       if (!includeProtected) return;
       const items = await prayerService.getSavedPrayers(publicData);
       if (sequence !== loadSequence) return;
       prayers.value = items;
-      refreshAllTags();
     } catch (err) {
       if (sequence === loadSequence) error.value = err;
     } finally {
@@ -66,13 +62,12 @@ export const usePrayersStore = defineStore('prayers', () => {
       const changed = revision !== previous;
       if (changed) {
         prayers.value = prayers.value.filter((row) => !isProtectedPrayerRow(row));
-        refreshAllTags();
       }
       if (requested && canReadPrayerCatalog()) {
         if (protectedRevision === revision) return;
         protectedRevision = revision;
-        void loadPrayers(true);
-      } else if (changed) void loadPrayers(false);
+        void loadPrayers(true, changed);
+      } else if (changed) void loadPrayers(false, true);
     }, { immediate: true, flush: 'sync' });
     stopAuthWatch = () => { stopEditor(); stopLoad(); clearEditorPrayerReads(); };
   }
@@ -141,7 +136,6 @@ export const usePrayersStore = defineStore('prayers', () => {
     loadSequence += 1;
     protectedRevision = undefined;
     prayers.value = prayers.value.filter((row) => !isProtectedPrayerRow(row));
-    refreshAllTags();
     if (stopAuthWatch) { stopAuthWatch(); stopAuthWatch = null; }
   }
 
@@ -150,10 +144,7 @@ export const usePrayersStore = defineStore('prayers', () => {
       const value = prayers.value;
       return Array.isArray(value) ? value : [];
     }),
-    allTags: computed(() => {
-      const value = allTags.value;
-      return Array.isArray(value) ? value : [];
-    }),
+    allTags, filterTags,
     isLoading: computed(() => isLoading.value ?? true),
     error: computed(() => error.value),
     

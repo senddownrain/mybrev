@@ -3,7 +3,6 @@ import { defineStore } from 'pinia';
 import {
   createPrayerCategory,
   deletePrayerCategory,
-  deletePrayerTagEverywhere,
   getSavedPrayerCategories,
   restoreDefaultPrayerCategories,
 } from '@/services/prayerCategoryService';
@@ -21,11 +20,11 @@ export const usePrayerCategoriesStore = defineStore('prayerCategories', () => {
   let loadSequence = 0;
   let protectedRevision;
 
-  async function loadCategories(includeProtected) {
+  async function loadCategories(includeProtected, checkRevision) {
     const sequence = ++loadSequence;
     isLoading.value = includeProtected || categories.value.length === 0;
     try {
-      const publicData = await getPublicPrayerContent();
+      const publicData = await getPublicPrayerContent({ checkRevision });
       if (sequence !== loadSequence) return;
       categories.value = [...publicData.categories].sort(comparePrayerCategories);
       error.value = null;
@@ -50,8 +49,8 @@ export const usePrayerCategoriesStore = defineStore('prayerCategories', () => {
       if (requested && canReadPrayerCatalog()) {
         if (protectedRevision === revision) return;
         protectedRevision = revision;
-        void loadCategories(true);
-      } else if (changed) void loadCategories(false);
+        void loadCategories(true, changed);
+      } else if (changed) void loadCategories(false, true);
     }, { immediate: true, flush: 'sync' });
   }
 
@@ -82,15 +81,6 @@ export const usePrayerCategoriesStore = defineStore('prayerCategories', () => {
     }
   }
 
-  async function removeTagEverywhere(tag, prayers) {
-    try {
-      return await deletePrayerTagEverywhere(tag, prayers, categories.value);
-    } catch (actionError) {
-      error.value = actionError;
-      throw actionError;
-    }
-  }
-
   function cleanup() {
     loadSequence++;
     protectedRevision = undefined;
@@ -108,6 +98,5 @@ export const usePrayerCategoriesStore = defineStore('prayerCategories', () => {
     addCategory,
     removeCategory,
     restoreDefaults,
-    removeTagEverywhere,
   };
 });

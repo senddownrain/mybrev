@@ -253,4 +253,24 @@ test('S4 writer, mirror and reader use one real atomic Firestore commit', { skip
   assert.equal((await privateCategory.get()).exists, false);
   assert.equal(Object.hasOwn((await publicCategory.get()).data(), 'comment'), false);
   assert.equal((await publicCategory.get()).data().order, 7n);
+
+  // Tag revision metadata is restricted by the same grants as the payload.
+  const [publicMarker, priestMarker, marianMarker, registry] = [
+    'priestContentControl/publicPrayerTags',
+    'accessSetsV2/priest/catalogRevision/prayerTags',
+    'accessSetsV2/marian/catalogRevision/prayerTags',
+    'priestContentControl/prayerTags',
+  ];
+  const markerBatch = db.batch();
+  for (const path of [publicMarker, priestMarker, marianMarker]) markerBatch.set(db.doc(path), { revision: 1 });
+  markerBatch.set(db.doc(registry), { schemaVersion: 1, tags: [] });
+  await markerBatch.commit();
+  assert.ok((await clientRead(deniedEditor, publicMarker)).exists());
+  await assert.rejects(clientRead(deniedEditor, registry), { code: 'permission-denied' });
+  assert.ok((await clientRead(legacyReader, priestMarker)).exists());
+  await assert.rejects(clientRead(legacyReader, marianMarker), { code: 'permission-denied' });
+  assert.ok((await clientRead(v2Reader, marianMarker)).exists());
+  await db.doc('accessDeviceGrantsV2/' + v2Reader.uid).update({ status: 'revoked' });
+  await assert.rejects(clientRead(v2Reader, marianMarker), { code: 'permission-denied' });
+
 });

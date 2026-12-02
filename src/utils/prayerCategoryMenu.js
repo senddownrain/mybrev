@@ -42,7 +42,7 @@ export function buildPrayerCategoryMenu(
     const name = c.name.toLocaleLowerCase('be');
     if (globalNames.has(name)) return [];
     globalNames.add(name);
-    if (permittedPrayers !== null && !directCategoryPrayers(permittedPrayers, c).length) return [];
+    if (permittedPrayers !== null && !directCategoryPrayers(permittedPrayers, { ...c, scope: 'personal' }).length) return [];
     return [{ ...c, parentId: null, key: `personal-${index}-${c.name}`, scope: 'personal', personalIndex: index }];
   });
   return [...items.filter((c) => visible.has(c.id)), ...personal];

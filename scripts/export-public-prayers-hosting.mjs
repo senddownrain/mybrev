@@ -9,6 +9,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildPublicPrayerCatalog, validatePublicPrayerCatalog } from '../src/utils/publicPrayerCatalog.mjs';
+import { PUBLIC_PRAYER_TAG_REVISION } from '../src/utils/prayerTags.mjs';
 import { CONTENT_CONTROL } from '../src/utils/prayerStoragePlan.mjs';
 
 const catalogPaths = ['prayers', 'prayerCategories', 'priestProtectedCategories',
@@ -50,7 +51,9 @@ export async function readLocalCatalog(snapshotDir) {
   if (['canonical', 'suspended'].includes(rollout?.mode) && rows.slice(3).some((row) => !row)) {
     throw new Error('Canonical snapshot must include both protected paths and the legacy mirror');
   }
-  return inputCollections(rows.map((row) => row || []));
+  const [markerCollection, markerId] = PUBLIC_PRAYER_TAG_REVISION.split('/');
+  const marker = await snapshot.document(markerCollection, markerId);
+  return { ...inputCollections(rows.map((row) => row || [])), tagRevision: marker?.revision };
 }
 
 export async function readLiveCatalog(project) {
@@ -70,11 +73,13 @@ export async function readLiveCatalog(project) {
       if (total > 2500) throw new Error('Export exceeded 2500 document guard; review before deployment');
       snapshots.push(page);
     }
-    const after = (await db.doc(CONTENT_CONTROL).get()).data();
+    const [control, marker] = await db.getAll(db.doc(CONTENT_CONTROL), db.doc(PUBLIC_PRAYER_TAG_REVISION));
+    const after = control.data();
     if (before?.lockUid || after?.lockUid || before?.version !== after?.version) {
       throw new Error('Prayer storage changed during Hosting export');
     }
-    return inputCollections(snapshots.map((snap) => snap.docs.map((doc) => ({ ...doc.data(), id: doc.id }))));
+    const collections = inputCollections(snapshots.map((snap) => snap.docs.map((doc) => ({ ...doc.data(), id: doc.id }))));
+    return { ...collections, tagRevision: marker.data()?.revision };
   } finally {
     await deleteApp(app);
   }
