@@ -448,3 +448,47 @@ export function formatIntercessions(html) {
   });
   return root.innerHTML;
 }
+
+// A/B/C is a semantic label, not the position of the option in source HTML.
+export function gospelCycleIndex(html, cycle) {
+  const normalize = value => ({ А: 'A', В: 'B', С: 'C' }[value] || value);
+  const options = getLiturgicalAlternatives(html, 'gospel-antiphon');
+  const matching = options.map((option, index) => ({ index, label: /^Год\s+([AАBВCС])(?: · \d+)?$/iu.exec(option.title) }))
+    .filter(({ label }) => label && normalize(label[1].toUpperCase()) === normalize(cycle));
+  return matching.length === 1 ? matching[0].index : 0;
+}
+
+// The Hour owns its Pater Noster. Strip only a standalone final shorthand
+// in the selected intercession, never a petition starting with «Ойча».
+export function omitTrailingPaterNoster(html) {
+  const source = String(html || '');
+  const root = parse(source);
+  let changed = false;
+  const blocks = root.querySelectorAll('p, div').filter(node => !node.querySelector('p, div'));
+  for (const node of blocks.reverse()) {
+    const text = textOf(node.innerHTML);
+    if (!text) continue;
+    if (!/^Ойча\s+наш[.]?$/iu.test(text)) break;
+    // Do not remove a paragraph if subsequent non-block text exists.
+    if (textOf(source.slice(node.range[1]))) break;
+    node.remove();
+    changed = true;
+    break;
+  }
+  return changed ? root.toString() : source;
+}
+
+// Source red wrappers sometimes enclose the entire sung antiphon. Preserve
+// explicit rubrics/labels and cadence-only spans, not red prayer text.
+export function normalizeGospelAntiphonColor(html) {
+  const root = parse(String(html || ''));
+  for (const node of root.querySelectorAll('p, div, span, font')) {
+    const text = textOf(node.innerHTML);
+    if (!text || /^(?:[*/†]+|(?:[1-9]\s*)?ант\.(?:\s+да\s+песні\s+(?:Захарыі|Марыі|Сімяона))?:?)$/iu.test(text)) continue;
+    if (/^(?:Потым|Пасля|Перад|Паводле)(?![\p{L}\p{M}])/iu.test(text)) continue;
+    const style = node.getAttribute('style');
+    if (style) node.setAttribute('style', style.replace(/(?:^|;)\s*color\s*:\s*(?:red|(?:#f00|#ff0000)|rgb\(\s*255\s*,\s*0\s*,\s*0\s*\))\s*(?:!important)?(?=;|$)/giu, ''));
+    if (/^(?:red|(?:#f00|#ff0000))$/iu.test(node.getAttribute('color') || '')) node.removeAttribute('color');
+  }
+  return root.toString();
+}

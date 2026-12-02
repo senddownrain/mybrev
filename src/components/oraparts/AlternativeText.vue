@@ -48,7 +48,7 @@
 
 <script setup>
 import { computed, getCurrentInstance, nextTick, ref, watch } from 'vue';
-import { formatIntercessions, getLiturgicalAlternatives } from '@/utils/liturgicalAlternatives';
+import { formatIntercessions, getLiturgicalAlternatives, omitTrailingPaterNoster, normalizeGospelAntiphonColor } from '@/utils/liturgicalAlternatives';
 import { markAntiphonLabel } from '@/utils/liturgicalHtml';
 import { formatPsalmOpening, addOpeningAntiphonFlexa } from '@/utils/psalmOpening';
 import { expandOfficeResponsoryRepeats } from '@/utils/officeResponsoryRepeats';
@@ -83,7 +83,8 @@ watch(options, (list) => emit('options', list.length), { immediate: true });
 const activeOption = computed(() => options.value[activeIndex.value] || options.value[0] || null);
 const displayedHtml = computed(() => {
   const html = activeOption.value?.html || '';
-  let formatted = props.kind === 'intercession' ? formatIntercessions(html) : html;
+  let formatted = props.kind === 'intercession' ? formatIntercessions(omitTrailingPaterNoster(html)) : html;
+  if (props.kind === 'gospel-antiphon') formatted = normalizeGospelAntiphonColor(formatted);
   // Expand only after choosing a reading alternative; no cross-variant text reuse.
   if (['reading', 'office-reading', 'responsory'].includes(props.kind)) {
     formatted = expandOfficeResponsoryRepeats(formatted);
@@ -101,7 +102,8 @@ const displayedHtml = computed(() => {
 
 watch(() => props.text, () => {
   internalIndex.value = 0;
-  if (Number.isInteger(props.modelValue)) emit('update:modelValue', 0);
+  // Gospel canticles own their date-aware selection in the parent.
+  if (props.kind !== 'gospel-antiphon' && Number.isInteger(props.modelValue)) emit('update:modelValue', 0);
 });
 
 async function onTabKeydown(event, index) {
@@ -226,4 +228,7 @@ function selectOption(index) {
   color: var(--rubric-color);
 }
 
+.alternative-text :deep([data-office-responsory-heading]:not(:first-child)) {
+  margin-top: 1.25rem !important;
+}
 </style>

@@ -16,7 +16,7 @@
                     :ps2="vesperDay.vesperPs2" :ps3="vesperDay.vesperPs3" />
                 <reading :text="vesperDay.vesperR" />
                 <resp v-if="triduumVespersAntiphon" :text="triduumVespersAntiphon" />
-                <magnificat :ant="vesperDay.vesperAntMag" />
+                <magnificat :ant="vesperDay.vesperAntMag" :office-date="officeDate" />
                 <inters :text="vesperDay.vesperInter" :rubric="intercessionsRubric" />
                 <pater-noster />
                 <last-prayer :text="vesperDay.vesperPr == '' ? vesperDay.laudesPr : vesperDay.vesperPr" full-conclusion />
@@ -88,6 +88,7 @@ const eveningModel = computed(() => (
     })
 ));
 const tomorrowFirstVespers = computed(() => eveningModel.value.firstVespers);
+const officeDate = computed(() => routeDate.value.isValid() ? routeDate.value.clone().add(tomorrowFirstVespers.value ? 1 : 0, 'day').format('YYYY-MM-DD') : undefined);
 const firstVespersRequired = computed(() => day.value?._ordo?.vespers?.type === 'first'
   || Boolean(route.query.firstVespersDayId));
 const shouldLoadTomorrow = computed(() => route.params.id !== 'office-for-dead' && needsTomorrowVespers(day.value));

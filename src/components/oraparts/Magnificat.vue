@@ -22,16 +22,22 @@
 
 
 <script setup>
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
+import { gospelCycleIndex } from '@/utils/liturgicalAlternatives';
+import { lectionaryCyclesFor } from '@/utils/ordo/season';
 import PsalmText from '@/components/oraparts/PsalmText.vue';
 import AlternativeText from '@/components/oraparts/AlternativeText.vue';
 import { formatPsalmHtml } from '@/utils/liturgicalHtml';
 
-defineProps({
+const props = defineProps({
     ant: String,
+    officeDate: String,
 })
 const formatPsalm = formatPsalmHtml;
 const antOption = ref(0);
+watch(() => [props.ant, props.officeDate], ([ant, date]) => {
+    antOption.value = gospelCycleIndex(ant, date ? lectionaryCyclesFor(date).sunday : null);
+}, { immediate: true });
 
 const mag = `
 <p>
