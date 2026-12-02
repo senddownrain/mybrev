@@ -63,6 +63,7 @@
               prepend-icon="mdi-restore"
               class="restore-button text-none"
               :loading="restoringDefaults"
+              :disabled="catalogWriteBlocked"
               @click="restoreDefaults"
             >
               Аднавіць базавыя
@@ -73,7 +74,7 @@
             <v-progress-circular indeterminate color="primary" size="30" />
             <span>Загрузка катэгорый…</span>
           </div>
-          <div v-else-if="categoriesError" class="state-panel state-panel--empty state-panel--error">
+          <div v-else-if="categoriesError && !hasContent" class="state-panel state-panel--empty state-panel--error">
             <span class="empty-icon"><v-icon icon="mdi-alert-circle-outline" /></span>
             <strong>Не ўдалося загрузіць катэгорыі</strong>
             <span>{{ errorMessage(categoriesError, 'Праверце злучэнне і паспрабуйце яшчэ раз.') }}</span>
@@ -126,9 +127,14 @@
             />
             <p>Схаваныя тэгі застаюцца ў катэгорыях і формах рэдагавання.</p>
             <v-btn prepend-icon="mdi-plus" color="primary" variant="flat" class="text-none"
-              :disabled="!canManageTags || prayersLoading" @click="openTagEditor()">Дадаць тэг</v-btn>
+              :disabled="!canManageTags" :aria-disabled="catalogWriteBlocked || undefined" @click="openTagEditor()">Дадаць тэг</v-btn>
           </div>
 
+          <div v-if="tagRecovery" class="tag-recovery" role="status">
+            <span>{{ tagRecovery.message }}</span>
+            <v-btn variant="text" class="text-none" :loading="tagOperation?.type === 'recovery'"
+              :disabled="Boolean(tagOperation)" @click="recoverTagChange">Праверыць на серверы</v-btn>
+          </div>
           <v-alert v-if="mode === 'suspended'" type="info" variant="tonal" class="ma-4">
             Рэдагаванне каталога часова спынена.
           </v-alert>
@@ -136,7 +142,7 @@
             <v-progress-circular indeterminate color="primary" size="30" />
             <span>Загрузка тэгаў…</span>
           </div>
-          <div v-else-if="prayersError" class="state-panel state-panel--empty state-panel--error">
+          <div v-else-if="prayersError && !hasContent" class="state-panel state-panel--empty state-panel--error">
             <span class="empty-icon"><v-icon icon="mdi-alert-circle-outline" /></span>
             <strong>Не ўдалося загрузіць тэгі</strong>
             <span>{{ errorMessage(prayersError, 'Праверце злучэнне і абнавіце старонку.') }}</span>
@@ -150,24 +156,27 @@
                   {{ pluralize(tag.prayerCount, 'малітва', 'малітвы', 'малітваў') }}
                   <template v-if="tag.categoryCount"> · {{ pluralize(tag.categoryCount, 'катэгорыя', 'катэгорыі', 'катэгорый') }}</template>
                 </span>
-                <span v-if="tag.visibleInFilters === false || tag.technical">
-                  {{ [tag.visibleInFilters === false ? 'Схаваны ў фільтрах' : '', tag.technical ? 'Службовы тэг' : ''].filter(Boolean).join(' · ') }}
+                <span class="tag-detail">
+                  {{ [!tagVisibility(tag) ? 'Схаваны ў фільтрах' : '', tag.technical ? 'Службовы тэг' : ''].filter(Boolean).join(' · ') }}
+                </span>
+                <span class="tag-save-status" role="status">
+                  {{ tagOperation?.key === tagKey(tag) ? 'Захаванне зменаў…' : '' }}
                 </span>
               </div>
               <div class="tag-actions">
                 <v-switch
-                  :model-value="tag.visibleInFilters !== false"
+                  :model-value="tagVisibility(tag)"
                   label="Паказваць у фільтрах"
                   :aria-label="`Паказваць у фільтрах: ${tag.name}`"
-                  :disabled="!canManageTags || tagBusy"
-                  color="primary" density="compact" hide-details
-                  @update:model-value="changeTagVisibility(tag, $event)"
+                  :disabled="!canManageTags" :aria-disabled="catalogWriteBlocked || undefined"
+                  readonly color="primary" density="compact" hide-details
+                  @click="onTagSwitchClick(tag, $event)"
                 />
                 <v-btn icon="mdi-pencil-outline" variant="text" size="small"
-                  :disabled="!canManageTags || tagBusy" :aria-label="`Рэдагаваць тэг ${tag.name}`"
+                  :disabled="!canManageTags" :aria-disabled="catalogWriteBlocked || undefined" :aria-label="`Рэдагаваць тэг ${tag.name}`"
                   @click="openTagEditor(tag)" />
                 <v-btn icon="mdi-delete-outline" variant="text" color="error" size="small"
-                  :disabled="!canManageTags || tagBusy" :aria-label="`Выдаліць тэг ${tag.name} з усіх малітваў`"
+                  :disabled="!canManageTags" :aria-disabled="catalogWriteBlocked || undefined" :aria-label="`Выдаліць тэг ${tag.name} з усіх малітваў`"
                   @click="openTagEditor(tag, 'delete')" />
               </div>
             </article>
@@ -257,7 +266,7 @@
           <v-card-actions>
             <v-spacer />
             <v-btn variant="text" class="text-none" :disabled="savingDialog" @click="closeCategoryDialog">Скасаваць</v-btn>
-            <v-btn type="submit" color="primary" variant="flat" class="text-none" :loading="savingDialog" :disabled="prayersLoading || Boolean(prayersError) || storagePreview?.tooLarge || missingPrayerIds.length > 0">
+            <v-btn type="submit" color="primary" variant="flat" class="text-none" :loading="savingDialog" :disabled="catalogWriteBlocked || storagePreview?.tooLarge || missingPrayerIds.length > 0">
               Захаваць
             </v-btn>
           </v-card-actions>
@@ -293,18 +302,18 @@
         <v-card-actions>
           <v-spacer />
           <v-btn variant="text" class="text-none" @click="categoryToDelete = null">Скасаваць</v-btn>
-          <v-btn color="error" variant="flat" class="text-none" :loading="deletingCategory" :disabled="hasChildrenToDelete" @click="removeCategory">Выдаліць</v-btn>
+          <v-btn color="error" variant="flat" class="text-none" :loading="deletingCategory" :disabled="hasChildrenToDelete || catalogWriteBlocked" @click="removeCategory">Выдаліць</v-btn>
         </v-card-actions>
       </v-card>
     </v-dialog>
 
-    <v-dialog :model-value="Boolean(tagEditor)" max-width="540" :persistent="tagBusy"
+    <v-dialog :model-value="Boolean(tagEditor)" max-width="540" :persistent="tagEditorBusy"
       @update:model-value="!$event && (tagEditor = null)">
       <v-card v-if="tagEditor" class="dialog-card confirm-card">
         <v-card-title>{{ tagEditor.type === 'delete' ? 'Выдаліць тэг?' : tagEditor.type === 'rename' ? 'Рэдагаваць тэг' : 'Дадаць тэг' }}</v-card-title>
         <v-card-text>
           <v-text-field v-if="tagEditor.type !== 'delete'" v-model="tagEditor.name"
-            label="Назва тэга" variant="outlined" maxlength="120" :readonly="Boolean(tagPreview) || tagBusy"
+            label="Назва тэга" variant="outlined" maxlength="120" :readonly="Boolean(tagPreview) || tagEditorBusy"
             @keydown.enter.prevent="submitTagEditor" />
           <p v-else>Тэг «{{ tagEditor.name }}» будзе выдалены са звязаных малітваў. Самі малітвы застануцца.</p>
           <template v-if="tagPreview">
@@ -324,9 +333,9 @@
         </v-card-text>
         <v-card-actions>
           <v-spacer />
-          <v-btn variant="text" :disabled="tagBusy" @click="tagEditor = null">Скасаваць</v-btn>
+          <v-btn variant="text" :disabled="tagEditorBusy" @click="tagEditor = null">Скасаваць</v-btn>
           <v-btn :color="tagEditor.type === 'delete' ? 'error' : 'primary'" variant="flat"
-            :disabled="tagPreview?.impact.blocked || !tagEditor.name.trim()" :loading="tagBusy"
+            :disabled="catalogWriteBlocked || tagPreview?.impact.blocked || !tagEditor.name.trim()" :loading="tagEditorBusy"
             @click="submitTagEditor">{{ tagPreview ? 'Пацвердзіць' : 'Праверыць' }}</v-btn>
         </v-card-actions>
       </v-card>
@@ -345,7 +354,8 @@ import { validateCategory } from '@/utils/validators';
 import CategoryIcon from '@/components/prayers/CategoryIcon.vue';
 import CategoryIconPicker from '@/components/prayers/CategoryIconPicker.vue';
 import { DEFAULT_CATEGORY_ICON_KEY, displayCategoryIconKey, normalizeCategoryIconKey, suggestCategoryIconKey } from '@/constants/prayerCategoryIcons';
-import { previewPrayerTagChange, savePrayerTagChange } from '@/services/prayerStorageService';
+import { firestoreErrorMessage } from '@/utils/firestoreErrors.mjs';
+import { previewPrayerTagChange, savePrayerTagChange, verifyPrayerTagChange } from '@/services/prayerStorageService';
 import { createPrayerCategory, updatePrayerCategory, deletePrayerCategory, restoreDefaultPrayerCategories } from '@/services/prayerCategoryService';
 import { matchesPrayerAccessFilter, prayerAccessFilters, prayerAccessLabel, storedPrayerAccess } from '@/utils/prayerAccessPresentation.mjs';
 import { directCategoryPrayers, prayerCategoryMatch, MAX_CATEGORY_DEPTH } from '@/utils/prayerCategoryMembership.mjs';
@@ -357,7 +367,7 @@ import { PRAYER_SOURCE_REGISTRY } from '@/utils/prayerSource.mjs';
 const PrayerMarkdownEditor = defineAsyncComponent(() => import('@/components/prayers/PrayerMarkdownEditor.vue'));
 
 const { xs } = useDisplay();
-const { categories, prayers, getTitle, sets, mode, tagAssignmentsManaged, tags: tagStats, isLoading: categoriesLoading, error: categoriesError, reload } = useAdminPrayerCatalog();
+const { categories, prayers, getTitle, sets, mode, tagAssignmentsManaged, tags: tagStats, isLoading: categoriesLoading, error: categoriesError, hasContent, session, reload, clearOnAccessError } = useAdminPrayerCatalog();
 const prayersLoading = categoriesLoading;
 const prayersError = categoriesError;
 const { notifyError, notifySuccess } = useNotifier();
@@ -392,10 +402,27 @@ const categoryToDelete = ref(null);
 const tagEditor = ref(null);
 const tagPreview = ref(null);
 const tagError = ref('');
-const tagBusy = ref(false);
+const tagOperation = ref(null);
+const tagRecovery = ref(null);
+const confirmedVisibility = ref(null);
 const savingDialog = ref(false);
 const deletingCategory = ref(false);
 const restoringDefaults = ref(false);
+const tagEditorBusy = computed(() => tagOperation.value?.type === 'editor');
+const catalogWriteBlocked = computed(() => Boolean(tagOperation.value || tagRecovery.value
+  || savingDialog.value || deletingCategory.value || restoringDefaults.value
+  || prayersLoading.value || prayersError.value || !canManageTags.value));
+
+watch(session, () => {
+  tagOperation.value = null;
+  tagRecovery.value = null;
+  confirmedVisibility.value = null;
+  tagEditor.value = null;
+  tagPreview.value = null;
+  tagError.value = '';
+  categoryDialogOpen.value = false;
+  categoryToDelete.value = null;
+}, { flush: 'sync' });
 
 const availableTagNames = computed(() => tagStats.value.map((tag) => tag.name));
 const isFiltering = computed(() => Boolean(normalizeQuery(categoryQuery.value)) || accessFilter.value !== 'all');
@@ -530,14 +557,18 @@ function openEditDialog(category) {
   categoryDialogOpen.value = true;
 }
 
-function retryCategories() { void reload(); }
+function retryCategories() {
+  if (tagRecovery.value) void recoverTagChange();
+  else if (!tagOperation.value) void reload();
+}
 
 async function saveCategory() {
-  if (savingDialog.value || prayersLoading.value || prayersError.value || missingPrayerIds.value.length || storagePreview.value?.tooLarge) return;
+  if (catalogWriteBlocked.value || missingPrayerIds.value.length || storagePreview.value?.tooLarge) return;
+  const owner = session.value;
   const formValidation = await categoryFormRef.value?.validate();
   const category = normalizedDraft();
   const validation = validateCategory(category);
-  if (formValidation && !formValidation.valid) return;
+  if (catalogWriteBlocked.value || owner !== session.value || (formValidation && !formValidation.valid)) return;
   if (validation !== true) return notifyError(validation);
 
   const duplicate = categories.value.some((item) => (
@@ -560,7 +591,7 @@ async function saveCategory() {
 }
 
 async function removeCategory() {
-  if (!categoryToDelete.value || deletingCategory.value) return;
+  if (!categoryToDelete.value || catalogWriteBlocked.value) return;
   deletingCategory.value = true;
   try {
     await deletePrayerCategory(categoryToDelete.value.id);
@@ -575,7 +606,7 @@ async function removeCategory() {
 }
 
 async function restoreDefaults() {
-  if (restoringDefaults.value) return;
+  if (catalogWriteBlocked.value) return;
   restoringDefaults.value = true;
   try {
     const restored = await restoreDefaultPrayerCategories();
@@ -592,7 +623,17 @@ function tagTarget(tag) {
   return tag?.id ? { id: tag.id } : { legacyName: tag?.name };
 }
 
+function tagKey(tag) {
+  return tag.id || tag.name;
+}
+
+function tagVisibility(tag) {
+  const confirmed = confirmedVisibility.value;
+  return confirmed?.key === tagKey(tag) ? confirmed.visibleInFilters : tag.visibleInFilters !== false;
+}
+
 function openTagEditor(tag, type = tag ? 'rename' : 'create') {
+  if (catalogWriteBlocked.value) return;
   tagEditor.value = { type, name: tag?.name || '', ...(tag ? tagTarget(tag) : {}) };
   tagPreview.value = null;
   tagError.value = '';
@@ -608,45 +649,126 @@ function tagErrorMessage(error) {
     case 'prayer-tag-access-change': return 'Змена закранае доступ да малітваў. Спачатку змяніце залежныя катэгорыі.';
     case 'prayer-tag-staged-catalog': return 'Ідзе пераход каталога. Паспрабуйце пасля яго завяршэння.';
     case 'content-transaction-too-large': return 'Занадта шмат звязаных запісаў для адной аперацыі.';
-    default: return errorMessage(error, 'Не ўдалося захаваць тэг.');
+    default: return firestoreErrorMessage(error);
+  }
+}
+
+const reloadNotice = 'Змены захаваны. Не ўдалося абнавіць спіс. Праверце злучэнне і паўтарыце праверку.';
+const settlingNotice = 'Сервер яшчэ можа заканчваць захаванне. Пачакайце хвіліну і паўтарыце праверку.';
+const saveSettlementWindow = 85_000;
+const unconfirmedNotice = 'Вынік захавання не пацверджаны. Праверце стан на серверы перад наступнай зменай.';
+
+async function refreshTags(owner, version, visibility) {
+  if (owner !== session.value) return false;
+  confirmedVisibility.value = visibility ?? null;
+  const refreshed = await reload({ coherent: true, minVersion: version });
+  if (owner !== session.value) return false;
+  if (refreshed) {
+    confirmedVisibility.value = null;
+    tagRecovery.value = null;
+  } else {
+    tagRecovery.value = { version, visibility, message: version === undefined
+      ? 'Не ўдалося абнавіць спіс. Праверце стан каталога на серверы.' : reloadNotice };
+  }
+  return refreshed;
+}
+
+async function recoverTagChange() {
+  if (tagOperation.value || !tagRecovery.value || !session.value) return;
+  const owner = session.value;
+  const recovery = tagRecovery.value;
+  tagOperation.value = { type: 'recovery' };
+  try {
+    let version = recovery.version;
+    if (recovery.preview) {
+      try {
+        version = await verifyPrayerTagChange(recovery.preview);
+      } catch (error) {
+        if (error?.message !== 'content-snapshot-drift') throw error;
+        // A timed-out write may still be running. Never start a new mutation
+        // while the prior request can still commit against the same version.
+        if (Date.now() < recovery.retryAfter) {
+          tagRecovery.value = { ...recovery, message: settlingNotice };
+          return;
+        }
+      }
+    }
+    await refreshTags(owner, version, version === undefined ? null : recovery.visibility);
+  } catch (error) {
+    if (owner === session.value && !clearOnAccessError(error, owner)) notifyError(tagErrorMessage(error));
+  } finally {
+    if (owner === session.value) tagOperation.value = null;
+  }
+}
+
+async function handleTagFailure(error, owner, preview, startedAt, visibility) {
+  if (owner !== session.value || clearOnAccessError(error, owner)) return;
+  if (error?.message === 'tag-save-unconfirmed') {
+    tagRecovery.value = { preview, visibility, retryAfter: startedAt + saveSettlementWindow, message: unconfirmedNotice };
+    notifyError(unconfirmedNotice);
+  } else {
+    if (error?.message === 'content-snapshot-drift') await refreshTags(owner);
+    if (owner === session.value) notifyError(tagErrorMessage(error));
   }
 }
 
 async function submitTagEditor() {
-  if (!tagEditor.value || tagBusy.value || tagPreview.value?.impact.blocked) return;
-  tagBusy.value = true;
+  if (!tagEditor.value || catalogWriteBlocked.value || tagPreview.value?.impact.blocked) return;
+  const owner = session.value;
+  tagOperation.value = { type: 'editor' };
   tagError.value = '';
   const change = { ...tagEditor.value };
+  const preview = tagPreview.value;
+  const startedAt = Date.now();
   try {
-    if (!tagPreview.value) {
-      tagPreview.value = await previewPrayerTagChange(change);
+    if (!preview) {
+      const result = await previewPrayerTagChange(change);
+      if (owner === session.value) tagPreview.value = result;
       return;
     }
-    await savePrayerTagChange(change, tagPreview.value);
-    await reload();
+    const version = await savePrayerTagChange(change, preview);
+    if (owner !== session.value) return;
+    const refreshed = await refreshTags(owner, version);
+    if (owner !== session.value) return;
     tagEditor.value = null;
-    notifySuccess(change.type === 'delete' ? 'Тэг выдалены' : 'Тэг захаваны');
+    if (refreshed) notifySuccess(change.type === 'delete' ? 'Тэг выдалены' : 'Тэг захаваны');
   } catch (error) {
-    tagError.value = tagErrorMessage(error);
+    await handleTagFailure(error, owner, preview, startedAt);
+    if (owner !== session.value) return;
+    if (tagRecovery.value) tagEditor.value = null;
+    else tagError.value = tagErrorMessage(error);
     tagPreview.value = null;
   } finally {
-    tagBusy.value = false;
+    if (owner === session.value) tagOperation.value = null;
   }
 }
 
+function onTagSwitchClick(tag, event) {
+  // Native mouse and keyboard activation both dispatch a click on the input.
+  // Leave its checked value bound to the confirmed server state.
+  if (event.target?.type !== 'checkbox') return;
+  event.preventDefault();
+  void changeTagVisibility(tag, !tagVisibility(tag));
+}
+
 async function changeTagVisibility(tag, visibleInFilters) {
-  if (tagBusy.value) return;
-  tagBusy.value = true;
+  if (catalogWriteBlocked.value || visibleInFilters === tagVisibility(tag)) return;
+  const owner = session.value;
+  const visibility = { key: tagKey(tag), visibleInFilters };
   const change = { type: 'visibility', ...tagTarget(tag), visibleInFilters };
+  tagOperation.value = { type: 'visibility', key: visibility.key };
+  let preview;
+  let startedAt;
   try {
-    const preview = await previewPrayerTagChange(change);
-    await savePrayerTagChange(change, preview);
-    await reload();
-    notifySuccess('Бачнасць тэга захавана');
+    preview = await previewPrayerTagChange(change);
+    if (owner !== session.value) return;
+    startedAt = Date.now();
+    const version = await savePrayerTagChange(change, preview);
+    if (await refreshTags(owner, version, visibility)) notifySuccess('Бачнасць тэга захавана');
   } catch (error) {
-    notifyError(tagErrorMessage(error));
+    await handleTagFailure(error, owner, preview, startedAt, visibility);
   } finally {
-    tagBusy.value = false;
+    if (owner === session.value) tagOperation.value = null;
   }
 }
 
@@ -717,6 +839,10 @@ function pluralize(count, one, few, many) {
 .state-panel--error strong { color: rgb(var(--v-theme-error)); }
 .empty-icon { width: 54px; height: 54px; margin-bottom: 4px; font-size: 1.55rem; }
 .tag-actions :deep(.v-label) { font-size: .75rem; }
+.tag-actions :deep([aria-disabled="true"]), .workspace-toolbar--tags :deep([aria-disabled="true"]) { cursor: not-allowed; }
+.tag-detail, .tag-save-status { min-block-size: 1.5em; line-height: 1.5; }
+.tag-main .tag-save-status { color: var(--nav-on-surface); }
+.tag-recovery { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 20px; color: var(--nav-on-surface); }
 .tag-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; }
 .tag-dependencies { padding-inline-start: 20px; }
 .tag-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 18px 20px 22px; }
