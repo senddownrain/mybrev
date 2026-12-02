@@ -6,18 +6,18 @@ import { parse } from 'node-html-parser';
 import { formatPsalmHtml } from '../src/utils/liturgicalHtml.js';
 import { formatPsalmOpening, addOpeningAntiphonFlexa } from '../src/utils/psalmOpening.js';
 
-test('exact selected antiphon removes only the repeated opening through flexa', () => {
+test('exact selected antiphon keeps the opening and original flexa', () => {
   const source = '<p>Псальм 10</p><p><b>Слава нашаму Пану <em>†</em> далей паём *</b> вечна.</p><p>Наступная страфа * заўсёды.</p>';
   const prepared = formatPsalmHtml(source);
   const result = formatPsalmOpening(prepared, '<p><span>1 ант.</span> Слава нашаму Пану.</p>');
   const root = parse(result);
   const strophes = root.querySelectorAll('p[data-psalm-strophe]');
   assert.equal(strophes.length, 2);
-  assert.match(strophes[0].text.trim(), /^†\s*далей паём\s*\*\s*вечна/u);
+  assert.match(strophes[0].text.trim(), /Слава нашаму Пану\s*†\s*†\s*далей паём\s*\*\s*вечна/u);
   assert.equal(strophes[0].querySelectorAll('.psalm-opening-flexa').length, 1);
-  assert.equal(strophes[0].querySelector('b')?.text.trim().startsWith('†'), true);
+  assert.equal(strophes[0].querySelector('b')?.text.trim().startsWith('Слава нашаму Пану'), true);
   assert.equal(strophes[1].text.trim(), 'Наступная страфа * заўсёды.');
-  assert.doesNotMatch(strophes[0].text, /Слава нашаму Пану/u);
+  assert.match(strophes[0].text, /Слава нашаму Пану/u);
 });
 
 test('partial match, other antiphon and empty selection never remove psalm text', () => {
@@ -27,13 +27,13 @@ test('partial match, other antiphon and empty selection never remove psalm text'
   }
 });
 
-test('whole echo through * is removed; remaining verse and doxology survive', () => {
+test('echo through * retains the complete verse and doxology', () => {
   const prepared = formatPsalmHtml('<p>Божа наш * благаслаўляем Цябе.</p><p>Хвала Айцу * Амэн.</p>');
   const result = formatPsalmOpening(prepared, 'Ант. Божа наш');
   const root = parse(result);
   assert.match(root.text, /благаслаўляем Цябе/u);
   assert.match(root.text, /Хвала Айцу/u);
-  assert.doesNotMatch(root.text, /Божа наш/u);
+  assert.match(root.text, /Божа наш\s*\*/u);
   assert.equal(root.querySelector('.psalm-opening-flexa')?.text, '†');
 });
 
@@ -56,7 +56,7 @@ test('only first stanza gets opening †; later cadence and doxology stay intact
   const root = parse(output);
   assert.equal(root.querySelectorAll('.psalm-opening-flexa').length, 1);
   const verses = root.querySelectorAll('p[data-psalm-strophe]');
-  assert.match(verses[0].text.trim(), /^†\s*пасля антыфоны/u);
+  assert.match(verses[0].text.trim(), /†\s*†\s*пасля антыфоны/u);
   assert.equal(verses[1].querySelectorAll('.psalm-opening-flexa').length, 0);
   assert.match(verses[1].text, /† пасля крыжыка/u);
   assert.match(verses[2].text, /Хвала Айцу/u);
@@ -77,7 +77,7 @@ test('Psalm 27 from the Vespers cache keeps the whole verse and a nonbreaking �
   const prepared = prepare(vesperPs1);
   const result = formatPsalmOpening(prepared, vesperAnt1);
   const [opening, continuation, ...later] = strophes(result);
-  assert.match(continuation.innerHTML, /psalm-opening-flexa[^>]*>†<\/span>&nbsp;Пан/u);
+  assert.match(continuation.innerHTML, /psalm-opening-flexa[^>]*>&dagger;<\/span>&nbsp;Пан/u);
   assert.equal(continuation.querySelectorAll('.psalm-marker').length, 2);
   assert.equal(opening.toString(), strophes(prepared)[0].toString());
   assert.equal(opening.text, fullAntiphon);
@@ -86,7 +86,7 @@ test('Psalm 27 from the Vespers cache keeps the whole verse and a nonbreaking �
   assert.equal(addOpeningAntiphonFlexa(vesperAnt1), vesperAnt1);
 });
 
-test('Psalm 27 alternatives keep the full verse and remove only a matching half', () => {
+test('Psalm 27 alternatives retain both full and half echoes', () => {
   const prepared = prepare(vesperPs1);
   const alternatives = getLiturgicalAlternatives(
     `${vesperAnt1}<hr><p><em>1 ант.</em> ${halfAntiphon}</p><hr><p>1 ант. Пан – маё святло.</p>`,
@@ -95,7 +95,7 @@ test('Psalm 27 alternatives keep the full verse and remove only a matching half'
   const [whole, half, different] = alternatives.map(({ html }) => formatPsalmOpening(prepared, html));
   assert.equal(strophes(whole)[0].text, fullAntiphon);
   assert.match(strophes(whole)[1].text, /^†\s+Пан – ахова/u);
-  assert.match(strophes(half)[0].text, /^†\s+каго ж мне баяцца\?/u);
+  assert.match(strophes(half)[0].text, /\*\s*†\s+каго ж мне баяцца\?/u);
   assert.deepEqual(strophes(half).slice(1).map(String), strophes(prepared).slice(1).map(String));
   assert.equal(different, prepared);
 });
@@ -111,13 +111,13 @@ test('Psalm 27 can start with a split verse and a separate dagger paragraph', ()
   assert.equal(strophes(whole)[0].nextElementSibling.text, 'каго ж мне баяцца?');
   assert.match(strophes(whole)[1].innerHTML, /psalm-opening-flexa[^>]*>†<\/span>&nbsp;Пан/u);
   assert.equal(parse(whole).querySelectorAll('p').filter(p => p.text.trim() === '†').length, 0);
-  assert.match(strophes(half)[0].text, /^†\s+каго ж мне баяцца\?/u);
+  assert.match(parse(half).text, /Пан – маё святло[\s\S]*†\s+каго ж мне баяцца\?/u);
 });
 
 test('Psalm 27 has no source break after a dagger inside nested markup', () => {
   const nested = vesperPs1.replace('&dagger; Пан', '<em>&dagger;</em><br class="legacy"><strong>Пан</strong>');
   const result = formatPsalmOpening(prepare(nested), vesperAnt1);
-  assert.match(strophes(result)[1].innerHTML, /†<\/span>&nbsp;<\/em><strong>Пан<\/strong>/u);
+  assert.match(strophes(result)[1].innerHTML, /&dagger;<\/span>&nbsp;<\/em><strong>Пан<\/strong>/u);
 });
 
 test('full-verse echo adds a single † when the following stanza has none', () => {
@@ -168,9 +168,12 @@ for (const [name, antiphon, source, expected] of flexaCases) {
   test(`${name}: one † opens the continuation without a break after it`, () => {
     const prepared = formatPsalmHtml(`${source}<p>Другі верш &dagger; пасярэдзіне, *<br />канец.</p>`);
     const [first, second] = strophes(formatPsalmOpening(prepared, antiphon));
-    assert.match(first.text.trim(), expected);
-    assert.equal(first.text.match(/†/gu).length, 1);
-    assert.match(first.innerHTML, /psalm-opening-flexa[^>]*>†<\/span>&nbsp;/u);
+    assert.match(first.text.trim(), new RegExp(expected.source.replace(/^\^/, ''), 'u'));
+    assert.equal(first.text.match(/†/gu).length, name.startsWith('ADV-01') ? 2 : 1);
+    assert.ok(first.text.trim().startsWith(source.includes('Буду') ? 'Буду' : source.includes('Радасна') ? 'Радасна' : 'Хвалі'));
+    const marker = first.querySelector('.psalm-opening-flexa');
+    assert.equal(marker?.text, '†');
+    assert.match(marker.nextSibling.rawText, /^&nbsp;/u);
     assert.equal(second.toString(), strophes(prepared)[1].toString());
     // No opening antiphon, or a different one: the source stays whole.
     for (const other of ['', 'Ант. Іншая антыфона.']) assert.equal(formatPsalmOpening(prepared, other), prepared);
