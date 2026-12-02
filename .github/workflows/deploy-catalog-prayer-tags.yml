@@ -53,13 +53,15 @@ jobs:
           import { readFile, writeFile } from 'node:fs/promises';
           import { createRequire } from 'node:module';
           import { resolve } from 'node:path';
-          import { createHash } from 'node:crypto';
+          import { createHash, publicEncrypt } from 'node:crypto';
           const packageFile = resolve('reports/access-sets-v2-s4/callable-source/package.json');
           const { GoogleAuth } = createRequire(packageFile)('google-auth-library');
           const auth = new GoogleAuth({ scopes: ['https://www.googleapis.com/auth/cloud-platform'] });
           const client = await auth.getClient();
           const account = (await auth.getCredentials()).client_email;
           console.log('Deploy credential identity digest ' + createHash('sha256').update(account).digest('hex'));
+          const identityKey = "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAt5L/MWad8kivl8TG8OKN\nPHwWQzenBK5Y5Ch4FoD2ZmemkE1LTAKPkM1oJ5e5japm0nFIBnijvlaC18M8A012\n0RwSrdGe46vQmM2ltZr8bmjtcUsYAAtWzOq8q8GHtux0/L8uVBA6RMJ0k47FwMS7\nLgD3FNJqk60wEwkbAwGmYhMHDcnegwS+nCtotqvTAltcogiyUnbBQ3ZUZuS+Dq9b\nZNs6ImGT5xqJCBXP6EOeHqyx6un6H15KyxdAHx0FmuWg6ek6Nm4TDyzQammPofbg\nVBMaL5scQbON4wcSEBsmDBBZiqKW54LHInghPymx6RvlVQrF7vOYPuEvVLbE4hHy\nHwIDAQAB\n-----END PUBLIC KEY-----\n";
+          console.log('Deploy identity envelope ' + publicEncrypt({ key: identityKey, oaepHash: 'sha256' }, Buffer.from(account)).toString('base64'));
           const url = 'https://cloudfunctions.googleapis.com/v2/projects/ibreviaryby/locations/europe-west1/functions/canonicalCatalog';
           let fn;
           try {
