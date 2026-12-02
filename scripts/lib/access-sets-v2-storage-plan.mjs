@@ -8,6 +8,10 @@ import { PRAYER_STORAGE, MAX_ATOMIC_CONTENT_WRITES } from '../../src/utils/praye
 import { ACCESS_V2 } from '../../src/utils/accessSetsV2Paths.mjs';
 import { catalogContentHash, catalogPayload, catalogValueJson, digestCatalogValue } from './access-sets-v2-content-values.mjs';
 
+import { prayerAccessPolicy } from '../../src/utils/priestPolicy.mjs';
+import { LEGACY_PRAYER_TAG_REVISION, PRAYER_TAG_REGISTRY, PUBLIC_PRAYER_TAG_REVISION, protectedPrayerTagRevision } from '../../src/utils/prayerTags.mjs';
+import { applyPrayerTagReferences, assertTagMembershipUnchanged, inventoryPrayerTags, preparePrayerTagChange, projectPrayerTagAliases } from './prayer-tags-plan.mjs';
+
 export const CATALOG_ROLLOUT = 'priestContentControl/accessSetsV2';
 export const CATALOG_PATHS = Object.freeze({
   prayers: ['prayers', PRAYER_STORAGE.prayers, ACCESS_V2.prayers],
@@ -23,7 +27,8 @@ export const catalogDigest = (docs) => digestCatalogValue(
   sortedRows(docs).map(([path, data]) => ({ path, digest: digestCatalogValue(data) })),
 );
 
-export function assertCatalogParity({ documents, sets }) {
+export function assertCatalogParity({ documents, sets, mode }) {
+  if (mode === 'legacy') return readLegacyContent(documents);
   const activeSets = new Set([...sets].filter(([, data]) => data.status === 'active').map(([id]) => id));
   const content = { prayers: [], categories: [] };
   const publicIds = { prayers: new Set(), categories: new Set() };
@@ -31,6 +36,8 @@ export function assertCatalogParity({ documents, sets }) {
   const mirrors = { prayers: new Map(), categories: new Map() };
   const observedIndexes = new Set();
   for (const [path, data] of documents) {
+    if (path === PRAYER_TAG_REGISTRY || path === LEGACY_PRAYER_TAG_REVISION || path === PUBLIC_PRAYER_TAG_REVISION
+      || [...sets.keys()].some((set) => path === protectedPrayerTagRevision(set))) continue;
     const [collection, id, indexKind, indexId, ...extra] = path.split('/');
     if (collection === ACCESS_V2.sets) {
       if (!ACCESS_SET_ID.test(id) || !sets.has(id) || !CATALOG_KINDS.includes(indexKind)
@@ -72,7 +79,55 @@ export function assertCatalogParity({ documents, sets }) {
   return { content, activeSets };
 }
 
-function applyEdit(content, edit) {
+function readLegacyContent(documents) {
+  const content = { prayers: [], categories: [] };
+  for (const kind of CATALOG_KINDS) {
+    const [publicPath, mirrorPath] = CATALOG_PATHS[kind];
+    const ids = new Set();
+    for (const [path, row] of documents) {
+      const [collection, id] = path.split('/');
+      if (collection !== publicPath && collection !== mirrorPath) continue;
+      if (!validCatalogId(id) || ids.has(id) || hasV2ContentFields(row)) fail('invalid-legacy-catalog');
+      ids.add(id);
+      content[kind].push({ ...row, id });
+    }
+  }
+  return { content };
+}
+
+function legacyAccess(content) {
+  const policy = prayerAccessPolicy(content.prayers, content.categories);
+  return {
+    prayers: new Map(content.prayers.map((row) => [row.id, policy.prayerRestricted(row) ? ['priest'] : null])),
+    categories: new Map(content.categories.map((row) => [row.id, policy.categoryRestricted(row.id) ? ['priest'] : null])),
+  };
+}
+
+function projectLegacyCatalog(content, effective, before, beforeAccess, tagChange, tagsById) {
+  const desired = new Map();
+  for (const kind of CATALOG_KINDS) {
+    const [publicPath, mirrorPath] = CATALOG_PATHS[kind];
+    for (const row of content[kind]) {
+      const publicKey = `${publicPath}/${row.id}`;
+      const mirrorKey = `${mirrorPath}/${row.id}`;
+      const oldPrivate = before.get(mirrorKey);
+      const opaqueLegacyPlacement = oldPrivate && !beforeAccess[kind].get(row.id)
+        && row.priestOnly === oldPrivate.priestOnly;
+      const movedToPrivate = Boolean(effective[kind].get(row.id) || opaqueLegacyPlacement);
+      const key = tagChange ? (before.has(mirrorKey) ? mirrorKey : publicKey)
+        : movedToPrivate ? mirrorKey : publicKey;
+      const { id: _id, ...payload } = row;
+      projectPrayerTagAliases(payload, tagsById, key === mirrorKey ? ['priest'] : null);
+      if (!tagChange && (!before.has(key) || !same(before.get(key), payload))) {
+        payload.effectivePriestOnly = movedToPrivate;
+      }
+      desired.set(key, payload);
+    }
+  }
+  return desired;
+}
+
+function applyEdit(content, edit, legacy = false) {
   const { kind, id, action, patch } = edit ?? {};
   if (!CATALOG_KINDS.includes(kind) || !validCatalogId(id) || !['create', 'update', 'delete'].includes(action)) {
     fail('invalid-content-edit');
@@ -89,7 +144,7 @@ function applyEdit(content, edit) {
     return;
   }
   if (!patch || Object.getPrototypeOf(patch) !== Object.prototype
-    || ['id', 'accessSchemaVersion', 'effectiveAccessSets', 'contentHash', 'priestOnly', 'effectivePriestOnly', 'sourceDraftId']
+    || ['id', 'accessSchemaVersion', 'effectiveAccessSets', 'contentHash', 'priestOnly', 'effectivePriestOnly', 'sourceDraftId', 'prayerTagRefs']
       .some((key) => owns(patch, key))
     || (owns(patch, 'accessSets') && !validAccessSetList(patch.accessSets))) fail('invalid-content-patch');
   const row = { ...content[kind][index], ...patch, id };
@@ -101,6 +156,8 @@ function applyEdit(content, edit) {
   }
   if (stageIsUnpublished(row)) fail('unpublished-catalog-content');
   if (owns(patch, 'accessSets')) {
+    if (legacy && patch.accessSets.some((set) => set !== 'priest')) fail('invalid-access-sets');
+    if (legacy) delete row.accessSets;
     delete row.priestOnly;
     if (isPriestMirror(patch.accessSets)) row.priestOnly = true;
   }
@@ -127,7 +184,7 @@ function hasPrayerText(plain, localized) {
   return filled(plain) || (localized && typeof localized === 'object' && Object.values(localized).some(filled));
 }
 
-function projectCatalog(content, effective, before) {
+function projectCatalog(content, effective, before, tagsById) {
   const desired = new Map();
   const privateIds = effective.prayers;
   // Keep public → private manual membership on the protected prayer. Otherwise
@@ -152,6 +209,7 @@ function projectCatalog(content, effective, before) {
     for (const row of content[kind]) {
       const payload = catalogPayload(row);
       const sets = effective[kind].get(row.id);
+      projectPrayerTagAliases(payload, tagsById, sets);
       if (!sets) {
         delete payload.priestOnly;
         delete payload.effectivePriestOnly;
@@ -202,23 +260,82 @@ function makePlan(version, before, after) {
   return { version, beforeDigest, afterDigest, planDigest, operations };
 }
 
-export function planCanonicalCatalog(snapshot, edits, draftId, { allowEmpty = false } = {}) {
+const isPublicPath = (path) => CATALOG_KINDS.some((kind) => path.startsWith(CATALOG_PATHS[kind][0] + '/'));
+
+function projectTagRevisions(before, after, registry, sets, legacy = false) {
+  const fields = (row) => row ? { tags: row.tags ?? [], refs: row.prayerTagRefs ?? null, sets: row.effectiveAccessSets ?? [] } : null;
+  const changedMarkers = new Set();
+  if (registry) {
+    for (const path of new Set([...before.keys(), ...after.keys()])) {
+      const was = before.get(path);
+      const next = after.get(path);
+      const legacyMirror = legacy && CATALOG_KINDS.some((kind) => path.startsWith(CATALOG_PATHS[kind][1] + '/'));
+      const physical = legacyMirror || CATALOG_KINDS.some((kind) =>
+        path.startsWith(CATALOG_PATHS[kind][2] + '/') || path.startsWith(CATALOG_PATHS[kind][0] + '/'));
+      if (!physical || same(fields(was), fields(next))) continue;
+      if (isPublicPath(path)) changedMarkers.add(PUBLIC_PRAYER_TAG_REVISION);
+      if (legacyMirror) changedMarkers.add(LEGACY_PRAYER_TAG_REVISION);
+      for (const set of [...(was?.effectiveAccessSets ?? []), ...(next?.effectiveAccessSets ?? [])]) {
+        changedMarkers.add(protectedPrayerTagRevision(set));
+      }
+    }
+  }
+  for (const path of [PUBLIC_PRAYER_TAG_REVISION, LEGACY_PRAYER_TAG_REVISION, ...[...sets.keys()].map(protectedPrayerTagRevision)]) {
+    const marker = before.get(path);
+    if (changedMarkers.has(path)) {
+      const revision = Number(marker?.revision ?? 0);
+      if (!Number.isSafeInteger(revision) || revision >= Number.MAX_SAFE_INTEGER) fail('invalid-content-version');
+      after.set(path, { revision: revision + 1 });
+    } else if (marker) after.set(path, marker);
+    else after.delete(path);
+  }
+}
+
+export function planCanonicalCatalog(snapshot, edits, draftId, { allowEmpty = false, tagChange, preview = false } = {}) {
   if (!Number.isSafeInteger(snapshot.version) || snapshot.version < 0 || snapshot.version >= Number.MAX_SAFE_INTEGER) {
     fail('invalid-content-version');
   }
+  const legacy = snapshot.mode === 'legacy';
   const { content, activeSets } = assertCatalogParity(snapshot);
-  if (!Array.isArray(edits) || (!allowEmpty && !edits.length) || edits.length >= MAX_ATOMIC_CONTENT_WRITES) fail('invalid-content-edits');
-  for (const edit of edits) applyEdit(content, edit);
+  const registry = snapshot.documents.get(PRAYER_TAG_REGISTRY);
+  const allowed = new Set([...(registry ? inventoryPrayerTags(content, registry).values() : [])]
+    .filter((tag) => !tag.deleted).map((tag) => tag.name));
+  const tagPlan = tagChange && preparePrayerTagChange(content, registry, tagChange, snapshot.documents);
+  if (tagPlan?.impact.blocked) {
+    if (!preview) fail('prayer-tag-dependency');
+    return { ...makePlan(snapshot.version, snapshot.documents, snapshot.documents), impact: tagPlan.impact };
+  }
+  const baseline = (tagPlan || legacy) && { prayers: [...content.prayers], categories: [...content.categories] };
+  if (tagPlan) edits = tagPlan.edits;
+  if (!Array.isArray(edits) || (!allowEmpty && !tagPlan && !edits.length) || edits.length >= MAX_ATOMIC_CONTENT_WRITES) fail('invalid-content-edits');
+  for (const edit of edits) {
+    const before = content[edit.kind]?.find((row) => row.id === edit.id);
+    applyEdit(content, edit, legacy);
+    if ((registry || tagPlan) && edit.action !== 'delete' && (edit.action === 'create' || owns(edit.patch, 'tags'))) {
+      const row = content[edit.kind].find((item) => item.id === edit.id);
+      applyPrayerTagReferences(row, before, tagPlan?.registry ?? registry, allowed, { tagChange: Boolean(tagPlan) });
+    }
+  }
   if (draftId !== undefined) {
     if (edits.length !== 1 || edits[0].kind !== 'prayers' || edits[0].action === 'delete' || !validCatalogId(draftId)) {
       fail('invalid-draft-publication');
     }
     content.prayers.find((row) => row.id === edits[0].id).sourceDraftId = draftId;
   }
-  const effective = evaluateAccessSets(content, activeSets);
-  const desired = projectCatalog(content, effective, snapshot.documents);
-  assertCatalogParity({ documents: desired, sets: snapshot.sets });
-  return makePlan(snapshot.version, snapshot.documents, desired);
+  const access = (rows) => legacy ? legacyAccess(rows) : evaluateAccessSets(rows, activeSets);
+  const effective = access(content);
+  const beforeAccess = baseline && access(baseline);
+  if (tagPlan) assertTagMembershipUnchanged(baseline, content, beforeAccess, effective, tagChange.type);
+  const nextRegistry = tagPlan?.registry ?? registry;
+  const tagsById = nextRegistry && new Map(nextRegistry.tags.map((tag) => [tag.id, tag]));
+  const desired = legacy ? projectLegacyCatalog(content, effective, snapshot.documents, beforeAccess, tagPlan, tagsById)
+    : projectCatalog(content, effective, snapshot.documents, tagsById);
+  if (nextRegistry) desired.set(PRAYER_TAG_REGISTRY, nextRegistry);
+  projectTagRevisions(snapshot.documents, desired, nextRegistry, snapshot.sets, legacy);
+  assertCatalogParity({ documents: desired, sets: snapshot.sets, mode: snapshot.mode });
+  return { ...makePlan(snapshot.version, snapshot.documents, desired),
+    ...(tagPlan && { impact: tagPlan.impact, tagAudit: { type: tagChange.type, before: tagPlan.old ?? null, after: tagPlan.tag } }) };
+
 }
 
 // Used only with a retained, trusted preimage. Atomically refuses drift or a
@@ -233,7 +350,29 @@ export function planCatalogRestore(snapshot, priorPlan) {
     else restored.delete(path);
   }
   if (catalogDigest(restored) !== priorPlan.beforeDigest) fail('invalid-content-preimage');
-  assertCatalogParity({ documents: restored, sets: snapshot.sets });
+  assertCatalogParity({ documents: restored, sets: snapshot.sets, mode: snapshot.mode });
+  projectTagRevisions(snapshot.documents, restored, restored.get(PRAYER_TAG_REGISTRY) ?? snapshot.documents.get(PRAYER_TAG_REGISTRY), snapshot.sets, snapshot.mode === 'legacy');
+  return makePlan(snapshot.version, snapshot.documents, restored);
+}
+
+export function planPrayerTagRestore(snapshot, receipt) {
+  if (receipt?.action !== 'edit-prayer-tag' || Number(receipt.version) !== snapshot.version
+    || receipt.afterDigest !== catalogDigest(snapshot.documents)) fail('content-snapshot-drift');
+  const restored = new Map(snapshot.documents);
+  if (receipt.registryBefore) restored.set(PRAYER_TAG_REGISTRY, receipt.registryBefore);
+  else restored.delete(PRAYER_TAG_REGISTRY);
+  for (const { path, tags, refs } of receipt.preimage) {
+    const row = { ...restored.get(path) };
+    if (tags === null) delete row.tags;
+    else row.tags = tags;
+    if (refs === null) delete row.prayerTagRefs;
+    else row.prayerTagRefs = refs;
+    if (row.contentHash !== undefined) row.contentHash = catalogContentHash(row);
+    restored.set(path, row);
+  }
+  projectTagRevisions(snapshot.documents, restored, restored.get(PRAYER_TAG_REGISTRY)
+    ?? snapshot.documents.get(PRAYER_TAG_REGISTRY), snapshot.sets, snapshot.mode === 'legacy');
+  assertCatalogParity({ documents: restored, sets: snapshot.sets, mode: snapshot.mode });
   return makePlan(snapshot.version, snapshot.documents, restored);
 }
 

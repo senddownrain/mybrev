@@ -180,7 +180,7 @@ jobs:
 
       - name: Access Sets V2 code vectors and Auth + Firestore authorization
         run: |
-          node --test tests/access-sets-v2-code.test.mjs tests/priest-client-cache.test.mjs
+          node --test tests/access-sets-v2-code.test.mjs tests/priest-client-cache.test.mjs tests/prayer-tags.test.mjs
           npx --yes firebase-tools@15.28.1 emulators:exec --only auth,firestore --project demo-rules \
             "node --test tests/access-sets-v2-rules.test.mjs"
 
@@ -193,4 +193,4 @@ jobs:
         run: >
           npx --yes firebase-tools@15.28.1 emulators:exec --config firebase.s4-catalog.json
           --only auth,firestore --project demo-s4-catalog
-          "node --test tests/access-sets-v2-writer-firestore.test.mjs"
+          "node --test --test-concurrency=1 tests/access-sets-v2-writer-firestore.test.mjs tests/prayer-tag-writer-firestore.test.mjs"

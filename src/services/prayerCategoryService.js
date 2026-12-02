@@ -2,11 +2,10 @@ import { collection, doc, serverTimestamp } from 'firebase/firestore';
 import { getPriestEditorDb } from '@/plugins/priestFirebase';
 import { DEFAULT_CATEGORIES } from '@/constants/categories';
 import { normalizeCategoryIconKey } from '@/constants/prayerCategoryIcons';
-import { buildPrayerTagRemovalPlan } from '@/utils/prayerCategoryAdmin';
 import { comparePrayerCategories, validateCategoryChange, removeCategoryFromContent } from '@/utils/prayerCategoryMembership.mjs';
 import { normalizePrayerCategoryComment } from '@/utils/prayerCategoryComment.mjs';
 import { getPrayerContent } from './prayerContentService';
-import { commitCanonicalCatalog, mutatePrayerContent, readCanonicalEditorContent, usesCanonicalCatalogWriter } from './prayerStorageService';
+import { commitCanonicalCatalog, mutatePrayerContent, getCatalogEditorMode, readAdminPrayerContent, usesCanonicalCatalogWriter } from './prayerStorageService';
 
 export const PRAYER_CATEGORIES_COLLECTION = 'prayerCategories';
 function cleanTags(tags) { return [...new Set((tags || []).map((tag) => String(tag).trim()).filter(Boolean))]; }
@@ -23,11 +22,13 @@ function applyCommentPatch(category, patch) {
   if (comment) category.comment = comment;
   else delete category.comment;
 }
-function canonicalCategoryPatch(category, create = false) {
+function canonicalCategoryPatch(category, create = false, legacy = false) {
   const { priestOnly, ...normalized } = categoryPayload(category);
   const patch = create ? normalized : Object.fromEntries(Object.entries(normalized)
     .filter(([key]) => Object.hasOwn(category, key)));
-  if (category.accessSets !== undefined || (create && priestOnly)) patch.accessSets = category.accessSets ?? ['priest'];
+  if (category.accessSets !== undefined || (create && priestOnly) || (legacy && Object.hasOwn(category, 'priestOnly'))) {
+    patch.accessSets = category.accessSets ?? (priestOnly ? ['priest'] : []);
+  }
   if (Object.hasOwn(category, 'comment')) patch.comment = normalizePrayerCategoryComment(category.comment);
   return patch;
 }
@@ -36,7 +37,7 @@ const sorted = (categories) => categories.map((item) => ({ ...item, tags: cleanT
 export async function getSavedPrayerCategories(publicData) { return sorted((await getPrayerContent(publicData)).categories); }
 export async function updatePrayerCategory(id, category) {
   if (await usesCanonicalCatalogWriter()) {
-    await commitCanonicalCatalog({ edits: [{ kind: 'categories', id, action: 'update', patch: canonicalCategoryPatch(category) }] });
+    await commitCanonicalCatalog({ edits: [{ kind: 'categories', id, action: 'update', patch: canonicalCategoryPatch(category, false, await getCatalogEditorMode() === 'legacy') }] });
     return;
   }
   if (category.accessSets !== undefined) throw new Error('Кананічны каталог недаступны. Абнавіце форму.');
@@ -79,10 +80,11 @@ function missingDefaultCategories(categories) {
 }
 export async function restoreDefaultPrayerCategories() {
   if (await usesCanonicalCatalogWriter()) {
-    const { categories } = await readCanonicalEditorContent();
+    const { categories, tagRegistry } = await readAdminPrayerContent();
     const missing = missingDefaultCategories(categories);
     if (missing.length) await commitCanonicalCatalog({ edits: missing.map(category => ({
-      kind: 'categories', id: category.id, action: 'create', patch: canonicalCategoryPatch(category, true),
+      kind: 'categories', id: category.id, action: 'create', patch: canonicalCategoryPatch({ ...category, tags: category.tags.map((name) =>
+        tagRegistry?.tags?.find((tag) => !tag.deleted && tag.reservedNames.includes(name))?.name ?? name) }, true),
     })) });
     return missing.length;
   }
@@ -90,28 +92,5 @@ export async function restoreDefaultPrayerCategories() {
     const missing = missingDefaultCategories(content.categories);
     content.categories.push(...missing.map((category) => ({ ...categoryPayload(category), id: category.id, createdAt: serverTimestamp(), updatedAt: serverTimestamp() })));
     return missing.length;
-  });
-}
-export async function deletePrayerTagEverywhere(tag) {
-  if (await usesCanonicalCatalogWriter()) {
-    const { prayers, categories } = await readCanonicalEditorContent();
-    const plan = buildPrayerTagRemovalPlan(tag, prayers, categories);
-    const edits = [
-      ...plan.prayerUpdates.map(({ id, tags }) => ({ kind: 'prayers', id, action: 'update', patch: { tags } })),
-      ...plan.categoryChanges.map(({ id, type, tags }) => type === 'delete'
-        ? { kind: 'categories', id, action: 'delete' }
-        : { kind: 'categories', id, action: 'update', patch: { tags } }),
-    ];
-    if (edits.length) await commitCanonicalCatalog({ edits });
-    return { prayers: plan.prayerUpdates.length, categories: plan.categoryChanges.length, deletedCategories: plan.deletedCategories };
-  }
-  return mutatePrayerContent((content) => {
-    const plan = buildPrayerTagRemovalPlan(tag, content.prayers, content.categories);
-    const prayerUpdates = new Map(plan.prayerUpdates.map((item) => [item.id, item]));
-    const categoryChanges = new Map(plan.categoryChanges.map((item) => [item.id, item]));
-    content.prayers = content.prayers.map((item) => prayerUpdates.has(item.id) ? { ...item, tags: prayerUpdates.get(item.id).tags, updatedAt: serverTimestamp() } : item);
-    content.categories = content.categories.filter((item) => categoryChanges.get(item.id)?.type !== 'delete')
-      .map((item) => categoryChanges.has(item.id) ? { ...item, tags: categoryChanges.get(item.id).tags, updatedAt: serverTimestamp() } : item);
-    return { prayers: plan.prayerUpdates.length, categories: plan.categoryChanges.length, deletedCategories: plan.deletedCategories };
   });
 }

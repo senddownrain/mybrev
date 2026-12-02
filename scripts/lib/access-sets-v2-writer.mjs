@@ -4,9 +4,10 @@ import { catalogError } from '../../src/utils/accessSetsV2Policy.mjs';
 import { CONTENT_CONTROL, MAX_ATOMIC_CONTENT_WRITES } from '../../src/utils/prayerStoragePlan.mjs';
 import {
   assertCatalogParity, catalogDigest, CATALOG_KINDS, CATALOG_PATHS, CATALOG_ROLLOUT,
-  planCanonicalCatalog, planCatalogRestore, summarizeCatalogPlan,
+  planCanonicalCatalog, planCatalogRestore, planPrayerTagRestore, summarizeCatalogPlan,
 } from './access-sets-v2-storage-plan.mjs';
 
+import { LEGACY_PRAYER_TAG_REVISION, PRAYER_TAG_REGISTRY, PUBLIC_PRAYER_TAG_REVISION, protectedPrayerTagRevision } from '../../src/utils/prayerTags.mjs';
 import { digestCatalogValue } from './access-sets-v2-content-values.mjs';
 import { draftAuditPath, prepareDraftPublication, validatePublication, writeDraftPublication } from './access-sets-v2-draft-publication.mjs';
 
@@ -16,13 +17,17 @@ const fail = (code) => { throw catalogError(code); };
 // Admin Firestore instance, owned by a trusted operator/service. No default
 // app initialization or endpoint registration happens when importing S4.
 export function createCanonicalCatalogWriter(db) {
-  async function readSnapshot(transaction, uid) {
-    const [role, rollout, control] = await transaction.getAll(
+  async function readSnapshot(transaction, uid, tagChange = false) {
+    const [role, rollout, control, tags, tagRevision, legacyTagRevision] = await transaction.getAll(
       db.collection('admins').doc(uid), db.doc(CATALOG_ROLLOUT), db.doc(CONTENT_CONTROL),
+      db.doc(PRAYER_TAG_REGISTRY), db.doc(PUBLIC_PRAYER_TAG_REVISION), db.doc(LEGACY_PRAYER_TAG_REVISION),
     );
     if (!resolveAdminRole(uid, role.data())) fail('permission-denied');
-    if (rollout.data()?.mode !== 'canonical' || control.data()?.lockUid !== '') fail('canonical-writer-locked');
-    const storedVersion = control.data()?.version;
+    const rolloutData = rollout.data();
+    const mode = rolloutData?.mode ?? 'legacy';
+    if ((mode !== 'canonical' && (mode !== 'legacy' || rolloutData?.legacyWritesFrozen
+      || (!tags.exists && !tagChange))) || (control.data()?.lockUid ?? '') !== '') fail('canonical-writer-locked');
+    const storedVersion = control.data()?.version ?? (mode === 'legacy' ? 0 : undefined);
     const version = typeof storedVersion === 'bigint' ? Number(storedVersion) : storedVersion;
     if (!Number.isSafeInteger(version) || version < 0 || version >= Number.MAX_SAFE_INTEGER) fail('invalid-content-version');
 
@@ -41,7 +46,13 @@ export function createCanonicalCatalogWriter(db) {
       if (reads > MAX_CATALOG_SCAN_READS) fail('catalog-scan-limit');
       for (const doc of page.docs) documents.set(doc.ref.path, doc.data());
     }
-    return { version, sets, documents, reads: reads + 3 };
+    const setMarkers = await Promise.all([...sets.keys()].map((set) => transaction.get(db.doc(protectedPrayerTagRevision(set)))));
+    if (mode === 'legacy' && [...documents.keys()].some((path) => path.startsWith('protectedPrayers/')
+      || path.startsWith('protectedCategories/') || path.startsWith('accessSetsV2/'))) {
+      fail('prayer-tag-staged-catalog');
+    }
+    for (const doc of [tags, tagRevision, legacyTagRevision, ...setMarkers]) if (doc.exists) documents.set(doc.ref.path, doc.data());
+    return { version, sets, documents, mode, reads: reads + 6 + setMarkers.length };
   }
 
   function apply(transaction, plan, advance = Boolean(plan.operations.length)) {
@@ -51,25 +62,27 @@ export function createCanonicalCatalogWriter(db) {
       else transaction.set(ref, operation.after);
     }
     if (advance) {
-      transaction.update(db.doc(CONTENT_CONTROL), { version: plan.version + 1, updatedAt: FieldValue.serverTimestamp() });
+      transaction.set(db.doc(CONTENT_CONTROL), { version: plan.version + 1, lockUid: '', updatedAt: FieldValue.serverTimestamp() }, { merge: true });
     }
   }
 
   async function save(uid, request, prepareImport) {
     if (typeof uid !== 'string' || !uid.length || uid.includes('/')) fail('unauthenticated');
-    const { action, edits, draft, expectedVersion, planDigest, afterDigest } = request ?? {};
+    const { action, edits, draft, tagChange, expectedVersion, planDigest, afterDigest } = request ?? {};
     if (!['preview', 'save', 'verify'].includes(action)) fail('invalid-writer-action');
+    if (tagChange !== undefined && (draft !== undefined || edits !== undefined || prepareImport
+      || !['preview', 'save'].includes(action))) fail('invalid-prayer-tag-action');
     if (draft !== undefined) {
       validatePublication(draft);
       if (edits !== undefined) fail('invalid-draft-publication');
     }
-    if (action !== 'preview' && (!Number.isSafeInteger(expectedVersion)
+    if (['save', 'verify'].includes(action) && (!Number.isSafeInteger(expectedVersion)
       || !/^[a-f0-9]{64}$/.test(action === 'save' ? planDigest : afterDigest))) {
       fail('missing-content-precondition');
     }
     return db.runTransaction(async (transaction) => {
-      const snapshot = await readSnapshot(transaction, uid);
-      if (action !== 'preview' && snapshot.version !== expectedVersion) fail('content-snapshot-drift');
+      const snapshot = await readSnapshot(transaction, uid, Boolean(tagChange));
+      if (['save', 'verify'].includes(action) && snapshot.version !== expectedVersion) fail('content-snapshot-drift');
       if (action === 'verify') {
         if (catalogDigest(snapshot.documents) !== afterDigest) fail('content-snapshot-drift');
         assertCatalogParity(snapshot);
@@ -89,7 +102,7 @@ export function createCanonicalCatalogWriter(db) {
       const publication = draft && await prepareDraftPublication(db, transaction, snapshot, draft);
       const prepared = prepareImport?.(snapshot);
       const plan = planCanonicalCatalog(snapshot, prepared?.edits ?? (publication ? [publication.edit] : edits), draft?.id,
-        { allowEmpty: Boolean(prepared) });
+        { allowEmpty: Boolean(prepared), tagChange, preview: action === 'preview' });
       prepared?.check(plan.operations);
       const advance = Boolean(publication || plan.operations.length);
       const extraWrites = publication ? 4 : advance ? 2 : 0; // control, catalog audit, draft, draft audit
@@ -98,16 +111,25 @@ export function createCanonicalCatalogWriter(db) {
         catalog: plan.planDigest, draftId: draft.id, version: publication.version, patch: publication.saved,
       }) : plan.planDigest;
       const summary = summarizeCatalogPlan(plan);
+      const tagPreimage = plan.tagAudit && {
+        tag: plan.tagAudit, prayerCount: plan.impact.prayerCount, categoryCount: plan.impact.categories.length,
+        afterDigest: plan.afterDigest, registryBefore: snapshot.documents.get(PRAYER_TAG_REGISTRY) ?? null,
+        preimage: plan.operations.filter(({ path }) => CATALOG_KINDS.some((kind) =>
+          CATALOG_PATHS[kind].some((root) => path.startsWith(root + '/'))))
+          .map(({ path, before }) => ({ path, tags: before?.tags ?? null, refs: before?.prayerTagRefs ?? null })),
+      };
+      if (tagPreimage && Buffer.byteLength(JSON.stringify(tagPreimage)) > 750_000) fail('content-transaction-too-large');
       if (action === 'save') {
         if (digest !== planDigest) fail('content-snapshot-drift');
         apply(transaction, plan, advance);
         if (publication) writeDraftPublication(db, transaction, publication, uid, digest);
         if (advance) transaction.create(db.doc(CATALOG_ROLLOUT + '/catalogAudit/' + (plan.version + 1)), {
-          action: publication ? 'publish-draft' : 'edit-catalog', uid, at: FieldValue.serverTimestamp(),
+          action: publication ? 'publish-draft' : tagChange ? 'edit-prayer-tag' : 'edit-catalog', uid, at: FieldValue.serverTimestamp(),
           version: plan.version + 1, planDigest: digest, writes: summary.writes,
+          ...tagPreimage,
         });
       }
-      return { ...summary, planDigest: digest, ...(publication && { id: publication.id }),
+      return { ...summary, planDigest: digest, ...(plan.impact && { impact: plan.impact }), ...(publication && { id: publication.id }),
         ...(prepared && { importPlan: prepared.summary, beforeDigest: plan.beforeDigest, reads: snapshot.reads }),
         extraWrites, committedVersion: action === 'save' ? plan.version + Number(advance) : null };
     }, { maxAttempts: prepareImport ? 1 : 2 });
@@ -119,6 +141,23 @@ export function createCanonicalCatalogWriter(db) {
     call: ({ auth, data }) => save(auth?.uid, data),
     // Trusted local release operator only. The Callable does not expose this callback.
     importBatch: (uid, data, prepare) => save(uid, data, prepare),
+    async restoreTag(uid, version, { apply: restore = false, planDigest } = {}) {
+      if (typeof uid !== 'string' || !uid || uid.includes('/') || !Number.isSafeInteger(version)) fail('invalid-tag-restore');
+      return db.runTransaction(async (transaction) => {
+        const snapshot = await readSnapshot(transaction, uid, true);
+        const receipt = (await transaction.get(db.doc(CATALOG_ROLLOUT + '/catalogAudit/' + version))).data();
+        const plan = planPrayerTagRestore(snapshot, receipt);
+        if (restore) {
+          if (plan.planDigest !== planDigest || plan.operations.length + 2 > MAX_ATOMIC_CONTENT_WRITES) fail('invalid-tag-restore');
+          apply(transaction, plan);
+          transaction.create(db.doc(CATALOG_ROLLOUT + '/catalogAudit/' + (plan.version + 1)), {
+            action: 'restore-prayer-tag', uid, at: FieldValue.serverTimestamp(),
+            version: plan.version + 1, restoredVersion: version, planDigest, writes: plan.operations.length,
+          });
+        }
+        return summarizeCatalogPlan(plan);
+      }, { maxAttempts: 2 });
+    },
     async restore(uid, retainedPlan) {
       if (typeof uid !== 'string' || !uid.length || uid.includes('/')) fail('unauthenticated');
       return db.runTransaction(async (transaction) => {
