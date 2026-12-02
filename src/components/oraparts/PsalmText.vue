@@ -68,9 +68,7 @@ function onKeydown(event) {
   margin-inline-start: min(1em, 8%) !important;
 }
 .psalmody-text :deep(.psalm-continuation) { display: block; margin-inline-start: 0; }
-.psalmody-text[data-psalmody-mode="left-break-indent"] :deep(p > .psalm-continuation) { margin-inline-start: .65em; }
-/* Nested continuations share the same indent after successive cadence signs. */
-.psalmody-text :deep(.psalm-continuation .psalm-continuation) { margin-inline-start: 0; }
+.psalmody-text :deep(.psalm-continuation.psalm-cadence-indent) { margin-inline-start: .65em; }
 .psalmody-text { min-width: 0; overflow-wrap: break-word; }
 @media (prefers-reduced-motion: reduce) { .psalmody-text :deep([data-psalm-side]) { transition: none; } }
 </style>

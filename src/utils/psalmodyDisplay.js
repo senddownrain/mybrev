@@ -37,40 +37,52 @@ export function decoratePsalmody(root, { mode = 'left-break', dimmedSide = null,
       // including when the selected antiphon does not echo the opening.
       if (!before.toString().trim()) first.classList.add('psalm-opening-flexa');
     }
-    // Structural paragraphs own strophe boundaries. Only the continuous
-    // stanza mode removes source line breaks inside those boundaries.
-    if (mode === 'alternating-stanzas') {
-      p.querySelectorAll('br').forEach((br) => br.replaceWith(root.ownerDocument.createTextNode(' ')));
-      return;
-    }
-
     // The renderer owns breaks after a cadence. Remove source copies even
-    // when a break and its sign sit under different inline elements.
+    // when a break and its sign sit under different inline elements. The
+    // alternating mode also joins legacy lines within each strophe.
     for (const br of p.querySelectorAll('br')) {
       const before = root.ownerDocument.createRange();
       before.selectNodeContents(p);
       before.setEndBefore(br);
-      if (/[*†]$/u.test(before.toString().trimEnd())) {
+      if (mode === 'alternating-stanzas' || /[*†]$/u.test(before.toString().trimEnd())) {
         br.replaceWith(root.ownerDocument.createTextNode(' '));
       }
     }
 
-    // Work backwards so Range boundaries remain valid even for nested spans.
-    const markers = [...p.querySelectorAll('.psalm-marker')].reverse();
-    for (const marker of markers) {
+    const breaksAfter = (marker) => mode !== 'alternating-stanzas'
+      && !marker.classList.contains('psalm-opening-flexa')
+      && (mode === 'left-break' || marker.textContent.trim() === '*');
+    // Extract the lines backwards, then append them as siblings to keep
+    // a line starting with † independent of any earlier asterisk indent.
+    const markers = [...p.querySelectorAll('.psalm-marker')];
+    const lines = [];
+    for (let i = markers.length - 1; i >= 0; i--) {
+      const marker = markers[i];
       const range = root.ownerDocument.createRange();
-      // Mode 1 breaks at ordinary † and *. Mode 2 breaks only at *.
-      // A continuation † never terminates its line.
-      if (marker.classList.contains('psalm-opening-flexa')) continue;
-      if (mode === 'left-break-indent' && marker.textContent.trim() !== '*') continue;
-      range.setStartAfter(marker);
+      if (marker.classList.contains('psalm-opening-flexa')) {
+        const previous = markers[i - 1];
+        range.selectNodeContents(p);
+        range.setEndBefore(marker);
+        if (previous && breaksAfter(previous)) range.setStartAfter(previous);
+        // An existing strophe start or cadence break already owns this line.
+        if (!range.toString().trim()) continue;
+        range.setStartBefore(marker);
+      } else if (breaksAfter(marker)) {
+        range.setStartAfter(marker);
+      } else {
+        continue;
+      }
       range.setEnd(p, p.childNodes.length);
       if (!range.toString().trim()) continue;
       const continuation = root.ownerDocument.createElement('span');
       continuation.className = 'psalm-continuation';
+      if (mode === 'left-break-indent' && marker.textContent.trim() === '*') {
+        continuation.classList.add('psalm-cadence-indent');
+      }
       continuation.append(range.extractContents());
-      p.append(continuation);
+      lines.unshift(continuation);
     }
+    p.append(...lines);
   });
   keepCadenceWithWord(root);
   return root;
