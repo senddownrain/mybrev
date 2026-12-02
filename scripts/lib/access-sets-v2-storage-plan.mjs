@@ -3,7 +3,7 @@ import {
 } from '../../src/utils/accessSetsV2Policy.mjs';
 import { ACCESS_SET_ID } from '../../src/utils/accessSetsV2Code.mjs';
 import { removeCategoryFromContent } from '../../src/utils/prayerCategoryMembership.mjs';
-import { normalizePrayerCategoryComment, validPrayerCategoryCommentFields } from '../../src/utils/prayerCategoryComment.mjs';
+import { isPublishedPrayerContent, normalizePrayerCategoryComment, validPrayerCategoryCommentFields } from '../../src/utils/prayerCategoryComment.mjs';
 import { PRAYER_STORAGE, MAX_ATOMIC_CONTENT_WRITES } from '../../src/utils/prayerStoragePlan.mjs';
 import { ACCESS_V2 } from '../../src/utils/accessSetsV2Paths.mjs';
 import { catalogContentHash, catalogPayload, catalogValueJson, digestCatalogValue } from './access-sets-v2-content-values.mjs';
@@ -262,6 +262,17 @@ function makePlan(version, before, after) {
 
 const isPublicPath = (path) => CATALOG_KINDS.some((kind) => path.startsWith(CATALOG_PATHS[kind][0] + '/'));
 
+function publicTagRows(documents) {
+  return Object.fromEntries(CATALOG_KINDS.map((kind) => {
+    const prefix = CATALOG_PATHS[kind][0] + '/';
+    const rows = [...documents].filter(([path, row]) => path.startsWith(prefix) && isPublishedPrayerContent(row));
+    return [kind, Object.fromEntries(rows.map(([path, row]) => [
+      path.slice(prefix.length), { tags: row.tags ?? [],
+        ...(row.prayerTagRefs !== undefined && { prayerTagRefs: row.prayerTagRefs }) },
+    ]))];
+  }));
+}
+
 function projectTagRevisions(before, after, registry, sets, legacy = false) {
   const fields = (row) => row ? { tags: row.tags ?? [], refs: row.prayerTagRefs ?? null, sets: row.effectiveAccessSets ?? [] } : null;
   const changedMarkers = new Set();
@@ -285,7 +296,8 @@ function projectTagRevisions(before, after, registry, sets, legacy = false) {
     if (changedMarkers.has(path)) {
       const revision = Number(marker?.revision ?? 0);
       if (!Number.isSafeInteger(revision) || revision >= Number.MAX_SAFE_INTEGER) fail('invalid-content-version');
-      after.set(path, { revision: revision + 1 });
+      after.set(path, { revision: revision + 1,
+        ...(path === PUBLIC_PRAYER_TAG_REVISION && { rows: publicTagRows(after) }) });
     } else if (marker) after.set(path, marker);
     else after.delete(path);
   }

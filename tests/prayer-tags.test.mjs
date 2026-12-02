@@ -5,7 +5,7 @@ import { planCanonicalCatalog, planPrayerTagRestore } from '../scripts/lib/acces
 import { prayerCategoryMatch } from '../src/utils/prayerCategoryMembership.mjs';
 import { buildPublicPrayerCatalog, validatePublicPrayerCatalog } from '../src/utils/publicPrayerCatalog.mjs';
 import {
-  filterablePrayerTags, prayerTagEntries, PRAYER_TAG_REGISTRY, PUBLIC_PRAYER_TAG_REVISION,
+  applyPublicPrayerTagProjection, filterablePrayerTags, prayerTagEntries, PRAYER_TAG_REGISTRY, PUBLIC_PRAYER_TAG_REVISION,
   protectedPrayerTagRevision, reconcilePrayerTagSelection,
 } from '../src/utils/prayerTags.mjs';
 
@@ -148,4 +148,23 @@ test('closed tag edits refresh only the authorized set and never enter Hosting m
 test('a new-format row with incomplete metadata exposes no unregistered tags', () => {
   assert.deepEqual(filterablePrayerTags([prayer(['Легітагі'])]).map(({ name }) => name), ['Легітагі']);
   assert.deepEqual(filterablePrayerTags([{ ...prayer(['невядомы']), prayerTagRefs: [] }]), []);
+});
+
+test('one public projection updates stale Hosting tag assignments and drops inaccessible rows', () => {
+  const original = fixture('canonical');
+  const plan = change(original, { type: 'visibility', legacyName: 'Ружанец', visibleInFilters: false });
+  const snapshot = advance(original, plan);
+  const marker = snapshot.documents.get(PUBLIC_PRAYER_TAG_REVISION);
+  const publicContent = {
+    prayers: [
+      { id: 'one', ...original.documents.get('prayers/one') },
+      { id: 'no-longer-public', ...prayer(['stale']) },
+    ],
+    categories: [{ id: 'general', ...category(['stale']) }],
+  };
+  const effective = applyPublicPrayerTagProjection(publicContent, marker);
+  assert.deepEqual(effective.prayers.map(({ id }) => id), ['one']);
+  assert.deepEqual(filterablePrayerTags(effective.prayers).map(({ name }) => name), ['Іншы']);
+  assert.deepEqual(effective.categories[0].tags, ['Ружанец', 'Іншы']);
+  assert.doesNotMatch(JSON.stringify(marker), /Закрыты|Службовы|Сінтэтычная малітва/);
 });

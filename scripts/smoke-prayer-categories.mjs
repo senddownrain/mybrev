@@ -18,8 +18,15 @@ const firestoreHost=process.env.FIRESTORE_EMULATOR_HOST,authHost=process.env.FIR
 const projectId = process.env.PRAYER_CATEGORY_TEST_PROJECT || 'demo-rules';
 assert.match(projectId, /^demo-[a-z0-9-]+$/);
 const uiPort=Number(process.env.PRIEST_UI_PORT||5173);
-const registration=await fetch(`http://${authHost}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo-key`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'categories-ui@example.test',password:'Local-test-password-2345',returnSecureToken:true})});
-const result=await registration.json();
+const authRequest = (method) => fetch(`http://${authHost}/identitytoolkit.googleapis.com/v1/accounts:${method}?key=demo-key`, {
+ method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'categories-ui@example.test',password:'Local-test-password-2345',returnSecureToken:true}),
+});
+let registration = await authRequest('signUp');
+let result = await registration.json();
+if (result.error?.message === 'EMAIL_EXISTS') {
+ registration = await authRequest('signInWithPassword');
+ result = await registration.json();
+}
 if(!registration.ok)throw new Error(`Auth emulator user setup failed: ${result.error?.message}`);
 const primaryUid=result.localId;
 const owner=initializeApp({projectId},'categories-ui-seed'),db=getFirestore(owner);
@@ -175,6 +182,22 @@ try {
 
  const toggle = (name) => page.getByLabel('Паказваць у фільтрах: ' + name,{exact:true});
  await page.screenshot({path:`${evidence}/tags-visible-1280.png`,fullPage:true});
+ async function captureReaderFilter(file, visibleName) {
+  const reader = await context.newPage({ viewport: { width: 1280, height: 900 } });
+  try {
+   await reader.goto(`http://127.0.0.1:${uiPort}/__category_ui?readerLayout=1#/prayers/list`);
+   await reader.waitForFunction(() => window.__categoryUi?.prayers.filterTags.some((tag) => tag.name === 'legacy-tag'));
+   await reader.evaluate(() => { window.__categoryUi.filters.isFilterExpanded = true; });
+   const chips = reader.locator('.filter-chip-group');
+   await chips.getByText('legacy-tag', { exact: true }).waitFor();
+   if (visibleName) await chips.getByText(visibleName, { exact: true }).waitFor();
+   else assert.equal(await chips.getByText(/root-tag|Новы тэг/).count(), 0);
+   await reader.screenshot({ path: `${evidence}/${file}.png` });
+  } finally {
+   await reader.close();
+  }
+ }
+ await captureReaderFilter('filters-visible-1280', 'root-tag');
  await toggle('root-tag').click();
  await page.getByText('Схаваны ў фільтрах',{exact:true}).waitFor();
  assert.equal((await db.doc('prayers/tagged').get()).data().prayerTagRefs[0].visibleInFilters,false);
@@ -191,6 +214,7 @@ try {
  assert.equal((await db.doc('prayers/tagged').get()).data().prayerTagRefs[0].visibleInFilters,false);
  await page.setViewportSize({width:375,height:850});await overflow();
  await page.screenshot({path:`${evidence}/tags-renamed-hidden-375.png`,fullPage:true});
+ await captureReaderFilter('filters-hidden-1280');
  await renameTag('Новы тэг', 'root-tag');
  await toggle('root-tag').click();
  await page.getByText('Схаваны ў фільтрах',{exact:true}).waitFor({state:'hidden'});

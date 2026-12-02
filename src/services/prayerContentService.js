@@ -3,7 +3,7 @@ import { permittedPrayerContent } from '@/utils/priestPolicy.mjs';
 import { collection, doc, getDocFromServer, getDocsFromServer } from 'firebase/firestore';
 import { PUBLIC_PRAYERS_ASSET, publicPrayerRows, validatePublicPrayerCatalog } from '@/utils/publicPrayerCatalog.mjs';
 import { assembleCanonicalCatalog, validCatalogId } from '@/utils/accessSetsV2Policy.mjs';
-import { PUBLIC_PRAYER_TAG_REVISION } from '@/utils/prayerTags.mjs';
+import { applyPublicPrayerTagProjection, PUBLIC_PRAYER_TAG_REVISION } from '@/utils/prayerTags.mjs';
 import { db } from '@/plugins/firebase';
 import { withFirestoreQuota } from '@/utils/firestoreErrors.mjs';
 import { canReadPrayerCatalog, prayerCatalogAccess } from './prayerCatalogAccess';
@@ -98,30 +98,19 @@ async function readRemotePublicRows() {
   return publicPrayerRows({ prayers: documents(prayers), categories: documents(categories) });
 }
 
-async function publicTagRevision() {
-  const marker = await withFirestoreQuota(() => getDocFromServer(doc(db, PUBLIC_PRAYER_TAG_REVISION)));
-  return marker.data()?.revision ?? 0;
-}
-
 async function readPublic(previous) {
   if (import.meta.env.DEV) return readRemotePublicRows();
   const response = await fetch(PUBLIC_PRAYERS_ASSET, { credentials: 'same-origin' });
   if (!response.ok) throw new Error('Не атрымалася загрузіць публічны каталог малітваў.');
   const hosted = validatePublicPrayerCatalog(await response.json());
-  let revision;
+  let projection;
   try {
-    revision = await publicTagRevision();
+    projection = (await withFirestoreQuota(() =>
+      getDocFromServer(doc(db, PUBLIC_PRAYER_TAG_REVISION)))).data();
   } catch (error) {
     if (previous?.tagRevision) throw error;
     return hosted;
   }
-  if ((hosted.tagRevision ?? 0) >= revision) return hosted;
-  if (previous?.tagRevision === revision) return previous;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const rows = await readRemotePublicRows();
-    const confirmed = await publicTagRevision();
-    if (revision === confirmed) return { ...rows, tagRevision: revision };
-    revision = confirmed;
-  }
-  throw new Error('Каталог малітваў змяніўся падчас загрузкі.');
+  if ((hosted.tagRevision ?? 0) >= (projection?.revision ?? 0)) return hosted;
+  return applyPublicPrayerTagProjection(hosted, projection);
 }
