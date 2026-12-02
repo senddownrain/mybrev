@@ -1,5 +1,6 @@
 /** Public Hosting snapshot contract. No admin/priest/draft fields may reach this file. */
 import { prayerAccessPolicy } from './priestPolicy.mjs';
+import { prayerTagEntries } from './prayerTags.mjs';
 import { hasV2ContentFields } from './accessSetsV2Policy.mjs';
 import { isPublishedPrayerContent, normalizePrayerCategoryComment } from './prayerCategoryComment.mjs';
 
@@ -97,6 +98,16 @@ export function buildPublicPrayerCatalog(collections, publishedAt = new Date().t
   }));
   // The original v1 reader allowlists fields on individual categories and ignores this root extension.
   if (Object.keys(categoryComments).length) catalog.categoryComments = categoryComments;
+  if (Number.isSafeInteger(collections.tagRevision) && collections.tagRevision > 0) catalog.tagRevision = collections.tagRevision;
+  const rowMetadata = (rows) => Object.fromEntries(rows.filter((item) => item.prayerTagRefs !== undefined)
+    .map((item) => [item.id, prayerTagEntries(item).map(({ id, name, visibleInFilters, aliases }) => (
+      { id, name, visibleInFilters, aliases }))]));
+  const prayerRefs = rowMetadata(allowed.prayers);
+  const categoryRefs = rowMetadata(allowed.categories);
+  // A root extension is readable by the previous strict v1 row validator.
+  if (Object.keys(prayerRefs).length || Object.keys(categoryRefs).length) {
+    catalog.prayerTagRefs = { prayers: prayerRefs, categories: categoryRefs };
+  }
   validatePublicPrayerCatalog(catalog);
   return catalog;
 }
@@ -125,8 +136,7 @@ export function validatePublicPrayerCatalog(catalog) {
     || catalog.categories.some((item) => policy.categoryRestricted(item.id))) {
     throw new Error('Public prayer catalog contains restricted content');
   }
-  if (!Object.hasOwn(catalog, 'categoryComments')) return { prayers: catalog.prayers, categories: catalog.categories };
-  const { categoryComments } = catalog;
+  const categoryComments = Object.hasOwn(catalog, 'categoryComments') ? catalog.categoryComments : {};
   if (!categoryComments || typeof categoryComments !== 'object' || Array.isArray(categoryComments)) {
     throw new Error('Invalid public category comments');
   }
@@ -140,6 +150,31 @@ export function validatePublicPrayerCatalog(catalog) {
     }
     comments.set(id, normalized);
   }
-  return { prayers: catalog.prayers, categories: catalog.categories.map((category) =>
-    comments.has(category.id) ? { ...category, comment: comments.get(category.id) } : category) };
+  const { tagRevision, prayerTagRefs } = catalog;
+  if (tagRevision !== undefined && (!Number.isSafeInteger(tagRevision) || tagRevision < 1)) {
+    throw new Error('Invalid public prayer tag revision');
+  }
+  const addTags = (rows, refs) => {
+    if (refs === undefined) return rows;
+    if (!refs || typeof refs !== 'object' || Array.isArray(refs)) throw new Error('Invalid public prayer tag metadata');
+    const ids = new Set(rows.map(({ id }) => id));
+    for (const [id, entries] of Object.entries(refs)) {
+      if (!ids.has(id) || !Array.isArray(entries) || entries.some((entry) => !entry
+        || Object.keys(entry).sort().join(',') !== 'aliases,id,name,visibleInFilters')) {
+        throw new Error('Invalid public prayer tag metadata');
+      }
+    }
+    return rows.map((row) => {
+      if (!Object.hasOwn(refs, row.id)) return row;
+      const result = { ...row, prayerTagRefs: refs[row.id] };
+      if (prayerTagEntries(result).length !== result.prayerTagRefs.length) throw new Error('Invalid public prayer tag reference');
+      return result;
+    });
+  };
+  return {
+    ...(tagRevision !== undefined && { tagRevision }),
+    prayers: addTags(catalog.prayers, prayerTagRefs?.prayers),
+    categories: addTags(catalog.categories, prayerTagRefs?.categories).map((category) =>
+      comments.has(category.id) ? { ...category, comment: comments.get(category.id) } : category),
+  };
 }

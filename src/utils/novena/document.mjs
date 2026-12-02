@@ -3,6 +3,7 @@
  * `core.mjs` (shared with Flutter) decides whether the text assembles; this
  * file only guards fields, so that nothing outside the contract is published.
  */
+import { prayerTagEntries } from '../prayerTags.mjs';
 import { EXCLUDED, NOVENA_SCHEMA_VERSION, validateDefinition } from './core.mjs';
 import { LITURGICAL_EVENTS, SCHEDULE_TYPES, isCivilDate } from './calendar.mjs';
 
@@ -11,7 +12,8 @@ export const NOVENA_DRAFTS_COLLECTION = 'novenaDrafts';
 export const NOVENA_TAG = 'Навэнна';
 
 /** Contract 1.1: tagged «Навэнна» or titled so (one source prayer lacks the tag). */
-export const isNovenaSource = (prayer) => (prayer?.tags || []).includes(NOVENA_TAG) || /^навэнна/i.test(prayer?.title || '');
+export const isNovenaSource = (prayer) => prayerTagEntries(prayer).some((tag) =>
+  tag.name === NOVENA_TAG || tag.id === 'tag_e61e24bb67e4a1d533fd6b91e1bdbfe3') || /^навэнна/i.test(prayer?.title || '');
 
 /** Keys of a published document, exactly (also enforced by firestore.rules). */
 export const DEFINITION_FIELDS = Object.freeze([

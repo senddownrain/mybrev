@@ -1,8 +1,9 @@
 import { publicContentCache, publicContentKey } from '@/utils/publicContentCache';
 import { permittedPrayerContent } from '@/utils/priestPolicy.mjs';
-import { collection, getDocsFromServer } from 'firebase/firestore';
+import { collection, doc, getDocFromServer, getDocsFromServer } from 'firebase/firestore';
 import { PUBLIC_PRAYERS_ASSET, publicPrayerRows, validatePublicPrayerCatalog } from '@/utils/publicPrayerCatalog.mjs';
 import { assembleCanonicalCatalog, validCatalogId } from '@/utils/accessSetsV2Policy.mjs';
+import { applyPublicPrayerTagProjection, PUBLIC_PRAYER_TAG_REVISION } from '@/utils/prayerTags.mjs';
 import { db } from '@/plugins/firebase';
 import { withFirestoreQuota } from '@/utils/firestoreErrors.mjs';
 import { canReadPrayerCatalog, prayerCatalogAccess } from './prayerCatalogAccess';
@@ -33,12 +34,12 @@ export const PRAYER_PUBLIC_CACHE_KEY = publicContentKey('prayer-content', 3);
 const documents = (snapshot) => snapshot.docs.map((item) => ({ ...item.data(), id: item.id }));
 let publicRequest;
 
-export function getPublicPrayerContent() {
-  publicRequest ??= loadPublic().finally(() => { publicRequest = null; });
+export function getPublicPrayerContent({ checkRevision = false } = {}) {
+  publicRequest ??= loadPublic(checkRevision).finally(() => { publicRequest = null; });
   return publicRequest;
 }
 
-async function loadPublic() {
+async function loadPublic(checkRevision) {
   if (navigator.onLine === false) {
     await publicContentCache.prime([PRAYER_PUBLIC_CACHE_KEY]);
     // Upgrade fallback for previously cached public prayers.
@@ -55,9 +56,9 @@ async function loadPublic() {
       }
     }
   }
-  const entry = await publicContentCache.read(PRAYER_PUBLIC_CACHE_KEY, async () => ({
-    data: await readPublic(), complete: true,
-  }), { fresh: true });
+  const entry = await publicContentCache.read(PRAYER_PUBLIC_CACHE_KEY, async (previous) => ({
+    data: await readPublic(previous?.data), complete: true,
+  }), { fresh: true, ...(checkRevision && { maxAge: 0 }) });
   return publicPrayerRows(entry.data);
 }
 
@@ -91,14 +92,25 @@ export async function getPrayerForDeepLink(id, editorUid) {
   return epoch === editorEpoch && generation === prayerCatalogAccess.generation && canReadPrayerCatalog() ? row : null;
 }
 
-async function readPublic() {
-  if (import.meta.env.DEV) {
-    const [prayers, categories] = await withFirestoreQuota(() => Promise.all(['prayers', 'prayerCategories']
-      .map((name) => getDocsFromServer(collection(db, name)))));
-    return publicPrayerRows({ prayers: documents(prayers), categories: documents(categories) });
-  }
-  // The public Hosting asset remains independent of device Auth and V2 reads.
+async function readRemotePublicRows() {
+  const [prayers, categories] = await withFirestoreQuota(() => Promise.all(['prayers', 'prayerCategories']
+    .map((name) => getDocsFromServer(collection(db, name)))));
+  return publicPrayerRows({ prayers: documents(prayers), categories: documents(categories) });
+}
+
+async function readPublic(previous) {
+  if (import.meta.env.DEV) return readRemotePublicRows();
   const response = await fetch(PUBLIC_PRAYERS_ASSET, { credentials: 'same-origin' });
   if (!response.ok) throw new Error('Не атрымалася загрузіць публічны каталог малітваў.');
-  return validatePublicPrayerCatalog(await response.json());
+  const hosted = validatePublicPrayerCatalog(await response.json());
+  let projection;
+  try {
+    projection = (await withFirestoreQuota(() =>
+      getDocFromServer(doc(db, PUBLIC_PRAYER_TAG_REVISION)))).data();
+  } catch (error) {
+    if (previous?.tagRevision) throw error;
+    return hosted;
+  }
+  if ((hosted.tagRevision ?? 0) >= (projection?.revision ?? 0)) return hosted;
+  return applyPublicPrayerTagProjection(hosted, projection);
 }

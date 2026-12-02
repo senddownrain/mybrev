@@ -214,13 +214,13 @@
           <v-chip-group v-model="selectedTags" multiple column class="filter-chip-group">
             <v-chip
               v-for="tag in filterTags"
-              :key="tag"
-              :value="tag"
+              :key="tag.id"
+              :value="tag.id"
               filter
               variant="flat"
               class="filter-chip"
             >
-              {{ tag }}
+              {{ tag.name }}
             </v-chip>
           </v-chip-group>
           <div class="filter-sheet-actions">
@@ -304,7 +304,7 @@ watch(
   { immediate: true },
 );
 const filterTags = computed(() => (
-  [...new Set(prayerState.value?.allTags.value || [])].sort((a, b) => a.localeCompare(b, 'be', { sensitivity: 'base' }))
+  [...(prayerState.value?.filterTags.value || [])].sort((a, b) => a.name.localeCompare(b.name, 'be', { sensitivity: 'base' }))
 ));
 const currentPrayer = computed(() => (
   prayerState.value?.prayers.value.find((prayer) => prayer.id === route.params.id) || null
