@@ -485,7 +485,7 @@ export function normalizeGospelAntiphonColor(html) {
   for (const node of root.querySelectorAll('p, div, span, font')) {
     const text = textOf(node.innerHTML);
     if (!text || /^(?:[*/†]+|(?:[1-9]\s*)?ант\.(?:\s+да\s+песні\s+(?:Захарыі|Марыі|Сімяона))?:?)$/iu.test(text)) continue;
-    if (/^(?:Потым|Пасля|Перад|Паводле)\b/iu.test(text)) continue;
+    if (/^(?:Потым|Пасля|Перад|Паводле)(?![\p{L}\p{M}])/iu.test(text)) continue;
     const style = node.getAttribute('style');
     if (style) node.setAttribute('style', style.replace(/(?:^|;)\s*color\s*:\s*(?:red|(?:#f00|#ff0000)|rgb\(\s*255\s*,\s*0\s*,\s*0\s*\))\s*(?:!important)?(?=;|$)/giu, ''));
     if (/^(?:red|(?:#f00|#ff0000))$/iu.test(node.getAttribute('color') || '')) node.removeAttribute('color');

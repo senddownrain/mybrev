@@ -339,3 +339,8 @@ test('Gospel antiphon prayer text loses red, while label and cadence keep it', (
   assert.equal(spans[2].getAttribute('style'), 'color:red');
   assert.equal(out.text, parse(html).text);
 });
+
+test('Gospel antiphon keeps the color of a Belarusian instruction', () => {
+  const rubric = '<p style="color:red">Пасля гэтага паўтараецца антыфона.</p>';
+  assert.equal(normalizeGospelAntiphonColor(rubric), rubric);
+});
