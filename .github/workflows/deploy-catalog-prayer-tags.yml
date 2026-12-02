@@ -20,11 +20,11 @@ jobs:
     environment: production
     timeout-minutes: 20
     env:
-      APPROVED_SHA: 120b2676276bbdf7db2f81aef4c0e6ded43ef333
+      APPROVED_SHA: afa6fb379043676a06a0c4edbf998b9cefcf4376
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 120b2676276bbdf7db2f81aef4c0e6ded43ef333
+          ref: afa6fb379043676a06a0c4edbf998b9cefcf4376
           persist-credentials: false
       - name: Confirm the reviewed production revision
         run: |
