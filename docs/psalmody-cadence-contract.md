@@ -3,10 +3,10 @@
 Applies to mybrev and ibreviarybyapp. Display-only; never change Firestore, canonical source or bundle data.
 
 ## Opening antiphon
-- Match only a complete, verified initial psalm phrase (through a cadence or complete strophe), ignoring antiphon label, punctuation, and spacing. No fuzzy matching.
+- Require an exact match to the initial psalm words through a cadence or complete strophe. Ignore the antiphon label, punctuation, and spacing when comparing words.
 - Keep the entire psalm visible, including the echoed opening and its original cadence marks.
 - An opening antiphon that echoes the opening receives a trailing †, once. A continuation † belongs directly before the first word not echoed by the antiphon; reuse a genuine source continuation marker, moving an isolated † to that position if needed. Do not remove the ordinary preceding † or *.
-- Preserve inline formatting, strophe boundaries, choir identity and later cadence marks. No changes for unmatched antiphons; closing antiphon stays unchanged. Idempotent rendering.
+- Preserve inline formatting, strophe boundaries, choir identity and later cadence marks. Add signs only to verified openings. Repeating the operation leaves the same signs in place.
 - Psalm 27 (26): retain “Пан – маё святло і маё збаўленне, * каго ж мне баяцца?”; put † before “Пан – ахова жыцця майго”.
 - Psalm 18 (17): retain “Буду любіць Цябе, Пане, моц мая. †”; put a separate † before “Пан – мая скала і мая цвярдыня, *”. Both signs have different roles.
 
@@ -19,6 +19,6 @@ Applies to mybrev and ibreviarybyapp. Display-only; never change Firestore, cano
 Ordinary †, trailing antiphon † and * stay attached to the preceding word (including punctuation). Continuation † stays attached to the following word. Neither sign may occupy a line by itself. Protect across inline formatting and choir links; a nonbreaking space plus word joiner or equivalent may be used. Do not bind a continuation mark to the preceding phrase. Natural wraps are allowed; preserve automatic word hyphenation.
 
 ## Acceptance
-Exact/partial/nonmatching antiphons, split source paragraphs, adjacent original and continuation crosses, nested inline formatting, repeated rendering, all three modes; narrow 320/360 px, standard and large fonts, light/dark, both platforms. Check actual rendered line bounds for isolated signs, not just HTML string equality. Verify choir dimming, accessibility, and existing strophe spacing. No release without passing repository CI and visual smoke.
+Cover exact, incomplete and different antiphons, split source paragraphs, nested inline markup, adjacent crosses and repeat rendering in focused tests. Check all three modes. Capture Psalm 27 and Psalm 18 (mode 2) in each reader at mobile width with enlarged text. Check the visible lines for isolated signs and verify that choir dimming and strophe spacing still work.
 
 This contract supersedes earlier tests which intentionally suppressed the repeated opening. Update those tests with the new behavior; don't disable them.

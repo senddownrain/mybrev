@@ -35,16 +35,14 @@ export function decoratePsalmody(root, { mode = 'left-break', dimmedSide = null,
       return;
     }
 
-    if (mode === 'left-break-indent') {
-      // Ignore residual legacy breaks immediately after ordinary or
-      // continuation daggers, even across nested inline elements.
-      for (const br of p.querySelectorAll('br')) {
-        const before = root.ownerDocument.createRange();
-        before.selectNodeContents(p);
-        before.setEndBefore(br);
-        if (before.toString().trimEnd().endsWith('†')) {
-          br.replaceWith(root.ownerDocument.createTextNode(' '));
-        }
+    // The renderer owns breaks after a cadence. Remove source copies even
+    // when a break and its sign sit under different inline elements.
+    for (const br of p.querySelectorAll('br')) {
+      const before = root.ownerDocument.createRange();
+      before.selectNodeContents(p);
+      before.setEndBefore(br);
+      if (/[*†]$/u.test(before.toString().trimEnd())) {
+        br.replaceWith(root.ownerDocument.createTextNode(' '));
       }
     }
 
@@ -62,8 +60,6 @@ export function decoratePsalmody(root, { mode = 'left-break', dimmedSide = null,
       const continuation = root.ownerDocument.createElement('span');
       continuation.className = 'psalm-continuation';
       continuation.append(range.extractContents());
-      // A source break immediately after this marker already starts a line.
-      if (continuation.firstChild?.nodeName === 'BR') continuation.firstChild.remove();
       p.append(continuation);
     }
   });
@@ -74,14 +70,20 @@ export function decoratePsalmody(root, { mode = 'left-break', dimmedSide = null,
 /** Render-only, across inline styling boundaries; never join across a line. */
 export function cadenceBindingEdits(plain, continuationOffsets = new Set()) {
   const edits = new Map();
-  for (const match of plain.matchAll(/\S[ \t\u00a0]+[*†]/gu)) {
-    const marker = match.index + match[0].length - 1;
-    if (continuationOffsets.has(marker)) continue;
-    edits.set(match.index + 1, '\u00a0');
-    for (let i = match.index + 2; i < marker; i++) edits.set(i, '');
-    edits.set(marker, '\u2060' + plain[marker]);
+  for (const match of plain.matchAll(/([ \t\r\n\u00a0]*)([*†])/gu)) {
+    const gap = match[1];
+    const marker = match.index + gap.length;
+    const previous = plain[match.index - 1];
+    if (!previous || /[\s\u2060]/u.test(previous)) continue;
+    const continuation = continuationOffsets.has(marker);
+    if (gap) {
+      edits.set(match.index, continuation ? ' ' : '\u00a0');
+      for (let i = match.index + 1; i < marker; i++) edits.set(i, '');
+    }
+    if (!continuation) edits.set(marker, '\u2060' + plain[marker]);
+    else if (!gap) edits.set(marker, ' †');
   }
-  for (const match of plain.matchAll(/†[ \t\u00a0]+(?=\S)/gu)) {
+  for (const match of plain.matchAll(/†[ \t\r\n\u00a0]+(?=\S)/gu)) {
     if (!continuationOffsets.has(match.index)) continue;
     edits.set(match.index + 1, '\u2060\u00a0\u2060');
     for (let i = match.index + 2; i < match.index + match[0].length; i++) edits.set(i, '');

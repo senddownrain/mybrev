@@ -77,7 +77,7 @@ test('Psalm 27 from the Vespers cache keeps the whole verse and a nonbreaking �
   const prepared = prepare(vesperPs1);
   const result = formatPsalmOpening(prepared, vesperAnt1);
   const [opening, continuation, ...later] = strophes(result);
-  assert.match(continuation.innerHTML, /psalm-opening-flexa[^>]*>†<\/span>&nbsp;Пан/u);
+  assert.match(continuation.innerHTML, /psalm-opening-flexa[^>]*>&dagger;<\/span>&nbsp;Пан/u);
   assert.equal(continuation.querySelectorAll('.psalm-marker').length, 2);
   assert.equal(opening.toString(), strophes(prepared)[0].toString());
   assert.equal(opening.text, fullAntiphon);
@@ -117,7 +117,7 @@ test('Psalm 27 can start with a split verse and a separate dagger paragraph', ()
 test('Psalm 27 has no source break after a dagger inside nested markup', () => {
   const nested = vesperPs1.replace('&dagger; Пан', '<em>&dagger;</em><br class="legacy"><strong>Пан</strong>');
   const result = formatPsalmOpening(prepare(nested), vesperAnt1);
-  assert.match(strophes(result)[1].innerHTML, /†<\/span>&nbsp;<\/em><strong>Пан<\/strong>/u);
+  assert.match(strophes(result)[1].innerHTML, /&dagger;<\/span>&nbsp;<\/em><strong>Пан<\/strong>/u);
 });
 
 test('full-verse echo adds a single † when the following stanza has none', () => {
@@ -171,7 +171,9 @@ for (const [name, antiphon, source, expected] of flexaCases) {
     assert.match(first.text.trim(), new RegExp(expected.source.replace(/^\^/, ''), 'u'));
     assert.equal(first.text.match(/†/gu).length, name.startsWith('ADV-01') ? 2 : 1);
     assert.ok(first.text.trim().startsWith(source.includes('Буду') ? 'Буду' : source.includes('Радасна') ? 'Радасна' : 'Хвалі'));
-    assert.match(first.innerHTML, /psalm-opening-flexa[^>]*>†<\/span>&nbsp;/u);
+    const marker = first.querySelector('.psalm-opening-flexa');
+    assert.equal(marker?.text, '†');
+    assert.match(marker.nextSibling.rawText, /^&nbsp;/u);
     assert.equal(second.toString(), strophes(prepared)[1].toString());
     // No opening antiphon, or a different one: the source stays whole.
     for (const other of ['', 'Ант. Іншая антыфона.']) assert.equal(formatPsalmOpening(prepared, other), prepared);

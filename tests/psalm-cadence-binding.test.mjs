@@ -17,3 +17,9 @@ test('continuation dagger binds forward and retains original preceding dagger', 
 test('standalone leading continuation binds to its next word', () => {
   assert.equal(bind('† Пан', 0), '†\u2060\u00a0\u2060Пан');
 });
+
+test('binding handles source newlines, missing spaces and repeated rendering', () => {
+  const expected = 'войска,\u00a0\u2060* далей\u2060† канец';
+  assert.equal(bind('войска,\n* далей† канец'), expected);
+  assert.equal(bind(expected), expected);
+});
