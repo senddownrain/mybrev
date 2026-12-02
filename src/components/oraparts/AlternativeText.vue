@@ -52,7 +52,7 @@ import { formatIntercessions, getLiturgicalAlternatives, omitTrailingPaterNoster
 import { markAntiphonLabel } from '@/utils/liturgicalHtml';
 import { formatPsalmOpening, addOpeningAntiphonFlexa } from '@/utils/psalmOpening';
 import { expandOfficeResponsoryRepeats } from '@/utils/officeResponsoryRepeats';
-import { expandOfficeCollectConclusion } from '@/utils/officeCollectConclusion';
+import { formatOfficeCollectConclusion } from '@/utils/officeCollectConclusion';
 
 const props = defineProps({
   text: { type: String, default: '' },
@@ -62,7 +62,8 @@ const props = defineProps({
   followingPsalmHtml: { type: String, default: '' },
   modelValue: { type: Number, default: undefined },
   showPicker: { type: Boolean, default: true },
-  expandCollectConclusion: { type: Boolean, default: false },
+  // 'full' | 'short': which conclusion the Hour takes; '' leaves the text as stored.
+  collectConclusion: { type: String, default: '' },
 });
 const emit = defineEmits(['update:modelValue', 'options']);
 const internalIndex = ref(0);
@@ -88,8 +89,8 @@ const displayedHtml = computed(() => {
   if (['reading', 'office-reading', 'responsory'].includes(props.kind)) {
     formatted = expandOfficeResponsoryRepeats(formatted);
   }
-  if (props.kind === 'prayer' && props.expandCollectConclusion) {
-    formatted = expandOfficeCollectConclusion(formatted);
+  if (props.kind === 'prayer' && props.collectConclusion) {
+    formatted = formatOfficeCollectConclusion(formatted, props.collectConclusion);
   }
   if (props.highlightAntiphonLabel) formatted = markAntiphonLabel(formatted);
   // Only the opening antiphon directly before its psalm gets †.

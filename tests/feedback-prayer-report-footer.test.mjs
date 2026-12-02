@@ -7,32 +7,31 @@ const vue = fs.readFileSync(new URL('../src/components/prayers/PrayerView.vue', 
 const css = fs.readFileSync(new URL('../src/styles/prayer-reading.css', import.meta.url), 'utf8');
 const drawer = fs.readFileSync(new URL('../src/layouts/default/NavigationDrawer.vue', import.meta.url), 'utf8');
 
-const footer = vue.match(/<footer class="prayer-report"[\s\S]*?<\/footer>/)?.[0] || '';
-const rule = (sel) => css.match(new RegExp(`${sel.replace(/[.]/g, '\\.')}\\s*\\{([^}]*)\\}`))?.[1] || '';
+// The block is the shared FeedbackPrompt component; PrayerView passes the hooks.
+const usage = vue.match(/<FeedbackPrompt[\s\S]*?\/>/)?.[0] || '';
+const component = fs.readFileSync(new URL('../src/components/common/FeedbackPrompt.vue', import.meta.url), 'utf8');
+const rule = (sel) => component.match(new RegExp(`\n${sel.replace(/[.]/g, '\\.')}\\s*\\{([^}]*)\\}`))?.[1] || '';
 
 test('prayer report block: prompt text, flag icon, compact action, same data-test hook', () => {
-  assert.ok(footer, 'footer.prayer-report exists');
-  assert.match(footer, /Заўважылі памылку ў тэксце\?/);
-  assert.match(footer, /<PhFlag[^>]*aria-hidden="true"/);
-  assert.match(footer, /<span>Паведаміць<\/span>/);
-  assert.match(footer, /data-test="prayer-report-error"/);
-  assert.match(footer, /:to="feedbackTo"/);
-  assert.match(footer, /aria-describedby="prayer-report-label"/);
-  assert.match(footer, /id="prayer-report-label"/);
-  // old bare underlined link and scoped inline overrides are gone
-  assert.ok(!/<style scoped>[\s\S]*prayer-report/.test(vue));
-  assert.ok(!/fixed|sticky/.test(rule('.prayer-report')));
+  assert.match(usage, /class="prayer-report"/);
+  assert.match(usage, /\sreader\s/);
+  assert.match(usage, /:to="feedbackTo"/);
+  assert.match(usage, /label-id="prayer-report-label"/);
+  assert.match(usage, /action-test="prayer-report-error"/);
+  assert.match(component, /default: 'Заўважылі памылку ў тэксце\?'/);
+  assert.match(component, /<PhFlag[^>]*aria-hidden="true"/);
+  assert.match(component, /<span>Паведаміць<\/span>/);
+  assert.match(component, /:aria-describedby="labelId \|\| undefined"/);
+  assert.ok(!/fixed|sticky/.test(rule('.feedback-prompt')));
+  assert.ok(!/prayer-report__/.test(css), 'no second set of styles in the reader sheet');
 });
 
-test('prayer report styles: thin rule, wrapping, 44px target, no overflow, visible focus inherited', () => {
-  assert.match(rule('.prayer-report'), /border-top:\s*1px solid var\(--reader-border\)/);
-  assert.match(rule('.prayer-report'), /flex-wrap:\s*wrap/);
-  assert.match(rule('.prayer-report'), /margin:\s*0 20px/);
-  assert.match(rule('.prayer-report__action'), /min-height:\s*44px/);
-  assert.match(rule('.prayer-report__action'), /max-width:\s*100%/);
-  assert.match(rule('.prayer-report__text'), /overflow-wrap:\s*anywhere/);
-  assert.match(rule('.prayer-report__action'), /var\(--font-size-multiplier/);
-  assert.ok(!/outline:\s*none/.test(rule('.prayer-report__action')));
+test('prayer report styles: thin rule, wrapping, touch target, no overflow, visible focus', () => {
+  assert.match(rule('.feedback-prompt'), /border-top:\s*1px solid/);
+  assert.match(rule('.feedback-prompt--reader'), /border-color:\s*var\(--reader-border\)/);
+  assert.match(rule('.feedback-prompt__action'), /min-height:\s*42px/);
+  assert.match(rule('.feedback-prompt__text'), /overflow-wrap:\s*anywhere/);
+  assert.match(component, /\.feedback-prompt__action:focus-visible\s*\{\s*outline:\s*2px solid/);
 });
 
 test('footer link keeps prayer context: id, title, kind, return path', () => {

@@ -315,7 +315,8 @@ export function assembleOffice({ proper, office, templates, choice, currentDay, 
   });
 
   if (proper?._omitTeDeum) day[TE_DEUM_FIELD] = false;
-  else if (proper?.[TE_DEUM_FIELD] !== undefined && proper[TE_DEUM_FIELD] !== '') day[TE_DEUM_FIELD] = Boolean(proper[TE_DEUM_FIELD]);
+  // A stored null means «not set», as in the app.
+  else if (proper?.[TE_DEUM_FIELD] != null && proper[TE_DEUM_FIELD] !== '') day[TE_DEUM_FIELD] = Boolean(proper[TE_DEUM_FIELD]);
   else day[TE_DEUM_FIELD] = office?.teDeum ? true : '';
 
   // Identity of the celebration; `_currentVersion` keeps the template label
