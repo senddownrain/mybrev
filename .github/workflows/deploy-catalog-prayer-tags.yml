@@ -1,0 +1,61 @@
+name: Deploy reviewed prayer tags Callable
+on:
+  push:
+    branches:
+      - codex/deploy-catalog-prayer-tags-120b267
+    paths:
+      - .github/workflows/deploy-catalog-prayer-tags.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firebase-hosting-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.repository == 'senddownrain/mybrev' && github.ref == 'refs/heads/codex/deploy-catalog-prayer-tags-120b267'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 20
+    env:
+      APPROVED_SHA: 120b2676276bbdf7db2f81aef4c0e6ded43ef333
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 120b2676276bbdf7db2f81aef4c0e6ded43ef333
+          persist-credentials: false
+      - name: Confirm the reviewed production revision
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$APPROVED_SHA"
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$APPROVED_SHA"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Stage the single Callable
+        run: node scripts/stage-canonical-catalog-function.mjs
+      - name: Install Callable dependencies
+        run: npm ci --prefix reports/access-sets-v2-s4/callable-source --no-audit --no-fund
+      - name: Authenticate to Firebase
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_IBREVIARYBY }}
+        run: |
+          set -euo pipefail
+          test -n "$FIREBASE_SERVICE_ACCOUNT"
+          umask 077
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-catalog-credentials.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/firebase-catalog-credentials.json" >> "$GITHUB_ENV"
+      - name: Deploy canonicalCatalog only
+        run: npx --yes firebase-tools@15.28.1 deploy --config firebase.s4-catalog.json --project ibreviaryby --only functions:s4-catalog:canonicalCatalog --non-interactive
+      - name: Check that the live Callable rejects unauthenticated requests
+        run: |
+          set -euo pipefail
+          status="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 --request POST \
+            -H 'content-type: application/json' --data '{"data":{"action":"preview"}}' \
+            https://europe-west1-ibreviaryby.cloudfunctions.net/canonicalCatalog)"
+          test "$status" = 401
+      - name: Clean up credentials
+        if: always()
+        run: rm -f "$RUNNER_TEMP/firebase-catalog-credentials.json"
