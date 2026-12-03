@@ -8,8 +8,8 @@ const screen = load('src/views/Settings.vue');
 const css = load('src/styles/main.scss');
 const readings = load('src/components/readings/ParsedReadingCard.vue');
 
-test('liturgical antiphon/refrain emphasis is on by default and persists independently of sentence highlighting', () => {
-  assert.match(store, /liturgicalEmphasisEnabled = ref\(localStorage\.getItem\('liturgicalEmphasisEnabled'\) !== 'false'\)/);
+test('liturgical antiphon/refrain emphasis is off by default and persists independently of sentence highlighting', () => {
+  assert.match(store, /liturgicalEmphasisEnabled = ref\(localStorage\.getItem\('liturgicalEmphasisEnabled'\) === 'true'\)/);
   assert.match(store, /watch\(liturgicalEmphasisEnabled, \(enabled\) => \{/);
   assert.match(store, /document\.documentElement\.dataset\.liturgicalEmphasis = enabled \? 'on' : 'off'/);
   assert.match(store, /localStorage\.setItem\('liturgicalEmphasisEnabled', String\(enabled\)\)/);
