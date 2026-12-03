@@ -1,4 +1,4 @@
-export const ATTESTATION_TIMEOUT_MS = 8000;
+export const ATTESTATION_TIMEOUT_MS = 4000;
 
 /**
  * One time limit for one attestation attempt, however many callers ask.

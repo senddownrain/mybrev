@@ -3,6 +3,18 @@ import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
 
 const siteKey = 'local-test-enterprise-site-key';
+const enterpriseStub = `
+  window.__widgets = [];
+  window.grecaptcha = { enterprise: {
+    ready: fn => fn(),
+    render: (id, config) => window.__widgets.push({ id, config }) - 1,
+    execute: async index => {
+      const { id, config } = window.__widgets[index];
+      config.callback();
+      return id;
+    },
+  }};
+`;
 Object.assign(process.env, {
   VITE_FIREBASE_API_KEY: 'demo-key',
   VITE_FIREBASE_PROJECT_ID: 'demo-app-check',
@@ -22,6 +34,12 @@ const server = await createServer({
   },
   plugins: [{
     name: 'app-check-local-harness',
+    resolveId(id) {
+      if (id === '/__app_check_firestore.js') return '\0app-check-firestore';
+    },
+    load(id) {
+      if (id === '\0app-check-firestore') return "export { doc, getDoc, getFirestore } from 'firebase/firestore/lite';";
+    },
     configureServer(vite) {
       vite.middlewares.use('/__app_check', (_req, res) => {
         res.setHeader('Content-Type', 'text/html');
@@ -64,18 +82,7 @@ try {
     const target = new URL(route.request().url());
     if (target.hostname === '127.0.0.1') return route.continue();
     if (target.href === 'https://www.google.com/recaptcha/enterprise.js') {
-      return route.fulfill({ contentType: 'application/javascript', body: `
-        window.__widgets ??= [];
-        window.grecaptcha = { enterprise: {
-          ready: fn => fn(),
-          render: (id, config) => window.__widgets.push({ id, config }) - 1,
-          execute: async index => {
-            const { id, config } = window.__widgets[index];
-            config.callback();
-            return id;
-          },
-        }};
-      ` });
+      return route.fulfill({ contentType: 'application/javascript', body: enterpriseStub });
     }
     return route.abort();
   });
@@ -113,6 +120,106 @@ try {
     return (await getClientAppCheckToken(firebaseApp)) === undefined;
   }), true);
   console.log('App Check browser smoke: default, priest, editor, and blocked reCAPTCHA passed');
+
+  const testToken = 'stub-app-check-token';
+  async function checkReaderAttestation({ exchangeMs, readMs, outcome }) {
+    const context = await browser.newContext({ serviceWorkers: 'block' });
+    const exchanges = [];
+    const reads = [];
+    try {
+      await context.route('**/*', async route => {
+        const request = route.request();
+        const target = new URL(request.url());
+        if (target.origin === new URL(url).origin) return route.continue();
+        if (target.href === 'https://www.google.com/recaptcha/enterprise.js') {
+          return route.fulfill({
+            contentType: 'application/javascript',
+            body: enterpriseStub,
+          });
+        }
+
+        const isExchange = target.hostname === 'content-firebaseappcheck.googleapis.com'
+          && target.pathname.endsWith(':exchangeRecaptchaEnterpriseToken');
+        const isRead = target.hostname === 'firestore.googleapis.com'
+          && target.pathname.endsWith('/projects/demo-app-check/databases/(default)/documents:batchGet');
+        if (!isExchange && !isRead) return route.abort();
+
+        const headers = {
+          'access-control-allow-origin': '*',
+          'access-control-allow-methods': 'POST',
+          'access-control-allow-headers': request.headers()['access-control-request-headers'] || '*',
+        };
+        if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+        const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+        if (isExchange) {
+          exchanges.push(performance.now());
+          await delay(exchangeMs);
+          return route.fulfill(outcome === 'forbidden'
+            ? { status: 403, headers, json: { error: { code: 403, status: 'PERMISSION_DENIED', message: 'App attestation failed.' } } }
+            : { headers, json: { token: testToken, ttl: '3600s' } });
+        }
+
+        reads.push({ at: performance.now(), verified: request.headers()['x-firebase-appcheck'] === testToken });
+        await delay(readMs);
+        const [missing] = request.postDataJSON().documents;
+        return route.fulfill({ headers, json: [{ missing, readTime: '2026-12-03T08:00:00Z' }] });
+      });
+      const reader = await context.newPage();
+      await reader.goto(url);
+      const readAndGetToken = () => reader.evaluate(async () => {
+        const { firebaseApp } = await import('/src/plugins/firebase.js');
+        const { getClientAppCheckToken } = await import('/src/plugins/firebaseAppCheck.js');
+        const { getDoc, doc, getFirestore } = await import('/__app_check_firestore.js');
+        await getDoc(doc(getFirestore(firebaseApp), 'days', 'test'));
+        return await getClientAppCheckToken(firebaseApp) ?? null;
+      });
+
+      const firstToken = await readAndGetToken();
+      assert.equal(reads.length, 1, outcome);
+      assert.equal(exchanges.length, 1, outcome);
+      assert.equal(reads[0].verified, outcome === 'fast' || outcome === 'within-limit', outcome);
+
+      if (outcome === 'late') {
+        assert.ok(reads[0].at < exchanges[0] + exchangeMs, 'first read was held until the late response');
+        const lateToken = await reader.evaluate(async () => {
+          const { firebaseApp } = await import('/src/plugins/firebase.js');
+          const { getClientAppCheckToken } = await import('/src/plugins/firebaseAppCheck.js');
+          const deadline = performance.now() + 10000;
+          while (performance.now() < deadline) {
+            const token = await getClientAppCheckToken(firebaseApp);
+            if (token) return token;
+            await new Promise(resolve => setTimeout(resolve, 100));
+          }
+          return null;
+        });
+        assert.equal(lateToken, testToken, 'late token reached the SDK');
+      } else {
+        assert.equal(firstToken, outcome === 'forbidden' ? null : testToken, outcome);
+      }
+      assert.equal(await readAndGetToken(), outcome === 'forbidden' ? null : testToken, outcome);
+      assert.equal(reads[1].verified, outcome !== 'forbidden', outcome);
+      assert.equal(exchanges.length, 1, outcome);
+
+      if (outcome === 'late') {
+        await reader.reload();
+        assert.equal(await readAndGetToken(), testToken, 'late token reused after page reload');
+        assert.equal(reads[2].verified, true);
+        assert.equal(exchanges.length, 1, 'cached SDK token needed no new exchange');
+      }
+      console.log(outcome + ': ' + JSON.stringify({
+        exchangeDelayMs: exchangeMs, firstReadMs: Math.round(reads[0].at - exchanges[0]),
+        firstReadVerified: reads[0].verified, laterReadVerified: reads[1].verified,
+        exchanges: exchanges.length, reads: reads.length,
+      }));
+    } finally { await context.close(); }
+  }
+
+  for (const scenario of [
+    { exchangeMs: 0, readMs: 0, outcome: 'fast' },
+    { exchangeMs: 3400, readMs: 0, outcome: 'within-limit' },
+    { exchangeMs: 5800, readMs: 1200, outcome: 'late' },
+    { exchangeMs: 0, readMs: 0, outcome: 'forbidden' },
+  ]) await checkReaderAttestation(scenario);
 } finally {
   await browser?.close();
   await server.close();

@@ -12,8 +12,8 @@ function controlled() {
   return { attest, calls };
 }
 
-test('the limit stays at eight seconds', () => {
-  assert.equal(ATTESTATION_TIMEOUT_MS, 8000);
+test('one attestation may delay the first request by at most four seconds', () => {
+  assert.equal(ATTESTATION_TIMEOUT_MS, 4000);
 });
 
 test('callers during one attempt share its limit and later callers do not wait again', async () => {

@@ -214,3 +214,196 @@ HTTP 403 при обмене токена наблюдался во всех п�
    схема, поэтому в PR не вошло.
 
 `preconnect` к reCAPTCHA не добавлен: эффект не измерялся.
+
+## Кандидат 4 с и диагностика 3 декабря 2026 г.
+
+По решению владельца лимит одной попытки App Check в этом PR — **4 с**.
+Срок сессии чтения Firestore остаётся **10 с**. Сравнение выше сохраняет
+исходные 24 прогона и прежний экспериментальный статус вариантов.
+На нормальном профиле медианы времени до текста составили 4,85 / 4,47 / 4,66 с
+для main / 8 с / 4 с. На слабом — 16,11 / 13,22 / 6,40 с. Экраны ошибки
+на слабом профиле — 4/4, 2/4 и 0/4. Ни один из тех прогонов не зафиксировал
+успешный обмен токена. Эти сравнения относятся к одному публичному тексту,
+четырём прогонам на вариант и синтетическому ограничению сети.
+
+### Что известно о 403
+
+- Один диагностический POST из обычной конфигурации headless Chrome на
+  опубликованной странице 3 декабря в 06:38:21 МСК вернул
+  `403 PERMISSION_DENIED`, сообщение «App attestation failed.» и ни одного
+  структурированного `ErrorInfo.reason`. Ответ получен примерно через 13,8 с
+  от начала навигации. Firestore в браузере диагностики был заблокирован.
+- Из опубликованного чанка `firebase-DQSGnRQl.js` прочитана публичная
+  конфигурация. Проект `ibreviaryby`, Web App ID
+  `1:344097781816:web:93ffb2d167ed7765fd8ecd` и Firebase API key совпали
+  с `firebase apps:sdkconfig WEB` по этому App ID. Параметры запроса обмена
+  совпали с чанком. Site key чанка совпал с GitHub Actions variable.
+- По проверке владельца домены `malitounik.by` и `www.malitounik.by`
+  разрешены для `recaptcha_mybrev`. Регистрация Web, порог 0,5 и TTL 24 ч
+  подтверждены, Firestore в Monitoring. За семь дней около 226 тыс.
+  Firestore-запросов, 76% verified, 18% outdated, 1% unknown origin и
+  4% invalid, проценты округлены. Это сводка всех платформ. За 30 дней
+  Fraud Defense показывает 4 891 assessment с преобладанием низкого риска.
+  Эта агрегация не характеризует отдельный запрос.
+- Возможны низкий score, недействительный proof или отказ на стороне
+  оценки. Автоматизация — гипотеза. Совпадение ID и ключей снижает
+  вероятность ошибки развёртывания. Фактические ограничения Firebase API
+  key и запись assessment этого запроса пока не получены. В ответе нет
+  явного `API_KEY_SERVICE_BLOCKED` либо причины ограничения referrer.
+- Firebase `10.14.1` использует `@firebase/app-check 0.8.8`.
+  SDK проверяет кэш, разделяет выполняющийся обмен между вызовами и после
+  403/404 выставляет 24-часовой throttling на экземпляре провайдера.
+  Код приложения не сбрасывает throttling. Длительность получения proof
+  влияет на попадание в 4 с, сама по себе она не объясняет HTTP 403.
+
+### Поведение загрузки
+
+Firestore ждёт результат App Check как часть подготовки заголовков перед
+первым сетевым RPC. Читатель может сразу показать полноценную локальную копию,
+а её фоновое обновление начинается после отображения. Router и календарь
+инициализируются параллельно, независимые шаблоны читаются параллельно.
+Новый клиент Firebase для публичных текстов не нужен. Именованные клиенты
+священника и редактора создаются при первом обращении, в обычном публичном
+старте используется `[DEFAULT]`.
+
+В пределах 4 с первый RPC получает выпущенный токен. После истечения лимита
+при Monitoring RPC может уйти без действительной аттестации. Запоздалый
+токен подхватывается штатным SDK, сохраняется в его кэше и используется
+следующими RPC. Истёкший токен отбрасывается. Параллельные потребители
+делят одну выполняющуюся попытку. Если загрузка скрипта остаётся в
+подвешенном состоянии, повторное открытие страницы создаёт новую попытку.
+Появление токена само по себе не запускает повторное чтение приложения.
+
+При будущем enforcement первый RPC без действительного токена может быть
+отклонён. Успешный поздний обмен не превращает уже отклонённый RPC в
+успешный. Отдельная проверка в staging нужна для холодного входа и
+восстановления защищённых маршрутов. Firebase Rules продолжают проверять
+права доступа. Лимит не добавляет обращения Firestore или аттестации в
+контролируемых сценариях. В реальном трафике возможны изменения частоты
+повторов и доли verified при задержке 4–8 с, поэтому расход документов
+и метрики следует сравнить при разрешённом выпуске.
+
+### Контролируемый браузерный тест
+
+Playwright запустил установленные SDK App Check и Firestore Lite.
+Обмен и Firestore подменены только в тестовом браузере. В таблице время
+от начала обмена до первого RPC, задержка чтения в позднем сценарии — 1,2 с.
+
+| Ответ обмена | Первый RPC | Токен в первом RPC | Токен в следующем RPC | Обмены |
+| --- | ---: | --- | --- | ---: |
+| Успех сразу | 21 мс | Да | Да | 1 |
+| Успех за 3,4 с | 3,41 с | Да | Да | 1 |
+| Успех за 5,8 с | 4,00 с | Нет | Да | 1 |
+| HTTP 403 | 17 мс | Нет | Нет | 1 |
+
+В позднем сценарии токен также сохранился после перезагрузки страницы,
+третий RPC использовал его без второго обмена. Отдельно проверены ленивая
+инициализация трёх клиентов и недоступность скрипта reCAPTCHA.
+
+### Проверка обычного Chrome
+
+1. На Windows откройте обычное окно Chrome без автоматизации. Для чистого
+   запуска используйте отдельный обычный профиль. Начните запись Network
+   в DevTools, включите Preserve log и отфильтруйте
+   `exchangeRecaptchaEnterpriseToken`.
+2. Один раз откройте
+   [публичную Ютрань](https://malitounik.by/day/2026-11-27/ora/ordinary-w34-d6/laudes).
+   Запишите точное время с часовым поясом, HTTP-статус, длительность обмена,
+   время до первого текста и факт показа ошибки. Для 403 перепишите
+   `error.status` и `details[].reason`, если они есть. Для 200 достаточно
+   статуса и наличия `X-Firebase-AppCheck` у следующего вызова Firestore.
+   Тела POST и ответа 200, значения заголовков и HAR передавать не нужно.
+3. На Samsung S23 повторите это в обычном Chrome. Если
+   [удалённая отладка Android](https://developer.chrome.com/docs/devtools/remote-debugging/)
+   уже доступна, снимите те же поля в Network. Иначе сообщите время,
+   тип сети, время появления текста и видимую ошибку. Статус выдачи токена
+   можно сопоставить с записью Fraud Defense, если она доступна.
+4. Сейчас это диагностика опубликованной сборки. Чтобы проверить именно
+   кандидат 4 с с настоящей успешной аттестацией, отдельно нужен согласованный
+   staging на зарегистрированном домене. Один статус 200 подтвердит
+   рабочий путь Web на конкретном устройстве. Для связи 403 с риском нужны
+   score и valid в сопоставимых прогонах.
+
+### Проверка через Cloud Shell с правами чтения
+
+Из рабочей среды доступна Firebase Management CLI. Доступ к ограничениям
+ключа и журналам Cloud Logging через неё не подтверждён. Достаточно
+следующих прав в проекте `ibreviaryby`:
+
+| Что читать | Роль или минимальные права |
+| --- | --- |
+| App Check, привязка Web и режим Firestore | `roles/firebaseappcheck.viewer` или `firebaseappcheck.recaptchaEnterpriseConfig.get` и `firebaseappcheck.services.get` |
+| Ключ Fraud Defense и агрегированные метрики | `roles/recaptchaenterprise.viewer` или `recaptchaenterprise.keys.list`, `recaptchaenterprise.keys.get`, `recaptchaenterprise.metrics.get` |
+| Метаданные Firebase API key | Пользовательская роль с `apikeys.keys.lookup` и `apikeys.keys.get`. При просмотре списка в консоли также `apikeys.keys.list`. Готовая `roles/serviceusage.apiKeysViewer` включает чтение строки ключа, для этой задачи оно лишнее. |
+| Platform logs ключа | `roles/logging.viewer` или доступ к выделенному log view через `roles/logging.viewAccessor`. Только для уже имеющихся закрытых Data Access logs дополнительно нужен `roles/logging.privateLogViewer` либо доступ администратора к отфильтрованному представлению. |
+| Графики Cloud Monitoring, если понадобятся | `roles/monitoring.viewer` или `monitoring.timeSeries.list` и `monitoring.metricDescriptors.get` |
+
+В Cloud Shell выполните команды чтения. Они выводят только параметры
+конфигурации и выбранные поля журнальных записей.
+
+~~~bash
+set +x
+project=ibreviaryby
+number=344097781816
+app=1:344097781816:web:93ffb2d167ed7765fd8ecd
+module=https://malitounik.by/assets/firebase-DQSGnRQl.js
+
+site_resource=$(gcloud recaptcha keys list --project="$project" \
+  --filter='displayName=recaptcha_mybrev' --format='value(name)')
+site_id=$(basename "$site_resource")
+deployed=$(curl -fsS "$module")
+deployed_site=$(printf '%s' "$deployed" | grep -oE '6L[A-Za-z0-9_-]{38}' | sort -u)
+deployed_api=$(printf '%s' "$deployed" | sed -nE 's/.*[{,]apiKey:"([^"]+)".*/\1/p')
+cloud_bearer=$(gcloud auth print-access-token)
+api=https://firebaseappcheck.googleapis.com/v1/projects/$number
+
+curl -fsS -H "Authorization: Bearer $cloud_bearer" \
+  "$api/apps/$app/recaptchaEnterpriseConfig" |
+  jq --arg key "$site_id" --arg deployed "$deployed_site" \
+    '{name, tokenTtl, minValidScore: .riskAnalysis.minValidScore,
+      siteMatchesFraudDefense: (.siteKey == $key), siteMatchesHosting: (.siteKey == $deployed)}'
+curl -fsS -H "Authorization: Bearer $cloud_bearer" "$api/services/firestore.googleapis.com" |
+  jq '{name, enforcementMode}'
+unset cloud_bearer
+
+if [ -n "$deployed_api" ]; then
+  api_key_name=$(gcloud services api-keys lookup "$deployed_api" --format='value(name)')
+  if [ -n "$api_key_name" ]; then
+    gcloud services api-keys describe "$api_key_name" --project="$project" --format='json(name,restrictions)'
+  fi
+fi
+unset deployed deployed_api deployed_site
+~~~
+
+Проверьте в ограничениях ключа разрешённые referrer и наличие
+`firebaseappcheck.googleapis.com` среди API targets, если задан allowlist.
+Для нового прогона замените границы времени на окно вокруг замера.
+Для диагностического запроса 3 декабря используйте:
+
+~~~bash
+from=2026-12-03T03:36:00Z
+to=2026-12-03T03:42:00Z
+gcloud logging read \
+  "log_id(\"recaptchaenterprise.googleapis.com/assessment\") AND resource.labels.key_id=\"$site_id\" AND timestamp>=\"$from\" AND timestamp<=\"$to\"" \
+  --project="$project" --limit=30 --format=json |
+  jq '[.[] | {time:.timestamp, score:.jsonPayload.riskAnalysis.score,
+    valid:.jsonPayload.tokenProperties.valid,
+    invalidReason:.jsonPayload.tokenProperties.invalidReason,
+    reasons:.jsonPayload.riskAnalysis.reasons,
+    action:.jsonPayload.tokenProperties.action,
+    assessedAt:.jsonPayload.tokenProperties.createTime}]'
+~~~
+
+[Регистрация Firebase Web](https://console.firebase.google.com/project/ibreviaryby/settings/general) ·
+[App Check](https://console.firebase.google.com/project/ibreviaryby/appcheck) ·
+[Fraud Defense](https://console.cloud.google.com/security/recaptcha?project=ibreviaryby) ·
+[API Credentials](https://console.cloud.google.com/apis/credentials?project=ibreviaryby) ·
+[Logs Explorer](https://console.cloud.google.com/logs/query?project=ibreviaryby)
+
+Нужны результат одного обычного прогона на каждом устройстве, ограничения
+ключа и отфильтрованные поля оценки из того же окна. Если записи отсутствуют,
+достаточно указать, включено ли platform logging и доступен ли журнал.
+Отсутствие записи не подтверждает ни низкий score, ни неверный ключ.
+[Документация platform logs](https://docs.cloud.google.com/recaptcha/docs/platform-logging) ·
+[Интерпретация assessment](https://docs.cloud.google.com/recaptcha/docs/interpret-assessment-website) ·
+[Ограничения Firebase API key](https://firebase.google.com/docs/projects/api-keys)
