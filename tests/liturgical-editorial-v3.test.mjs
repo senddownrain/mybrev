@@ -20,6 +20,29 @@ const historicalOwnerDoc=(doc,file)=>{const d=structuredClone(doc);for(const r o
 const restoreAndrewHymn=(d,file)=>{if(!file.endsWith('feasts/30-11-sv-andrew-apostle.json'))return d;assert.equal(createHash('sha256').update(d.laudesHymn).digest('hex'),'f7569188915181e10ec2a086e46482568f6777f223cc604cdcf7bd36b2108123');d.laudesHymn=baseline[file].laudesHymn;return d;};
 const restoreAdventPsalms=(d,file)=>{if(!file.endsWith('feasts/08-12-immaculate-conception.json'))return d;for(const f of ['sext1Ps1','sext2Ps1','sext3Ps1']){const rubric=/^<p data-liturgical-subheading[^>]*><span[^>]*>([^<]+)<\/span><\/p>\n<p/u.exec(d[f]);assert.ok(rubric,f);d[f]=[rubric[1]];}return d;};
 const baseline=gz('v3/source-baseline.json.gz'),at=(d,p)=>p.split('.').reduce((v,k)=>v?.[k],d);
+const removedClosingAntiphons = {
+  'apostles.json': ['vesperPs1', '_seasonalVariants.easter.vesperPs1'],
+  'church-dedication.json': ['officeOfReadingsPs2', '_seasonalVariants.easter.officeOfReadingsPs2'],
+  'doctors-of-church.json': ['_seasonalVariants.advent.vesper1Ps2', '_seasonalVariants.christmas.vesper1Ps2'],
+  'pastors.json': ['_seasonalVariants.advent.vesper1Ps2', '_seasonalVariants.christmas.vesper1Ps2'],
+};
+
+function restoreClosingAntiphons(doc, file) {
+  const prefix = 'patchs/feasts/common-texts/';
+  if (!file.startsWith(prefix)) return doc;
+  for (const field of removedClosingAntiphons[file.slice(prefix.length)] ?? []) {
+    const printed = at(baseline[file], field);
+    const closing = parse(printed).querySelectorAll('p').at(-1);
+    assert.match(liturgicalText(closing.toString()), /^Ант\./u);
+    const [start, end] = closing.range;
+    assert.equal(printed.slice(end).trim(), '');
+    assert.equal(at(doc, field), printed.slice(0, start).trimEnd(), `${file} ${field}`);
+    const parts = field.split('.');
+    const key = parts.pop();
+    parts.reduce((parent, part) => parent[part], doc)[key] = printed;
+  }
+  return doc;
+}
 const words=s=>(s.toLocaleLowerCase('be').match(/[\p{L}\p{N}]+(?:[’'ʼ][\p{L}\p{N}]+)*/gu)||[]);
 for(const kind of ['short','long'])test('every '+kind+' field has exact local span copies, reversible source and idempotent output',()=>{
  for(const r of proof.records.filter(r=>r.kind===kind)){
@@ -42,7 +65,7 @@ for(const kind of ['short','long'])test('every '+kind+' field has exact local sp
 });
 test('canonical JSON changes are exactly the 455 proved fields / 820 replies; unrelated values and all exceptions survive',()=>{
  let changed=0;const walk=(before,after,file,path=[])=>{if(typeof before==='string'){if(before!==after){changed++;const row=proof.records.find(r=>r.file===file&&r.field===path.join('.'));assert.ok(row,'Unproved '+file+':'+path.join('.'));assert.equal(row.status,'safe-auto');assert.equal(after,row.afterHtml);assert.equal(before,row.beforeHtml);}return;}if(before&&typeof before==='object'){assert.deepEqual(Object.keys(after),Object.keys(before),file);for(const k of Object.keys(before))walk(before[k],after[k],file,[...path,k]);}else assert.deepEqual(after,before);};
- for(const[file,doc]of Object.entries(baseline))walk(doc,historicalOwnerDoc(JSON.parse(fs.readFileSync(file)),file),file);
+ for(const[file,doc]of Object.entries(baseline))walk(doc,restoreClosingAntiphons(historicalOwnerDoc(JSON.parse(fs.readFileSync(file)),file),file),file);
  assert.equal(changed,455);assert.equal(proof.records.reduce((n,r)=>n+r.edits.length,0),820);
  assert.deepEqual(proof.records.reduce((tot,r)=>(tot[r.status]=(tot[r.status]||0)+1,tot),{}),{'safe-auto':455,'needs-editor':10,'already-full':2});
 });
