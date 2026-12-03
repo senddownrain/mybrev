@@ -172,7 +172,7 @@ test('prayer invitations and section headings share the reader and editor interp
   assert.match(html, /<p>Молімся:<\/p>/);
   assert.match(html, /class="prayer-name-slot">N\.<\/span> <em>\(імя\)<\/em>/);
   assert.deepEqual(prayerTextRoleRanges(source).map(({ from, to }) => source.slice(from, to)),
-    ['Малітва', 'Молiмся', ':', 'Молімся', 'Памолімся', '.']);
+    ['Малітва', 'Молiмся', ':', 'N.', 'Молімся', 'Памолімся', '.']);
 });
 
 test('name slots preserve punctuation and avoid initials, links and code', () => {
@@ -182,4 +182,12 @@ test('name slots preserve punctuation and avoid initials, links and code', () =>
   assert.equal((html.match(/class="prayer-name-slot">N\.<\/span>/g) || []).length, 2);
   assert.match(html, /data-role="people">Н\.<\/span>/);
   assert.match(html, /<a href="\/prayer\/id">N\. \(імя\)<\/a>/);
+});
+
+test('joined Way of the Cross turns and bold station headings keep semantic boundaries', () => {
+  const html = renderPrayerMarkdown('*С. Кланяемся Табе, Пане Езу Хрыстэ!**Усе: Бо праз Крыж і Муку сваю свет адкупіў Ты!*'
+    + '\n\n**Стацыя I. Езус асуджаны на смерць**', PRAYER_TEXT_FORMAT);
+  assert.match(html, /class="prayer-speaker" data-role="priest">С\.<\/span> <em>Кланяемся[^<]*<\/em><br>/);
+  assert.match(html, /class="prayer-speaker" data-role="all">Усе:<\/span> <em>Бо праз Крыж/);
+  assert.match(html, /<h2><strong>Стацыя I\. Езус асуджаны на смерць/);
 });

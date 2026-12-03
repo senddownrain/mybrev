@@ -49,21 +49,20 @@
         </div>
       </div>
 
-      <article v-else class="bible-reader" :lang="language === 'bel' ? 'be' : 'ru'" :aria-label="`${currentBook?.name}, раздзел ${chapter}`">
+      <article v-else v-reader-prose class="bible-reader" :lang="language === 'bel' ? 'be' : 'ru'" :aria-label="`${currentBook?.name}, раздзел ${chapter}`">
         <button
           v-for="verse in verses"
           :id="`bible-verse-${verse.num}`"
           :key="verse.num"
           type="button"
           class="bible-verse"
-          :data-reader-prose="/[\r\n]/u.test(verse.text) ? undefined : ''"
           :class="verseClasses(verse.num)"
           :aria-pressed="isVerseSelected(verse.num)"
           :aria-label="`Верш ${verse.num}. ${verse.text}`"
           @click="toggleVerse(verse.num)"
         >
           <sup class="bible-verse__number">{{ verse.num }}</sup>
-          <span>{{ verse.text }}</span>
+          <span :data-reader-verse="/[\r\n]/u.test(verse.text) ? undefined : ''">{{ verse.text }}</span>
         </button>
 
         <p v-if="verses.length === 0" class="bible-empty">У гэтым раздзеле няма тэксту.</p>
@@ -217,6 +216,7 @@
 </template>
 
 <script setup>
+import { vReaderProse } from '@/directives/readerProse';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {

@@ -1,12 +1,12 @@
 <template>
-    <div>
+    <div v-if="text" class="office-lection">
         <v-card class="ora" flat>
             <v-card-text class="ora-text reader-align-office">
-                <p v-if="title" data-liturgical-heading>{{ title }}</p>
                 <alternative-text
                     v-model="choice"
                     :text="formattedText"
                     kind="office-reading"
+                    :section-title="title"
                     aria-label="Выбар чытання"
                     @options="optionCount = $event"
                 />
@@ -17,7 +17,6 @@
 
 
 <script setup>
-import { formatOfficeReadingPresentation } from '@/utils/officeReadingPresentation';
 import { normalizeReadingHtml } from '@/utils/liturgicalSourceHtml';
 import { computed, ref } from 'vue';
 import { useReadingChoice } from '@/composables/useReadingChoice';
@@ -37,7 +36,7 @@ const props = defineProps({
 const optionCount = ref(Infinity);
 const choice = useReadingChoice(() => props.field, () => optionCount.value);
 
-const formattedText = computed(() => formatOfficeReadingPresentation(markLeadingLiturgicalSubheadings(
+const formattedText = computed(() => markLeadingLiturgicalSubheadings(
   normalizeReadingHtml(removeLectionSectionHeading(props.text, props.title)),
-)));
+));
 </script>

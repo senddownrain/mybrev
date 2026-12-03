@@ -1,5 +1,7 @@
 # Psalmody display contract
 
+Нормативные правила молитвенного содержимого — [Malitounik Unified Reader Standard V2.0](UNIFIED_READER_STANDARD.md).
+
 Applies to mybrev and ibreviarybyapp. Display-only; never change Firestore, canonical source or bundle data.
 
 ## Opening antiphon

@@ -82,7 +82,6 @@
               <button type="button" aria-label="Павялічыць тэкст" :disabled="settings.fontSizeMultiplier >= 1.8" @click="settings.increaseFontSize"><PhPlus :size="18" weight="bold" /></button>
             </div>
           </div>
-          <TextAlignmentSettings class="text-alignment-row" />
           <div class="text-preview">
             <span>Прыклад</span><p>Божа, прыйдзі мне на дапамогу. Пане, паспяшы да мяне на паратунак.</p>
           </div>
@@ -174,7 +173,6 @@
 
 <script setup>
 import PriestAccessSettings from '@/components/prayers/PriestAccessSettings.vue';
-import TextAlignmentSettings from '@/components/TextAlignmentSettings.vue';
 import PsalmodySettings from '@/components/PsalmodySettings.vue';
 import { computed, ref } from 'vue';
 import { PhBookOpen, PhCaretDown, PhCheck, PhFolders, PhMinus, PhPencilSimple, PhPlus, PhSlidersHorizontal, PhTextAa, PhTrash } from '@phosphor-icons/vue';
@@ -304,7 +302,6 @@ function restoreGlobalCategories() {
 .text-group-copy > :last-child { color: var(--nav-muted); font-size: .78rem; line-height: 1.35; }
 .text-group-chevron { flex-shrink: 0; margin-inline-start: auto; color: var(--nav-muted); transition: transform .18s ease; }
 .text-group-chevron.is-expanded { transform: rotate(180deg); }
-.text-alignment-row { margin-inline: 20px; border-top: 1px solid var(--nav-border); }
 @media (prefers-reduced-motion: reduce) { .text-group-chevron { transition: none; } }
 .category-row { min-height: 64px; }
 .global-badge { padding: 3px 7px; border-radius: 99px; background: var(--nav-active); color: var(--chrome-accent) !important; font-size: .62rem !important; font-weight: 750; white-space: nowrap; }
@@ -329,7 +326,6 @@ function restoreGlobalCategories() {
   .theme-options button { flex: 1; }
   .setting-row--theme .theme-options button { flex-basis: calc(50% - 5px); }
   .font-picker { padding-inline: 16px; }
-  .text-alignment-row { margin-inline: 16px; }
   .text-size-control { align-items: flex-start; flex-direction: column; }
   .stepper { width: 100%; grid-template-columns: 42px 1fr 42px; }
   .stepper button { width: 42px; }

@@ -23,7 +23,41 @@ function linesOf(node) {
   return lines.map(line => `<${node.rawTagName}${attrs}>${line}</${node.rawTagName}>`);
 }
 
-export function formatOfficeReadingPresentation(html) {
+const scripturalCitation = /^\(?\s*(?:(?:[1-3]\s*)?[\p{L}.]{1,12}(?:\s+[\p{L}.]{1,12})?\s+)?\d+\s*[,.:](?:\d+[\p{L}]?|[\s,;.:–—()-])+\)?$/u;
+const bibliography = /^\s*\([^)]*(?:auctore|[12]\d{3}|\b(?:PL|PG|CCL|CCSL|SC)\s*\d)/iu;
+
+function markLectionOpening(root, title) {
+  const opening = root.querySelectorAll('p').slice(0, 5);
+  let reference = '';
+  for (const paragraph of opening.slice(0, 2)) {
+    if (scripturalCitation.test(textOf(paragraph.innerHTML))) {
+      reference = textOf(paragraph.innerHTML); paragraph.remove(); break;
+    }
+    const citation = paragraph.querySelectorAll('span, font').find(node =>
+      scripturalCitation.test(textOf(node.innerHTML)) && /(?:red|#ff0000)/iu.test(node.rawAttrs));
+    if (citation) { reference = textOf(citation.innerHTML); citation.remove(); break; }
+  }
+  for (const [index, paragraph] of opening.entries()) {
+    if (!paragraph.parentNode || paragraph.text.trim().length > 420) break;
+    const lines = linesOf(paragraph);
+    const bibliographyLine = lines.findIndex(line => bibliography.test(textOf(line)));
+    if (bibliographyLine !== -1) {
+      const readingSource = lines.slice(0, bibliographyLine).join('<br>');
+      const entry = lines.slice(bibliographyLine).join(' ');
+      paragraph.replaceWith(`${readingSource ? `<p data-office-source>${readingSource}</p>` : ''}<p data-office-bibliography>${escape(textOf(entry))}</p>`);
+      continue;
+    }
+    if (index && paragraph.querySelector('em,i')?.text.trim() === paragraph.text.trim()) {
+      paragraph.setAttribute('data-office-theme', '');
+      const previous = opening[index - 1];
+      if (previous.parentNode && previous.text.length < 160 && !bibliography.test(previous.text)) previous.setAttribute('data-office-source', '');
+      break;
+    }
+  }
+  return `<p data-liturgical-heading><span data-office-label>${escape(title)}</span>${reference ? ` <span data-office-reference>${escape(reference)}</span>` : ''}</p>`;
+}
+
+export function formatOfficeReadingPresentation(html, { sectionTitle = '' } = {}) {
   let source = String(html || '');
   let root = parse(source);
   if (root.childNodes.some(node => node.rawTagName === 'br')) {
@@ -40,7 +74,9 @@ export function formatOfficeReadingPresentation(html) {
   }
   source = edits.sort((a,b) => b.start-a.start).reduce((value, edit) => value.slice(0,edit.start)+edit.value+value.slice(edit.end),source);
   root = parse(source);
+  const lectionHeading = sectionTitle ? markLectionOpening(root, sectionTitle) : '';
   let responsory = false;
+  let readingBody = false;
   for (const node of root.querySelectorAll('p, div')) {
     if (node.querySelector('p, div')) continue;
     const text = textOf(node.innerHTML);
@@ -50,7 +86,17 @@ export function formatOfficeReadingPresentation(html) {
       node.setAttribute('data-liturgical-heading', '');
       node.innerHTML = `<span data-office-label>${escape(match[1])}</span>${match[2] ? ` <span data-office-reference>${escape(match[2])}</span>` : ''}`;
       responsory = /РЭСПАНСОРЫЙ/iu.test(match[1]);
-      if (responsory) node.setAttribute('data-office-responsory-heading', '');
+      if (responsory) {
+        node.setAttribute('data-office-responsory-heading', '');
+        if (readingBody) node.setAttribute('data-office-after-reading', '');
+      }
+      readingBody = false;
+      continue;
+    }
+    const previous = node.previousElementSibling;
+    if (isReference(text) && previous?.hasAttribute('data-liturgical-heading') && !previous.querySelector('[data-office-reference]')) {
+      previous.innerHTML += ` <span data-office-reference>${escape(text)}</span>`;
+      node.remove();
       continue;
     }
     if (isReference(text) && (responsory || node.hasAttribute('data-liturgical-subheading'))) {
@@ -63,10 +109,11 @@ export function formatOfficeReadingPresentation(html) {
       // Source colour/font wrappers remain; the speaker colour follows the theme.
       if (!node.querySelector('[data-office-speaker]')) node.innerHTML = node.innerHTML.replace(/(^|>)(\s*[КН]\.)(?=\s|<|&nbsp;)/u, '$1<span data-office-speaker>$2</span>');
     } else if (text) {
+      if (!node.hasAttribute('data-office-source') && !node.hasAttribute('data-office-bibliography') && !node.hasAttribute('data-office-theme')) readingBody = true;
       responsory = false;
     } else if (responsory) {
       node.setAttribute('data-office-response-gap', '');
     }
   }
-  return root.toString();
+  return lectionHeading + root.toString();
 }

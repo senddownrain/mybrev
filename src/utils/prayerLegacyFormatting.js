@@ -198,6 +198,8 @@ export function explicitPrayerDirectionLines(value = '') {
     .map(paragraph => paragraph.from + 1);
 }
 
+const joinedPrayerTurns = /^\*([КСНДЛЦУVR]\.:?)[ \t]+([^*]+[,.!?])\*\*(Усе:)[ \t]+([^*]+[.!?])\*$/u;
+
 export function projectLegacyPrayerSpeakers(value = '') {
   const structure = prayerLegacyStructure(value);
   for (const speaker of collectLegacyPrayerSpeakers(structure.source, { displayRoles: true })) {
@@ -206,6 +208,12 @@ export function projectLegacyPrayerSpeakers(value = '') {
   for (const paragraph of structure.paragraphs) {
     if (paragraph.to - paragraph.from === 1 && EXACT_DIRECTIONS.has(inlineText(paragraph.children).trim())) {
       structure.lines[paragraph.from] = ':::rubric\n' + structure.lines[paragraph.from] + '\n:::';
+    }
+  }
+  for (const paragraph of structure.paragraphs) {
+    for (let index = paragraph.from; index < paragraph.to; index++) {
+      const match = joinedPrayerTurns.exec(structure.lines[index]);
+      if (match) structure.lines[index] = `${match[1]} _${match[2]}_\n${match[3]} _${match[4]}_`;
     }
   }
   return structure.lines.join('\n');
@@ -294,7 +302,7 @@ export function normalizePrayerLegacyMarkdown(value = '', { rules = AUTOMATIC_PR
       if (namedAttribution(line) || (hasRomanSections && /^(?:\*\*|__)V\.\s+[^.!?:]+(?:\*\*|__)$/.test(line))) continue;
       // Corpus-confirmed malformed import shape. The first '*' is literal in the AST;
       // correcting intent requires group approval, so it never enters automatic output.
-      const joined = /^\*([КСНДЛЦУVR]\.:?)[ \t]+(.+[,.!?])\*\*(Усе:)[ \t]+(.+[.!?])\*$/.exec(line);
+      const joined = joinedPrayerTurns.exec(line);
       const parsedLine = parsePrayerMarkdown(line, PRAYER_TEXT_FORMAT).find(token => token.type === 'inline');
       if (joined && parsedLine?.children[0]?.type === 'text' && parsedLine.children[0].content.startsWith('*' + joined[1])
         && parsedLine.children.some(child => child.type === 'em_open')) {

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parse } from 'node-html-parser';
 import { formatOfficeReadingPresentation as format } from '../src/utils/officeReadingPresentation.js';
+import { formatPsalmHtml } from '../src/utils/liturgicalHtml.js';
 const text = html => parse(html.replace(/<br\s*\/?>/giu, ' ')).text.replace(/\s+/gu, ' ').trim();
 for (const tag of ['p','div']) test(`${tag}: reading reference retains case and numbering; replies retain text and boundaries`, () => {
   const source = `<${tag}><b>КАРОТКАЕ ЧЫТАННЕ Рым 13, 11б. 12–13а</b></${tag}><${tag}>Слова чытання.</${tag}><${tag}>Кароткі рэспансорый</${tag}><${tag}><span style="color:red">К.</span> Адказ * першы.<br><span style="color:red">Н.</span> Адказ другі.</${tag}><${tag}>Хвала Айцу і Сыну.</${tag}>`;
@@ -31,4 +32,22 @@ test('unwrapped br-only HTML keeps separate replies', () => {
   assert.equal(result.querySelectorAll('[data-office-response]').length,2);
   assert.equal(result.querySelectorAll('[data-liturgical-heading]').length,1);
   assert.equal(text(result.toString()), text(source).replace(/\s+/gu,' ').trim());
+});
+
+test('Xavier reading keeps author metadata and groups its responsory separately', () => {
+  const html = format('<p>«Ліст да св. Ігнацыя Лаёлы»<br>св. Францішка Ксавэрыя<br>'
+    + '(E vita Francisci Xaverii, auctore Н. Tursellini, Romae, 1956)</p>'
+    + '<p><em>Гора мне, калі я не абвяшчаю Евангелля</em></p>'
+    + '<p>Мы абышлі вёскі новаахрышчаных.</p><p>Рэспансорый</p><p>Н. Амэн.</p>',
+  { sectionTitle: 'Другое чытанне' });
+  assert.match(html, /data-office-bibliography>[^<]+Н\. Tursellini/);
+  assert.match(html, /data-office-after-reading/);
+  assert.equal((html.match(/<span data-office-speaker>/g) ?? []).length, 1);
+});
+
+test('Psalm 30 relative continuation stays in one strophe', () => {
+  const html = formatPsalmHtml('<p>Пане, Ты вывеў з адхлані душу маю, *<br>'
+    + 'Ты ўратаваў жыццё маё сярод тых, <br><em>хто сыходзіць у магілу.</em></p>');
+  assert.equal((html.match(/data-psalm-strophe/g) ?? []).length, 1);
+  assert.match(html, /тых,\s+<em>хто сыходзіць у магілу/);
 });

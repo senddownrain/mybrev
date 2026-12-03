@@ -378,11 +378,13 @@ function prayerLineRole(text) {
   return null;
 }
 
+const nameSlotToken = /(?<![\p{L}\p{N}.])N\.(?![\p{L}\p{N}])/gu;
+
 // A name slot requires a source-confirmed formula or an explicit name cue.
 function prayerNameSlots(text) {
   const cue = /^\s*\((?:імя|называецца імя|апякун памерлага|маю дачку)/iu;
   const formula = /(?:да[её]м імя|ад імя|слуг[а-яіўё]* (?:Тва[а-яіўё]+(?: \(Тва[а-яіўё]+\))?)|(?:тва[а-яіўё]+|сва[а-яіўё]+) слуг[а-яіўё]*|(?:сына|дачку|біскупа|мітрапаліта|папам нашым|біскупам нашым|душу|паводле|secundum|Papa nostro|Episcopo nostro))\s+$/iu;
-  return [...text.matchAll(/(?<![\p{L}\p{N}.])N\.(?![\p{L}\p{N}])/gu)]
+  return [...text.matchAll(nameSlotToken)]
     .filter(({ index }) => {
       const after = text.slice(index + 2);
       return cue.test(after) || formula.test(text.slice(0, index)) && !/^\s+\p{Lu}/u.test(after);
@@ -425,8 +427,19 @@ export function prayerTextRoleRanges(value = '', speakers = prayerSpeakerRanges(
       const row = paragraph.from + index;
       const speaker = speakersByLine.get(row);
       const role = prayerLineRole(speaker ? text.trimStart().slice(speaker.label.length) : text);
-      if (!role) continue;
       const raw = lines[row];
+      const rawSlots = [...raw.matchAll(nameSlotToken)];
+      const visibleSlots = [...text.matchAll(nameSlotToken)];
+      if (rawSlots.length === visibleSlots.length && rawSlots.length) {
+        const confirmed = new Set(prayerNameSlots(text).map(slot => slot.start));
+        for (const [index, slot] of visibleSlots.entries()) {
+          if (confirmed.has(slot.index)) {
+            const from = offsets[row] + rawSlots[index].index;
+            result.push({ from, to: from + 2, role: 'prayer-name-slot' });
+          }
+        }
+      }
+      if (!role) continue;
       const start = speaker ? speaker.to - offsets[row] : 0;
       const label = role.label.replace(/[.:]$/u, '');
       const position = raw.indexOf(label, start);
@@ -451,7 +464,10 @@ function inlineHtml(token, content) {
 
 function markPrayerTextRoles(token, before, after, verse, hasSpeaker) {
   const lines = prayerLineRuns(token.children);
-  if (!hasSpeaker && lines.length === 1 && prayerLineRole(lines[0].text)?.role === 'prayer-section-heading') {
+  const inline = token.children.filter(child => child.type !== 'text' || child.content.trim());
+  const station = inline[0]?.type === 'strong_open' && inline.at(-1)?.type === 'strong_close'
+    && /^Стацыя\s+[IVXLCDMІ0-9]+[.:]\s+\S/u.test(lines[0].text.trim());
+  if (!hasSpeaker && lines.length === 1 && (station || prayerLineRole(lines[0].text)?.role === 'prayer-section-heading')) {
     before.tag = after.tag = 'h2';
     before.type = 'heading_open';
     after.type = 'heading_close';
