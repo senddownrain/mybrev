@@ -173,7 +173,4 @@ onMounted(async () => {
   padding-block: 12px !important;
 }
 
-.ora-psalm + .ora-ant {
-  margin-top: 12px;
-}
 </style>

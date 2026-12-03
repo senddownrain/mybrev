@@ -7,6 +7,8 @@ import {
   prayerMarkdownToPlainText,
   renderPrayerMarkdown,
   validatePrayerMarkdown,
+  prayerTextRoleRanges,
+  PRAYER_TEXT_FORMAT,
 } from '../src/utils/prayerMarkdown.js';
 import { buildPrayerAutofixPlan } from '../scripts/autofix-prayer-markdown.mjs';
 
@@ -88,7 +90,7 @@ test('prayer autofix migration can include action-direction rubric promotion', (
 
 test('renders CommonMark and the MyBrev rubric block', () => {
   const html = renderPrayerMarkdown('**Памолімся.**\n\n:::rubric\nУсе ўстаюць.\n:::');
-  assert.match(html, /<strong>Памолімся\.<\/strong>/);
+  assert.match(html, /<strong><span class="prayer-invitation">Памолімся\.<\/span><\/strong>/);
   assert.match(html, /<aside class="prayer-rubric">/);
   assert.match(html, /<p>Усе ўстаюць\.<\/p>/);
 });
@@ -149,4 +151,35 @@ test('creates clean text for search and copying', () => {
     prayerMarkdownToPlainText('## Раздзел\n\n:::rubric\nУсе ўстаюць.\n:::\n\n**Памолімся.**'),
     'Раздзел\n\nУсе ўстаюць.\n\nПамолімся.',
   );
+});
+
+test('prayer invitations and section headings share the reader and editor interpretation', () => {
+  const source = [
+    '**Малітва**', '', 'Гэты велічны Сакрамэнт', '   Ушануйма шчыра ўсе.',
+    '', 'С. _Молiмся_: _Божа, пачуй нас._', '_**Усе**: Каб сталіся мы годнымі абяцанняў Хрыстовых._', '**Ц**. _Рэпліка._',
+    'Усе', 'Няхай будзе.', '', 'Молімся за ўсіх.', '', '> Молімся:', '',
+    'N. _(імя)_', '', 'Молімся', '', 'Памолімся.', '',
+  ].join('\n');
+  const html = renderPrayerMarkdown(source, PRAYER_TEXT_FORMAT, { verse: true });
+  assert.match(html, /<h2><strong>Малітва<\/strong><\/h2>/);
+  assert.match(html, /prayer-strophe">Гэты велічны Сакрамэнт<br>/);
+  assert.match(html, /prayer-line-indent">(?:&nbsp;){3}<\/span>Ушануйма/);
+  assert.match(html, /<em><span class="prayer-invitation">Молiмся<\/span><\/em><span class="prayer-invitation">:<\/span> <em>Божа/);
+  assert.match(html, /data-role="all">Усе:<\/span> <em>Каб сталіся/);
+  assert.match(html, /data-role="celebrant">Ц\.<\/span> <em>/);
+  assert.match(html, /data-role="all">Усе<\/span><br>/);
+  assert.match(html, /<p>Молімся за ўсіх\.<\/p>/);
+  assert.match(html, /<p>Молімся:<\/p>/);
+  assert.match(html, /class="prayer-name-slot">N\.<\/span> <em>\(імя\)<\/em>/);
+  assert.deepEqual(prayerTextRoleRanges(source).map(({ from, to }) => source.slice(from, to)),
+    ['Малітва', 'Молiмся', ':', 'Молімся', 'Памолімся', '.']);
+});
+
+test('name slots preserve punctuation and avoid initials, links and code', () => {
+  const source = 'Цэлебрант: Просім за слугу Твайго N. _(імя)_.\nЗмілуйся над сваім слугою N., які маліўся.\n'
+    + 'Н. Амэн.\nN. Скарына. [N. (імя)](/prayer/id) `N. (імя)`';
+  const html = renderPrayerMarkdown(source, PRAYER_TEXT_FORMAT);
+  assert.equal((html.match(/class="prayer-name-slot">N\.<\/span>/g) || []).length, 2);
+  assert.match(html, /data-role="people">Н\.<\/span>/);
+  assert.match(html, /<a href="\/prayer\/id">N\. \(імя\)<\/a>/);
 });

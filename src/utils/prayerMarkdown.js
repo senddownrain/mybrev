@@ -1,6 +1,6 @@
 import MarkdownIt from 'markdown-it';
 import TurndownService from 'turndown';
-import { collectLegacyPrayerSpeakers, collectQuotedPrayerSpeakers, projectLegacyPrayerSpeakers, normalizePrayerLegacyMarkdown } from './prayerLegacyFormatting.js';
+import { collectLegacyPrayerSpeakers, collectQuotedPrayerSpeakers, projectLegacyPrayerSpeakers, normalizePrayerLegacyMarkdown, prayerLegacyStructure } from './prayerLegacyFormatting.js';
 
 export const PRAYER_TEXT_FORMAT = 'mybrev-markdown';
 export const PRAYER_TEXT_FORMAT_VERSION = 1;
@@ -10,24 +10,27 @@ export const PRAYER_TEXT_FORMAT_VERSION = 1;
 export const PRAYER_SPEAKERS = Object.freeze({
   'К.': 'cantor', 'С.': 'priest', 'Н.': 'people', 'Д.': 'deacon',
   'Л.': 'reader', 'Ц.': 'celebrant', 'V.': 'versicle', 'R.': 'response',
-  'У.': 'all', 'Усе:': 'all', 'Цэлебрант:': 'celebrant',
+  'У.': 'all', 'Усе:': 'all', 'Усе.': 'all', 'Цэлебрант:': 'celebrant',
 });
 
-export function prayerSpeakerPrefix(value, { pairedInvocation = false } = {}) {
-  const match = /^( {0,3})([КСНДЛЦУVR]\.:?|Усе:|Цэлебрант:)(?=[ \t]+\S)/u.exec(value);
+export const isInvitationPrefix = (value) => /^[*_]*(?:Мол[іi]мся|Памол[іi]мся)(?:[.:]|[*_]+[.:]?|$)/u.test(value);
+
+export function prayerSpeakerPrefix(value, { pairedInvocation = false, displayRoles = false } = {}) {
+  const match = displayRoles ? /^( {0,3})([КСНДЛЦУVR]\.:?|Усе[.:]|Цэлебрант:)(?=[ \t]+\S)/u.exec(value) : /^( {0,3})([КСНДЛЦУVR]\.:?|Усе:|Цэлебрант:)(?=[ \t]+\S)/u.exec(value);
   if (!match) return null;
   const rest = value.slice(match[0].length).trim();
+  const invitation = displayRoles && isInvitationPrefix(rest);
   // Initials and an unpunctuated surname are ambiguous, so leave them alone.
-  if (match[2].includes('.') && (/^\p{Lu}\./u.test(rest)
+  if (!invitation && match[2].includes('.') && (/^\p{Lu}\./u.test(rest)
     || (!pairedInvocation && /^\p{Lu}\p{Ll}+(?:\s+\p{Lu}\p{Ll}+)*$/u.test(rest)))) return null;
   if (/^[КСНДЛЦУ]/u.test(match[2]) && /^\p{Lu}[\p{Ll}\p{M}-]+(?:\s+\p{Lu}[\p{Ll}\p{M}-]+)*:/u.test(rest)
-    && !/^(?:Молімся|Памолімся):/u.test(rest)) return null;
+    && !invitation && !/^(?:Молімся|Памолімся):/u.test(rest)) return null;
   return { from: match[1].length, to: match[0].length, label: match[2], role: PRAYER_SPEAKERS[match[2].replace(/\.:$/, '.')] };
 }
 
 /** Source ranges shared by the reader and CodeMirror; never rewrites input. */
 export function prayerSpeakerRanges(source = '') {
-  return [...collectLegacyPrayerSpeakers(source).map(({ from, to, label, role, line, kind }) => ({ from, to, label, role, line, kind })),
+  return [...collectLegacyPrayerSpeakers(source, { displayRoles: true }).map(({ from, to, label, role, line, kind }) => ({ from, to, label, role, line, kind })),
     ...collectQuotedPrayerSpeakers(source)].sort((a, b) => a.from - b.from);
 }
 
@@ -365,7 +368,130 @@ export function toPrayerMarkdown(value = '', format = '', options = {}) {
 // and code blocks where indentation already carries Markdown semantics.
 const prayerLineIndent = /^(?:[ \t\u00a0]|&nbsp;|&#160;|&#x[aA]0;)+/u;
 
-export function renderPrayerMarkdown(value = '', format = '', { normalizeLegacy = true } = {}) {
+function prayerLineRole(text) {
+  const heading = /^\s*(Малітва[.:]?)\s*$/u.exec(text);
+  if (heading) return { role: 'prayer-section-heading', label: heading[1] };
+  const invitation = /^\s*((?:Мол[іi]мся|Памол[іi]мся)([.:]?))(?=\s|$)/u.exec(text);
+  if (invitation && (invitation[2] || !text.slice(invitation[0].length).trim())) {
+    return { role: 'prayer-invitation', label: invitation[1] };
+  }
+  return null;
+}
+
+// A name slot requires a source-confirmed formula or an explicit name cue.
+function prayerNameSlots(text) {
+  const cue = /^\s*\((?:імя|называецца імя|апякун памерлага|маю дачку)/iu;
+  const formula = /(?:да[её]м імя|ад імя|слуг[а-яіўё]* (?:Тва[а-яіўё]+(?: \(Тва[а-яіўё]+\))?)|(?:тва[а-яіўё]+|сва[а-яіўё]+) слуг[а-яіўё]*|(?:сына|дачку|біскупа|мітрапаліта|папам нашым|біскупам нашым|душу|паводле|secundum|Papa nostro|Episcopo nostro))\s+$/iu;
+  return [...text.matchAll(/(?<![\p{L}\p{N}.])N\.(?![\p{L}\p{N}])/gu)]
+    .filter(({ index }) => {
+      const after = text.slice(index + 2);
+      return cue.test(after) || formula.test(text.slice(0, index)) && !/^\s+\p{Lu}/u.test(after);
+    }).map(({ index }) => ({ start: index, end: index + 2, role: 'prayer-name-slot' }));
+}
+
+// Visible runs exclude code, links and syntax markers. Keep the boundaries
+// of emphasis so the role can be applied without rewriting author formatting.
+function prayerLineRuns(children) {
+  const lines = [{ text: '', runs: [] }];
+  let linked = false;
+  for (const token of children) {
+    const line = lines.at(-1);
+    if (['hardbreak', 'softbreak'].includes(token.type)) lines.push({ text: '', runs: [] });
+    else if (token.type === 'text' && !linked) {
+      line.runs.push({ token, from: line.text.length });
+      line.text += token.content;
+    } else if (token.type === 'link_open') {
+      linked = true;
+      line.text += '\uffff';
+    } else if (token.type === 'link_close') linked = false;
+    else if (['code_inline', 'image'].includes(token.type)) line.text += '\uffff';
+  }
+  return lines;
+}
+
+/** Semantic decoration ranges for the original CodeMirror document. */
+export function prayerTextRoleRanges(value = '', speakers = prayerSpeakerRanges(value)) {
+  const { lines, paragraphs } = prayerLegacyStructure(value);
+  const speakersByLine = new Map(speakers.map((speaker) => [speaker.line - 1, speaker]));
+  let offset = 0;
+  const offsets = lines.map((line) => {
+    const start = offset;
+    offset += line.length + 1;
+    return start;
+  });
+  const result = [];
+  for (const paragraph of paragraphs) {
+    for (const [index, { text }] of prayerLineRuns(paragraph.children).entries()) {
+      const row = paragraph.from + index;
+      const speaker = speakersByLine.get(row);
+      const role = prayerLineRole(speaker ? text.trimStart().slice(speaker.label.length) : text);
+      if (!role) continue;
+      const raw = lines[row];
+      const start = speaker ? speaker.to - offsets[row] : 0;
+      const label = role.label.replace(/[.:]$/u, '');
+      const position = raw.indexOf(label, start);
+      if (position < 0 || !/^[\s*_]*$/u.test(raw.slice(start, position))) continue;
+      const end = position + label.length;
+      result.push({ from: offsets[row] + position, to: offsets[row] + end, role: role.role });
+      if (role.label.length > label.length) {
+        const punctuation = raw.slice(end).match(/^[*_]*[.:]/u)?.[0];
+        if (punctuation) result.push({ from: offsets[row] + end + punctuation.length - 1,
+          to: offsets[row] + end + punctuation.length, role: role.role });
+      }
+    }
+  }
+  return result;
+}
+
+function inlineHtml(token, content) {
+  const generated = new token.constructor('html_inline', '', 0);
+  generated.content = content;
+  return generated;
+}
+
+function markPrayerTextRoles(token, before, after, verse, hasSpeaker) {
+  const lines = prayerLineRuns(token.children);
+  if (!hasSpeaker && lines.length === 1 && prayerLineRole(lines[0].text)?.role === 'prayer-section-heading') {
+    before.tag = after.tag = 'h2';
+    before.type = 'heading_open';
+    after.type = 'heading_close';
+    return;
+  }
+  const replacements = new Map();
+  let hasRole = false;
+  for (const { text, runs } of lines) {
+    const role = prayerLineRole(text);
+    const ranges = prayerNameSlots(text);
+    if (role) {
+      hasRole = true;
+      const start = text.indexOf(role.label);
+      ranges.unshift({ start, end: start + role.label.length, role: role.role });
+    }
+    for (const { token: child, from } of runs) {
+      const value = child.content;
+      const pieces = [];
+      let written = 0;
+      const piece = (content) => {
+        const part = new child.constructor('text', '', 0);
+        part.content = content;
+        return part;
+      };
+      for (const range of ranges) {
+        const left = Math.max(0, range.start - from);
+        const right = Math.min(value.length, range.end - from);
+        if (left >= right) continue;
+        pieces.push(piece(value.slice(written, left)), inlineHtml(child, `<span class="${range.role}">`),
+          piece(value.slice(left, right)), inlineHtml(child, '</span>'));
+        written = right;
+      }
+      if (written) replacements.set(child, [...pieces, piece(value.slice(written))]);
+    }
+  }
+  if (replacements.size) token.children = token.children.flatMap((child) => replacements.get(child) || [child]);
+  if (verse && lines.length > 1 && !hasSpeaker && !hasRole) before.attrJoin('class', 'prayer-strophe');
+}
+
+export function renderPrayerMarkdown(value = '', format = '', { normalizeLegacy = true, verse = false } = {}) {
   const markdownSource = toPrayerMarkdown(value, format);
   if (!normalizeLegacy) return markdown.render(markdownSource);
   const source = projectLegacyPrayerSpeakers(markdownSource);
@@ -374,34 +500,34 @@ export function renderPrayerMarkdown(value = '', format = '', { normalizeLegacy 
   const sourceLines = source.split('\n');
   for (const [index, token] of tokens.entries()) {
     if (token.type !== 'inline') continue;
-    const preserveIndent = tokens[index - 1]?.type === 'paragraph_open' && token.level === 1;
+    const block = tokens[index - 1];
+    const isPrayerParagraph = block?.type === 'paragraph_open' && token.level === 1;
     let line = token.map[0] + 1;
     let start = true;
+    let hasSpeaker = false;
     const children = [];
     for (const child of token.children || []) {
       const prefix = start && child.type === 'text' ? eligible.get(line) : null;
-      if (start && preserveIndent) {
+      if (start && isPrayerParagraph) {
         const raw = sourceLines[line - 1] || '';
         const indent = prayerLineIndent.exec(raw)?.[0];
         if (indent && raw.slice(indent.length).trim()) {
           const width = indent.replace(/&nbsp;|&#160;|&#x[aA]0;/gu, ' ').replace(/\t/gu, '    ').length;
-          const inset = new child.constructor('html_inline', '', 0);
-          inset.content = `<span class="prayer-line-indent">${'&nbsp;'.repeat(width)}</span>`;
-          children.push(inset);
+          children.push(inlineHtml(child, `<span class="prayer-line-indent">${'&nbsp;'.repeat(width)}</span>`));
           if (child.type === 'text') child.content = child.content.replace(/^[ \t\u00a0]+/u, '');
         }
       }
-      if (prefix) {
-        const label = new child.constructor('html_inline', '', 0);
-        label.content = `<span class="prayer-speaker" data-role="${prefix.role}">${markdown.utils.escapeHtml(prefix.label)}</span>`;
-        children.push(label);
-        child.content = child.content.replace(/^(?: {0,3})(?:[КСНДЛЦУVR]\.:?|Усе:|Цэлебрант:)/u, '');
+      if (prefix && child.content.trimStart().startsWith(prefix.label)) {
+        children.push(inlineHtml(child, `<span class="prayer-speaker" data-role="${prefix.role}">${markdown.utils.escapeHtml(prefix.label)}</span>`));
+        child.content = child.content.trimStart().slice(prefix.label.length);
+        hasSpeaker = true;
       }
       children.push(child);
       start = child.type === 'softbreak' || child.type === 'hardbreak';
       if (start) line += 1;
     }
     token.children = children;
+    if (isPrayerParagraph) markPrayerTextRoles(token, block, tokens[index + 1], verse, hasSpeaker);
   }
   return markdown.renderer.render(tokens, markdown.options, {});
 }

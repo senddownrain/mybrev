@@ -27,6 +27,7 @@
             ref="prayerTextElement"
             v-html="prayerHtml"
             class="prayer-text"
+            :class="{ 'prayer-document': !isMassOrder }"
             :lang="isMassOrder && massLanguage !== 'be' ? massLanguage : undefined"
           ></div>
           <footer v-if="displaySource" class="prayer-source">
@@ -202,7 +203,7 @@ const massDocument = computed(() => (
 const prayerHtml = computed(() => (
   isMassOrder.value
     ? renderMassBlocks(massDocument.value.blocks, massVariant.value)
-    : renderPrayerMarkdown(displayText.value, textPrayer.value?.textFormat)
+    : renderPrayerMarkdown(displayText.value, textPrayer.value?.textFormat, { verse: textPrayer.value?.tags?.includes('Спевы') })
 ));
 const sourceHtml = computed(() => renderPrayerMarkdown(displaySource.value));
 const massSections = computed(() => massDocument.value.sections);

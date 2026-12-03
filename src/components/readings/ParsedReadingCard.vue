@@ -465,7 +465,7 @@ function cycleLabel(value) {
   font-size: calc(1.04rem * var(--font-size-multiplier, 1));
   font-weight: 400;
   font-optical-sizing: auto;
-  line-height: 1.78;
+  line-height: var(--reader-body-line);
   hanging-punctuation: first last;
   hyphens: auto;
   text-wrap: pretty;
@@ -473,7 +473,7 @@ function cycleLabel(value) {
 
 .section-text :deep(p),
 .alleluia-verse :deep(p) {
-  margin: 0 0 1.05em;
+  margin: 0 0 var(--reader-paragraph-gap);
 }
 
 .section-text :deep(p:last-child),
@@ -487,7 +487,7 @@ function cycleLabel(value) {
   /* A sibling of .section-text, so it needs the same scaled size itself. */
   font-size: calc(1.04rem * var(--font-size-multiplier, 1));
   font-weight: 700;
-  line-height: 1.78;
+  line-height: var(--reader-body-line);
 }
 
 /* Inside the formatted HTML the parent is already scaled: do not scale twice. */
@@ -554,11 +554,11 @@ function cycleLabel(value) {
 }
 
 .psalm-strophe + .psalm-strophe {
-  margin-top: 20px;
+  margin-top: var(--reader-strophe-gap);
 }
 
 .psalm-refrain--repeat {
-  margin: 15px 0 0;
+  margin: var(--reader-strophe-gap) 0 0;
   padding-block: 7px;
   background: transparent;
 }
@@ -711,10 +711,6 @@ function cycleLabel(value) {
     padding-inline: 12px;
   }
 
-  .section-text,
-  .alleluia-verse {
-    line-height: 1.7;
-  }
 }
 </style>
 

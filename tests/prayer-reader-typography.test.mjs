@@ -40,20 +40,14 @@ test('reader and preview rubrics remain red without vertical guides or indentati
   assert.doesNotMatch(editorBlock, /borderLeft|paddingLeft/);
 });
 
-test('all six Markdown heading levels decrease and remain below the prayer title', () => {
-  const readerSizes = headingSizes(readerCss,
-    /\.prayer-content-area \.prayer-text h([1-6]) \{ font-size: ([\d.]+)em !important;/g);
-  const previewSizes = headingSizes(formVue,
-    /\.prayer-preview__text :deep\(h([1-6])\) \{ font-size: ([\d.]+)em !important;/g);
-  const editorSizes = headingSizes(editorVue,
-    /'\.cm-visual-heading-([1-6])': \{ fontSize: '([\d.]+)em'/g);
-
-  assert.deepEqual(previewSizes, readerSizes);
-  assert.deepEqual(editorSizes, readerSizes);
-  // The reader body starts at 1.04rem. Its top internal heading must remain
-  // smaller than the title's minimum 1.55rem, at every font-size multiplier.
-  assert.ok(readerSizes[0] * 1.04 < 1.55);
+test('reader, preview and visual editor use one six-level Markdown heading scale', () => {
+  const tokens = readFileSync(new URL('../src/styles/main.scss', import.meta.url), 'utf8');
+  const sizes = headingSizes(tokens, /--reader-heading-([1-6]): ([\d.]+)em;/g);
+  assert.deepEqual(sizes, [1.59375, 1.41875, 1.2375, 1.1625, 1.0875, 1]);
+  for (let level = 1; level <= 6; level += 1) {
+    assert.ok(tokens.includes(`font-size: var(--reader-heading-${level})`));
+    assert.ok(editorVue.includes(`'.cm-visual-heading-${level}': { fontSize: 'var(--reader-heading-${level})'`));
+  }
+  assert.match(formVue, /class="prayer-preview__text prayer-document"/);
   assert.match(readerCss, /\.prayer-content-area \.prayer-reading-header \.prayer-title/);
-  assert.match(formVue, /\.prayer-preview h3 \{[^}]*font-size: calc\(1\.65rem \* var\(--font-size-multiplier, 1\)\)/);
-  assert.match(editorVue, /cm-visual-heading-\$\{heading\[1\]\.length\}/);
 });

@@ -120,6 +120,7 @@ import {
   normalizePrayerMarkdown,
   validatePrayerMarkdown,
   prayerSpeakerRanges,
+  prayerTextRoleRanges,
   diagnosePrayerMarkdown,
 } from '@/utils/prayerMarkdown';
 import { toggleMarkdownInlineFormat } from '@/utils/markdownInlineFormat';
@@ -249,8 +250,14 @@ function buildVisualDecorations(editorView) {
       for (let index = token.map[0]; index < token.map[1]; index += 1) codeLines.add(index + 1);
     }
   }
-  for (const range of prayerSpeakerRanges(editorView.state.doc.toString())) {
+  const source = editorView.state.doc.toString();
+  const speakers = prayerSpeakerRanges(source);
+  for (const range of speakers) {
     ranges.push(Decoration.mark({ class: 'cm-prayer-speaker', attributes: { 'data-role': range.role } }).range(range.from, range.to));
+  }
+
+  for (const range of prayerTextRoleRanges(source, speakers)) {
+    ranges.push(Decoration.mark({ class: `cm-${range.role}` }).range(range.from, range.to));
   }
 
   for (let number = 1; number <= editorView.state.doc.lines; number += 1) {
@@ -359,15 +366,17 @@ function createEditor() {
           '.cm-tooltip': { backgroundColor: 'var(--nav-surface)', color: 'var(--nav-on-surface)', borderColor: 'var(--nav-border)' },
           '.cm-rubric-marker-line': { height: '0', minHeight: '0', overflow: 'hidden', lineHeight: '0', padding: '0' },
           '.cm-rubric-line': { color: 'var(--rubric-color)', fontSize: '0.9em', lineHeight: '1.5' },
-          '.cm-visual-heading': { fontFamily: 'var(--reader-display-font-family)', fontWeight: '650', lineHeight: '1.35', paddingTop: '0.45em', paddingBottom: '0.18em' },
-          '.cm-visual-heading-1': { fontSize: '1.34em', fontWeight: '650' },
-          '.cm-visual-heading-2': { fontSize: '1.24em', fontWeight: '650' },
-          '.cm-visual-heading-3': { fontSize: '1.15em', fontWeight: '630' },
-          '.cm-visual-heading-4': { fontSize: '1.09em', fontWeight: '620' },
-          '.cm-visual-heading-5': { fontSize: '1.03em', fontWeight: '600' },
-          '.cm-visual-heading-6': { fontSize: '0.98em', fontWeight: '600' },
+          '.cm-visual-heading': { fontFamily: 'var(--reader-display-font-family)', color: 'var(--rubric-color)', fontWeight: '700', lineHeight: '1.12', paddingTop: '0.45em', paddingBottom: '0.18em' },
+          '.cm-visual-heading-1': { fontSize: 'var(--reader-heading-1)' },
+          '.cm-visual-heading-2': { fontSize: 'var(--reader-heading-2)' },
+          '.cm-visual-heading-3': { fontSize: 'var(--reader-heading-3)' },
+          '.cm-visual-heading-4': { fontSize: 'var(--reader-heading-4)' },
+          '.cm-visual-heading-5': { fontSize: 'var(--reader-heading-5)' },
+          '.cm-visual-heading-6': { fontSize: 'var(--reader-heading-6)' },
           '.cm-visual-strong': { fontWeight: '750' },
           '.cm-visual-emphasis': { fontStyle: 'italic' },
+          '.cm-prayer-invitation': { color: 'var(--rubric-color)', fontWeight: '700' },
+          '.cm-prayer-section-heading': { color: 'var(--rubric-color)', fontWeight: '700', fontSize: 'var(--reader-heading-2)', fontFamily: 'var(--reader-display-font-family)' },
           '.cm-prayer-speaker': { color: 'var(--rubric-color)', fontWeight: '700', fontStyle: 'normal' },
         }),
       ],

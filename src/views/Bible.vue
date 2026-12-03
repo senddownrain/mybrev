@@ -666,10 +666,12 @@ onMounted(ensureCanonicalRoute);
 }
 
 .bible-verse {
-  display: block;
+  display: grid;
+  grid-template-columns: 1.5em minmax(0, 1fr);
+  align-items: baseline;
   width: 100%;
   margin: 0;
-  padding: 0.38em 0.42em;
+  padding: 4px 0.42em;
   border: 0;
   border-radius: 10px;
   background: transparent;
@@ -677,14 +679,14 @@ onMounted(ensureCanonicalRoute);
   font-family: var(--reader-font-family);
   font-size: calc(1.08rem * var(--font-size-multiplier, 1));
   font-weight: 400;
-  line-height: 1.78;
+  line-height: var(--reader-body-line);
   text-align: left;
   text-wrap: pretty;
   cursor: pointer;
   transition: background 0.14s ease, box-shadow 0.14s ease;
 }
 
-.bible-verse + .bible-verse { margin-top: 0.2em; }
+.bible-verse + .bible-verse { margin-top: 3px; }
 .bible-verse--amber { background: var(--bible-amber); }
 .bible-verse--rose { background: var(--bible-rose); }
 .bible-verse--sky { background: var(--bible-sky); }
@@ -692,15 +694,13 @@ onMounted(ensureCanonicalRoute);
 .bible-verse--selected { box-shadow: inset 0 0 0 2px var(--chrome-accent); }
 
 .bible-verse__number {
-  display: inline-block;
-  min-width: 1.8em;
-  margin-right: 0.18em;
+  text-align: left;
   color: var(--rubric-color);
   font-family: var(--ui-font-family);
-  font-size: 0.62em;
+  font-size: 0.70em;
+  font-variant-numeric: tabular-nums;
   font-weight: 800;
   line-height: 1;
-  vertical-align: 0.42em;
 }
 
 .bible-state {

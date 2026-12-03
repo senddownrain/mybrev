@@ -115,7 +115,4 @@ const title = "ЗАКЛІК"
 
 <style scoped>
 /* Separate each repeated antiphon from the psalm above it. */
-.ora-psalm + .ora-ant {
-  margin-top: 12px;
-}
 </style>

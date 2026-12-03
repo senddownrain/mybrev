@@ -10,12 +10,12 @@
                   <template #default="{ html }"><PsalmText :html="displayPsalm(html, ant1, ant1Option)" /></template>
                 </alternative-text>
                 <alternative-text highlight-antiphon-label v-if="!singleAntiphon" v-model="ant1Option" class="ora-ant" :text="ant1" :show-picker="false" />
-                <alternative-text highlight-antiphon-label v-if="!singleAntiphon && ant2" v-model="ant2Option" class="ora-ant ora-ant--separated" :text="ant2" :following-psalm-html="selectedPsalm(formattedPs2, ps2Option)" aria-label="Выбар другой антыфоны" />
+                <alternative-text highlight-antiphon-label v-if="!singleAntiphon && ant2" v-model="ant2Option" class="ora-ant" :text="ant2" :following-psalm-html="selectedPsalm(formattedPs2, ps2Option)" aria-label="Выбар другой антыфоны" />
                 <alternative-text v-if="ps2" class="ora-psalm" kind="psalm" v-model="ps2Option" :text="formattedPs2" aria-label="Выбар другога псальма">
                   <template #default="{ html }"><PsalmText :html="displayPsalm(html, ant2, singleAntiphon ? null : ant2Option)" /></template>
                 </alternative-text>
                 <alternative-text highlight-antiphon-label v-if="!singleAntiphon && ant2" v-model="ant2Option" class="ora-ant" :text="ant2" :show-picker="false" />
-                <alternative-text highlight-antiphon-label v-if="!singleAntiphon && ant3 && !hasEmbeddedThirdPsalmAlternatives" v-model="ant3Option" class="ora-ant ora-ant--separated" :text="ant3" :following-psalm-html="selectedPsalm(formattedPs3, ps3Option)" aria-label="Выбар трэцяй антыфоны" />
+                <alternative-text highlight-antiphon-label v-if="!singleAntiphon && ant3 && !hasEmbeddedThirdPsalmAlternatives" v-model="ant3Option" class="ora-ant" :text="ant3" :following-psalm-html="selectedPsalm(formattedPs3, ps3Option)" aria-label="Выбар трэцяй антыфоны" />
                 <alternative-text
                   v-if="ps3"
                   class="ora-psalm" kind="psalm"
@@ -85,20 +85,7 @@ const displayPsalm = (html, antiphon, index) => {
   text-align: left !important;
 }
 
-.ora-ant--separated {
-  margin-top: 12px;
-}
 
-/* Give a repeated antiphon the same breathing room above that the
-   opening antiphon has below. This also covers one-antiphon psalmody. */
-.ora-psalm + .ora-ant {
-  margin-top: 22px;
-}
-
-/* Keep consecutive psalms readable when one antiphon surrounds the group. */
-.ora-psalm + .ora-psalm {
-  margin-top: 14px;
-}
 
 .ora-ant :deep(*),
 .ora-psalm :deep(*) {
