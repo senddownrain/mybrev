@@ -360,19 +360,37 @@ export function toPrayerMarkdown(value = '', format = '', options = {}) {
   return looksLikeHtml(source) && (knownHtml || richRoot) ? htmlToPrayerMarkdown(source, options) : source;
 }
 
+// Markdown-it retains the physical line number but trims indentation from
+// paragraph tokens. Keep authored insets in the render tree, outside lists
+// and code blocks where indentation already carries Markdown semantics.
+const prayerLineIndent = /^(?:[ \t\u00a0]|&nbsp;|&#160;|&#x[aA]0;)+/u;
+
 export function renderPrayerMarkdown(value = '', format = '', { normalizeLegacy = true } = {}) {
   const markdownSource = toPrayerMarkdown(value, format);
   if (!normalizeLegacy) return markdown.render(markdownSource);
   const source = projectLegacyPrayerSpeakers(markdownSource);
   const eligible = new Map(prayerSpeakerRanges(source).map((range) => [range.line, range]));
   const tokens = markdown.parse(source, {});
-  for (const token of tokens) {
+  const sourceLines = source.split('\n');
+  for (const [index, token] of tokens.entries()) {
     if (token.type !== 'inline') continue;
+    const preserveIndent = tokens[index - 1]?.type === 'paragraph_open' && token.level === 1;
     let line = token.map[0] + 1;
     let start = true;
     const children = [];
     for (const child of token.children || []) {
       const prefix = start && child.type === 'text' ? eligible.get(line) : null;
+      if (start && preserveIndent) {
+        const raw = sourceLines[line - 1] || '';
+        const indent = prayerLineIndent.exec(raw)?.[0];
+        if (indent && raw.slice(indent.length).trim()) {
+          const width = indent.replace(/&nbsp;|&#160;|&#x[aA]0;/gu, ' ').replace(/\t/gu, '    ').length;
+          const inset = new child.constructor('html_inline', '', 0);
+          inset.content = `<span class="prayer-line-indent">${'&nbsp;'.repeat(width)}</span>`;
+          children.push(inset);
+          if (child.type === 'text') child.content = child.content.replace(/^[ \t\u00a0]+/u, '');
+        }
+      }
       if (prefix) {
         const label = new child.constructor('html_inline', '', 0);
         label.content = `<span class="prayer-speaker" data-role="${prefix.role}">${markdown.utils.escapeHtml(prefix.label)}</span>`;

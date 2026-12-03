@@ -41,7 +41,10 @@ try {
     await page.evaluate(scale=>{document.documentElement.style.setProperty('--font-size-multiplier',scale); document.querySelector('.v-application').style.setProperty('--font-size-multiplier',scale);},scale);
     const metrics=await page.evaluate(()=>{
      const refs=[...document.querySelectorAll('[data-office-reference]')].map(el=>{const s=getComputedStyle(el),r=el.getBoundingClientRect(),p=el.parentElement.getBoundingClientRect();return {text:el.textContent,transform:s.textTransform,weight:s.fontWeight,align:s.textAlign,right:r.right,parentRight:p.right,font:s.fontSize,y:r.y,labelBottom:el.previousElementSibling?.getBoundingClientRect().bottom,color:s.color};});
-     const responses=[...document.querySelectorAll('[data-office-response]')].map(el=>({margin:getComputedStyle(el).marginTop,padding:getComputedStyle(el).paddingTop}));
+     const responses=[...document.querySelectorAll('[data-office-response]')].map(el=>{
+      const style=getComputedStyle(el);
+      return {marginTop:style.marginTop,marginBottom:style.marginBottom,paddingTop:style.paddingTop,paddingBottom:style.paddingBottom,align:style.textAlign};
+     });
      const headings=[...document.querySelectorAll('.liturgical-hour-column .ora-title,.liturgical-hour-column .ora-header,.liturgical-hour-column [data-liturgical-heading]')].map(el=>{const s=getComputedStyle(el);return [s.fontFamily,s.fontSize,s.fontWeight,s.fontStyle,s.textTransform].join('|');});
      return {refs,responses,headings,overflow:document.documentElement.scrollWidth>window.innerWidth};
     });
@@ -49,7 +52,8 @@ try {
     assert.equal(new Set(metrics.headings).size,1,JSON.stringify(metrics.headings));
     assert.ok(metrics.refs.every(r=>r.transform==='none'&&r.weight==='400'&&r.align==='right'&&Math.abs(r.right-r.parentRight)<2),JSON.stringify(metrics.refs));
     assert.ok(metrics.responses.length>=4);
-    assert.ok(metrics.responses.every(r=>r.margin==='0px'&&r.padding==='0px'));
+    assert.ok(metrics.responses.every(r=>r.align==='left'&&r.marginTop==='0px'&&r.marginBottom==='0px'
+      &&r.paddingTop==='0px'&&r.paddingBottom==='0px'),JSON.stringify(metrics.responses));
     if(width===320&&scale===2) assert.ok(metrics.refs.some(r=>r.y>=r.labelBottom-1),JSON.stringify({theme,hour,width,scale,refs:metrics.refs}));
     results.push({theme,hour,width,scale,metrics});
     if(width===320&&scale===2) await page.locator('.liturgical-hour-column').screenshot({path:`${output}/${theme}-${hour}-320-200.png`});

@@ -98,6 +98,17 @@ test('preserves intentional single line breaks in litanies', () => {
   assert.match(html, /Кірые, элейсон,<br>\n<em>Хрыстэ, элейсон\.<\/em>/);
 });
 
+test('preserves authored litany insets without changing Markdown structure', () => {
+  const source = 'Кірые, элейсон,\n     _Хрыстэ, элейсон._\n\n'
+    + 'Ойча з неба, Божа,\n\u00a0\u00a0_— змілуйся над намі._';
+  const html = renderPrayerMarkdown(source, 'mybrev-markdown');
+  assert.match(html, /<br>\n<span class="prayer-line-indent">(?:&nbsp;){5}<\/span><em>Хрыстэ/u);
+  assert.match(html, /<br>\n<span class="prayer-line-indent">(?:&nbsp;){2}<\/span><em>— змілуйся/u);
+  assert.equal((html.match(/<p>/gu) || []).length, 2);
+  assert.match(renderPrayerMarkdown('    прыклад кода'), /<pre><code>/u);
+  assert.doesNotMatch(renderPrayerMarkdown('- Радок\n  працяг'), /prayer-line-indent/u);
+});
+
 test('does not execute raw HTML from prayer source', () => {
   const html = renderPrayerMarkdown('<script>alert(1)</script>');
   assert.doesNotMatch(html, /<script>/);

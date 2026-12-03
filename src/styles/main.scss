@@ -1027,7 +1027,7 @@ $base-content-font-size: 1rem; // 16px по умолчанию
 // rules above, without changing the source HTML or other liturgical parts.
 .prayer-content-area .liturgical-hour-column .ora .ora-text.reader-align-office,
 .prayer-content-area .liturgical-hour-column .ora .ora-text.reader-align-office .alternative-text [role="tabpanel"],
-.prayer-content-area .liturgical-hour-column .ora .ora-text.reader-align-office .alternative-text [role="tabpanel"] > div,
+.prayer-content-area .liturgical-hour-column .ora .ora-text.reader-align-office .alternative-text [role="tabpanel"] > div:not([data-office-response]),
 .prayer-content-area .liturgical-hour-column .ora .ora-text.reader-align-office .alternative-text [role="tabpanel"] p:not(
   [data-liturgical-heading],
   [data-liturgical-subheading],
@@ -1035,7 +1035,7 @@ $base-content-font-size: 1rem; // 16px по умолчанию
   .liturgical-reference,
   .liturgical-service-heading,
   .liturgical-reading-reference,
-  .responsory-turn,
+  [data-office-response],
   .office-reading-pericope-title,
   .ora-sub
 ) {
@@ -1157,6 +1157,8 @@ html[data-liturgical-emphasis="off"] .parsed-reading .alleluia-acclamation__labe
 .liturgical-hour-column .ora-text [data-office-response] {
   margin: 0 !important;
   padding: 0 !important;
+  text-align: left !important;
+  hyphens: manual;
   font-size: inherit !important;
   line-height: inherit !important;
 }
