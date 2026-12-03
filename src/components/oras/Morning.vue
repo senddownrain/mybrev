@@ -30,8 +30,8 @@
               якая з гэтых літургічных гадзінаў распачынае малітву дня.
             </span>
             <br><br>
-            <span style="color: red">К.</span> Пане, адкрый мае вусны.<br>
-            <span style="color: red">Н.</span> І вусны мае будуць абвяшчаць Тваю хвалу.<br>
+            <span data-office-speaker>К.</span> Пане, адкрый мае вусны.<br>
+            <span data-office-speaker>Н.</span> І вусны мае будуць абвяшчаць Тваю хвалу.<br>
           </v-card-text>
         </v-card>
 

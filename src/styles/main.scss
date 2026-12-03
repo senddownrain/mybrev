@@ -1166,8 +1166,8 @@ html[data-liturgical-emphasis="off"] .parsed-reading .alleluia-acclamation__labe
 .liturgical-hour-column .office-lection:has(+ .office-lection) .ora-text { padding-bottom: 0 !important; }
 .liturgical-hour-column .office-lection + .office-lection .ora-text { padding-top: var(--reader-psalm-block-gap) !important; }
 .liturgical-hour-column .ora .ora-text p[data-liturgical-heading] { margin-bottom: var(--reader-paragraph-gap); }
-.liturgical-hour-column .ora .ora-text p[data-office-responsory-heading] { margin-bottom: 12px !important; }
-.liturgical-hour-column .ora .ora-text p[data-office-after-reading] { margin-top: 24px !important; }
+.liturgical-hour-column .ora .ora-text p[data-office-responsory-heading] { margin-bottom: calc(12px * var(--reader-gap-scale)) !important; }
+.liturgical-hour-column .ora .ora-text p[data-office-after-reading] { margin-top: calc(24px * var(--reader-gap-scale)) !important; }
 .liturgical-hour-column .office-lection .ora .ora-text p[data-liturgical-heading] { font-size: calc(1.125rem * var(--font-size-multiplier, 1)) !important; }
 .liturgical-hour-column .ora .ora-text p[data-office-source] { font-weight: 700; margin-bottom: 5px; }
 .liturgical-hour-column .ora .ora-text p[data-office-bibliography] {

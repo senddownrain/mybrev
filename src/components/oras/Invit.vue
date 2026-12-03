@@ -32,8 +32,8 @@
                             папярэднічае Гадзіне чытанняў або Ютрані, у залежнасці ад таго, якая з гэтых літургічных
                             гадзінаў распачынае малітву дня.</span> <br>
                         <br>
-                        <span style="color:red">К.</span> <span> Пане, адкрый мае вусны.</span><br>
-                        <span style="color:red">Н.</span> <span> І вусны мае будуць абвяшчаць Тваю хвалу.</span><br>
+                        <span data-office-speaker>К.</span> <span> Пане, адкрый мае вусны.</span><br>
+                        <span data-office-speaker>Н.</span> <span> І вусны мае будуць абвяшчаць Тваю хвалу.</span><br>
                     </v-card-text>
                 </v-card>
 
