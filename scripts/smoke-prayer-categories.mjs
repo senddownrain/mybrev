@@ -1,13 +1,17 @@
 /** Real Vue, Firebase Auth/Firestore SDKs and local emulators only. */
 import assert from 'node:assert/strict';
-import { mkdir, readFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
 import { createServer } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import vuetify from 'vite-plugin-vuetify';
 import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import { chromium } from 'playwright-core';
 import { initializeApp,deleteApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
+import { catalogContentHash } from './lib/access-sets-v2-content-values.mjs';
+import { CATALOG_PATHS } from './lib/access-sets-v2-storage-plan.mjs';
 import { createCanonicalCatalogWriter } from './lib/access-sets-v2-writer.mjs';
 import { getFirestore } from 'firebase-admin/firestore';
 import { codeProof } from '../src/utils/priestCode.mjs';
@@ -31,18 +35,46 @@ if(!registration.ok)throw new Error(`Auth emulator user setup failed: ${result.e
 const primaryUid=result.localId;
 const owner=initializeApp({projectId},'categories-ui-seed'),db=getFirestore(owner);
 const catalogWriter = createCanonicalCatalogWriter(db);
+const visibilityOnly = process.env.PRAYER_TAG_VISIBILITY_SMOKE === '1';
+const baselineRoot = process.env.PRAYER_TAG_VISIBILITY_BASELINE;
+const stages = [];
+let scenario = {};
 const initialCode='A2B3-C4D5-E6F7-G8H9-J2K3-L4M5';
 await db.doc(`admins/${primaryUid}`).set({priestAccess:true});
 for(const name of ['prayers','prayerCategories','priestProtectedPrayers','priestProtectedCategories','priestDeviceGrants','priestActivationClaims'])await db.recursiveDelete(db.collection(name));
 const fixture=JSON.parse(await readFile(new URL('../shared/prayer-categories/fixture.json',import.meta.url)));
 const content=new Map([['prayers',[...fixture.prayers.map(p=>({...p,text:'Synthetic local fixture text, not production content.'})),...Array.from({length:75},(_,i)=>({id:`catalog-${i}`,title:`Каталог ${String(i).padStart(2,'0')}`,tags:[],text:'Synthetic local catalog fixture.'}))]],['prayerCategories',fixture.categories]]);
 content.get('prayerCategories').push({id:'nav-folder',name:'Fixture grouping folder',parentId:'root',order:30,tags:[],prayerIds:[],iconKey:'church'},{id:'nav-folder-child',name:'Fixture grouping child',parentId:'nav-folder',order:0,tags:[],prayerIds:['catalog-74'],iconKey:'candle'});
-for(const [name,rows] of prayerStoragePlan(content).desired)for(const {id,...data} of rows)await db.doc(`${name}/${id}`).set(data);
+const desired = prayerStoragePlan(content).desired;
+for(const [name,rows] of desired)for(const {id,...data} of rows)await db.doc(`${name}/${id}`).set(data);
 await db.doc('priestContentControl/prayerTags').delete();
 await db.doc('priestContentControl/publicPrayerTags').delete();
 await db.recursiveDelete(db.collection('priestContentControl/accessSetsV2/catalogAudit'));
 await db.doc('priestContentControl/state').set({version:0,lockUid:'',updatedAt:new Date()});
 await db.doc('priestAccess/settings').set({activeCodeProof:await codeProof(initialCode),changedAt:new Date(),helpText:''});
+if (visibilityOnly) {
+ const fixtureTags = ['Благаслаўленне', ...Array.from({ length: 19 }, (_, i) => 'Благаслаўленне · ' + (i + 2))];
+ await db.doc('prayers/tagged').update({ tags: ['root-tag', ...fixtureTags] });
+ const seed = db.batch();
+ const protectedIds = new Set(desired.get(CATALOG_PATHS.prayers[1]).map(row => row.id));
+ for (const { id, prayerIds } of desired.get('prayerCategories')) {
+  if (prayerIds?.some(prayerId => protectedIds.has(prayerId))) {
+   seed.update(db.doc('prayerCategories/' + id), { prayerIds: prayerIds.filter(prayerId => !protectedIds.has(prayerId)) });
+  }
+ }
+ seed.set(db.doc('accessSetsV2/priest'), { status: 'active', name: 'Святары' });
+ seed.set(db.doc('priestContentControl/accessSetsV2'), { mode: 'canonical' });
+ for (const [kind, [, legacy, canonical]] of Object.entries(CATALOG_PATHS)) {
+  for (const { id, ...row } of desired.get(legacy)) {
+   seed.set(db.doc(`${canonical}/${id}`), {
+    ...row, accessSchemaVersion: 2, accessSets: row.priestOnly ? ['priest'] : [],
+    effectiveAccessSets: ['priest'], contentHash: catalogContentHash(row),
+   });
+   seed.set(db.doc(`accessSetsV2/priest/${kind}/${id}`), {});
+  }
+ }
+ await seed.commit();
+}
 const firebaseModule=`import {initializeApp} from 'firebase/app';import {initializeFirestore,memoryLocalCache,connectFirestoreEmulator} from 'firebase/firestore';import {getAuth,connectAuthEmulator,signInWithEmailAndPassword} from 'firebase/auth';
 export const firebaseApp=initializeApp({projectId:'${projectId}',apiKey:'demo-key',authDomain:'${projectId}.firebaseapp.com'});export const db=initializeFirestore(firebaseApp,{localCache:memoryLocalCache()});connectFirestoreEmulator(db,'${firestoreHost.split(':')[0]}',${firestoreHost.split(':')[1]});export const firestoreCacheRecovery={usesMemoryCache:()=>true};
 const auth=getAuth(firebaseApp);connectAuthEmulator(auth,'http://${authHost}',{disableWarnings:true});await auth.authStateReady();if(!auth.currentUser)await signInWithEmailAndPassword(auth,'categories-ui@example.test','Local-test-password-2345');`;
@@ -55,16 +87,45 @@ const server=await createServer({configFile:false,cacheDir:'node_modules/.vite-c
    assert.equal(uid, primaryUid);
    const chunks = [];
    for await (const chunk of req) chunks.push(chunk);
-   const data = await catalogWriter.call({ auth: { uid }, data: JSON.parse(Buffer.concat(chunks).toString()) });
+   const request = JSON.parse(Buffer.concat(chunks).toString());
+   const { action } = request;
+   const start = performance.now();
+   const step = scenario[action];
+   if (step?.delay) await delay(step.delay);
+   if (step?.conflict) await db.doc('priestContentControl/state').update({ version: request.expectedVersion + 1 });
+   if (step?.before) throw Object.assign(new Error(step.before), { code: step.before });
+   const data = await catalogWriter.call({ auth: { uid }, data: request });
+   stages.push({ action, ms: Math.round(performance.now() - start), version: data.committedVersion ?? data.version });
+   if (step?.after) throw Object.assign(new Error(step.after), { code: step.after });
    res.end(JSON.stringify(data));
   } catch (error) {
    res.statusCode = 400;
    res.end(JSON.stringify({ code: error.code, message: error.message }));
   }
  });
+server.middlewares.use('/__admin_catalog_refresh', async (_req, res) => {
+ const step = scenario.reload;
+ if (step?.delay) await delay(step.delay);
+ res.setHeader('Content-Type', 'application/json');
+ res.end(JSON.stringify({ error: step?.before }));
+});
 server.middlewares.use((req,res,next)=>{if(!req.url.startsWith('/__category_ui'))return next();res.setHeader('Content-Type','text/html');res.end('<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="app"></div><script type="module" src="/tests/ui/prayer-categories-harness.mjs"></script></body></html>');});},
+ async load(id) {
+  const relative = id.slice(id.lastIndexOf('/src/') + 1);
+  if (baselineRoot && [
+    'src/views/admin/PrayerCategories.vue', 'src/composables/useAdminPrayerCatalog.js', 'src/services/prayerStorageService.js',
+  ].includes(relative)) return readFile(join(baselineRoot, relative), 'utf8');
+ },
  transform(source,id){const file=id.replaceAll('\\','/').split('?')[0];
   if(file.endsWith('/src/plugins/firebase.js'))return firebaseModule;
+  if (visibilityOnly && file.endsWith('/src/services/prayerStorageService.js')) {
+    return source.replace('export async function readAdminPrayerContent(', 'async function readAdminContentFixture(') + `
+      export async function readAdminPrayerContent(options) {
+        const { error } = await fetch('/__admin_catalog_refresh').then((response) => response.json());
+        if (error) throw Object.assign(new Error(error), { code: error });
+        return readAdminContentFixture(options);
+      }`;
+  }
   if(file.endsWith('/src/services/canonicalPrayerCallable.js'))return `
     import {getAuth} from 'firebase/auth';
     import {firebaseApp} from '@/plugins/firebase';
@@ -80,7 +141,7 @@ server.middlewares.use((req,res,next)=>{if(!req.url.startsWith('/__category_ui')
         return result;
       });
     }`;
-  if(file.endsWith('/src/stores/auth.js'))return `import {defineStore} from 'pinia';import {ref} from 'vue';export const useAuthStore=defineStore('auth',()=>({isAdmin:ref(sessionStorage.getItem('categoryPublic')!=='true'),canManagePriestAccess:true,loading:false,user:ref({uid:'fixture-admin'}),init:async()=>{}}));`;
+  if(file.endsWith('/src/stores/auth.js'))return `import {defineStore} from 'pinia';import {ref} from 'vue';export const useAuthStore=defineStore('auth',()=>({isAdmin:ref(sessionStorage.getItem('categoryPublic')!=='true'),canManagePriestAccess:true,loading:false,user:ref({uid:'${primaryUid}'}),init:async()=>{}}));`;
   if(file.endsWith('/src/plugins/priestFirebase.js'))return `import {connectFirestoreEmulator} from 'firebase/firestore';import {connectFirestoreEmulator as connectActivationEmulator} from 'firebase/firestore/lite';import {connectAuthEmulator} from 'firebase/auth';let activationEmulatorConnected=false,editorWriteEmulatorConnected=false;const testAuth=auth=>{connectAuthEmulator(auth,'http://${authHost}',{disableWarnings:true});return auth;};\n`+source
    .replace('return getActivationFirestore(priestFirebase.app);',`const db=getActivationFirestore(priestFirebase.app);if(!activationEmulatorConnected){connectActivationEmulator(db,'${firestoreHost.split(':')[0]}',${firestoreHost.split(':')[1]});activationEmulatorConnected=true;}return db;`)
    .replace('return getActivationFirestore(priestEditorFirebase.app);',`const db=getActivationFirestore(priestEditorFirebase.app);if(!editorWriteEmulatorConnected){connectActivationEmulator(db,'${firestoreHost.split(':')[0]}',${firestoreHost.split(':')[1]});editorWriteEmulatorConnected=true;}return db;`)
@@ -99,10 +160,183 @@ page.on('console',msg=>{if(msg.type()==='error')console.error('Browser:',msg.tex
 await mkdir('reports/prayer-categories',{recursive:true});
 const evidence=process.env.CATEGORY_UI_EVIDENCE || 'docs/prayer-category-evidence';await mkdir(evidence,{recursive:true});
 const overflow=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'No document overflow');
+async function checkVisibility() {
+ const tag = 'Благаслаўленне';
+ const search = page.getByLabel('Знайсці тэг', { exact: true });
+ const toggle = name => page.getByLabel('Паказваць у фільтрах: ' + name, { exact: true });
+ const target = toggle(tag);
+ const other = toggle(tag + ' · 2');
+ const row = page.locator('.tag-item').filter({ has: target });
+ const edit = page.getByRole('button', { name: 'Рэдагаваць тэг ' + tag + ' · 2', exact: true });
+ const saving = page.getByText('Захаванне зменаў…', { exact: true });
+ const recovery = page.getByRole('button', { name: 'Праверыць на серверы', exact: true });
+ const selectedTab = page.getByRole('tab', { name: 'Тэгі', exact: true });
+ await selectedTab.click();
+ await search.fill(tag);
+
+ const open = async () => {
+  await page.waitForFunction(() => {
+   const el = document.querySelector('.tag-item input');
+   return el && el.getAttribute('aria-disabled') !== 'true' && !el.disabled;
+  });
+ };
+ const geometry = () => other.evaluate(el => ({
+  top: el.getBoundingClientRect().top + window.scrollY,
+  opacity: getComputedStyle(el.closest('.v-selection-control')).opacity,
+ }));
+ const otherValues = () => page.locator('.tag-item input').evaluateAll((inputs, label) =>
+  inputs.filter(input => input.getAttribute('aria-label') !== label)
+   .map(input => [input.getAttribute('aria-label'), input.checked]), 'Паказваць у фільтрах: ' + tag);
+ const readMembers = async () => {
+  const snapshot = await Promise.all(['prayers','prayerCategories','protectedPrayers','protectedCategories','priestProtectedPrayers','priestProtectedCategories'].map(path => db.collection(path).get()));
+  return snapshot.map(collection => collection.docs.map(entry => {
+   const fields = entry.data();
+   return [entry.id, fields.tags, fields.prayerIds, fields.categoryId, fields.accessSets, fields.effectiveAccessSets, fields.priestOnly, fields.effectivePriestOnly];
+  }));
+ };
+ if (baselineRoot) {
+  scenario = { preview: { delay: 1500 }, save: { delay: 1000 }, verify: { delay: 1200 }, reload: { delay: 1500 } };
+  const reload = page.waitForRequest(request => new URL(request.url()).pathname === '/__admin_catalog_refresh');
+  reload.catch(() => {});
+  const before = await geometry();
+  await target.click();
+  await page.waitForFunction(() => document.querySelectorAll('.tag-item input:disabled').length === 20);
+  const disabled = await geometry();
+  assert.ok(+disabled.opacity < +before.opacity);
+  await page.screenshot({ path: `${evidence}/baseline-disabled.png` });
+  const request = await reload;
+  assert.equal(await page.locator('.tag-item').count(), 0, 'old reload removes all rows');
+  await page.screenshot({ path: `${evidence}/baseline-reload.png` });
+  await request.response();
+  await target.waitFor();
+  console.log('BASELINE', JSON.stringify({ enabledOpacity: before.opacity, disabledOpacity: disabled.opacity, stages }));
+  return;
+ }
+
+ const members = await readMembers();
+ for (const [width, height] of [[1280, 900], [390, 844]]) {
+  for (const theme of ['light', 'dark']) {
+   await page.setViewportSize({ width, height });
+   await page.evaluate(value => { window.__categoryUi.settings.themePreference = value; }, theme);
+   await page.locator('.v-theme--' + theme).first().waitFor();
+   await page.evaluate(top => window.scrollTo(0, top), width === 390 ? 310 : 0);
+   await target.scrollIntoViewIfNeeded();
+   const before = await target.isChecked();
+   const otherBefore = await otherValues();
+   const position = await geometry();
+   const scroll = await page.evaluate(() => window.scrollY);
+   const name = `${width}-${theme}`;
+   await page.screenshot({ path: `${evidence}/${name}-before.png` });
+   stages.length = 0;
+   scenario = { preview: { delay: 1200 }, save: { delay: 850 }, verify: { delay: 950 }, reload: { delay: 1100 } };
+   const reloadStarted = page.waitForRequest(request => new URL(request.url()).pathname === '/__admin_catalog_refresh');
+   reloadStarted.catch(() => {});
+   await target.click();
+   await saving.waitFor();
+   assert.equal(await saving.count(), 1);
+   assert.equal(await target.isChecked(), before, 'optimistic state is never presented as confirmed');
+   assert.equal(await other.getAttribute('aria-disabled'), 'true');
+   assert.deepEqual(await geometry(), position);
+   assert.equal(await edit.getAttribute('aria-disabled'), 'true');
+   await other.evaluate(el => el.focus({ preventScroll: true }));
+   await page.keyboard.press('Space'); // keyboard must respect the same serialization guard
+   await edit.dispatchEvent('click');
+   assert.equal(await page.getByRole('dialog').count(), 0);
+   await page.screenshot({ path: `${evidence}/${name}-during.png` });
+   const reloadRequest = await reloadStarted;
+   const reloadStart = performance.now();
+   assert.equal(await row.count(), 1, 'reload keeps the existing tag DOM');
+   assert.deepEqual(await otherValues(), otherBefore);
+   await reloadRequest.response();
+   await open();
+   assert.equal(await target.isChecked(), !before);
+   assert.deepEqual(await otherValues(), otherBefore);
+   assert.equal(await selectedTab.getAttribute('aria-selected'), 'true');
+   assert.equal(await search.inputValue(), tag);
+   assert.ok(Math.abs((await page.evaluate(() => window.scrollY)) - scroll) <= 2);
+   assert.deepEqual(await geometry(), position);
+   assert.deepEqual(stages.map(step => step.action), ['preview','save'], 'successful receipt skips full verify scan');
+   assert.deepEqual(await readMembers(), members);
+   await overflow();
+   await page.screenshot({ path: `${evidence}/${name}-after.png` });
+   console.log(name, JSON.stringify({ stages, reloadMs: Math.round(performance.now() - reloadStart) }));
+  }
+ }
+
+ const unchanged = await target.isChecked();
+ for (const failure of [{ preview: { before: 'unavailable' } }, { save: { before: 'invalid-argument' } }, { save: { conflict: true } }]) {
+  scenario = failure;
+  await target.click();
+  await open();
+  assert.equal(await target.isChecked(), unchanged);
+  assert.equal(await recovery.count(), 0);
+ }
+
+ scenario = { save: { after: 'deadline-exceeded' }, verify: { delay: 300 } };
+ stages.length = 0;
+ await target.click();
+ await open();
+ assert.equal(await target.isChecked(), !unchanged);
+ assert.deepEqual(stages.map(step => step.action), ['preview','save','verify']);
+
+ scenario = { save: { after: 'unavailable' }, verify: { before: 'unavailable' } };
+ await target.click();
+ await recovery.waitFor();
+ assert.equal(await target.isChecked(), !unchanged, 'keeps last confirmed value while result is unknown');
+ assert.equal(await other.getAttribute('aria-disabled'), 'true');
+ scenario = {};
+ stages.length = 0;
+ await recovery.click();
+ await open();
+ assert.equal(await target.isChecked(), unchanged);
+ assert.deepEqual(stages.map(step => step.action), ['verify'], 'no replay of a possibly committed save');
+
+ scenario = { reload: { before: 'unavailable' } };
+ await target.click();
+ await recovery.waitFor();
+ assert.equal(await target.isChecked(), !unchanged, 'failed reload still shows a valid receipt');
+ assert.equal(await other.isChecked(), true);
+ scenario = {};
+ await recovery.click();
+ await open();
+ assert.equal(await target.isChecked(), !unchanged);
+
+ scenario = { reload: { delay: 26_000 } };
+ await target.click();
+ await recovery.waitFor({ timeout: 32_000 });
+ assert.equal(await target.isChecked(), unchanged, 'successful receipt survives a reload deadline');
+ scenario = {};
+ await recovery.click();
+ await open();
+ assert.equal(await target.isChecked(), unchanged);
+
+ const admin = db.doc('admins/' + primaryUid);
+ await admin.delete();
+ await target.click();
+ await page.locator('.tag-list').waitFor({ state: 'hidden' });
+ assert.equal(await page.locator('.tag-item').count(), 0);
+ await page.evaluate(() => { window.__categoryUi.auth.isAdmin = false; });
+ await admin.set({ priestAccess: true });
+ scenario = {};
+ await page.evaluate(() => { window.__categoryUi.auth.isAdmin = true; });
+ await target.waitFor();
+ scenario = { preview: { delay: 500 } };
+ await target.click();
+ await saving.waitFor();
+ await page.evaluate(() => { window.__categoryUi.auth.user = null; });
+ assert.equal(await page.locator('.tag-item').count(), 0, 'logout clears protected rows synchronously');
+ await delay(700);
+ assert.equal(await page.locator('.tag-item').count(), 0, 'late calls cannot restore protected rows');
+ assert.deepEqual(await readMembers(), members);
+ assert.deepEqual(failures, []);
+ await writeFile(`${evidence}/results.json`, JSON.stringify({ viewports: [1280, 390], themes: ['light','dark'], regressions: ['slow preview/save/reload', 'preview failure', 'save failure', 'version conflict', 'uncertain save verification', 'verify failure and recovery', 'reload failure and recovery', 'reload deadline', 'access denied', 'logout during preview', 'preserved category membership and access'] }, null, 2));
+ console.log('PASS: visibility recovery, session isolation, snapshots, layout, membership and access.');
+}
 const adminDialog=()=>page.getByRole('dialog').filter({has:page.getByText('Рэдагаванне катэгорыі',{exact:true})});
-try {
+categorySmoke: try {
  await page.goto(`http://127.0.0.1:${uiPort}/__category_ui`,{waitUntil:'domcontentloaded'});
  await page.getByLabel('Рэдагаваць катэгорыю Марыйныя малітвы',{exact:true}).waitFor({timeout:120000});
+ if (visibilityOnly) { await checkVisibility(); break categorySmoke; }
  await page.getByLabel('Рэдагаваць катэгорыю Таямніцы ружанца',{exact:true}).waitFor();
  assert.equal(await page.locator('.category-list [aria-expanded]').count(),0,'admin hierarchy has no disclosure controls');
  await page.getByLabel('Пошук па назве або тэгу',{exact:true}).fill('Таямніцы ружанца');

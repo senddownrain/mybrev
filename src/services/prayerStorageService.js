@@ -1,7 +1,7 @@
 import { collection, doc, getDocFromServer, getDocsFromServer, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { collection as liteCollection, doc as liteDoc, getDoc as getLiteDoc, getDocs as getLiteDocs } from 'firebase/firestore/lite';
 import { getPriestEditorDb, getPriestEditorWriteDb } from '@/plugins/priestFirebase';
-import { PRAYER_STORAGE } from '@/utils/prayerStoragePlan.mjs';
+import { CONTENT_CONTROL, PRAYER_STORAGE } from '@/utils/prayerStoragePlan.mjs';
 import { createPrayerContentWriter } from '@/utils/prayerContentWriter.mjs';
 import { requestContentRefresh } from '@/utils/publicContentCache';
 import { quotaSafeTransaction } from '@/utils/retry';
@@ -44,10 +44,10 @@ export async function getCatalogEditorMode(db) {
   });
 }
 
-async function readTagRegistry(db) {
+async function readTagRegistry(db, { strict = false } = {}) {
   return withFirestoreQuota(() => getLiteDoc(liteDoc(db, PRAYER_TAG_REGISTRY))).then((doc) => doc.data())
     .catch((error) => {
-      if (error?.code === 'permission-denied') return undefined;
+      if (!strict && error?.code === 'permission-denied') return undefined;
       throw error;
     });
 }
@@ -61,7 +61,7 @@ export async function usesCanonicalCatalogWriter() {
 
 async function tagApi() {
   const { connectCanonicalPrayerSaveApi } = await import('./canonicalPrayerCallable');
-  return connectCanonicalPrayerSaveApi(import.meta.env.VITE_CANONICAL_CATALOG_REGION || 'europe-west1');
+  return connectCanonicalPrayerSaveApi(import.meta.env.VITE_CANONICAL_CATALOG_REGION || 'europe-west1', { tagOperation: true });
 }
 
 export async function previewPrayerTagChange(change) {
@@ -69,16 +69,38 @@ export async function previewPrayerTagChange(change) {
   return withFirestoreQuota(() => api.previewTag(change));
 }
 
-export async function savePrayerTagChange(change, preview) {
-  const api = await tagApi();
-  try {
-    await withFirestoreQuota(() => api.saveTag(change, preview));
-  } catch (error) {
-    if (!['functions/unavailable', 'functions/deadline-exceeded', 'functions/unknown', 'functions/internal'].includes(error?.code)) throw error;
-  }
-  await withFirestoreQuota(() => api.verify(preview));
+function confirmTagCommit(version) {
   requestContentRefresh();
   advancePrayerCatalogRevision();
+  return version;
+}
+
+export async function verifyPrayerTagChange(preview) {
+  const api = await tagApi();
+  const receipt = await withFirestoreQuota(() => api.verify(preview));
+  const version = preview.version + Number(Boolean(preview.writes));
+  if (receipt?.version !== version || receipt?.parity !== 'verified') throw new Error('tag-save-unconfirmed');
+  return confirmTagCommit(version);
+}
+
+export async function savePrayerTagChange(change, preview) {
+  const api = await tagApi();
+  const version = preview.version + Number(Boolean(preview.writes));
+  try {
+    const receipt = await withFirestoreQuota(() => api.saveTag(change, preview));
+    // The Callable returns this receipt only after the transaction commits.
+    if (receipt?.committedVersion === version && receipt?.planDigest === preview.planDigest
+      && receipt?.afterDigest === preview.afterDigest) return confirmTagCommit(version);
+  } catch (error) {
+    const code = error?.code?.replace(/^functions\//, '');
+    if (!['unavailable', 'deadline-exceeded', 'unknown', 'internal', 'cancelled'].includes(code)) throw error;
+  }
+
+  try {
+    return await verifyPrayerTagChange(preview);
+  } catch (cause) {
+    throw new Error('tag-save-unconfirmed', { cause });
+  }
 }
 
 export async function commitCanonicalCatalog({ edits, draft }) {
@@ -124,14 +146,21 @@ export async function readCanonicalEditorContent() {
 
 // Only editor views consume this server snapshot. No reader overlay, device
 // grant, persistent cache, or nonempty-folder filtering participates.
-export async function readAdminPrayerContent() {
+export async function readAdminPrayerContent({ coherent = false, minVersion = 0 } = {}) {
   const db = await getPriestEditorWriteDb();
-  const mode = await getCatalogEditorMode(db);
+  const readVersion = () => withFirestoreQuota(() => getLiteDoc(liteDoc(db, CONTENT_CONTROL)))
+    .then((snapshot) => snapshot.data()?.version ?? 0);
+  const before = coherent ? await readVersion() : 0;
+  if (before < minVersion) throw new Error('content-snapshot-drift');
+  const mode = await withFirestoreQuota(() => createAccessSetsV2Gateway(db).readMode());
   const privatePaths = mode === 'legacy' ? PRAYER_STORAGE : canonicalPaths;
   const [content, tags] = await Promise.all([
     readEditorContent(db, privatePaths),
-    readTagRegistry(db),
+    readTagRegistry(db, { strict: true }),
   ]);
+  if (coherent && before !== await readVersion()) {
+    throw new Error('content-snapshot-drift');
+  }
   return { ...content, mode, tagRegistry: tags };
 }
 

@@ -194,3 +194,14 @@ jobs:
           npx --yes firebase-tools@15.28.1 emulators:exec --config firebase.s4-catalog.json
           --only auth,firestore --project demo-s4-catalog
           "node --test --test-concurrency=1 tests/access-sets-v2-writer-firestore.test.mjs tests/prayer-tag-writer-firestore.test.mjs"
+
+      - name: Prayer tag visibility under slow and failed responses
+        env:
+          PRAYER_TAG_VISIBILITY_SMOKE: '1'
+          PRAYER_CATEGORY_TEST_PROJECT: demo-s4-catalog
+          BENCHMARK_BROWSER_PATH: /usr/bin/google-chrome
+          CATEGORY_UI_EVIDENCE: reports/prayer-tag-visibility
+        run: >
+          npx --yes firebase-tools@15.28.1 emulators:exec --config firebase.s4-catalog.json
+          --only auth,firestore --project demo-s4-catalog
+          "node scripts/smoke-prayer-categories.mjs"
