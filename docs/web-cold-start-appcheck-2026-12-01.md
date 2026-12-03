@@ -237,7 +237,11 @@ HTTP 403 при обмене токена наблюдался во всех п�
   конфигурация. Проект `ibreviaryby`, Web App ID
   `1:344097781816:web:93ffb2d167ed7765fd8ecd` и Firebase API key совпали
   с `firebase apps:sdkconfig WEB` по этому App ID. Параметры запроса обмена
-  совпали с чанком. Site key чанка совпал с GitHub Actions variable.
+  совпали с чанком. Site key чанка совпал с GitHub Actions variable и с
+  `recaptcha_mybrev` в Cloud Console. Точный Firebase API key также совпал
+  с записью `Browser key (auto created by Firebase)`. У записи нет
+  ограничений по приложению или referrer, а Firebase App Check API входит
+  в список из 42 разрешённых API. Сравнение выполнено без вывода ключей.
 - По проверке владельца домены `malitounik.by` и `www.malitounik.by`
   разрешены для `recaptcha_mybrev`. Регистрация Web, порог 0,5 и TTL 24 ч
   подтверждены, Firestore в Monitoring. За семь дней около 226 тыс.
@@ -246,10 +250,12 @@ HTTP 403 при обмене токена наблюдался во всех п�
   Fraud Defense показывает 4 891 assessment с преобладанием низкого риска.
   Эта агрегация не характеризует отдельный запрос.
 - Возможны низкий score, недействительный proof или отказ на стороне
-  оценки. Автоматизация — гипотеза. Совпадение ID и ключей снижает
-  вероятность ошибки развёртывания. Фактические ограничения Firebase API
-  key и запись assessment этого запроса пока не получены. В ответе нет
-  явного `API_KEY_SERVICE_BLOCKED` либо причины ограничения referrer.
+  оценки. Автоматизация — гипотеза. Совпадение ID, ключей и разрешённого
+  API снижает вероятность ошибки развёртывания. В Logs Explorer за
+  03:38:20–03:38:38 UTC получено 0 записей assessment. В Fraud Defense →
+  Settings → Platform logging выключены журналы оценок и аннотаций.
+  Score, valid, invalidReason и action конкретного 403 недоступны.
+  В ответе нет явного `API_KEY_SERVICE_BLOCKED` либо причины referrer.
 - Firebase `10.14.1` использует `@firebase/app-check 0.8.8`.
   SDK проверяет кэш, разделяет выполняющийся обмен между вызовами и после
   403/404 выставляет 24-часовой throttling на экземпляре провайдера.
@@ -327,9 +333,9 @@ Playwright запустил установленные SDK App Check и Firestor
 
 ### Проверка через Cloud Shell с правами чтения
 
-Из рабочей среды доступна Firebase Management CLI. Доступ к ограничениям
-ключа и журналам Cloud Logging через неё не подтверждён. Достаточно
-следующих прав в проекте `ibreviaryby`:
+Конфигурация проверена через Firebase Management CLI и Google Cloud Console.
+Для повторной проверки или выдачи доступа другому участнику достаточно
+следующих прав в проекте `ibreviaryby`.
 
 | Что читать | Роль или минимальные права |
 | --- | --- |
@@ -401,10 +407,11 @@ gcloud logging read \
 [API Credentials](https://console.cloud.google.com/apis/credentials?project=ibreviaryby) ·
 [Logs Explorer](https://console.cloud.google.com/logs/query?project=ibreviaryby)
 
-Нужны результат одного обычного прогона на каждом устройстве, ограничения
-ключа и отфильтрованные поля оценки из того же окна. Если записи отсутствуют,
-достаточно указать, включено ли platform logging и доступен ли журнал.
-Отсутствие записи не подтверждает ни низкий score, ни неверный ключ.
+Нужны результаты одного обычного прогона на каждом устройстве. Если
+обычный Chrome тоже возвращает 403, причина потребует отдельного
+согласованного окна сбора оценок. В Cloud Console можно временно включить
+только assessment logs и затем снять поля за время одного запуска.
+В этой проверке настройки журналирования не менялись.
 [Документация platform logs](https://docs.cloud.google.com/recaptcha/docs/platform-logging) ·
 [Интерпретация assessment](https://docs.cloud.google.com/recaptcha/docs/interpret-assessment-website) ·
 [Ограничения Firebase API key](https://firebase.google.com/docs/projects/api-keys)
