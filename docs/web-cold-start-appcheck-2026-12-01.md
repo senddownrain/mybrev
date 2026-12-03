@@ -307,29 +307,101 @@ Playwright запустил установленные SDK App Check и Firestor
 второго обмена. Отдельно проверены ленивая
 инициализация трёх клиентов и недоступность скрипта reCAPTCHA.
 
-### Проверка обычного Chrome
+### Ручная проверка опубликованной сборки 3 декабря
 
-1. На Windows откройте обычное окно Chrome без автоматизации. Для чистого
-   запуска используйте отдельный обычный профиль. Начните запись Network
-   в DevTools, включите Preserve log и отфильтруйте
-   `exchangeRecaptchaEnterpriseToken`.
-2. Один раз откройте
-   [публичную Ютрань](https://malitounik.by/day/2026-11-27/ora/ordinary-w34-d6/laudes).
-   Запишите точное время с часовым поясом, HTTP-статус, длительность обмена,
-   время до первого текста и факт показа ошибки. Для 403 перепишите
-   `error.status` и `details[].reason`, если они есть. Для 200 достаточно
-   статуса и наличия `X-Firebase-AppCheck` у следующего вызова Firestore.
-   Тела POST и ответа 200, значения заголовков и HAR передавать не нужно.
-3. На Samsung S23 повторите это в обычном Chrome. Если
-   [удалённая отладка Android](https://developer.chrome.com/docs/devtools/remote-debugging/)
-   уже доступна, снимите те же поля в Network. Иначе сообщите время,
-   тип сети, время появления текста и видимую ошибку. Статус выдачи токена
-   можно сопоставить с записью Fraud Defense, если она доступна.
-4. Сейчас это диагностика опубликованной сборки. Чтобы проверить именно
-   кандидат 4 с с настоящей успешной аттестацией, отдельно нужен согласованный
-   staging на зарегистрированном домене. Один статус 200 подтвердит
-   рабочий путь Web на конкретном устройстве. Для связи 403 с риском нужны
-   score и valid в сопоставимых прогонах.
+Владелец открыл malitounik.by в обычном Chrome на Windows, в гостевом профиле,
+без автоматизации и эмуляции телефона. Обмен токена Firebase App Check
+вернул HTTP 200 (Fetch 227 мс). Preflight вернул HTTP 200 (240 мс).
+DOMContentLoaded — 709 мс, Load — 1,19 с. Эти измерения относятся к
+опубликованной сборке. Результат подтверждает настоящую Web-аттестацию
+на этом сайте и согласуется с гипотезой о влиянии автоматизации на прежние
+403. Точная причина отказов остаётся неизвестной.
+
+### Предлагаемая ручная приёмка кандидата на Preview Channel
+
+Достаточно одного открытия в гостевом Chrome и одного запроса токена из
+минимальной страницы, собранной из модуля App Check коммита кандидата.
+Бюджет проверки — **0 чтений production Firestore**. Критерий приёмки — POST
+`exchangeRecaptchaEnterpriseToken` со статусом 200 для временного Web App ID
+и подтверждение получения токена через SDK в рамках лимита 4 с. Срок чтения
+10 с и поздний обмен уже проверены на стенде. Страница проверяет код App Check
+кандидата. Время загрузки полного приложения в этом сценарии не измеряется.
+
+1. Создать канал `pr-345` на сайте `ibreviaryby` через Hosting REST API.
+   Команда CLI `hosting:channel:create` пытается добавить домен в Firebase
+   Authentication, а для App Check это не требуется. В Cloud Shell проекта:
+
+   ```bash
+   curl -fsS -X POST \
+     -H "Authorization: Bearer $(gcloud auth print-access-token)" \
+     -H 'Content-Type: application/json' --data '{"ttl":"86400s"}' \
+     'https://firebasehosting.googleapis.com/v1beta1/sites/ibreviaryby/channels?channelId=pr-345' |
+     jq '{url, expireTime}'
+   ```
+
+   Взять точное имя хоста из `url`, без `https://` и пути. Preview URL
+   публичный. Передать его только участникам приёмки. [Hosting API](https://firebase.google.com/docs/reference/hosting/rest/v1beta1/sites.channels/create) ·
+   [Изоляция и срок жизни Preview Channel](https://firebase.google.com/docs/hosting/manage-hosting-resources).
+2. В проекте `ibreviaryby` открыть Google Cloud → Fraud Defense → **Create key**.
+   Имя `pr-345-preview`, Web, score-based. Добавить только полученный хост
+   `ibreviaryby--pr-345-….web.app`. Проверка домена должна быть включена,
+   challenges и режим **testing purposes only** с фиксированным score —
+   выключены. Это отдельный ключ для проверки с реальной оценкой риска.
+   Production-ключ не редактировать. [Настройка ключа](https://firebase.google.com/docs/app-check/recaptcha-keys).
+3. В Firebase → **Project settings → General → Your apps → Add app → Web**
+   зарегистрировать `pr-345-preview`, пропустив привязку Hosting. Сохранить
+   публичный `firebaseConfig` нового приложения. В **App Check → Apps**
+   зарегистрировать это приложение с провайдером **reCAPTCHA Enterprise**
+   и новым site key. Оставить значения TTL и порога, совпадающие с текущей
+   production-регистрацией (24 ч и 0,5). Выпуск токена проверяется для нового
+   App ID. Приложения одного проекта по-прежнему используют общие сервисы.
+   [Регистрация App Check для Web](https://firebase.google.com/docs/app-check/web/recaptcha-enterprise-provider) ·
+   [Backend для Preview Channel](https://firebase.google.com/docs/hosting/test-preview-deploy).
+4. Собрать отдельную статическую страницу с Vite в локальном временном
+   каталоге в корне worktree. В качестве конфигурации Vite использовать
+   отдельный `vite.config.mjs` с `export default {}`. HTML содержит кнопку
+   `id="attest"`, элемент `<output>` и подключает `smoke.js` как ES-модуль.
+   В локальном `preview-config.js` экспортировать `firebaseConfig` и
+   `siteKey` временного приложения. Временный каталог не добавлять в Git.
+
+   ```js
+   import { initializeApp } from 'firebase/app';
+   import {
+     getClientAppCheckToken,
+     initializeClientAppCheck,
+   } from '../src/plugins/firebaseAppCheck.js';
+   import { firebaseConfig, siteKey } from './preview-config.js';
+
+   const app = initializeApp(firebaseConfig);
+   const output = document.querySelector('output');
+   document.querySelector('#attest').addEventListener('click', async (event) => {
+     event.currentTarget.disabled = true;
+     initializeClientAppCheck(app, siteKey);
+     const token = await getClientAppCheckToken(app);
+     output.textContent = token ? 'App Check OK' : 'App Check token unavailable';
+   }, { once: true });
+   ```
+
+   Из этого каталога выполнить `node ../node_modules/vite/bin/vite.js build`.
+   Для публикации использовать отдельный `firebase.preview.json` с содержимым
+   `{"hosting":{"site":"ibreviaryby","public":"dist"}}`.
+
+   ```bash
+   firebase hosting:channel:deploy pr-345 --project ibreviaryby --expires 1d \
+     --no-authorized-domains --config firebase.preview.json
+   ```
+
+   В страницу не включать клиент Firestore, Auth, Analytics и другие модули
+   приложения. Сверить URL с результатом шага 1. Публиковать только в Preview Channel.
+5. В гостевом Chrome на Windows открыть DevTools → Network, включить
+   Preserve log, один раз открыть preview и нажать кнопку. Записать SHA,
+   дату и часовой пояс, статус и длительность POST и текст из `<output>`.
+   При 200 после таймаута записать HTTP 200 и отдельно отметить, что SDK
+   не вернул токен в пределах 4 с. При 403 сохранить `error.status` и
+   `details[].reason`, если есть. Для отчёта достаточно этих полей.
+   Тела запросов, значения токенов и HAR не передавать. Закрыть вкладку
+   после проверки. После неё канал истечёт автоматически, а временный
+   ключ и Firebase Web App владельцу нужно удалить отдельно.
 
 ### Проверка через Cloud Shell с правами чтения
 
@@ -407,15 +479,12 @@ gcloud logging read \
 [API Credentials](https://console.cloud.google.com/apis/credentials?project=ibreviaryby) ·
 [Logs Explorer](https://console.cloud.google.com/logs/query?project=ibreviaryby)
 
-Нужны результаты одного обычного прогона на каждом устройстве. Если
-обычный Chrome тоже возвращает 403, причина потребует отдельного
-согласованного окна сбора оценок. В Cloud Console можно временно включить
-только assessment logs и затем снять поля за время одного запуска.
+Если ручной прогон кандидата вернёт 403, сохранить результат и остановиться.
+Дальнейшая диагностика по assessment logs потребует отдельного согласования.
 В этой проверке настройки журналирования не менялись.
 [Документация platform logs](https://docs.cloud.google.com/recaptcha/docs/platform-logging) ·
 [Интерпретация assessment](https://docs.cloud.google.com/recaptcha/docs/interpret-assessment-website) ·
 [Ограничения Firebase API key](https://firebase.google.com/docs/projects/api-keys)
 
-Кандидат готов к проверке настоящей аттестации. Для приёмки merge нужен
-успешный прогон без автоматизации и проверка поведения кандидата на
-зарегистрированном staging-домене при быстром и позднем обмене.
+Ручная аттестация кандидата ожидается. Merge и production deployment
+требуют окончательной приёмки и согласования владельца.
