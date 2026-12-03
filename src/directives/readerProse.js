@@ -41,9 +41,10 @@ function hasLooseLines(paragraph, width, fontSize) {
   // of a bounded sample. A short paragraph can still have one loose line.
   const justifiedLines = lines.slice(0, -1);
   if (!justifiedLines.length) return truncated;
-  const loose = justifiedLines.filter(({ left, right, parts }) =>
-    parts < 2 || (width - (right - left)) / (parts - 1) > fontSize * .55);
-  return loose.length / justifiedLines.length >= .25;
+  const growth = justifiedLines.map(({ left, right, parts }) =>
+    parts < 2 ? Number.POSITIVE_INFINITY : (width - (right - left)) / (parts - 1) / fontSize);
+  return growth.some(value => value > .65)
+    || growth.filter(value => value > .4).length / growth.length >= .25;
 }
 
 function adaptiveAlignment(paragraph, canvas) {
