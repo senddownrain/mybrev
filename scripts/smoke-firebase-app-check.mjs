@@ -166,44 +166,61 @@ try {
       });
       const reader = await context.newPage();
       await reader.goto(url);
-      const readAndGetToken = () => reader.evaluate(async () => {
+      const read = () => reader.evaluate(async () => {
         const { firebaseApp } = await import('/src/plugins/firebase.js');
-        const { getClientAppCheckToken } = await import('/src/plugins/firebaseAppCheck.js');
         const { getDoc, doc, getFirestore } = await import('/__app_check_firestore.js');
         await getDoc(doc(getFirestore(firebaseApp), 'days', 'test'));
+      });
+      const getCachedToken = () => reader.evaluate(async () => {
+        const { firebaseApp } = await import('/src/plugins/firebase.js');
+        const { getClientAppCheckToken } = await import('/src/plugins/firebaseAppCheck.js');
         return await getClientAppCheckToken(firebaseApp) ?? null;
       });
 
-      const firstToken = await readAndGetToken();
+      await read();
       assert.equal(reads.length, 1, outcome);
       assert.equal(exchanges.length, 1, outcome);
       assert.equal(reads[0].verified, outcome === 'fast' || outcome === 'within-limit', outcome);
 
       if (outcome === 'late') {
         assert.ok(reads[0].at < exchanges[0] + exchangeMs, 'first read was held until the late response');
-        const lateToken = await reader.evaluate(async () => {
-          const { firebaseApp } = await import('/src/plugins/firebase.js');
-          const { getClientAppCheckToken } = await import('/src/plugins/firebaseAppCheck.js');
-          const deadline = performance.now() + 10000;
-          while (performance.now() < deadline) {
-            const token = await getClientAppCheckToken(firebaseApp);
-            if (token) return token;
-            await new Promise(resolve => setTimeout(resolve, 100));
+        // Observe persistence before making any more App Check or Firestore calls.
+        // Fetching a token here would itself consume the provider's buffered token.
+        const saved = await reader.evaluate(async (token) => {
+          const database = await new Promise((resolve, reject) => {
+            const request = window.indexedDB.open('firebase-app-check-database');
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+          });
+          try {
+            const store = 'firebase-app-check-store';
+            const deadline = performance.now() + 10000;
+            while (performance.now() < deadline) {
+              const entries = await new Promise((resolve, reject) => {
+                const request = database.transaction(store).objectStore(store).getAll();
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+              });
+              if (entries.some(entry => entry.value?.token === token)) return true;
+              await new Promise(resolve => setTimeout(resolve, 100));
+            }
+            return false;
+          } finally {
+            database.close();
           }
-          return null;
-        });
-        assert.equal(lateToken, testToken, 'late token reached the SDK');
+        }, testToken);
+        assert.ok(saved, 'SDK persisted the late token without a new consumer');
       } else {
-        assert.equal(firstToken, outcome === 'forbidden' ? null : testToken, outcome);
+        assert.equal(await getCachedToken(), outcome === 'forbidden' ? null : testToken, outcome);
       }
-      assert.equal(await readAndGetToken(), outcome === 'forbidden' ? null : testToken, outcome);
+      await read();
       assert.equal(reads[1].verified, outcome !== 'forbidden', outcome);
       assert.equal(exchanges.length, 1, outcome);
 
       if (outcome === 'late') {
         await reader.reload();
-        assert.equal(await readAndGetToken(), testToken, 'late token reused after page reload');
-        assert.equal(reads[2].verified, true);
+        await read();
+        assert.equal(reads[2].verified, true, 'late token reused after page reload');
         assert.equal(exchanges.length, 1, 'cached SDK token needed no new exchange');
       }
       console.log(outcome + ': ' + JSON.stringify({
