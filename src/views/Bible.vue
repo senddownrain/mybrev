@@ -686,6 +686,7 @@ onMounted(ensureCanonicalRoute);
   transition: background 0.14s ease, box-shadow 0.14s ease;
 }
 
+.bible-verse > span { white-space: pre-line; }
 .bible-verse + .bible-verse { margin-top: 3px; }
 .bible-verse--amber { background: var(--bible-amber); }
 .bible-verse--rose { background: var(--bible-rose); }
