@@ -674,7 +674,7 @@
         ],
         "method": "carrier+repeat",
         "kind": "psalm",
-        "sha256": "eb9652f36247a9c7bc33f03f838ea3453b8666752e57c39a2ca26d494966c87b"
+        "sha256": "49ed1b78b6169fc8bbb3c5b2734d0cc3d3a63aca269c8d1af498ff9565db166e"
       },
       "officeOfReadingsPs3": {
         "volume": "II",
@@ -3050,7 +3050,7 @@
         "rules": [
           "alleluia-v1"
         ],
-        "sha256": "40bea0da92059db3a5a77c299bfcbc8459fcbe96065f648e5fb797c1aa78c77d"
+        "sha256": "e0c498536e303566d51fab5083347a01fc86fa9a009f90248960e170d49080da"
       },
       "vesperPs2": {
         "volume": "II",
@@ -5474,7 +5474,7 @@
         ],
         "method": "carrier+repeat",
         "kind": "psalm",
-        "sha256": "bc560544221f742062cba8097ab038751a178c7625e926e62250bbcab92d9380"
+        "sha256": "5104d52cfc51fac1a8e587da714515328bc723a994541f78631d6a1c32455c2b"
       },
       "vesper1Pr": {
         "volume": "I",
@@ -5655,7 +5655,7 @@
         ],
         "method": "carrier+repeat",
         "kind": "psalm",
-        "sha256": "bc560544221f742062cba8097ab038751a178c7625e926e62250bbcab92d9380"
+        "sha256": "5104d52cfc51fac1a8e587da714515328bc723a994541f78631d6a1c32455c2b"
       },
       "vesper1Pr": {
         "volume": "I",
@@ -6416,7 +6416,7 @@
         "method": "inherit:pastors",
         "kind": "psalm",
         "inheritedFrom": "pastors",
-        "sha256": "bc560544221f742062cba8097ab038751a178c7625e926e62250bbcab92d9380"
+        "sha256": "5104d52cfc51fac1a8e587da714515328bc723a994541f78631d6a1c32455c2b"
       },
       "vesper1R": {
         "volume": "I",
@@ -6523,7 +6523,7 @@
         "method": "inherit:pastors",
         "kind": "psalm",
         "inheritedFrom": "pastors",
-        "sha256": "bc560544221f742062cba8097ab038751a178c7625e926e62250bbcab92d9380"
+        "sha256": "5104d52cfc51fac1a8e587da714515328bc723a994541f78631d6a1c32455c2b"
       },
       "vesper1R": {
         "volume": "I",

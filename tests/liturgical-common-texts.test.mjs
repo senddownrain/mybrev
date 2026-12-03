@@ -132,15 +132,25 @@ test('only independently attested complete short responses are restored', () => 
 });
 
 
-test('all 5110 Common fields retain the printed baseline after reversing proved editorial spans', () => {
+test('all 5110 Common fields retain the printed baseline apart from reviewed editorial changes', () => {
   const proof=JSON.parse(zlib.gunzipSync(fs.readFileSync('docs/audits/liturgical-common-texts-2026-11/source-integrity.json.gz')));
   assert.equal(proof.failures,0);assert.equal(proof.rows.length,5110);
+  // Keep the original proof. These exact hashes cover only removal of the
+  // terminal duplicate, including seasons that inherit the cleaned base.
+  const removedAntiphons = new Map([
+    ['3797602129600bc58da580a4e7247195894f0679c671814dd04b8acbe7849555', '3facef96a9fa5459c066df9f755b0d1f0d8ecb3a7aa450a6bd626a770bdae17e'],
+    ['4f7ff5ee8db49a6fb958b6e8410216540dc7bfce3a59e655f96f59f7dee1ba52', '3facef96a9fa5459c066df9f755b0d1f0d8ecb3a7aa450a6bd626a770bdae17e'],
+    ['b6e1c19682a417bcd38fc0817733662dd653903d1f353945c9d127ee71399884', 'e61b41eea8492a4f84c3b777a3774ae813d825c7eec13efe533fa5f2ceb3ef00'],
+    ['cdb97a76d654572ea2edaf70426b35606171b605d9bcaa104768df3887c49f43', 'e61b41eea8492a4f84c3b777a3774ae813d825c7eec13efe533fa5f2ceb3ef00'],
+    ['c1bf990b99af0449b5bcfdc0cec47cc8fc8d8cc011b9b8e1fdbcc88591c37dd1', 'cfadeacc16f4f71393e9d2baa958269493eed74af13d5766bf8e65a7d946cb3d'],
+  ]);
   const materialized=new Map();
   for(const row of proof.rows){
     const key=row.file+':'+row.period;
     if(!materialized.has(key))materialized.set(key,materializeCommonForSeason(preEditorialDocument(common(row.file.replace(/\.json$/u,'')),'patchs/feasts/common-texts/'+row.file),{period:row.period}));
     const value=materialized.get(key)[row.field];
     const actual=createHash('sha256').update(normalizeForCompare(value||'')).digest('hex');
-    assert.equal(actual,row.expectedSha256,`${row.file} ${row.period} ${row.field}`);
+    const expected = removedAntiphons.get(row.expectedSha256) ?? row.expectedSha256;
+    assert.equal(actual,expected,`${row.file} ${row.period} ${row.field}`);
   }
 });
