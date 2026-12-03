@@ -84,8 +84,8 @@ export const useSettingsStore = defineStore('settings', () => {
   const readingHighlightsEnabled = ref(localStorage.getItem('readingHighlightsEnabled') === 'true');
   watch(readingHighlightsEnabled, value => localStorage.setItem('readingHighlightsEnabled', String(value)), { flush: 'sync' });
   // Presentation-only preference. Liturgical colours and the texts themselves stay unchanged.
-  // Enabled by default, preserving the established coloured cards for existing readers.
-  const liturgicalEmphasisEnabled = ref(localStorage.getItem('liturgicalEmphasisEnabled') !== 'false');
+  // Disabled by default; preserve previously saved reader preferences.
+  const liturgicalEmphasisEnabled = ref(localStorage.getItem('liturgicalEmphasisEnabled') === 'true');
   watch(liturgicalEmphasisEnabled, (enabled) => {
     document.documentElement.dataset.liturgicalEmphasis = enabled ? 'on' : 'off';
     localStorage.setItem('liturgicalEmphasisEnabled', String(enabled));
