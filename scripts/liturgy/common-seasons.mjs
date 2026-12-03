@@ -18,10 +18,11 @@ import { repairCommonDocument, sourceResponseEvidence, sha256 } from './lib/comm
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
-import { analyzeCorpus, loadCorpus, SEASONS } from './common-seasons/lib/analyze.mjs';
+import { analyzeCorpus, antiphonWords, loadCorpus, SEASONS } from './common-seasons/lib/analyze.mjs';
 import { MAIN_SECTION_FIELD, SATURDAY_COMMONS, mainSectionsOf } from './common-seasons/lib/saturday.mjs';
 import { buildAudit, renderBaseCorrectionsMarkdown, renderMarkdown } from './common-seasons/lib/report.mjs';
 import { OFFICE_CONTENT_FIELDS } from '../../src/constants/officeFields.js';
+import { removeMatchingPsalmAntiphons } from '../../src/utils/liturgicalSourceHtml.js';
 import { SEASONAL_VARIANTS_FIELD, validateSeasonalVariants } from '../../src/utils/ordo/commonSeasons.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -99,6 +100,12 @@ export function generate() {
       const repaired = repairCommonDocument({ ...corpus.base.get(commonId), ...values }, responseEvidence);
       const effective = repaired.after;
       for (const field of Object.keys(values)) {
+        const antiphonField = field.replace(/Ps([123])$/u, 'Ant$1');
+        if (antiphonField !== field && effective[antiphonField] && !effective[field].includes('data-alternative-title=')) {
+          // Printed repetitions may vary in case, punctuation or cadence signs.
+          const cleaned = removeMatchingPsalmAntiphons(effective[field], effective[antiphonField], antiphonWords);
+          if (cleaned !== effective[field]) effective[field] = cleaned.trimEnd();
+        }
         const proof = repaired.candidates.find(c=>c.field===field&&c.type==='editorial-display-expansion');
         if (proof) provenance[commonId][season][field].editorialDisplay = {
           policy: 'scripts/liturgy/sources/editorial-response-scopes-v3.json',
