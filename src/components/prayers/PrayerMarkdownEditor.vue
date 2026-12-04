@@ -375,6 +375,7 @@ function createEditor() {
           '.cm-visual-heading-6': { fontSize: 'var(--reader-heading-6)' },
           '.cm-visual-strong': { fontWeight: '750' },
           '.cm-visual-emphasis': { fontStyle: 'italic' },
+          '.cm-prayer-blessing-cross': { color: 'var(--rubric-color)' },
           '.cm-prayer-name-slot': { color: 'var(--rubric-color)', fontWeight: '400', fontStyle: 'normal' },
           '.cm-prayer-invitation': { color: 'var(--rubric-color)', fontWeight: '700' },
           '.cm-prayer-section-heading': { color: 'var(--rubric-color)', fontWeight: '700', fontSize: 'var(--reader-heading-2)', fontFamily: 'var(--reader-display-font-family)' },
