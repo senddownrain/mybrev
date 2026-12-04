@@ -7,21 +7,36 @@ const escape = (text) => text.replace(/&/gu, '&amp;').replace(/</gu, '&lt;').rep
 const isReference = (text) => /^\(?\s*(?:пар\.\s*)?(?:[1-3]\s*)?\p{L}[\p{L}\s.]*\s+\d+[,:][\s\S]*\)?$/iu.test(text);
 
 // Keep inline formatting balanced when a source stores several replies inside
-// one coloured span. Only existing line boundaries are split; no words/replies
-// or asterisks are combined or expanded.
-function linesOf(node) {
-  if (node.nodeType === 3) return [node.toString()];
+// one coloured span or drops a line break between confirmed speaker labels.
+function linesOf(node, splitOffsets, cursor = { position: 0 }) {
+  if (node.nodeType === 3) {
+    if (!splitOffsets) return [node.toString()];
+    const value = node.text;
+    const start = cursor.position;
+    cursor.position += value.length;
+    const stops = splitOffsets.filter(offset => offset >= start && offset < cursor.position);
+    return [start, ...stops, cursor.position].slice(0, -1)
+      .map((from, index) => escape(value.slice(from - start, (stops[index] ?? cursor.position) - start)));
+  }
   if (node.rawTagName === 'br') return ['', ''];
   const lines = [''];
   for (const child of node.childNodes) {
-    const parts = linesOf(child);
+    const parts = linesOf(child, splitOffsets, cursor);
     lines[lines.length - 1] += parts[0];
     lines.push(...parts.slice(1));
   }
   if (['p', 'div'].includes(node.rawTagName)) return lines;
   const attrs = node.rawAttrs ? ` ${node.rawAttrs}` : '';
-  return lines.map(line => `<${node.rawTagName}${attrs}>${line}</${node.rawTagName}>`);
+  return lines.map(line => line && `<${node.rawTagName}${attrs}>${line}</${node.rawTagName}>`);
 }
+
+function compactReplies(node) {
+  const turns = [...node.text.matchAll(/(?:^|(?<=[\s*†]))[ \t]*([КН]\.)(?=\s|$)/gu)];
+  if (node.querySelector('br') || turns[0]?.index !== 0 || !turns.some(turn => turn[1] !== turns[0][1])) return [];
+  return linesOf(node, turns.slice(1).map(turn => turn.index));
+}
+
+const markSpeaker = html => html.replace(/(^|>)(\s*[КН]\.)(?=\s|<|&nbsp;)/u, '$1<span data-office-speaker>$2</span>');
 
 const scripturalCitation = /^\(?\s*(?:(?:[1-3]\s*)?[\p{L}.]{1,12}(?:\s+[\p{L}.]{1,12})?\s+)?\d+\s*[,.:](?:\d+[\p{L}]?|[\s,;.:–—()-])+\)?$/u;
 const bibliography = /^\s*\([^)]*(?:auctore|[12]\d{3}|\b(?:PL|PG|CCL|CCSL|SC)\s*\d)/iu;
@@ -118,7 +133,11 @@ export function formatOfficeReadingPresentation(html, { sectionTitle = '' } = {}
       responsory = true;
       node.setAttribute('data-office-response', '');
       // Source colour/font wrappers remain; the speaker colour follows the theme.
-      if (!node.querySelector('[data-office-speaker]')) node.innerHTML = node.innerHTML.replace(/(^|>)(\s*[КН]\.)(?=\s|<|&nbsp;)/u, '$1<span data-office-speaker>$2</span>');
+      if (!node.querySelector('[data-office-speaker]')) {
+        const replies = compactReplies(node);
+        if (replies.length) node.replaceWith(replies.map(reply => `<p data-office-response>${markSpeaker(reply)}</p>`).join(''));
+        else node.innerHTML = markSpeaker(node.innerHTML);
+      }
     } else if (text) {
       if (!node.hasAttribute('data-office-source') && !node.hasAttribute('data-office-bibliography') && !node.hasAttribute('data-office-theme')) readingBody = true;
       responsory = false;

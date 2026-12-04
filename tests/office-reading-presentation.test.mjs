@@ -66,3 +66,17 @@ test('two italic lines identify the first reading source and left-aligned theme'
   assert.equal(theme.querySelectorAll('em').length, 2);
   assert.ok(theme.querySelector('br'));
 });
+
+test('legacy compact responsory splits a pair and preserves inline text and marks', () => {
+  const source = '<p>Звычайныя словы. Н. Працяг прозы.</p><p>Кароткі рэспансорый</p>'
+    + '<p><span style="color: red">К.</span> Першы <em>вылучаны</em> тэкст *'
+    + '<span style="color: red">Н.</span> Другі адказ.</p>';
+  const result = format(source);
+  const root = parse(result);
+  assert.deepEqual(root.querySelectorAll('[data-office-speaker]').map(node => node.text.trim()), ['К.', 'Н.']);
+  assert.deepEqual(root.querySelectorAll('[data-office-response]').map(node => node.text.trim()), [
+    'К. Першы вылучаны тэкст *', 'Н. Другі адказ.',
+  ]);
+  assert.equal(root.querySelector('[data-office-response] em').text, 'вылучаны');
+  assert.equal(format(result), result);
+});
