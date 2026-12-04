@@ -1,4 +1,5 @@
 import { defineString } from 'firebase-functions/params';
+import { write as reportError } from 'firebase-functions/logger';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { bindCanonicalCatalogCallable } from './bind.mjs';
 
@@ -15,11 +16,11 @@ async function loadHandler() {
   const db = getFirestore(app);
   db.settings({ useBigInt: true });
   setLogFunction(null);
-  return createCanonicalCatalogHandler({ db, HttpsError, authorize: createCatalogAuthorization({ db, auth: getAuth(app), HttpsError }) });
+  return createCanonicalCatalogHandler({ db, authorize: createCatalogAuthorization({ db, auth: getAuth(app), HttpsError }) });
 }
 
 export const canonicalCatalog = bindCanonicalCatalogCallable({
-  onCall, HttpsError, loadHandler,
+  onCall, HttpsError, loadHandler, reportError,
   options: {
     region, serviceAccount, timeoutSeconds: 60,
     cors: [

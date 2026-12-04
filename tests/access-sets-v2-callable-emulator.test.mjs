@@ -7,12 +7,55 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { initializeApp, deleteApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth, signInAnonymously, signInWithEmailAndPassword } from 'firebase/auth';
 import { catalogContentHash } from '../scripts/lib/access-sets-v2-content-values.mjs';
+import { bindCanonicalCatalogCallable } from '../functions-catalog/bind.mjs';
+import { canonicalCatalogErrorMessage, catalogSaveNeedsVerification } from '../src/utils/canonicalCatalogErrors.mjs';
 
 const mode = process.env.FIRESTORE_EMULATOR_HOST;
 const authHost = process.env.FIREBASE_AUTH_EMULATOR_HOST;
 const projectId = 'demo-s4-catalog';
 const loopback = /^(127\.0\.0\.1|localhost):\d+$/;
 const staged = '../reports/access-sets-v2-s4/callable-source/functions-catalog/index.mjs';
+
+test('callable diagnostics distinguish runtime access, conflicts and ambiguous commits without logging payloads', async () => {
+  class HttpsError extends Error {
+    constructor(code, message, details) {
+      super(message);
+      Object.assign(this, { code, details });
+    }
+  }
+  const logs = [];
+  let step = 'snapshot';
+  let failure = Object.assign(new Error('synthetic private data'), { code: 7 });
+  const call = bindCanonicalCatalogCallable({
+    onCall: (_, handler) => handler,
+    HttpsError,
+    reportError: (record) => logs.push(record),
+    loadHandler: async () => (_, diagnostic) => { diagnostic.mark('save', step); throw failure; },
+  });
+  const request = { data: { action: 'save', edits: [{ kind: 'categories', patch: { name: 'synthetic private data' } }] } };
+  await assert.rejects(call(request), (error) => {
+    assert.equal(error.code, 'internal');
+    assert.equal(error.message, 'catalog-runtime-access-denied');
+    assert.equal(error.details.requestId, logs[0].requestId);
+    assert.equal(logs[0].backendCode, 'permission-denied');
+    assert.match(canonicalCatalogErrorMessage(error), /Сервер каталога не мае патрэбнага доступу/);
+    assert.equal(catalogSaveNeedsVerification(error), false);
+    return true;
+  });
+  step = 'plan';
+  failure = new TypeError('Do not know how to serialize a BigInt');
+  await assert.rejects(call(request), { code: 'internal' });
+  assert.equal(logs[1].reason, 'bigint-json-serialization');
+  assert.equal(logs[1].exception, 'TypeError');
+  step = 'commit';
+  failure = Object.assign(new Error('synthetic private data'), { code: 14 });
+  await assert.rejects(call(request), (error) => error.code === 'unavailable' && catalogSaveNeedsVerification(error));
+  failure = Object.assign(new Error('synthetic private data'), { code: 10 });
+  await assert.rejects(call(request), (error) => error.code === 'aborted' && !catalogSaveNeedsVerification(error));
+  assert.equal(logs.every((entry) => entry.action === 'save' && entry.operation === 'categories'
+    && entry.stage === 'save' && entry.durationMs >= 0), true);
+  assert.equal(JSON.stringify(logs).includes('synthetic private data'), false);
+});
 
 test('catalog callable boundary and real Auth/Firestore transactions', { skip: !mode || !authHost }, async (t) => {
   assert.match(mode, loopback);
@@ -50,11 +93,12 @@ test('catalog callable boundary and real Auth/Firestore transactions', { skip: !
     const token = await user.getIdToken();
     return { uid: user.uid, token, claims: await auth.verifyIdToken(token) };
   }
-  const [editor, ordinary, anon] = await Promise.all([
+  const [editor, ordinary, anon, superadmin] = await Promise.all([
     // Each client app name is allocated synchronously before the first await.
     signIn({ role: 'admin' }),
     signIn(null),
     signIn({ role: 'superadmin' }, true),
+    signIn({ role: 'superadmin' }),
   ]);
 
   const body = { title: 'Synthetic approved catalog row', text: 'Synthetic original' };
@@ -88,7 +132,7 @@ test('catalog callable boundary and real Auth/Firestore transactions', { skip: !
     const reply = await response.json();
     if (response.ok) return reply.result;
     const code = reply.error.status.toLowerCase().replaceAll('_', '-');
-    throw Object.assign(new Error(reply.error.message), { code, status: response.status });
+    throw Object.assign(new Error(reply.error.message), { code, status: response.status, details: reply.error.details });
   }
   const edits = [{ kind: 'prayers', action: 'update', id: 'fixture', patch: { text: 'Synthetic edited' } }];
   const previewRequest = { action: 'preview', edits };
@@ -161,6 +205,79 @@ test('catalog callable boundary and real Auth/Firestore transactions', { skip: !
     planDigest: stalePreview.planDigest }), { code: 'aborted', message: 'draft-conflict' });
   assert.equal((await db.doc('protectedPrayers/d_s8-stale').get()).exists, false);
   assert.equal((await staleRef.collection('audit').get()).size, 0);
+
+  async function commit(change, actor = editor) {
+    const review = await invoke(actor, { action: 'preview', ...change });
+    assert.equal(review.committedVersion, null);
+    assert.match(review.planDigest, /^[a-f0-9]{64}$/);
+    assert.match(review.afterDigest, /^[a-f0-9]{64}$/);
+    const saved = await invoke(actor, { action: 'save', ...change, expectedVersion: review.version, planDigest: review.planDigest });
+    assert.equal(saved.planDigest, review.planDigest);
+    assert.equal(saved.afterDigest, review.afterDigest);
+    assert.equal(saved.committedVersion, review.version + Number(Boolean(change.draft || review.writes)));
+    const verified = await invoke(actor, {
+      action: 'verify', expectedVersion: saved.committedVersion, afterDigest: review.afterDigest,
+      ...(change.draft && { draft: { id: change.draft.id, expectedVersion: change.draft.expectedVersion }, planDigest: review.planDigest }),
+    });
+    assert.equal(verified.version, saved.committedVersion);
+    assert.equal(verified.parity, 'verified');
+    return saved;
+  }
+  const edit = (kind, id, action, patch) => ({ kind, id, action, ...(patch && { patch }) });
+  const apply = (...edits) => commit({ edits });
+  await db.doc('accessSetsV2/priest').set({ status: 'active' });
+  for (const scope of ['public', 'priest', 'marian']) {
+    const accessSets = scope === 'public' ? [] : [scope];
+    const root = 'p0-root-' + scope;
+    const child = 'p0-child-' + scope;
+    const spare = 'p0-spare-' + scope;
+    const id = 'p0-prayer-' + scope;
+    const name = 'Test tag ' + scope;
+    const renamed = name + ' renamed';
+    const category = db.doc((scope === 'public' ? 'prayerCategories/' : 'protectedCategories/') + child);
+    const prayer = db.doc((scope === 'public' ? 'prayers/' : 'protectedPrayers/') + id);
+    const { impact: { id: tagId } } = await commit({ tagChange: { type: 'create', name } }, superadmin);
+    await apply(edit('categories', root, 'create', { name: root, accessSets }), edit('categories', spare, 'create', { name: spare, accessSets }),
+      edit('categories', child, 'create', { name: child, parentId: root, tags: [name] }));
+    await assert.rejects(invoke(editor, { action: 'preview', edits: [edit('categories', root, 'delete')] }),
+      { code: 'failed-precondition', message: 'category-has-children' });
+    const { impact } = await invoke(editor, { action: 'preview', tagChange: { type: 'delete', id: tagId } });
+    assert.equal(impact.blocked, true);
+    await apply(edit('prayers', id, 'create', { title: id, text: 'Synthetic text for ' + scope, accessSets }));
+    await apply(edit('categories', child, 'update', { name: child + ' renamed', prayerIds: [id] }));
+    assert.deepEqual((await category.get()).data().prayerIds, [id]);
+    await apply(edit('categories', child, 'update', { prayerIds: [], tags: [], parentId: spare }));
+    assert.deepEqual((await category.get()).data().prayerIds, []);
+    assert.equal((await category.get()).data().parentId, spare);
+    await apply(edit('categories', child, 'update', { tags: [name] }),
+      edit('prayers', id, 'update', { text: 'Edited ' + scope, tags: [name], categoryIds: [child] }));
+    await commit({ tagChange: { type: 'rename', id: tagId, name: renamed } });
+    for (const visibleInFilters of [false, true]) {
+      await commit({ tagChange: { type: 'visibility', id: tagId, visibleInFilters } });
+      assert.equal((await prayer.get()).data().prayerTagRefs[0].visibleInFilters, visibleInFilters);
+      assert.deepEqual((await prayer.get()).data().categoryIds, [child]);
+      assert.deepEqual((await category.get()).data().tags, [renamed]);
+    }
+    if (scope !== 'public') {
+      assert.equal((await db.doc('prayers/' + id).get()).exists, false);
+      assert.equal((await db.doc('accessSetsV2/' + scope + '/prayers/' + id).get()).exists, true);
+    }
+    assert.equal((await db.doc('priestProtectedPrayers/' + id).get()).exists, scope === 'priest');
+    const draftId = 'p0-draft-' + scope;
+    const storedDraft = db.doc('prayerDrafts/' + draftId);
+    await storedDraft.set({ title: draftId, text: 'Synthetic draft ' + scope, tags: [renamed],
+      source: 'Synthetic source', textFormat: 'mybrev-markdown', status: 'draft', version: 1 });
+    await storedDraft.update({ text: 'Synthetic updated draft ' + scope, version: 2 });
+    const published = await commit({ draft: { id: draftId, expectedVersion: 2, accessSets } });
+    assert.equal((await storedDraft.get()).data().status, 'published');
+    assert.equal((await db.doc('prayers/' + published.id).get()).exists, scope === 'public');
+    assert.equal((await db.doc('priestProtectedPrayers/' + published.id).get()).exists, scope === 'priest');
+    await apply(edit('prayers', id, 'delete'), edit('prayers', published.id, 'delete'),
+      edit('categories', child, 'delete'), edit('categories', root, 'delete'), edit('categories', spare, 'delete'));
+    assert.equal((await prayer.get()).exists, false);
+    assert.equal((await category.get()).exists, false);
+    assert.equal((await commit({ tagChange: { type: 'delete', id: tagId } })).impact.blocked, false);
+  }
 
   await auth.updateUser(editor.uid, { disabled: true });
   await assert.rejects(invoke(editor, previewRequest), { code: 'unauthenticated', message: 'editor-session-invalid' });

@@ -394,8 +394,8 @@ async function confirmDelete() {
     await deletePrayer(prayerToDelete.value.id);
     notifySuccess('Малітва выдалена');
     closeDeleteDialog();
-  } catch {
-    notifyError('Памылка пры выдаленні малітвы');
+  } catch (error) {
+    notifyError(error?.catalogMessage || 'Памылка пры выдаленні малітвы');
   } finally {
     isDeleting.value = false;
   }

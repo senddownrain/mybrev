@@ -37,6 +37,10 @@ test('legacy tag transaction serializes concurrent writers, verifies and restore
   assert.equal((await db.doc('prayers/b').get()).exists, false);
   assert.deepEqual((await db.doc('prayers/a').get()).data().tags, (await db.doc('priestProtectedPrayers/b').get()).data().tags);
 
+  const registry = db.doc('priestContentControl/prayerTags');
+  assert.equal((await registry.get()).data().schemaVersion, 1n);
+  assert.equal((await preview({ type: 'create', name: 'Часовы тэг' })).version, 2);
+
   const rollback = await writer.restoreTag(actor, 2);
   await writer.restoreTag(actor, 2, { apply: true, planDigest: rollback.planDigest });
   assert.deepEqual((await db.doc('prayers/a').get()).data(), base);

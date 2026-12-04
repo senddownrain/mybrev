@@ -60,7 +60,9 @@ export function validateCategoryChange(category, categories, prayers) {
 }
 
 export function removeCategoryFromContent(content, id) {
-  if (content.categories.some((c) => c.parentId === id)) throw new Error('Спачатку перанясіце або выдаліце падкатэгорыі.');
+  if (content.categories.some((c) => c.parentId === id)) {
+    throw Object.assign(new Error('Спачатку перанясіце або выдаліце падкатэгорыі.'), { code: 'category-has-children' });
+  }
   content.categories = content.categories.filter((c) => c.id !== id);
   content.prayers = content.prayers.map((p) => {
     if (p.categoryId !== id && !(p.categoryIds || []).includes(id)) return p;

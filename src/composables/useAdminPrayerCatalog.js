@@ -105,8 +105,12 @@ export function useAdminPrayerCatalog() {
   }
 
   async function deletePrayer(id) {
+    const owner = session.value;
     await prayerService.deletePrayer(id);
-    await reload();
+    if (owner !== session.value) return;
+    if (await reload()) return;
+    const message = 'Малітва выдалена. Не ўдалося абнавіць спіс. Перазагрузіце старонку.';
+    throw Object.assign(new Error(message, { cause: error.value }), { catalogMessage: message });
   }
 
   const tags = computed(() => buildPrayerTagStats(content.value?.prayers, content.value?.categories, content.value?.tagRegistry));
