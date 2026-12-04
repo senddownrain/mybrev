@@ -391,6 +391,16 @@ function prayerNameSlots(text) {
     }).map(({ index }) => ({ start: index, end: index + 2, role: 'prayer-name-slot' }));
 }
 
+const blessingCrossToken = /✠/gu;
+
+function prayerBlessingCrosses(text) {
+  return [...text.matchAll(blessingCrossToken)].filter(({ index }) => {
+    const before = text.slice(0, index);
+    return /(?:^|[\s\p{P}])благасла[ўв][а-яіўё]*[\s,;:]*$/iu.test(before)
+      || /айца і сына[\s,]*$/iu.test(before) && /^\s+і духа святога(?=[\s\p{P}]|$)/iu.test(text.slice(index + 1));
+  }).map(({ index }) => ({ start: index, end: index + 1, role: 'prayer-blessing-cross' }));
+}
+
 // Visible runs exclude code, links and syntax markers. Keep the boundaries
 // of emphasis so the role can be applied without rewriting author formatting.
 function prayerLineRuns(children) {
@@ -428,15 +438,17 @@ export function prayerTextRoleRanges(value = '', speakers = prayerSpeakerRanges(
       const speaker = speakersByLine.get(row);
       const role = prayerLineRole(speaker ? text.trimStart().slice(speaker.label.length) : text);
       const raw = lines[row];
-      const rawSlots = [...raw.matchAll(nameSlotToken)];
-      const visibleSlots = [...text.matchAll(nameSlotToken)];
-      if (rawSlots.length === visibleSlots.length && rawSlots.length) {
-        const confirmed = new Set(prayerNameSlots(text).map(slot => slot.start));
-        for (const [index, slot] of visibleSlots.entries()) {
-          if (confirmed.has(slot.index)) {
-            const from = offsets[row] + rawSlots[index].index;
-            result.push({ from, to: from + 2, role: 'prayer-name-slot' });
-          }
+      for (const [pattern, roles] of [[nameSlotToken, prayerNameSlots(text)], [blessingCrossToken, prayerBlessingCrosses(text)]]) {
+        if (!roles.length) continue;
+        const rawMarks = [...raw.matchAll(pattern)];
+        const visibleMarks = [...text.matchAll(pattern)];
+        if (rawMarks.length !== visibleMarks.length) continue;
+        const byStart = new Map(roles.map(mark => [mark.start, mark]));
+        for (const [index, visible] of visibleMarks.entries()) {
+          const mark = byStart.get(visible.index);
+          if (!mark) continue;
+          const from = offsets[row] + rawMarks[index].index;
+          result.push({ from, to: from + mark.end - mark.start, role: mark.role });
         }
       }
       if (!role) continue;
@@ -477,12 +489,13 @@ function markPrayerTextRoles(token, before, after, verse, hasSpeaker) {
   let hasRole = false;
   for (const { text, runs } of lines) {
     const role = prayerLineRole(text);
-    const ranges = prayerNameSlots(text);
+    const ranges = [...prayerNameSlots(text), ...prayerBlessingCrosses(text)];
     if (role) {
       hasRole = true;
       const start = text.indexOf(role.label);
-      ranges.unshift({ start, end: start + role.label.length, role: role.role });
+      ranges.push({ start, end: start + role.label.length, role: role.role });
     }
+    ranges.sort((left, right) => left.start - right.start);
     for (const { token: child, from } of runs) {
       const value = child.content;
       const pieces = [];

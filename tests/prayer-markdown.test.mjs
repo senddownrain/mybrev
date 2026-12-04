@@ -191,3 +191,20 @@ test('joined Way of the Cross turns and bold station headings keep semantic boun
   assert.match(html, /class="prayer-speaker" data-role="all">Усе:<\/span> <em>Бо праз Крыж/);
   assert.match(html, /<h2><strong>Стацыя I\. Езус асуджаны на смерць/);
 });
+
+test('blessing crosses preserve their glyph and are shared by editor and preview', () => {
+  const source = 'Ойча, спашлі сваё благаслаўленне, *✠* каб ён вызнаваў веру.\n\n'
+    + 'Благаславі ✠ гэтыя аплаткі.\n\nУ імя Айца і Сына, ✠ і Духа Святога.\n\n'
+    + 'Просім за слугу Твайго N. (імя). Благаславі ✠ яго.\n\n'
+    + '✠ Чытанне святога Евангелля. Сімвалы ✠ ✝ † +. `Благаславі ✠ гэтыя` і [благаславі ✠](/prayers).';
+  const html = renderPrayerMarkdown(source, PRAYER_TEXT_FORMAT);
+  assert.equal((html.match(/<span class="prayer-blessing-cross">✠<\/span>/gu) || []).length, 4);
+  assert.match(html, /<em><span class="prayer-blessing-cross">✠<\/span><\/em>/u);
+  assert.doesNotMatch(html, /<br\b/iu);
+  assert.match(html, /Сімвалы ✠ ✝ † \+/u);
+  assert.match(html, /<code>Благаславі ✠ гэтыя<\/code>/u);
+  const ranges = prayerTextRoleRanges(source).filter(({role}) => role === 'prayer-blessing-cross');
+  assert.equal(ranges.length, 4);
+  assert.deepEqual(ranges.map(({from,to}) => source.slice(from,to)), ['✠','✠','✠','✠']);
+  assert.match(html, /<span class="prayer-name-slot">N\.<\/span>/u);
+});
