@@ -170,8 +170,9 @@ const auditLabel = (entry) => {
   const names = { create: 'Створана', edit: 'Праўка', publish: 'Апублікавана', 'status:draft': 'Чарнавік', 'status:needs_review': 'Раней: праверка', 'status:ready_for_publication': 'Раней: гатова', 'status:archived': 'Раней: архіў' };
   return `${date} · ${names[entry.action] || entry.action}`;
 };
-const describeError = (error) => (error?.name === 'DraftError' ? error.message
-  : error?.code === 'permission-denied' ? 'Не хапае правоў адміністратара або змесціва змянілася. Абнавіце старонку.' : (error?.message || 'Не ўдалося выканаць аперацыю.'));
+const describeError = (error) => error?.catalogMessage || (error?.code === 'permission-denied'
+  ? 'Не хапае правоў адміністратара. Праверце ўліковы запіс.'
+  : error?.message || 'Не ўдалося выканаць аперацыю.');
 
 async function load() {
   loading.value = true; loadError.value = '';

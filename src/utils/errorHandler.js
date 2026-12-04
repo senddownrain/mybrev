@@ -8,7 +8,7 @@ export function handleFirestoreError(error, context = '') {
   
   const { notifyError } = useNotifier();
   
-  const message = firestoreErrorMessage(error);
+  const message = error?.catalogMessage || firestoreErrorMessage(error);
   
   notifyError(message);
   return message;

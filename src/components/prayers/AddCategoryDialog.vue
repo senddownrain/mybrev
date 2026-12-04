@@ -206,7 +206,7 @@ function onAddCategory() {
     // Также эмитим событие для совместимости
     emit('category-added');
   } catch (error) {
-    notifyError(error.message || 'Памылка пры дадаванні катэгорыі');
+    notifyError(error.catalogMessage || error.message || 'Памылка пры дадаванні катэгорыі');
   }
 }
 

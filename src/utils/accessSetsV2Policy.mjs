@@ -18,9 +18,14 @@ export function validAccessSetList(sets) {
     && new Set(sets).size === sets.length;
 }
 
-export function catalogError(code) {
-  return Object.assign(new Error(code), { code });
+export class CatalogError extends Error {
+  constructor(code) {
+    super(code);
+    this.code = code;
+  }
 }
+
+export const catalogError = (code) => new CatalogError(code);
 
 const fail = (code) => { throw catalogError(code); };
 const intersect = (left, right) => {

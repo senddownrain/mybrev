@@ -1,6 +1,7 @@
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { firebaseApp } from '@/plugins/firebase';
 import { ADMIN_TAG_SAVE_DEADLINE, withAdminCatalogDeadline } from '@/utils/adminCatalogDeadline.mjs';
+import { canonicalCatalogErrorMessage } from '@/utils/canonicalCatalogErrors.mjs';
 import { createCanonicalPrayerSaveApi } from './prayerStorageService';
 
 export function connectCanonicalPrayerSaveApi(region = 'europe-west1', { tagOperation = false } = {}) {
@@ -13,6 +14,10 @@ export function connectCanonicalPrayerSaveApi(region = 'europe-west1', { tagOper
     const saving = request.action === 'save';
     const invoke = async () => (await (saving ? write : read)(request)).data;
     // The SDK starts its timer after acquiring Auth and App Check tokens.
-    return tagOperation ? withAdminCatalogDeadline(invoke, saving ? ADMIN_TAG_SAVE_DEADLINE : 45_000) : invoke();
+    try {
+      return await (tagOperation ? withAdminCatalogDeadline(invoke, saving ? ADMIN_TAG_SAVE_DEADLINE : 45_000) : invoke());
+    } catch (error) {
+      throw Object.assign(error, { catalogMessage: canonicalCatalogErrorMessage(error) });
+    }
   });
 }

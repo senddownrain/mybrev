@@ -6,6 +6,7 @@ import { createPrayerContentWriter } from '@/utils/prayerContentWriter.mjs';
 import { requestContentRefresh } from '@/utils/publicContentCache';
 import { quotaSafeTransaction } from '@/utils/retry';
 import { withFirestoreQuota } from '@/utils/firestoreErrors.mjs';
+import { catalogSaveNeedsVerification, unconfirmedCatalogSaveMessage } from '@/utils/canonicalCatalogErrors.mjs';
 
 import { normalizePrayerSource, normalizePrayerSourceFields } from '@/utils/prayerSource.mjs';
 import { prayerAccessPolicy } from '@/utils/priestPolicy.mjs';
@@ -86,20 +87,23 @@ export async function verifyPrayerTagChange(preview) {
 export async function savePrayerTagChange(change, preview) {
   const api = await tagApi();
   const version = preview.version + Number(Boolean(preview.writes));
+  let saveError;
   try {
     const receipt = await withFirestoreQuota(() => api.saveTag(change, preview));
     // The Callable returns this receipt only after the transaction commits.
     if (receipt?.committedVersion === version && receipt?.planDigest === preview.planDigest
       && receipt?.afterDigest === preview.afterDigest) return confirmTagCommit(version);
   } catch (error) {
-    const code = error?.code?.replace(/^functions\//, '');
-    if (!['unavailable', 'deadline-exceeded', 'unknown', 'internal', 'cancelled'].includes(code)) throw error;
+    if (!catalogSaveNeedsVerification(error)) throw error;
+    saveError = error;
   }
 
   try {
     return await verifyPrayerTagChange(preview);
   } catch (cause) {
-    throw new Error('tag-save-unconfirmed', { cause });
+    throw Object.assign(new Error('tag-save-unconfirmed', { cause }), {
+      catalogMessage: unconfirmedCatalogSaveMessage(saveError ?? cause),
+    });
   }
 }
 
@@ -110,15 +114,25 @@ export async function commitCanonicalCatalog({ edits, draft }) {
   if (!globalThis.confirm('Пацвердзіць змены каталога? Запісаў: ' + (preview.writes + preview.extraWrites))) {
     throw new Error('Захаванне скасавана.');
   }
+  const version = preview.version + Number(Boolean(draft || preview.writes));
   let receipt;
+  let saveError;
   try {
     receipt = await withFirestoreQuota(() => draft ? api.saveDraft(draft, preview) : api.save(edits, preview));
   } catch (error) {
-    if (!['functions/unavailable', 'functions/deadline-exceeded', 'functions/unknown', 'functions/internal'].includes(error?.code)) throw error;
+    if (!catalogSaveNeedsVerification(error)) throw error;
+    saveError = error;
+  }
+  if (receipt?.committedVersion !== version || receipt?.planDigest !== preview.planDigest
+    || receipt?.afterDigest !== preview.afterDigest || (draft && receipt.id !== preview.id)) {
     try {
-      receipt = await (draft ? api.verifyDraft(draft, preview) : api.verify(preview));
-    } catch {
-      throw new Error('Вынік захавання не пацверджаны. Абнавіце запіс перад паўторнай спробай.');
+      receipt = await withFirestoreQuota(() => draft ? api.verifyDraft(draft, preview) : api.verify(preview));
+      if (receipt?.version !== version || receipt.parity !== 'verified' || (draft && receipt.id !== preview.id)) {
+        throw new Error('catalog-verification-mismatch');
+      }
+    } catch (cause) {
+      const message = unconfirmedCatalogSaveMessage(saveError ?? cause);
+      throw Object.assign(new Error(message, { cause }), { catalogMessage: message });
     }
   }
   requestContentRefresh();
@@ -197,8 +211,14 @@ export async function saveStoredPrayer(id, data, create = false) {
       patch.accessSets = accessSets ?? (priestOnly ? ['priest'] : []);
     }
     await commitCanonicalCatalog({ edits: [{ kind: 'prayers', id: key, action: create ? 'create' : 'update', patch }] });
-    const prayer = await readStoredPrayerForEditor(key);
-    if (!prayer) throw new Error('Захаванне пацверджана, але паўторнае чытанне недаступнае.');
+    let prayer;
+    try {
+      prayer = await readStoredPrayerForEditor(key);
+      if (!prayer) throw new Error('catalog-reload-missing-prayer');
+    } catch (cause) {
+      const message = 'Захаванне пацверджана, але не ўдалося перачытаць малітву. Абнавіце старонку.';
+      throw Object.assign(new Error(message, { cause }), { catalogMessage: message });
+    }
     return { id: key, prayer };
   }
   if (data.accessSets !== undefined) throw new Error('Кананічны каталог недаступны. Абнавіце форму.');

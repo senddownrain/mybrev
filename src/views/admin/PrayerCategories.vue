@@ -533,7 +533,7 @@ function normalizedDraft() {
 }
 
 function errorMessage(error, fallback) {
-  return error?.message || fallback;
+  return error?.catalogMessage || error?.message || fallback;
 }
 
 function openCreateDialog(parentId = null) {
@@ -581,10 +581,11 @@ async function saveCategory() {
   try {
     if (editingId.value) await updatePrayerCategory(editingId.value, category);
     else await createPrayerCategory(category);
-    notifySuccess('Катэгорыя захавана');
     closeCategoryDialog();
-    await reload();
+    if (await reload()) notifySuccess('Катэгорыя захавана');
+    else notifyError(reloadNotice);
   } catch (error) {
+    if (clearOnAccessError(error, owner)) return;
     notifyError(errorMessage(error, 'Не ўдалося захаваць катэгорыю'));
   } finally {
     savingDialog.value = false;
@@ -593,13 +594,15 @@ async function saveCategory() {
 
 async function removeCategory() {
   if (!categoryToDelete.value || catalogWriteBlocked.value) return;
+  const owner = session.value;
   deletingCategory.value = true;
   try {
     await deletePrayerCategory(categoryToDelete.value.id);
-    await reload();
     categoryToDelete.value = null;
-    notifySuccess('Катэгорыя выдалена');
+    if (await reload()) notifySuccess('Катэгорыя выдалена');
+    else notifyError(reloadNotice);
   } catch (error) {
+    if (clearOnAccessError(error, owner)) return;
     notifyError(errorMessage(error, 'Не ўдалося выдаліць катэгорыю'));
   } finally {
     deletingCategory.value = false;
@@ -608,12 +611,14 @@ async function removeCategory() {
 
 async function restoreDefaults() {
   if (catalogWriteBlocked.value) return;
+  const owner = session.value;
   restoringDefaults.value = true;
   try {
     const restored = await restoreDefaultPrayerCategories();
-    await reload();
-    notifySuccess(restored ? `Адноўлена катэгорый: ${restored}` : 'Усе базавыя катэгорыі ўжо ёсць');
+    if (await reload()) notifySuccess(restored ? `Адноўлена катэгорый: ${restored}` : 'Усе базавыя катэгорыі ўжо ёсць');
+    else notifyError(restored ? reloadNotice : 'Не ўдалося абнавіць спіс катэгорый.');
   } catch (error) {
+    if (clearOnAccessError(error, owner)) return;
     notifyError(errorMessage(error, 'Не ўдалося аднавіць базавыя катэгорыі'));
   } finally {
     restoringDefaults.value = false;
@@ -650,7 +655,7 @@ function tagErrorMessage(error) {
     case 'prayer-tag-access-change': return 'Змена закранае доступ да малітваў. Спачатку змяніце залежныя катэгорыі.';
     case 'prayer-tag-staged-catalog': return 'Ідзе пераход каталога. Паспрабуйце пасля яго завяршэння.';
     case 'content-transaction-too-large': return 'Занадта шмат звязаных запісаў для адной аперацыі.';
-    default: return firestoreErrorMessage({
+    default: return error?.catalogMessage || firestoreErrorMessage({
       code: firestoreErrorCode(error).replace(/^functions\//, ''), message: error?.message,
     });
   }
@@ -707,8 +712,9 @@ async function recoverTagChange() {
 async function handleTagFailure(error, owner, preview, startedAt, visibility) {
   if (owner !== session.value || clearOnAccessError(error, owner)) return;
   if (error?.message === 'tag-save-unconfirmed') {
-    tagRecovery.value = { preview, visibility, retryAfter: startedAt + ADMIN_TAG_SAVE_DEADLINE, message: unconfirmedNotice };
-    notifyError(unconfirmedNotice);
+    const message = error.catalogMessage || unconfirmedNotice;
+    tagRecovery.value = { preview, visibility, retryAfter: startedAt + ADMIN_TAG_SAVE_DEADLINE, message };
+    notifyError(message);
   } else {
     if (error?.message === 'content-snapshot-drift') await refreshTags(owner);
     if (owner === session.value) notifyError(tagErrorMessage(error));
