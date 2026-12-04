@@ -26,6 +26,17 @@ function linesOf(node) {
 const scripturalCitation = /^\(?\s*(?:(?:[1-3]\s*)?[\p{L}.]{1,12}(?:\s+[\p{L}.]{1,12})?\s+)?\d+\s*[,.:](?:\d+[\p{L}]?|[\s,;.:–—()-])+\)?$/u;
 const bibliography = /^\s*\([^)]*(?:auctore|[12]\d{3}|\b(?:PL|PG|CCL|CCSL|SC)\s*\d)/iu;
 
+function isItalicOpening(node) {
+  if (node.nodeType === 3) return !node.textContent.trim();
+  if (['em', 'i'].includes(node.rawTagName) || /font-style:\s*italic/i.test(node.getAttribute('style') || '')) return true;
+  return node.childNodes.every(isItalicOpening);
+}
+
+function markOfficeRole(node, role) {
+  node.removeAttribute('data-liturgical-subheading');
+  node.setAttribute(role, '');
+}
+
 function markLectionOpening(root, title) {
   const opening = root.querySelectorAll('p').slice(0, 5);
   let reference = '';
@@ -47,10 +58,10 @@ function markLectionOpening(root, title) {
       paragraph.replaceWith(`${readingSource ? `<p data-office-source>${readingSource}</p>` : ''}<p data-office-bibliography>${escape(textOf(entry))}</p>`);
       continue;
     }
-    if (index && paragraph.querySelector('em,i')?.text.trim() === paragraph.text.trim()) {
-      paragraph.setAttribute('data-office-theme', '');
+    if (index && paragraph.text.trim() && isItalicOpening(paragraph)) {
+      markOfficeRole(paragraph, 'data-office-theme');
       const previous = opening[index - 1];
-      if (previous.parentNode && previous.text.length < 160 && !bibliography.test(previous.text)) previous.setAttribute('data-office-source', '');
+      if (previous.parentNode && previous.text.length < 160 && !bibliography.test(previous.text)) markOfficeRole(previous, 'data-office-source');
       break;
     }
   }

@@ -51,3 +51,18 @@ test('Psalm 30 relative continuation stays in one strophe', () => {
   assert.equal((html.match(/data-psalm-strophe/g) ?? []).length, 1);
   assert.match(html, /тых,\s+<em>хто сыходзіць у магілу/);
 });
+
+test('two italic lines identify the first reading source and left-aligned theme', () => {
+  const result = parse(format(
+    '<p>ПЕРШАЕ ЧЫТАННЕ<br>Кніга прарока Ісаі&nbsp;<span style="color: red">16, 1-5; 17, 4-8</span></p>'
+    + '<p data-liturgical-subheading style="text-align: center"><em><span>Сіён – прытулак для маабітаў.</span></em>'
+    + '<br><em><span>Навяртанне Эфраіма</span></em></p><p>Звычайны тэкст.</p>',
+    { sectionTitle: 'Першае чытанне' },
+  ));
+  assert.equal(result.querySelector('[data-office-source]').text.trim(), 'Кніга прарока Ісаі');
+  assert.equal(result.querySelector('[data-office-reference]').text, '16, 1-5; 17, 4-8');
+  const theme = result.querySelector('[data-office-theme]');
+  assert.equal(theme.hasAttribute('data-liturgical-subheading'), false);
+  assert.equal(theme.querySelectorAll('em').length, 2);
+  assert.ok(theme.querySelector('br'));
+});

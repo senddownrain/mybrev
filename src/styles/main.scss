@@ -1028,7 +1028,7 @@ $base-content-font-size: 1rem; // 16px по умолчанию
   }
 }
 
-// Reader prose is opted in by semantic block and measured column width.
+// Reader prose is opted in by semantic block and measured word spacing.
 :is(.prayer-text, .prayer-document, .section-text, .compendium-answer, .bible-reader, .prayer-content-area .ora .ora-text) [data-reader-prose],
 .document-prose[data-reader-prose] {
   text-align: start !important;
@@ -1169,7 +1169,7 @@ html[data-liturgical-emphasis="off"] .parsed-reading .alleluia-acclamation__labe
 .liturgical-hour-column .ora .ora-text p[data-office-responsory-heading] { margin-bottom: calc(12px * var(--reader-gap-scale)) !important; }
 .liturgical-hour-column .ora .ora-text p[data-office-after-reading] { margin-top: calc(24px * var(--reader-gap-scale)) !important; }
 .liturgical-hour-column .office-lection .ora .ora-text p[data-liturgical-heading] { font-size: calc(1.125rem * var(--font-size-multiplier, 1)) !important; }
-.liturgical-hour-column .ora .ora-text p[data-office-source] { font-weight: 700; margin-bottom: 5px; }
+.liturgical-hour-column .ora .ora-text p[data-office-source] { color: var(--reader-ink); font-size: inherit; font-weight: 700; margin-bottom: 5px; }
 .liturgical-hour-column .ora .ora-text p[data-office-bibliography] {
   color: var(--reader-muted); font-size: .84em; line-height: 1.42; margin-bottom: 0;
 }

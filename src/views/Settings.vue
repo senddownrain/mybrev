@@ -57,7 +57,7 @@
         <button type="button" class="section-heading text-group-toggle" :aria-expanded="settings.textSettingsExpanded"
           aria-controls="text-settings-content" @click="settings.textSettingsExpanded = !settings.textSettingsExpanded">
           <span class="section-icon"><PhTextAa :size="22" /></span>
-          <span class="text-group-copy"><span id="text-title">Тэкст</span><span>Шрыфт, памер і выраўноўванне</span></span>
+          <span class="text-group-copy"><span id="text-title">Тэкст</span><span>Шрыфт і памер тэксту</span></span>
           <PhCaretDown :size="20" class="text-group-chevron" :class="{ 'is-expanded': settings.textSettingsExpanded }" aria-hidden="true" />
         </button>
       </h2>

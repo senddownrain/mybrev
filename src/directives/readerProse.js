@@ -8,58 +8,27 @@ const EXCLUDED = 'h1,h2,h3,h4,h5,h6,aside,blockquote,ul,ol,li,table,pre,figure,n
   + '[data-liturgical-reference],[data-office-source],[data-office-bibliography],[data-office-theme],[data-office-response],[data-psalm-strophe],[data-reader-structure]';
 const STRUCTURED = 'br,.prayer-speaker,.mass-speaker,[data-office-speaker],.passion__role,.prayer-section-heading,a';
 
-const sample = 'Умілаваныя, цяпер мы дзеці Божыя, але яшчэ не выявілася, чым будзем.';
-const minimumChars = 28;
 const observations = new WeakMap();
 
-function hasLooseLines(paragraph, width, fontSize) {
-  const doc = paragraph.ownerDocument;
-  const text = doc.createTreeWalker(paragraph, window.NodeFilter.SHOW_TEXT);
-  const range = doc.createRange();
-  const lines = [];
-  let words = 0;
-  let truncated = false;
-  scan: for (let node = text.nextNode(); node; node = text.nextNode()) {
-    for (const word of node.data.matchAll(/\S+/gu)) {
-      if (++words > 140) { truncated = true; break scan; }
-      range.setStart(node, word.index);
-      range.setEnd(node, word.index + word[0].length);
-      for (const rect of range.getClientRects()) {
-        if (!rect.width) continue;
-        const center = (rect.top + rect.bottom) / 2;
-        let line = lines.at(-1);
-        if (!line || Math.abs(center - line.center) > fontSize * .45) {
-          line = { center, left: rect.left, right: rect.right, parts: 0 };
-          lines.push(line);
-        }
-        line.right = Math.max(line.right, rect.right);
-        line.parts += 1;
-      }
+// Measure native justification. One em is already a conspicuously wide
+// word space in reader body fonts. The CSS leaves the final line unstretched.
+function hasLooseWordSpacing(paragraph) {
+  const view = paragraph.ownerDocument?.defaultView;
+  if (!view || !paragraph.getBoundingClientRect().width) return false;
+  const fontSize = Number.parseFloat(view.getComputedStyle(paragraph).fontSize);
+  const text = paragraph.ownerDocument.createTreeWalker(paragraph, view.NodeFilter.SHOW_TEXT);
+  const range = paragraph.ownerDocument.createRange();
+  for (let node = text.nextNode(); node; node = text.nextNode()) {
+    for (const space of node.data.matchAll(/[ \t\n\r]+/gu)) {
+      range.setStart(node, space.index);
+      range.setEnd(node, space.index + space[0].length);
+      if ([...range.getClientRects()].some(rect => rect.width > fontSize)) return true;
     }
   }
-  // The final line never justifies, including the possibly incomplete end
-  // of a bounded sample. A short paragraph can still have one loose line.
-  const justifiedLines = lines.slice(0, -1);
-  if (!justifiedLines.length) return truncated;
-  const growth = justifiedLines.map(({ left, right, parts }) =>
-    parts < 2 ? Number.POSITIVE_INFINITY : (width - (right - left)) / (parts - 1) / fontSize);
-  return growth.some(value => value > .65)
-    || growth.filter(value => value > .4).length / growth.length >= .25;
-}
-
-function adaptiveAlignment(paragraph, canvas) {
-  if (!canvas) return '';
-  const box = paragraph.getBoundingClientRect();
-  const style = getComputedStyle(paragraph);
-  const language = paragraph.closest('[lang]')?.lang || 'be';
-  if (!box.width || !/^(?:be|ru)(?:-|$)/i.test(language)) return '';
-  canvas.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-  if (box.width < canvas.measureText(sample).width / sample.length * minimumChars) return '';
-  return hasLooseLines(paragraph, box.width, Number.parseFloat(style.fontSize)) ? '' : 'justify';
+  return false;
 }
 
 export function markReaderProse(root) {
-  const canvas = root.ownerDocument?.createElement('canvas').getContext('2d');
   const eligible = [...root.querySelectorAll('[data-reader-verse]')];
   root.querySelectorAll('p').forEach(paragraph => {
     paragraph.removeAttribute('data-reader-prose');
@@ -71,10 +40,9 @@ export function markReaderProse(root) {
       || /^(?:\d+\s*)?Ант\.|^[КСНДЛЦVR]\.|^(?:Рэфрэн|ККК)\s/iu.test(paragraph.textContent.trim())) return;
     if (paragraph.textContent.trim().length >= 40) eligible.push(paragraph);
   });
-  // Batch reads after establishing the same native left/hyphenated layout
-  // for every candidate. Running this again yields the same classification.
-  eligible.forEach(p => p.setAttribute('data-reader-prose', ''));
-  const alignment = eligible.map(p => p.textContent.trim().length >= 40 ? adaptiveAlignment(p, canvas) : '');
+  // Batch geometry reads after activating native justification for candidates.
+  eligible.forEach(p => p.setAttribute('data-reader-prose', 'justify'));
+  const alignment = eligible.map(p => hasLooseWordSpacing(p) ? '' : 'justify');
   eligible.forEach((p, index) => p.setAttribute('data-reader-prose', alignment[index]));
 }
 
