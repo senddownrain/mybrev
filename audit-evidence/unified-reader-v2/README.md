@@ -53,3 +53,20 @@
 | Диалог · марийная тема | [PNG](https://raw.githubusercontent.com/senddownrain/mybrev/refs/heads/codex/reader-structure-v2-1/audit-evidence/unified-reader-v2/rc-flutter-marian-dialogue.png) | [PNG](https://raw.githubusercontent.com/senddownrain/mybrev/refs/heads/codex/reader-structure-v2-1/audit-evidence/unified-reader-v2/rc-web-marian-dialogue.png) |
 
 Flutter-кадры в этой галерее сделаны в Chrome. Для выбранных сцен выполнена визуальная проверка этих PNG. Нативный Android smoke выполняется отдельно перед выпуском.
+
+
+## Заключительная проверка RC1
+
+Снимки сделаны на локальных данных при ширине 390. В сравнении браузеров каждая панель имеет ширину 390 CSS px. Оба кадра Flutter получены через Chrome harness. Все движки Web запускались на Linux.
+
+| Сцена | Flutter Chrome harness | Vue Web |
+| --- | --- | --- |
+| Первое чтение · источник и тема | [PNG](https://raw.githubusercontent.com/senddownrain/mybrev/refs/heads/codex/reader-structure-v2-1/audit-evidence/unified-reader-v2/rc1-flutter-lection1.png) | [PNG](https://raw.githubusercontent.com/senddownrain/mybrev/refs/heads/codex/reader-structure-v2-1/audit-evidence/unified-reader-v2/rc1-web-lection1.png) |
+| Последние строки второго чтения и респонсорий · 24 / 12 dp | [PNG](https://raw.githubusercontent.com/senddownrain/mybrev/refs/heads/codex/reader-structure-v2-1/audit-evidence/unified-reader-v2/rc1-flutter-response2.png) | — |
+| Проза Чытанняў дня · Chromium, обычный Aa | — | [PNG](https://raw.githubusercontent.com/senddownrain/mybrev/refs/heads/codex/reader-structure-v2-1/audit-evidence/unified-reader-v2/rc1-web-prose-readings.png) |
+| Біблейская проза · Chromium, обычный Aa | — | [PNG](https://raw.githubusercontent.com/senddownrain/mybrev/refs/heads/codex/reader-structure-v2-1/audit-evidence/unified-reader-v2/rc1-web-prose-bible.png) |
+| Станция и проза · Chromium, Aa 160%, тёмная тема | — | [PNG](https://raw.githubusercontent.com/senddownrain/mybrev/refs/heads/codex/reader-structure-v2-1/audit-evidence/unified-reader-v2/rc1-web-prose-large.png) |
+| Chromium, Firefox и WebKit · Aa 100% и 160% | — | [PNG](https://raw.githubusercontent.com/senddownrain/mybrev/refs/heads/codex/reader-structure-v2-1/audit-evidence/unified-reader-v2/rc1-web-browser-comparison.png) |
+| Настройки · «Шрыфт і памер тэксту» | — | [PNG](https://raw.githubusercontent.com/senddownrain/mybrev/refs/heads/codex/reader-structure-v2-1/audit-evidence/unified-reader-v2/rc1-web-settings.png) |
+
+[Измерения и версии браузеров](../../docs/reader-typography-v2.md#заключительная-проверка-rc1).
