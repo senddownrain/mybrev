@@ -396,8 +396,12 @@ const blessingCrossToken = /✠/gu;
 function prayerBlessingCrosses(text) {
   return [...text.matchAll(blessingCrossToken)].filter(({ index }) => {
     const before = text.slice(0, index);
+    const after = text.slice(index + 1);
     return /(?:^|[\s\p{P}])благасла[ўв][а-яіўё]*[\s,;:]*$/iu.test(before)
-      || /айца і сына[\s,]*$/iu.test(before) && /^\s+і духа святога(?=[\s\p{P}]|$)/iu.test(text.slice(index + 1));
+      || (/(?:айца\s+і\s+сына|айцец,?\s+і\s+сын)[\s,]*$/iu.test(before)
+        && /^\s+і (?:духа святога|дух святы)(?=[\s\p{P}]|$)/iu.test(after))
+      || (/гэты шкаплер\s*$/iu.test(before) && /^\s+у гонар\s/iu.test(after))
+      || (/гэтага малітоўніка\s*$/iu.test(before) && /^\s+будзе ўзносіць\s/iu.test(after));
   }).map(({ index }) => ({ start: index, end: index + 1, role: 'prayer-blessing-cross' }));
 }
 
