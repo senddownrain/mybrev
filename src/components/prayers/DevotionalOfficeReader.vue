@@ -41,7 +41,7 @@
           <div v-else-if="block.kind === 'rubric'" class="liturgical-rubric" v-html="speakerHtml(block)" />
           <hr v-else-if="block.kind === 'separator'" class="devotional-office__separator" />
           <PsalmText v-else-if="block.kind === 'psalmBody'" :html="psalmHtml(block)" />
-          <div v-else class="devotional-office__text" v-html="speakerHtml(block)" />
+          <div v-else class="devotional-office__text prayer-document" v-html="speakerHtml(block)" />
         </template>
       </div>
     </section>
@@ -120,10 +120,12 @@ const psalmHtml = block => formatPsalmHtml(blockHtml(block));
 .devotional-office__meta :deep(p[data-liturgical-subheading]) { margin: 0; text-align: center !important; font-size: .84em; line-height: 1.45; }
 .devotional-office__meta :deep(p[data-liturgical-subheading]:last-child) { margin-bottom: 1.15em; }
 .devotional-office :deep([data-office-speaker]) { color: var(--rubric-color); font-weight: 700; }
-.devotional-office__separator { border: 0; border-top: 1px solid var(--nav-border); margin: 1.2em 0; }
-.devotional-office__text { margin-bottom: .8em; }
+.devotional-office__separator { border: 0; border-top: 1px solid var(--nav-border); margin: var(--reader-divider-inset) 0; }
+.devotional-office__text { margin-bottom: var(--reader-paragraph-gap); }
 .devotional-office__text:last-child { margin-bottom: 0; }
-.devotional-office__text :deep(p) { margin: 0 0 .8em; }
+.devotional-office__text :deep(p) { margin: 0 0 var(--reader-paragraph-gap); }
+.devotional-office__responsory { line-height: var(--reader-body-line); }
+.devotional-office__responsory :deep(p) { margin: 0; text-align: left; }
 .devotional-office__choices { display: flex; flex-wrap: wrap; gap: .4em; padding: .5em 28px; }
 .devotional-office__context { padding: .5em 28px; color: var(--rubric-color); }
 .devotional-office__choices button { min-width: 0; max-width: 100%; border: 1px solid var(--nav-border); border-radius: 999px; padding: .35em .75em; color: var(--reader-ink); background: var(--reader-surface); cursor: pointer; text-align: left; overflow-wrap: anywhere; }

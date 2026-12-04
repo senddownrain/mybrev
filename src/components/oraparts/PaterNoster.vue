@@ -1,5 +1,5 @@
 <template>
-    <div>
+    <div class="ora-pater">
         <v-card class="ora" flat>
             <v-card-text class="ora-text">
                 Ойча наш.

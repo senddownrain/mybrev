@@ -1,10 +1,13 @@
 <template>
   <div ref="root" class="song-text" :class="{ 'song-text--right': showChords && effectiveLayout === 'right' }" :data-chord-layout="showChords ? effectiveLayout : undefined">
-    <div v-for="(line, index) in lines" :key="index" class="song-line">
-      <div class="song-lyrics">{{ line.text || '\u00a0' }}</div>
-      <!-- In the right layout every line keeps its chord cell, so lyric and chord rows stay paired. -->
-      <div v-if="showChords && (line.chord || effectiveLayout === 'right')" class="song-chords">{{ transposeChordLine(line.chord, transpose, notation, accidentals) }}</div>
-    </div>
+    <template v-for="(line, index) in lines" :key="index">
+      <div v-if="!line.text.trim() && !(showChords && line.chord.trim())" class="song-strophe-gap" aria-hidden="true" />
+      <div v-else class="song-line">
+        <div class="song-lyrics">{{ line.text || '\u00a0' }}</div>
+        <!-- In the right layout every line keeps its chord cell, so lyric and chord rows stay paired. -->
+        <div v-if="showChords && (line.chord || effectiveLayout === 'right')" class="song-chords">{{ transposeChordLine(line.chord, transpose, notation, accidentals) }}</div>
+      </div>
+    </template>
   </div>
 </template>
 
@@ -38,7 +41,8 @@ onBeforeUnmount(() => observer?.disconnect());
 </script>
 
 <style scoped>
-.song-text { font-family: var(--reader-font-family); font-size: calc(1.04rem * var(--font-size-multiplier, 1)); line-height: 1.78; }
+.song-text { font-family: var(--reader-font-family); font-size: calc(1.04rem * var(--font-size-multiplier, 1)); line-height: var(--reader-body-line); }
+.song-strophe-gap { min-height: var(--reader-strophe-gap); grid-column: 1 / -1; }
 .song-line { display: flex; flex-direction: column; min-width: 0; }
 .song-lyrics { white-space: pre-wrap; overflow-wrap: anywhere; }
 .song-chords { order: -1; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--devotional-accent); font-family: ui-monospace, monospace; font-size: 0.85em; font-weight: 700; }

@@ -7,6 +7,19 @@
   --bottom-nav-inset: max(8px, var(--app-safe-bottom));
   --bottom-nav-clearance: calc(var(--bottom-nav-height) + 22px + var(--bottom-nav-inset) + 16px);
   --ui-font-family: "Source Sans 3", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --reader-heading-1: 1.59375em;
+  --reader-heading-2: 1.41875em;
+  --reader-heading-3: 1.2375em;
+  --reader-heading-4: 1.1625em;
+  --reader-heading-5: 1.0875em;
+  --reader-heading-6: 1em;
+  --reader-body-line: 1.68;
+  --reader-gap-scale: clamp(.85, var(--font-size-multiplier, 1), 2);
+  --reader-paragraph-gap: calc(8px * var(--reader-gap-scale));
+  --reader-strophe-gap: calc(14px * var(--reader-gap-scale));
+  --reader-antiphon-gap: calc(20px * var(--reader-gap-scale));
+  --reader-psalm-block-gap: calc(32px * var(--reader-gap-scale));
+  --reader-divider-inset: calc(22px * var(--reader-gap-scale));
   --reader-font-family: "Literata", "PT Serif", Georgia, serif;
   --reader-display-font-family: "Cormorant SC", "Old Standard TT", Georgia, serif;
 }
@@ -427,6 +440,7 @@ $base-content-font-size: 1rem; // 16px по умолчанию
 // share a single type scale. Metadata below a title keeps its own smaller size.
 .liturgical-hour-column {
   --office-section-font-size: calc(0.94rem * var(--font-size-multiplier, 1));
+  --office-reference-size: calc(0.875rem * var(--font-size-multiplier, 1));
   --office-section-letter-spacing: 0.055em;
 }
 
@@ -442,10 +456,18 @@ $base-content-font-size: 1rem; // 16px по умолчанию
   font-size: calc(1.075rem * var(--font-size-multiplier, 1));
   font-optical-sizing: auto;
   font-weight: 400;
-  line-height: 1.76;
+  line-height: var(--reader-body-line);
   hanging-punctuation: first last;
   hyphens: auto;
   text-wrap: pretty;
+}
+
+.liturgical-hour-column .ora--hymn .ora-text {
+  line-height: 1.76;
+}
+
+.liturgical-hour-column .ora:not(.ora--hymn) .ora-text p {
+  margin-bottom: var(--reader-paragraph-gap);
 }
 
 .liturgical-hour-column .ora-text p {
@@ -470,7 +492,7 @@ $base-content-font-size: 1rem; // 16px по умолчанию
 .liturgical-hour-column .ora-psalm p[data-liturgical-subheading]:not(
   :has(+ p[data-liturgical-subheading])
 ) {
-  margin-bottom: 1.15em;
+  margin-bottom: var(--reader-strophe-gap);
 }
 
 .liturgical-hour-column .ora-text p[data-liturgical-heading],
@@ -516,7 +538,7 @@ $base-content-font-size: 1rem; // 16px по умолчанию
 }
 
 .liturgical-hour-column .ora-ant {
-  margin-block: 12px 22px;
+  margin-block: 0;
   padding: 11px 14px;
   border-left: 3px solid var(--rubric-color);
   border-radius: 0 13px 13px 0;
@@ -530,10 +552,6 @@ $base-content-font-size: 1rem; // 16px по умолчанию
 .prayer-content-area .liturgical-hour-column .ora-ant .ora-antiphon-label,
 .prayer-content-area .liturgical-hour-column .ora-psalm .ora-antiphon-label {
   color: var(--rubric-color) !important;
-}
-
-.liturgical-hour-column .ora-ant + .ora-psalm {
-  margin-top: 20px;
 }
 
 .hour-option-picker {
@@ -1010,54 +1028,20 @@ $base-content-font-size: 1rem; // 16px по умолчанию
   }
 }
 
-// Semantic opt-in: never inherited by navigation or any text of the Hours.
-// Specificity overrides legacy reader rules that forced left alignment.
-:is(.prayer-text, .section-text, .compendium-answer, .bible-reader) [data-reader-prose],
+// Reader prose is opted in by semantic block and measured word spacing.
+:is(.prayer-text, .prayer-document, .section-text, .compendium-answer, .bible-reader, .prayer-content-area .ora .ora-text) [data-reader-prose],
 .document-prose[data-reader-prose] {
-  text-align: var(--reader-text-alignment, start) !important;
+  text-align: start !important;
   text-align-last: start;
-  hyphens: auto;
   overflow-wrap: anywhere;
   word-break: normal;
+  hyphens: auto;
+}
+:is(.prayer-text, .prayer-document, .section-text, .compendium-answer, .bible-reader, .prayer-content-area .ora .ora-text) [data-reader-prose="justify"],
+.document-prose[data-reader-prose="justify"] {
+  text-align: justify !important;
 }
 
-// Only continuous prose in the canonical Hours uses the reader alignment
-// preference. Psalms, antiphons, hymns, responsories, headings and rubrics
-// retain their established layout. This opt-in overrides legacy left !important
-// rules above, without changing the source HTML or other liturgical parts.
-.prayer-content-area .liturgical-hour-column .ora .ora-text.reader-align-office,
-.prayer-content-area .liturgical-hour-column .ora .ora-text.reader-align-office .alternative-text [role="tabpanel"],
-.prayer-content-area .liturgical-hour-column .ora .ora-text.reader-align-office .alternative-text [role="tabpanel"] > div,
-.prayer-content-area .liturgical-hour-column .ora .ora-text.reader-align-office .alternative-text [role="tabpanel"] p:not(
-  [data-liturgical-heading],
-  [data-liturgical-subheading],
-  .liturgical-rubric,
-  .liturgical-reference,
-  .liturgical-service-heading,
-  .liturgical-reading-reference,
-  .responsory-turn,
-  .office-reading-pericope-title,
-  .ora-sub
-) {
-  text-align: var(--reader-text-alignment, justify) !important;
-  text-align-last: start;
-  hyphens: auto;
-  word-break: normal;
-}
-
-// Celebration commentary can appear either expanded in the day hero or
-// inline below the day title. Its label and toggle are not prose.
-.prayer-content-area .day-title-comment.reader-align-comment,
-.prayer-content-area .day-title-comment.reader-align-comment :is(p, div):not(
-  .liturgical-rubric,
-  [data-liturgical-heading],
-  [data-liturgical-subheading]
-) {
-  text-align: var(--reader-text-alignment, justify) !important;
-  text-align-last: start;
-  hyphens: auto;
-  word-break: normal;
-}
 @media (prefers-reduced-motion: reduce) {
   .expand-transition-enter-active, .expand-transition-leave-active { transition-duration: 0s !important; }
 }
@@ -1084,10 +1068,6 @@ html[data-liturgical-emphasis="off"] .parsed-reading .alleluia-acclamation {
   line-height: 1.6;
 }
 
-// Keep comfortable pauses around text-only refrains, including repetitions.
-html[data-liturgical-emphasis="off"] .liturgical-hour-column .ora-ant {
-  margin-block: 14px 20px;
-}
 html[data-liturgical-emphasis="off"] .liturgical-hour-column .ora-text .intercessions__refrain {
   margin: 0.4rem 0 1.3rem;
 }
@@ -1126,25 +1106,26 @@ html[data-liturgical-emphasis="off"] .parsed-reading .alleluia-acclamation__labe
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 0.2em 1em;
+  gap: 4px 12px;
+  justify-content: space-between;
 }
 .liturgical-hour-column .ora-text [data-office-label] {
   flex: 0 1 auto;
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.liturgical-hour-column .ora-text [data-liturgical-heading] [data-office-reference],
+.liturgical-hour-column .ora .ora-text [data-liturgical-heading] [data-office-reference],
 .liturgical-hour-column .ora-text [data-office-reference],
 .liturgical-hour-column .ora-text [data-office-reference] *,
 .liturgical-hour-column .ora-text [data-liturgical-heading] [data-office-reference] * {
   color: var(--rubric-color) !important;
   font-family: var(--reader-font-family) !important;
-  font-size: var(--office-section-font-size) !important;
+  font-size: var(--office-reference-size) !important;
   font-style: normal !important;
   font-weight: 400 !important;
   letter-spacing: normal !important;
   text-transform: none !important;
-  text-align: right !important;
+  text-align: left !important;
   line-height: 1.45 !important;
   overflow-wrap: anywhere;
 }
@@ -1152,13 +1133,14 @@ html[data-liturgical-emphasis="off"] .parsed-reading .alleluia-acclamation__labe
   flex: 0 1 auto;
   min-width: 0;
   max-width: 100%;
-  margin-left: auto !important;
 }
 .liturgical-hour-column .ora-text [data-office-response] {
   margin: 0 !important;
   padding: 0 !important;
+  text-align: left !important;
+  hyphens: manual;
   font-size: inherit !important;
-  line-height: inherit !important;
+  line-height: var(--reader-body-line) !important;
 }
 .liturgical-hour-column .ora-text [data-office-response-gap] {
   display: none;
@@ -1166,4 +1148,111 @@ html[data-liturgical-emphasis="off"] .parsed-reading .alleluia-acclamation__labe
 .liturgical-hour-column .ora-text [data-office-speaker],
 .liturgical-hour-column .ora-text [data-office-speaker] * {
   color: var(--rubric-color) !important;
+  font-weight: 700;
+}
+
+// Each structural boundary has one owner.
+.liturgical-hour-column .office-versicle > .ora { border-top: 1px solid var(--nav-border); }
+.liturgical-hour-column .office-versicle > .ora .ora-text {
+  padding-block: var(--reader-divider-inset) !important;
+}
+.liturgical-hour-column > div:has(+ .office-versicle) .ora-text {
+  padding-bottom: var(--reader-divider-inset) !important;
+}
+.liturgical-hour-column .office-versicle + .office-lection .ora-text {
+  padding-top: var(--reader-divider-inset) !important;
+}
+.liturgical-hour-column .office-lection + .office-lection > .ora { border-top: 0; }
+.liturgical-hour-column .office-lection:has(+ .office-lection) .ora-text { padding-bottom: 0 !important; }
+.liturgical-hour-column .office-lection + .office-lection .ora-text { padding-top: var(--reader-psalm-block-gap) !important; }
+.liturgical-hour-column .ora .ora-text p[data-liturgical-heading] { margin-bottom: var(--reader-paragraph-gap); }
+.liturgical-hour-column .ora .ora-text p[data-office-responsory-heading] { margin-bottom: calc(12px * var(--reader-gap-scale)) !important; }
+.liturgical-hour-column .ora .ora-text p[data-office-after-reading] { margin-top: calc(24px * var(--reader-gap-scale)) !important; }
+.liturgical-hour-column .office-lection .ora .ora-text p[data-liturgical-heading] { font-size: calc(1.125rem * var(--font-size-multiplier, 1)) !important; }
+.liturgical-hour-column .ora .ora-text p[data-office-source] { color: var(--reader-ink); font-size: inherit; font-weight: 700; margin-bottom: 5px; }
+.liturgical-hour-column .ora .ora-text p[data-office-bibliography] {
+  color: var(--reader-muted); font-size: .84em; line-height: 1.42; margin-bottom: 0;
+}
+.liturgical-hour-column .ora .ora-text p[data-office-theme] {
+  color: var(--rubric-color); font-size: .94em; font-style: italic; margin: 8px 0 14px; text-align: left !important;
+}
+
+.liturgical-hour-column .ora .ora-text p:has(+ [data-office-after-reading]) { margin-bottom: 0 !important; }
+// Adjacent liturgical blocks own one gap. Isolate child paragraph margins so
+// the last strophe does not add a second gap before a repeated antiphon.
+.liturgical-hour-column .ora-text > :is(.ora-ant, .ora-psalm) {
+  display: flow-root;
+}
+.liturgical-hour-column .ora-text > .ora-ant + :is(.ora-psalm, .ora-sub),
+.liturgical-hour-column .ora-text > .ora-psalm + .ora-ant {
+  margin-top: var(--reader-antiphon-gap);
+}
+.liturgical-hour-column .ora-text > .ora-psalm + .ora-psalm,
+.liturgical-hour-column .ora-text > .ora-ant + .ora-ant {
+  margin-top: var(--reader-psalm-block-gap);
+}
+.liturgical-hour-column .ora-text > .ora-ant .alternative-text p:last-child,
+.liturgical-hour-column .ora-text > .ora-ant [role="tabpanel"] p:last-child {
+  margin-bottom: 0;
+}
+.liturgical-hour-column .ora--canticle .ora-text {
+  padding-top: 0 !important;
+}
+.liturgical-hour-column .ora--canticle .ora-text > :is(.ora-sub, .psalmody-text) + .ora-ant {
+  margin-top: var(--reader-antiphon-gap);
+}
+.liturgical-hour-column .ora--canticle.ora .ora-text > .ora-sub {
+  margin-bottom: var(--reader-strophe-gap);
+}
+.liturgical-hour-column > .ora-pater > .ora {
+  border-block: 1px solid var(--nav-border);
+}
+.liturgical-hour-column > .ora-pater > .ora .ora-text {
+  line-height: var(--reader-body-line);
+  padding-block: var(--reader-divider-inset) !important;
+}
+.liturgical-hour-column > div:has(+ .ora-pater) .ora-text {
+  padding-bottom: var(--reader-divider-inset) !important;
+}
+.liturgical-hour-column > .ora-pater + div > .ora {
+  border-top: 0;
+}
+.liturgical-hour-column > .ora-pater + div > .ora > :is(.ora-title, .ora-header, .ora-text:first-child) {
+  padding-top: var(--reader-divider-inset) !important;
+}
+
+/* The document body is shared by the reader and Markdown previews. */
+.prayer-document {
+  line-height: var(--reader-body-line);
+
+  p { margin: 0 0 var(--reader-paragraph-gap); }
+  p.prayer-strophe:not(:last-child) { margin-bottom: var(--reader-strophe-gap); text-align: left; }
+  p:last-child { margin-bottom: 0; }
+  hr { margin-block: var(--reader-divider-inset); }
+  .prayer-invitation, .prayer-speaker {
+    color: var(--rubric-color);
+    font-size: inherit;
+    font-weight: 700;
+  }
+  .prayer-name-slot { color: var(--rubric-color); font-weight: 400; font-style: normal; }
+  .prayer-speaker { font-style: normal; }
+
+  :is(h1, h2, h3, h4, h5, h6, .prayer-section-heading) {
+    color: var(--rubric-color);
+    font-family: var(--reader-display-font-family);
+    font-weight: 700;
+    line-height: 1.12;
+    overflow-wrap: break-word;
+  }
+  :is(h1, h2, h3, h4, h5, h6, .prayer-section-heading) { text-align: start !important; }
+  :is(h1, h2, h3, h4, h5, h6) {
+    margin: 24px 0 var(--reader-paragraph-gap);
+  }
+  :is(h1, h2, h3, h4, h5, h6):first-child { margin-top: 0; }
+  h1 { font-size: var(--reader-heading-1) !important; }
+  h2, .prayer-section-heading { font-size: var(--reader-heading-2) !important; }
+  h3 { font-size: var(--reader-heading-3) !important; }
+  h4 { font-size: var(--reader-heading-4) !important; }
+  h5 { font-size: var(--reader-heading-5) !important; }
+  h6 { font-size: var(--reader-heading-6) !important; }
 }

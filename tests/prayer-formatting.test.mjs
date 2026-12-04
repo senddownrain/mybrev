@@ -26,7 +26,7 @@ test('paragraphs, hard breaks and long litany responses keep labels and text', (
   const html = renderPrayerMarkdown(source, format);
   assert.equal((html.match(/class="prayer-speaker"/g) || []).length, 3);
   assert.match(html, /<br>/);
-  assert.match(html, /<\/span> Молімся\./);
+  assert.match(html, /<\/span> <span class="prayer-invitation">Молімся\.<\/span>/);
   assert.doesNotMatch(html, /Народ адказвае|Кантар пачынае/);
 });
 
@@ -77,7 +77,7 @@ test('quoted names, prose, wrappers and protected blocks do not acquire particip
 test('links and ordinary emphasis in a response retain their semantics', () => {
   const source = 'Н. _Молімся._ [Малітва](/prayer/id)\nК. **Пане, пачуй нас.**';
   const html = renderPrayerMarkdown(source, format);
-  assert.match(html, /<\/span> <em>Молімся\.<\/em> <a href="\/prayer\/id">/);
+  assert.match(html, /<\/span> <em><span class="prayer-invitation">Молімся\.<\/span><\/em> <a href="\/prayer\/id">/);
   assert.match(html, /<\/span> <strong>Пане, пачуй нас\.<\/strong>/);
   assert.doesNotMatch(html, /prayer-rubric/);
 });

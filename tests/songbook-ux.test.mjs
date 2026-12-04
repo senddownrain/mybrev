@@ -169,7 +169,8 @@ test('right layout places each chord cell beside its own lyric line', async () =
   assert.match(html, /class="song-text song-text--right" data-chord-layout="right"/);
   const lines = [...html.matchAll(/<div class="song-line"><div class="song-lyrics">([^<]*)<\/div><div class="song-chords">([^<]*)<\/div><\/div>/g)]
     .map(([, lyrics, chords]) => [lyrics, chords]);
-  assert.deepEqual(lines, [['Першы радок песні', 'C G'], ['\u00a0', ''], ['Трэці радок', 'a F']]);
+  assert.deepEqual(lines, [['Першы радок песні', 'C G'], ['Трэці радок', 'a F']]);
+  assert.match(html, /Першы радок песні[\s\S]*class="song-strophe-gap" aria-hidden="true"[\s\S]*Трэці радок/u);
   const css = read('src/components/songs/SongText.vue');
   assert.match(css, /\.song-text--right \{ display: grid; width: 100%; grid-template-columns: minmax\(0, 1fr\) minmax\(0, 34%\)/);
   assert.match(css, /\.song-text--right \.song-chords \{[^}]*grid-column: 2/);
@@ -233,6 +234,8 @@ test('right chords fit and lyrics wrap on 360–430px phones without page overfl
     const page = await context.newPage();
     const { descriptor } = parse(read('src/components/songs/SongText.vue'));
     const css = descriptor.styles[0].content;
+    const readerLineHeight = read('src/styles/main.scss').match(/--reader-body-line:\s*([^;]+);/u)?.[1];
+    assert.ok(readerLineHeight);
     const { descriptor: controlDescriptor } = parse(read('src/components/songs/SongChordControls.vue'));
     const controlCss = compileString(controlDescriptor.styles[0].content).css;
     const longSong = {
@@ -250,7 +253,7 @@ test('right chords fit and lyrics wrap on 360–430px phones without page overfl
         const html = await render(SongText, { song: longSong, showChords: true, layout: 'right', transpose: offset });
         assert.match(html, /data-chord-layout="right"/, `${width}px at ${offset} semitones`);
         if (![ -12, 0, 12 ].includes(offset)) continue;
-        await page.setContent(`<meta name="viewport" content="width=device-width, initial-scale=1"><style>*, *::before, *::after { box-sizing: border-box; } body { margin: 0; } .prayer-text { width: 100%; padding: 22px 16px; overflow-x: hidden; } ${css} ${controlCss}</style>${controls}<div class="prayer-text">${html}</div>`);
+        await page.setContent(`<meta name="viewport" content="width=device-width, initial-scale=1"><style>*, *::before, *::after { box-sizing: border-box; } body { margin: 0; --reader-body-line: ${readerLineHeight}; } .prayer-text { width: 100%; padding: 22px 16px; overflow-x: hidden; } ${css} ${controlCss}</style>${controls}<div class="prayer-text">${html}</div>`);
         const geometry = await page.evaluate(() => {
           const root = document.querySelector('.song-text');
           const lyrics = document.querySelector('.song-lyrics');

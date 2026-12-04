@@ -1,6 +1,6 @@
 <template>
     <div>
-        <v-card class="ora" flat>
+        <v-card class="ora ora--canticle" flat>
             <v-card-title class="ora-title">
                 ПЕСНЯ МАРЫІ
             </v-card-title>

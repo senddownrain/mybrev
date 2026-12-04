@@ -89,6 +89,12 @@ try {
   await page.locator('.cm-content').focus();
   await page.keyboard.press('Control+z');
   await page.waitForFunction(() => window.source.value === '**К.:** Пане, пачуй нас.\n_Н.:_ Амэн.');
+  const semanticSource = '**Малітва**\n\nС. _Молiмся_: _Божа, пачуй нас._\n_**Усе**: Амэн._';
+  await page.evaluate(source => window.source.value = source, semanticSource);
+  await page.waitForFunction(() => document.querySelectorAll('.cm-prayer-invitation').length >= 2);
+  assert.equal((await page.locator('.cm-prayer-invitation').allTextContents()).join(''), 'Молiмся:');
+  assert.equal(await page.locator('.cm-prayer-section-heading').textContent(), 'Малітва');
+  assert.equal(await page.evaluate(() => window.source.value), semanticSource);
   const quoteSource = '> Н. І з духам тваім.\n> > V.: Пан з вамі.';
   await page.evaluate(source => window.source.value = source, quoteSource);
   await page.waitForFunction(() => document.querySelectorAll('.cm-prayer-speaker').length === 2);

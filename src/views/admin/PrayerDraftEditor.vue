@@ -50,7 +50,7 @@
             <article class="preview" :class="{ 'preview--empty': !form.text.trim() }">
               <h3>{{ form.title }}</h3>
               <!-- eslint-disable-next-line vue/no-v-html -->
-              <div class="prayer-preview" v-html="previewHtml" />
+              <div v-reader-prose class="prayer-preview prayer-document" v-html="previewHtml" />
               <footer v-if="sourceNotice" class="preview-source"><span>Крыніца:</span> <!-- eslint-disable-next-line vue/no-v-html --><span v-html="sourceHtml" /></footer>
             </article>
           </v-card>
@@ -111,6 +111,7 @@
 </template>
 
 <script setup>
+import { vReaderProse } from '@/directives/readerProse';
 import { VAutocomplete, VCombobox } from 'vuetify/components';
 import ContentAccessSets from '@/components/admin/accessSets/ContentAccessSets.vue';
 import { computed, onMounted, ref, watch } from 'vue';
@@ -154,7 +155,7 @@ const categoryNames = computed(() => {
 const merged = computed(() => ({ ...draft.value, ...form.value }));
 const sourceNotice = computed(() => draftSourceNotice(merged.value));
 const sourceHtml = computed(() => renderPrayerMarkdown(sourceNotice.value));
-const previewHtml = computed(() => renderPrayerMarkdown(form.value.text, 'mybrev-markdown'));
+const previewHtml = computed(() => renderPrayerMarkdown(form.value.text, 'mybrev-markdown', { verse: form.value.tags?.includes('Спевы') }));
 const duplicates = computed(() => findDuplicateCandidates(form.value.title, prayers.value || []).filter((item) => item.id !== draft.value?.targetPrayerId));
 const hasExactDuplicate = computed(() => duplicates.value.some((item) => item.kind === 'exact'));
 const blockers = computed(() => publishBlockers(merged.value));
@@ -227,15 +228,12 @@ onMounted(load);
 .hint { margin: 8px 0 0; color: var(--nav-muted); font-size: 0.82rem; }
 .hint--warn { color: rgb(var(--v-theme-warning)); }
 .preview h3 { margin: 0 0 10px; font-size: 1.05rem; }
-.prayer-preview { color: var(--reader-ink); font-family: var(--reader-font-family); font-size: 1rem; line-height: 1.7; overflow-wrap: anywhere; }
-.prayer-preview :deep(p) { margin: 0 0 1em; }
+.prayer-preview { color: var(--reader-ink); font-family: var(--reader-font-family); font-size: 1rem; line-height: var(--reader-body-line); overflow-wrap: anywhere; }
 .prayer-preview :deep(p:last-child) { margin-bottom: 0; }
-.prayer-preview :deep(h2), .prayer-preview :deep(h3), .prayer-preview :deep(h4) { margin: 1.2em 0 0.5em; font-size: 1.05em; line-height: 1.3; }
 .prayer-preview :deep(ul), .prayer-preview :deep(ol) { margin: 0.65em 0 1em; padding-inline-start: 1.45em; }
 .prayer-preview :deep(li) { padding-inline-start: 0.16em; overflow-wrap: anywhere; }
-.prayer-preview :deep(.prayer-rubric) { margin: 1.05em 0; padding: 0.08em 0 0.08em 0.85em; border-left: 3px solid var(--rubric-color); color: var(--rubric-color); font-size: 0.86em; line-height: 1.45; }
+.prayer-preview :deep(.prayer-rubric) { margin: 1.05em 0; padding: 0.08em 0; color: var(--rubric-color); font-size: 0.86em; line-height: 1.45; }
 .prayer-preview :deep(.prayer-rubric p) { margin-bottom: 0.45em; }
-.prayer-preview :deep(.prayer-speaker) { color: var(--rubric-color); font-weight: 700; font-size: inherit; font-style: normal; }
 .preview--empty { color: var(--nav-muted); }
 .preview-source { margin-top: 14px; color: var(--nav-muted); font-size: 0.72rem; }
 .dup-list, .audit-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 0.88rem; }

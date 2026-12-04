@@ -57,7 +57,7 @@
           <article v-for="(block, index) in preview.blocks" :key="index" class="preview__block" :class="`preview__block--${block.kind}`">
             <p class="preview__meta">{{ index + 1 }} · {{ kindLabels[block.kind] }}</p>
             <h4 v-if="block.title">{{ block.title }}</h4>
-            <div class="preview__text" v-html="renderPrayerMarkdown(block.markdown, 'mybrev-markdown')" />
+            <div class="preview__text prayer-document" v-html="renderPrayerMarkdown(block.markdown, 'mybrev-markdown')" />
           </article>
         </div>
       </section>
@@ -276,7 +276,6 @@ h1 { margin: 0 0 6px; font-family: var(--reader-display-font-family); font-size:
 .preview__block { padding: 10px 0; border-top: 1px dashed var(--nav-border); font-family: var(--reader-font-family); line-height: 1.55; overflow-wrap: anywhere; }
 .preview__block--rubric { color: rgb(var(--v-theme-error)); font-size: .92rem; }
 .preview__meta { margin: 0 0 4px; color: var(--nav-muted); font-family: inherit; font-size: .72rem; text-transform: uppercase; }
-.preview__text :deep(p) { margin: 0 0 8px; }
 .preview__text :deep(ul), .preview__text :deep(ol) { padding-left: 22px; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; }
 </style>
