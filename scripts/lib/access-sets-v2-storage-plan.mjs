@@ -10,7 +10,7 @@ import { catalogContentHash, catalogPayload, catalogValueJson, digestCatalogValu
 
 import { prayerAccessPolicy } from '../../src/utils/priestPolicy.mjs';
 import { LEGACY_PRAYER_TAG_REVISION, PRAYER_TAG_REGISTRY, PUBLIC_PRAYER_TAG_REVISION, protectedPrayerTagRevision } from '../../src/utils/prayerTags.mjs';
-import { applyPrayerTagReferences, assertTagMembershipUnchanged, inventoryPrayerTags, preparePrayerTagChange, projectPrayerTagAliases } from './prayer-tags-plan.mjs';
+import { applyPrayerTagReferences, tagMembershipImpact, inventoryPrayerTags, preparePrayerTagChange, projectPrayerTagAliases } from './prayer-tags-plan.mjs';
 
 export const CATALOG_ROLLOUT = 'priestContentControl/accessSetsV2';
 export const CATALOG_PATHS = Object.freeze({
@@ -335,9 +335,26 @@ export function planCanonicalCatalog(snapshot, edits, draftId, { allowEmpty = fa
     content.prayers.find((row) => row.id === edits[0].id).sourceDraftId = draftId;
   }
   const access = (rows) => legacy ? legacyAccess(rows) : evaluateAccessSets(rows, activeSets);
-  const effective = access(content);
+  let effective;
+  let impact = tagPlan?.impact;
   const beforeAccess = baseline && access(baseline);
-  if (tagPlan) assertTagMembershipUnchanged(baseline, content, beforeAccess, effective, tagChange.type);
+  try {
+    effective = access(content);
+  } catch (error) {
+    if (!tagPlan || !['incompatible-access-sets', 'invalid-legacy-visibility', 'conflicting-legacy-visibility'].includes(error?.code)) {
+      throw error;
+    }
+  }
+  if (tagPlan) {
+    const { accessChanged, changedCategories } = tagMembershipImpact(baseline, content, beforeAccess, effective,
+      tagChange.type !== 'visibility');
+    impact = { ...impact, changedCategories };
+    if (accessChanged) {
+      if (!preview) fail('prayer-tag-access-change');
+      return { ...makePlan(snapshot.version, snapshot.documents, snapshot.documents),
+        impact: { ...impact, blocked: true, conflicts: ['access'] } };
+    }
+  }
   const nextRegistry = tagPlan?.registry ?? registry;
   const tagsById = nextRegistry && new Map(nextRegistry.tags.map((tag) => [tag.id, tag]));
   const desired = legacy ? projectLegacyCatalog(content, effective, snapshot.documents, beforeAccess, tagPlan, tagsById)
@@ -346,7 +363,7 @@ export function planCanonicalCatalog(snapshot, edits, draftId, { allowEmpty = fa
   projectTagRevisions(snapshot.documents, desired, nextRegistry, snapshot.sets, legacy);
   assertCatalogParity({ documents: desired, sets: snapshot.sets, mode: snapshot.mode });
   return { ...makePlan(snapshot.version, snapshot.documents, desired),
-    ...(tagPlan && { impact: tagPlan.impact, tagAudit: { type: tagChange.type, before: tagPlan.old ?? null, after: tagPlan.tag } }) };
+    ...(tagPlan && { impact, tagAudit: { type: tagChange.type, before: tagPlan.old ?? null, after: tagPlan.tag } }) };
 
 }
 

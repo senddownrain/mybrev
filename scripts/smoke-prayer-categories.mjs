@@ -36,6 +36,7 @@ const primaryUid=result.localId;
 const owner=initializeApp({projectId},'categories-ui-seed'),db=getFirestore(owner);
 const catalogWriter = createCanonicalCatalogWriter(db);
 const visibilityOnly = process.env.PRAYER_TAG_VISIBILITY_SMOKE === '1';
+const mergeOnly = process.env.PRAYER_TAG_MERGE_SMOKE === '1';
 const baselineRoot = process.env.PRAYER_TAG_VISIBILITY_BASELINE;
 const stages = [];
 let scenario = {};
@@ -52,7 +53,7 @@ await db.doc('priestContentControl/publicPrayerTags').delete();
 await db.recursiveDelete(db.collection('priestContentControl/accessSetsV2/catalogAudit'));
 await db.doc('priestContentControl/state').set({version:0,lockUid:'',updatedAt:new Date()});
 await db.doc('priestAccess/settings').set({activeCodeProof:await codeProof(initialCode),changedAt:new Date(),helpText:''});
-if (visibilityOnly) {
+if (visibilityOnly || mergeOnly) {
  const fixtureTags = ['Благаслаўленне', ...Array.from({ length: 19 }, (_, i) => 'Благаслаўленне · ' + (i + 2))];
  await db.doc('prayers/tagged').update({ tags: ['root-tag', ...fixtureTags] });
  const seed = db.batch();
@@ -72,6 +73,11 @@ if (visibilityOnly) {
    });
    seed.set(db.doc(`accessSetsV2/priest/${kind}/${id}`), {});
   }
+ }
+ if (mergeOnly) {
+  seed.update(db.doc('prayers/catalog-0'), { tags: ['Ранішні тэг', 'Мэтавы тэг', 'Небяспечны тэг', 'пакліканні'] });
+  seed.update(db.doc('prayers/catalog-1'), { tags: ['Мэтавы тэг', 'Пакліканні'] });
+  seed.set(db.doc('prayerCategories/merge-fixture'), { name: 'Прыклад катэгорыі', tags: ['Небяспечны тэг'], prayerIds: [] });
  }
  await seed.commit();
 }
@@ -332,10 +338,56 @@ async function checkVisibility() {
  await writeFile(`${evidence}/results.json`, JSON.stringify({ viewports: [1280, 390], themes: ['light','dark'], regressions: ['slow preview/save/reload', 'preview failure', 'save failure', 'version conflict', 'uncertain save verification', 'verify failure and recovery', 'reload failure and recovery', 'reload deadline', 'access denied', 'logout during preview', 'preserved category membership and access'] }, null, 2));
  console.log('PASS: visibility recovery, session isolation, snapshots, layout, membership and access.');
 }
+async function checkMerge() {
+ await page.getByRole('tab', { name: 'Тэгі', exact: true }).click();
+ const dialog = page.getByRole('dialog');
+ const open = () => page.getByRole('button', { name: 'Аб’яднаць тэгі', exact: true }).click();
+ const select = async (label, value) => {
+  await dialog.getByLabel(label, { exact: true }).fill(value);
+  await page.getByRole('option', { name: value, exact: true }).click();
+ };
+ const preview = () => dialog.getByRole('button', { name: 'Праверыць', exact: true }).click();
+ const confirm = () => dialog.getByRole('button', { name: 'Пацвердзіць', exact: true });
+ await open();
+ await select('Зыходны тэг', 'Ранішні тэг');
+ await select('Мэтавы тэг', 'Мэтавы тэг');
+ await preview();
+ await dialog.getByText('Вынік · «Мэтавы тэг» · бачны ў фільтрах', { exact: true }).waitFor();
+ await dialog.screenshot({path: `${evidence}/merge-preview.png`, animations:'disabled'});
+ await confirm().click();
+ await dialog.waitFor({state:'hidden'});
+ assert.deepEqual((await db.doc('prayers/catalog-0').get()).data().tags, ['Мэтавы тэг', 'Небяспечны тэг', 'пакліканні']);
+ await open();
+ await select('Зыходны тэг', 'Небяспечны тэг');
+ await select('Мэтавы тэг', 'Мэтавы тэг');
+ await preview();
+ await dialog.getByText('Змены ў складзе катэгорый', { exact: true }).waitFor();
+ assert.equal(await confirm().isEnabled(), true);
+ await dialog.screenshot({path: `${evidence}/merge-membership.png`, animations:'disabled'});
+ await dialog.getByRole('button', { name: 'Скасаваць', exact: true }).click();
+
+ await page.getByLabel('Выдаліць тэг Пакліканні з усіх малітваў', { exact: true }).click();
+ await confirm().click();
+ await dialog.waitFor({state:'hidden'});
+ await page.getByLabel('Рэдагаваць тэг пакліканні', { exact: true }).click();
+ await dialog.getByLabel('Назва тэга', { exact: true }).fill('Пакліканні');
+ await preview();
+ await confirm().waitFor();
+ await dialog.screenshot({path: `${evidence}/rename-historical.png`, animations:'disabled'});
+ await confirm().click();
+ await dialog.waitFor({state:'hidden'});
+ await page.getByLabel('Рэдагаваць тэг Пакліканні', { exact: true }).waitFor();
+ const row = (await db.doc('prayers/catalog-0').get()).data();
+ assert.ok(row.tags.includes('Пакліканні'));
+ assert.ok(!row.tags.includes('пакліканні'));
+ assert.deepEqual(failures, []);
+ console.log('PASS: merge preview, atomic submit, membership preview and historical spelling correction.');
+}
 const adminDialog=()=>page.getByRole('dialog').filter({has:page.getByText('Рэдагаванне катэгорыі',{exact:true})});
 categorySmoke: try {
  await page.goto(`http://127.0.0.1:${uiPort}/__category_ui`,{waitUntil:'domcontentloaded'});
  await page.getByLabel('Рэдагаваць катэгорыю Марыйныя малітвы',{exact:true}).waitFor({timeout:120000});
+ if (mergeOnly) { await checkMerge(); break categorySmoke; }
  if (visibilityOnly) { await checkVisibility(); break categorySmoke; }
  await page.getByLabel('Рэдагаваць катэгорыю Таямніцы ружанца',{exact:true}).waitFor();
  assert.equal(await page.locator('.category-list [aria-expanded]').count(),0,'admin hierarchy has no disclosure controls');
@@ -410,8 +462,8 @@ categorySmoke: try {
  await page.getByRole('tab',{name:'Тэгі',exact:true}).click();
  await page.getByLabel('Выдаліць тэг root-tag з усіх малітваў',{exact:true}).click();
  const tagDialog = page.getByRole('dialog');
- await tagDialog.getByText('Марыйныя малітвы · адзіны тэг катэгорыі').waitFor();
- assert.equal(await tagDialog.getByRole('button',{name:'Пацвердзіць',exact:true}).isEnabled(),false);
+ await tagDialog.getByText(/Марыйныя малітвы · (адзіны тэг катэгорыі|дадасца)/).waitFor();
+ assert.equal(await tagDialog.getByRole('button',{name:'Пацвердзіць',exact:true}).isEnabled(),true);
  await tagDialog.getByRole('button',{name:'Скасаваць',exact:true}).click();
 
  const toggle = (name) => page.getByLabel('Паказваць у фільтрах: ' + name,{exact:true});

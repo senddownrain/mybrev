@@ -46,4 +46,24 @@ test('legacy tag transaction serializes concurrent writers, verifies and restore
   assert.deepEqual((await db.doc('prayers/a').get()).data(), base);
   assert.equal((await db.doc('priestContentControl/state').get()).data().version, 3n);
   await assert.rejects(writer.restoreTag(actor, 2), { code: 'content-snapshot-drift' });
+
+  const target = await preview({ type: 'create', name: 'Часовы тэг' });
+  await save({ type: 'create', name: 'Часовы тэг' }, target);
+  const merge = { type: 'merge', legacyName: 'Ружанец', targetId: target.impact.id };
+  const reviewedMerge = await preview(merge);
+  const merged = await save(merge, reviewedMerge);
+  const audit = db.doc('priestContentControl/accessSetsV2/catalogAudit/' + merged.committedVersion);
+  const [publicRow, priestRow, receiptRow, control] = await db.getAll(
+    db.doc('prayers/a'), db.doc('priestProtectedPrayers/b'), audit, db.doc('priestContentControl/state'));
+  assert.ok(priestRow.updateTime.isEqual(publicRow.updateTime));
+  assert.ok(receiptRow.updateTime.isEqual(publicRow.updateTime));
+  assert.ok(control.updateTime.isEqual(publicRow.updateTime));
+  assert.equal(receiptRow.data().tag.type, 'merge');
+  assert.equal(receiptRow.data().afterDigest, reviewedMerge.afterDigest);
+  assert.deepEqual(publicRow.data().tags, ['Часовы тэг']);
+  assert.deepEqual(priestRow.data().tags, ['Часовы тэг']);
+  const mergeRollback = await writer.restoreTag(actor, merged.committedVersion);
+  await writer.restoreTag(actor, merged.committedVersion, { apply: true, planDigest: mergeRollback.planDigest });
+  assert.deepEqual((await db.doc('prayers/a').get()).data(), base);
+  assert.deepEqual((await db.doc('priestProtectedPrayers/b').get()).data(), { ...base, priestOnly: true });
 });

@@ -9,7 +9,10 @@ test('buildPrayerTagStats counts each tag once per prayer and category', () => {
   const stats = buildPrayerTagStats(
     [
       { id: 'p1', tags: ['Марыя', 'Марыя', 'Навэнна'] },
-      { id: 'p2', tags: ['Марыя'] },
+      { id: 'p2', tags: ['Марыя'], effectiveAccessSets: ['priest'] },
+      { id: 'p2', tags: ['Марыя'], effectivePriestOnly: true },
+      { id: 'p3', tags: ['Марыя'], effectiveAccessSets: ['priest', 'marian'] },
+      { id: 'p3', tags: ['Марыя'], effectiveAccessSets: ['marian'] },
     ],
     [
       { id: 'c1', tags: ['Марыя'] },
@@ -18,7 +21,7 @@ test('buildPrayerTagStats counts each tag once per prayer and category', () => {
   );
 
   assert.deepEqual(stats, [
-    { name: 'Марыя', prayerCount: 2, categoryCount: 2 },
+    { name: 'Марыя', prayerCount: 3, categoryCount: 2 },
     { name: 'Навэнна', prayerCount: 1, categoryCount: 1 },
   ]);
 });
