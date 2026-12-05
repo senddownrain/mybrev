@@ -22,9 +22,10 @@ const restoreAdventPsalms=(d,file)=>{if(!file.endsWith('feasts/08-12-immaculate-
 const baseline=gz('v3/source-baseline.json.gz'),at=(d,p)=>p.split('.').reduce((v,k)=>v?.[k],d);
 const removedClosingAntiphons = {
   'apostles.json': ['vesperPs1', '_seasonalVariants.easter.vesperPs1'],
-  'church-dedication.json': ['officeOfReadingsPs2', '_seasonalVariants.easter.officeOfReadingsPs2'],
-  'doctors-of-church.json': ['_seasonalVariants.advent.vesper1Ps2', '_seasonalVariants.christmas.vesper1Ps2'],
-  'pastors.json': ['_seasonalVariants.advent.vesper1Ps2', '_seasonalVariants.christmas.vesper1Ps2'],
+  'church-dedication.json': ['officeOfReadingsPs2', '_seasonalVariants.easter.officeOfReadingsPs2', 'vesper1Ps1'],
+  'doctors-of-church.json': ['_seasonalVariants.advent.vesper1Ps2', '_seasonalVariants.christmas.vesper1Ps2', 'officeOfReadingsPs3', '_seasonalVariants.easter.officeOfReadingsPs3'],
+  'pastors.json': ['_seasonalVariants.advent.vesper1Ps2', '_seasonalVariants.christmas.vesper1Ps2', 'officeOfReadingsPs3', '_seasonalVariants.easter.officeOfReadingsPs3'],
+  'martyr-one.json': ['vesper1Ps1'],
 };
 
 function restoreClosingAntiphons(doc, file) {
@@ -40,6 +41,13 @@ function restoreClosingAntiphons(doc, file) {
     const parts = field.split('.');
     const key = parts.pop();
     parts.reduce((parent, part) => parent[part], doc)[key] = printed;
+  }
+  if (file === prefix + 'pastors.json' || file === prefix + 'doctors-of-church.json') {
+    for (const [owner, path] of [[doc, ''], [doc._seasonalVariants.easter, '_seasonalVariants.easter.']]) {
+      const original = at(baseline[file], path + 'officeOfReadingsAnt3');
+      assert.equal(owner.officeOfReadingsAnt3, original.replace('твайго гаспадара', 'гаспадара твайго'));
+      owner.officeOfReadingsAnt3 = original;
+    }
   }
   return doc;
 }

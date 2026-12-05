@@ -5850,7 +5850,7 @@
         "rules": [
           "alleluia-v1"
         ],
-        "sha256": "57c8b86e04d0c4b013e6c212aebb01e917aa9c4b3fc57a2d42746bf0a5496af6"
+        "sha256": "fc83fe6cb503f0b34156c11102b74e20305350f8aa3da740383c4a996f5cd6a2"
       },
       "officeOfReadingsPs1": {
         "volume": "II",
@@ -5883,7 +5883,7 @@
         ],
         "method": "carrier+repeat",
         "kind": "psalm",
-        "sha256": "063527773189232cf559302ac2dbc75b335f7e95ff465f3d13704d6b4f6f276e"
+        "sha256": "262fb9334f3becb0c18387c3e5fa9fdb1b79240818055a3e7a8a8a4da0ba8229"
       },
       "officeOfReadingsVers": {
         "volume": "II",
@@ -6705,7 +6705,7 @@
         "rules": [
           "alleluia-v1"
         ],
-        "sha256": "57c8b86e04d0c4b013e6c212aebb01e917aa9c4b3fc57a2d42746bf0a5496af6"
+        "sha256": "fc83fe6cb503f0b34156c11102b74e20305350f8aa3da740383c4a996f5cd6a2"
       },
       "officeOfReadingsPs1": {
         "volume": "II",
@@ -6741,7 +6741,7 @@
         "method": "inherit:pastors",
         "kind": "psalm",
         "inheritedFrom": "pastors",
-        "sha256": "063527773189232cf559302ac2dbc75b335f7e95ff465f3d13704d6b4f6f276e"
+        "sha256": "262fb9334f3becb0c18387c3e5fa9fdb1b79240818055a3e7a8a8a4da0ba8229"
       },
       "officeOfReadingsVers": {
         "volume": "II",

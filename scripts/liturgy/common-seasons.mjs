@@ -19,6 +19,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { analyzeCorpus, antiphonWords, loadCorpus, SEASONS } from './common-seasons/lib/analyze.mjs';
+import { applyApprovedAntiphon } from './common-seasons/lib/approved-antiphons.mjs';
 import { MAIN_SECTION_FIELD, SATURDAY_COMMONS, mainSectionsOf } from './common-seasons/lib/saturday.mjs';
 import { buildAudit, renderBaseCorrectionsMarkdown, renderMarkdown } from './common-seasons/lib/report.mjs';
 import { OFFICE_CONTENT_FIELDS } from '../../src/constants/officeFields.js';
@@ -99,6 +100,9 @@ export function generate() {
     const normalized = Object.fromEntries(Object.entries(seasons).map(([season, values]) => {
       const repaired = repairCommonDocument({ ...corpus.base.get(commonId), ...values }, responseEvidence);
       const effective = repaired.after;
+      for (const field of Object.keys(values).filter((key) => /Ant[123]$/u.test(key))) {
+        effective[field] = applyApprovedAntiphon(commonId, field, effective[field]);
+      }
       for (const field of Object.keys(values)) {
         const antiphonField = field.replace(/Ps([123])$/u, 'Ant$1');
         if (antiphonField !== field && effective[antiphonField] && !effective[field].includes('data-alternative-title=')) {
