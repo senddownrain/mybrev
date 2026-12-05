@@ -168,3 +168,106 @@ test('one public projection updates stale Hosting tag assignments and drops inac
   assert.deepEqual(effective.categories[0].tags, ['Ружанец', 'Іншы']);
   assert.doesNotMatch(JSON.stringify(marker), /Закрыты|Службовы|Сінтэтычная малітва/);
 });
+
+test('case correction reuses the visible spelling without claiming a tombstoned selector', () => {
+  let snapshot = fixture('canonical');
+  snapshot.documents.set('prayers/lower', prayer(['пакліканні']));
+  snapshot.documents.set('prayers/upper', prayer(['Пакліканні']));
+  snapshot.documents.set('prayerCategories/vocations', category(['пакліканні']));
+  const remove = change(snapshot, { type: 'delete', legacyName: 'Пакліканні' });
+  snapshot = advance(snapshot, remove);
+  const rename = change(snapshot, { type: 'rename', legacyName: 'пакліканні', name: 'Пакліканні' });
+  assert.equal(rename.impact.retainedSelector, 'пакліканні');
+  assert.notEqual(rename.impact.id, remove.impact.id);
+  snapshot = advance(snapshot, rename);
+  const row = snapshot.documents.get('prayers/lower');
+  const [filter] = filterablePrayerTags([row]);
+  assert.equal(filter.name, 'Пакліканні');
+  assert.deepEqual(row.tags, ['пакліканні']);
+  assert.deepEqual(snapshot.documents.get('prayers/upper').tags, []);
+  assert.ok(prayerCategoryMatch(row, { tags: ['пакліканні'], scope: 'personal' }).matches);
+  assert.equal(prayerCategoryMatch(row, { tags: ['Пакліканні'], scope: 'personal' }).matches, false);
+  assert.deepEqual(reconcilePrayerTagSelection([remove.impact.id, 'Пакліканні', 'пакліканні'], [filter]), [filter.id]);
+  assert.equal(snapshot.documents.get(PRAYER_TAG_REGISTRY).tags.find(({ id }) => id === remove.impact.id).deleted, true);
+  const hidden = advance(snapshot, change(snapshot, { type: 'visibility', id: filter.id, visibleInFilters: false }));
+  assert.deepEqual(hidden.documents.get('prayers/lower').tags, row.tags);
+  assert.equal(hidden.documents.get('prayers/lower').prayerTagRefs[0].label, 'Пакліканні');
+  assert.equal(hidden.documents.get('prayerCategories/vocations').prayerTagRefs[0].id, filter.id);
+  const rows = [...snapshot.documents].filter(([path]) => path.startsWith('prayers/')).map(([path, data]) => ({ id: path.split('/')[1], ...data }));
+  const hosted = validatePublicPrayerCatalog(buildPublicPrayerCatalog({ prayers: rows, categories: [{ id: 'vocations', ...category(['пакліканні']) }] }));
+  assert.equal(hosted.prayers.find(({ id }) => id === 'lower').prayerTagRefs[0].label, 'Пакліканні');
+  assert.throws(() => change(snapshot, { type: 'create', name: 'ПАКЛІКАННІ' }), { code: 'duplicate-prayer-tag' });
+
+  const direct = change(fixture(), { type: 'rename', legacyName: 'Ружанец', name: 'ружанец' });
+  assert.equal(direct.impact.retainedSelector, undefined);
+  assert.deepEqual(advance(fixture(), direct).documents.get('prayers/one').tags, ['ружанец', 'Іншы']);
+});
+
+test('merge deduplicates assignments, preserves per-row aliases and does not redirect an old filter to extra rows', () => {
+  let snapshot = fixture('canonical');
+  snapshot.documents.set('prayers/target-only', prayer(['Іншы']));
+  snapshot.documents.set('prayerCategories/general', category(['Ружанец', 'Іншы']));
+  const initial = snapshot;
+  const request = { type: 'merge', legacyName: 'Ружанец', targetLegacyName: 'Іншы' };
+  const result = change(snapshot, request);
+  assert.equal(result.impact.prayerCount, 3);
+  assert.equal(result.impact.categories.length, 1);
+  assert.equal(result.impact.name, 'Іншы');
+  assert.equal(result.impact.visibleInFilters, true);
+  snapshot = advance(snapshot, result);
+  const source = snapshot.documents.get('prayers/one');
+  const target = snapshot.documents.get('prayers/target-only');
+  assert.deepEqual(source.tags, ['Іншы']);
+  assert.deepEqual(target.tags, ['Іншы']);
+  assert.equal(source.prayerTagRefs[0].id, target.prayerTagRefs[0].id);
+  assert.deepEqual(source.prayerTagRefs[0].aliases, []);
+  assert.deepEqual(source.prayerTagRefs[0].personalAliases, ['Ружанец']);
+  assert.deepEqual(target.prayerTagRefs[0].aliases, []);
+  assert.deepEqual(reconcilePrayerTagSelection(['Ружанец'], filterablePrayerTags([source, target])), []);
+  assert.ok(prayerCategoryMatch(source, { tags: ['Ружанец'], scope: 'personal' }).matches);
+  assert.equal(prayerCategoryMatch(target, { tags: ['Ружанец'], scope: 'personal' }).matches, false);
+  assert.throws(() => change(snapshot, { type: 'create', name: 'ружанец' }), { code: 'historical-prayer-tag-name' });
+  const restore = planPrayerTagRestore(snapshot, {
+    action: 'edit-prayer-tag', version: snapshot.version, afterDigest: result.afterDigest, registryBefore: null,
+    preimage: result.operations.filter(({ path }) => /^(prayers|prayerCategories)\//.test(path))
+      .map(({ path, before }) => ({ path, tags: before.tags, refs: before.prayerTagRefs ?? null })),
+  });
+  assert.deepEqual(advance(snapshot, restore).documents.get('prayers/one'), initial.documents.get('prayers/one'));
+});
+
+test('merge previews and blocks new category members, access changes and technical sources', () => {
+  const snapshot = fixture();
+  snapshot.documents.set('prayers/extra', prayer(['Іншы']));
+  snapshot.documents.set('prayerCategories/general', category(['Ружанец']));
+  const request = { type: 'merge', legacyName: 'Ружанец', targetLegacyName: 'Іншы' };
+  let preview = change(snapshot, request, true);
+  assert.deepEqual(preview.impact.conflicts, ['membership']);
+  assert.deepEqual(preview.impact.changedCategories, [{ id: 'general', name: 'Штодня', added: 1, removed: 0 }]);
+  assert.deepEqual(preview.operations, []);
+  assert.throws(() => change(snapshot, request), { code: 'prayer-tag-membership-change' });
+
+  snapshot.documents.set('priestProtectedCategories/guard', { ...category(['Ружанец']), priestOnly: true });
+  preview = change(snapshot, request, true);
+  assert.ok(preview.impact.conflicts.includes('access'));
+  snapshot.documents.set('prayers/technical', prayer(['Навэнна']));
+  assert.deepEqual(change(snapshot, { ...request, legacyName: 'Навэнна' }, true).impact.conflicts, ['technical-tag']);
+  const renamed = advance(snapshot, change(snapshot, { type: 'rename', legacyName: 'Навэнна', name: 'Навэнны' }));
+  assert.deepEqual(renamed.documents.get('prayers/technical').tags, ['Навэнна']);
+  assert.equal(renamed.documents.get(PRAYER_TAG_REGISTRY).tags[0].technical, true);
+});
+
+test('merged protected aliases stay in their scope when the target is public or gains a broader grant', () => {
+  for (const [set, name] of [['priest', 'Закрыты'], ['marian', 'Службовы']]) {
+    const snapshot = fixture('canonical');
+    snapshot.documents.set('prayerCategories/general', category([]));
+    const merged = advance(snapshot, change(snapshot, { type: 'merge', legacyName: name, targetLegacyName: 'Іншы' }));
+    const path = 'protectedPrayers/' + set;
+    assert.deepEqual(merged.documents.get(path).prayerTagRefs[0].personalAliases, [name]);
+    assert.deepEqual(merged.documents.get('prayers/one').prayerTagRefs.find((ref) => ref.name === 'Іншы').aliases, []);
+    const moved = advance(merged, planCanonicalCatalog(merged, [
+      { kind: 'prayers', id: set, action: 'update', patch: { accessSets: ['priest', 'marian'] } },
+    ]));
+    assert.equal(moved.documents.get(path).prayerTagRefs[0].personalAliases, undefined);
+    assert.doesNotMatch(JSON.stringify(merged.documents.get(PUBLIC_PRAYER_TAG_REVISION)), new RegExp(name));
+  }
+});

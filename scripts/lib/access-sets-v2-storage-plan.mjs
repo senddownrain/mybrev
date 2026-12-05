@@ -10,7 +10,7 @@ import { catalogContentHash, catalogPayload, catalogValueJson, digestCatalogValu
 
 import { prayerAccessPolicy } from '../../src/utils/priestPolicy.mjs';
 import { LEGACY_PRAYER_TAG_REVISION, PRAYER_TAG_REGISTRY, PUBLIC_PRAYER_TAG_REVISION, protectedPrayerTagRevision } from '../../src/utils/prayerTags.mjs';
-import { applyPrayerTagReferences, assertTagMembershipUnchanged, inventoryPrayerTags, preparePrayerTagChange, projectPrayerTagAliases } from './prayer-tags-plan.mjs';
+import { applyPrayerTagReferences, tagMembershipImpact, inventoryPrayerTags, preparePrayerTagChange, projectPrayerTagAliases } from './prayer-tags-plan.mjs';
 
 export const CATALOG_ROLLOUT = 'priestContentControl/accessSetsV2';
 export const CATALOG_PATHS = Object.freeze({
@@ -325,7 +325,7 @@ export function planCanonicalCatalog(snapshot, edits, draftId, { allowEmpty = fa
     applyEdit(content, edit, legacy);
     if ((registry || tagPlan) && edit.action !== 'delete' && (edit.action === 'create' || owns(edit.patch, 'tags'))) {
       const row = content[edit.kind].find((item) => item.id === edit.id);
-      applyPrayerTagReferences(row, before, tagPlan?.registry ?? registry, allowed, { tagChange: Boolean(tagPlan) });
+      applyPrayerTagReferences(row, before, tagPlan?.registry ?? registry, allowed, { tagChange: Boolean(tagPlan), merge: tagPlan?.target ? tagPlan : undefined });
     }
   }
   if (draftId !== undefined) {
@@ -335,9 +335,33 @@ export function planCanonicalCatalog(snapshot, edits, draftId, { allowEmpty = fa
     content.prayers.find((row) => row.id === edits[0].id).sourceDraftId = draftId;
   }
   const access = (rows) => legacy ? legacyAccess(rows) : evaluateAccessSets(rows, activeSets);
-  const effective = access(content);
+  let effective;
   const beforeAccess = baseline && access(baseline);
-  if (tagPlan) assertTagMembershipUnchanged(baseline, content, beforeAccess, effective, tagChange.type);
+  const merge = tagChange?.type === 'merge';
+  const blockedMerge = (conflicts, changedCategories = []) => {
+    if (!preview) fail(conflicts.includes('access') ? 'prayer-tag-access-change' : 'prayer-tag-membership-change');
+    return { ...makePlan(snapshot.version, snapshot.documents, snapshot.documents),
+      impact: { ...tagPlan.impact, blocked: true, conflicts, changedCategories } };
+  };
+  try {
+    effective = access(content);
+  } catch (error) {
+    if (merge && ['incompatible-access-sets', 'invalid-legacy-visibility', 'conflicting-legacy-visibility'].includes(error?.code)) {
+      const membership = tagMembershipImpact(baseline, content, beforeAccess, beforeAccess, true);
+      return blockedMerge(['access'], membership.changedCategories);
+    }
+    throw error;
+  }
+  if (tagPlan) {
+    const { accessChanged, changedCategories } = tagMembershipImpact(baseline, content, beforeAccess, effective,
+      merge || tagChange.type === 'rename');
+    if (merge && (accessChanged || changedCategories.length)) {
+      const conflicts = [...(accessChanged ? ['access'] : []), ...(changedCategories.length ? ['membership'] : [])];
+      return blockedMerge(conflicts, changedCategories);
+    }
+    if (accessChanged) fail('prayer-tag-access-change');
+    if (changedCategories.length) fail('prayer-tag-membership-change');
+  }
   const nextRegistry = tagPlan?.registry ?? registry;
   const tagsById = nextRegistry && new Map(nextRegistry.tags.map((tag) => [tag.id, tag]));
   const desired = legacy ? projectLegacyCatalog(content, effective, snapshot.documents, beforeAccess, tagPlan, tagsById)

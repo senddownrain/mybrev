@@ -102,7 +102,7 @@
                   variant="tonal"
                   @click:close="removeTag(tag)"
                 >
-                  {{ tag }}
+                  {{ tagLabel(tag) }}
                 </v-chip>
               </div>
               <v-text-field
@@ -144,7 +144,7 @@
                   @mousedown.prevent="selectTag(tag)"
                 >
                   <v-icon icon="mdi-tag-outline" size="16" />
-                  <span>{{ tag }}</span>
+                  <span>{{ tagLabel(tag) }}</span>
                 </button>
               </div>
               <p class="tags-hint">{{ tagAssignmentsManaged ? 'Новыя тэгі можна стварыць у раздзеле «Катэгорыі → Тэгі».' : 'Выберыце падказку або націсніце Enter, каб дадаць новы тэг.' }}</p>
@@ -254,7 +254,7 @@
               <span class="preview-source__content" v-html="previewSourceHtml" />
             </div>
             <div v-if="form.tags.length" class="preview-tags">
-              <span v-for="tag in form.tags" :key="tag">{{ tag }}</span>
+              <span v-for="tag in form.tags" :key="tag">{{ tagLabel(tag) }}</span>
             </div>
           </div>
         </div>
@@ -287,7 +287,7 @@ import {
 
 const route = useRoute();
 const router = useRouter();
-const { prayers, categories, sets, mode, tagAssignmentsManaged, isLoading, addPrayer, updatePrayer, allTags } = useAdminPrayerCatalog();
+const { prayers, categories, sets, mode, tagAssignmentsManaged, isLoading, addPrayer, updatePrayer, allTags, tagLabel } = useAdminPrayerCatalog();
 const { notifySuccess, notifyError } = useNotifier();
 const uiStore = useUiStore();
 
@@ -330,7 +330,7 @@ const filteredTagOptions = computed(() => {
   const query = tagQuery.value.trim().toLocaleLowerCase('be');
   if (!query) return [];
   return availableTags.value
-    .filter((tag) => !form.value.tags.includes(tag) && tag.toLocaleLowerCase('be').includes(query))
+    .filter((tag) => !form.value.tags.includes(tag) && tagLabel(tag).toLocaleLowerCase('be').includes(query))
     .slice(0, 6);
 });
 const currentSnapshot = computed(() => JSON.stringify({
@@ -425,9 +425,8 @@ const selectTag = (tag) => {
 
 const addTagQuery = () => {
   const query = tagQuery.value.trim();
-  const existingTag = availableTags.value.find(
-    (tag) => tag.toLocaleLowerCase('be') === query.toLocaleLowerCase('be'),
-  );
+  const matches = availableTags.value.filter((tag) => tagLabel(tag).toLocaleLowerCase('be') === query.toLocaleLowerCase('be'));
+  const existingTag = matches.find((tag) => tagLabel(tag) === query) ?? (matches.length === 1 ? matches[0] : undefined);
   if (tagAssignmentsManaged.value && !existingTag) return;
   addTag(existingTag || query);
   tagQuery.value = '';

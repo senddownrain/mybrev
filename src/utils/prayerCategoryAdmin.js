@@ -14,7 +14,7 @@ export function buildPrayerTagStats(prayers = [], categories = [], registry) {
 
   for (const tag of registry?.tags ?? []) {
     if (tag.deleted) continue;
-    Object.assign(ensureTag(tag.name), { id: tag.id, visibleInFilters: tag.visibleInFilters, technical: tag.technical });
+    Object.assign(ensureTag(tag.name), { id: tag.id, ...(tag.label && { label: tag.label }), visibleInFilters: tag.visibleInFilters, technical: tag.technical });
   }
   prayers.forEach((prayer) => {
     normalizedTags(prayer.tags).forEach((tag) => {
