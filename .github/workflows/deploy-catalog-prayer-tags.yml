@@ -1,0 +1,232 @@
+name: Deploy canonicalCatalog for P0 PR 352
+on:
+  push:
+    branches:
+      - codex/deploy-catalog-p0-bf32d08
+    paths:
+      - .github/workflows/deploy-catalog-prayer-tags.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firebase-hosting-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.repository == 'senddownrain/mybrev' && github.ref == 'refs/heads/codex/deploy-catalog-p0-bf32d08'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 20
+    env:
+      APPROVED_SHA: bf32d0888691ab004c3885691caee5765225cf0f
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: bf32d0888691ab004c3885691caee5765225cf0f
+          persist-credentials: false
+      - name: Confirm the reviewed production revision
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$APPROVED_SHA"
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$APPROVED_SHA"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Stage the single Callable
+        run: node scripts/stage-canonical-catalog-function.mjs
+      - name: Install Callable dependencies
+        run: npm ci --prefix reports/access-sets-v2-s4/callable-source --no-audit --no-fund
+      - name: Authenticate to Firebase
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_IBREVIARYBY }}
+        run: |
+          set -euo pipefail
+          test -n "$FIREBASE_SERVICE_ACCOUNT"
+          umask 077
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-catalog-credentials.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/firebase-catalog-credentials.json" >> "$GITHUB_ENV"
+      - name: Record and validate the existing Callable configuration
+        run: |
+          cat > "$RUNNER_TEMP/verify-catalog.mjs" <<'JS'
+          import { readFile, writeFile } from 'node:fs/promises';
+          import { createRequire } from 'node:module';
+          import { resolve } from 'node:path';
+          import { createHash } from 'node:crypto';
+          const packageFile = resolve('reports/access-sets-v2-s4/callable-source/package.json');
+          const { GoogleAuth } = createRequire(packageFile)('google-auth-library');
+          const auth = new GoogleAuth({ scopes: ['https://www.googleapis.com/auth/cloud-platform'] });
+          const client = await auth.getClient();
+          const account = (await auth.getCredentials()).client_email;
+          if (account !== 'github-hosting-deploy@ibreviaryby.iam.gserviceaccount.com') {
+            throw new Error('Production deployment credential is not the expected account');
+          }
+          console.log('Deploy credential identity digest ' + createHash('sha256').update(account).digest('hex'));
+          const url = 'https://cloudfunctions.googleapis.com/v2/projects/ibreviaryby/locations/europe-west1/functions/canonicalCatalog';
+          if (process.argv[2] === 'before') {
+            async function permissions(resource, permissionNames) {
+              try {
+                const { data } = await client.request({ url: resource + ':testIamPermissions',
+                  method: 'POST', data: { permissions: permissionNames }, timeout: 30000 });
+                return { granted: data.permissions ?? [] };
+              } catch (error) {
+                return { status: error.response?.status, code: error.response?.data?.error?.status ?? error.code };
+              }
+            }
+            const [functionRole, runtimeAccount, defaultAccount, buildAccount] = await Promise.all([
+              permissions(url, ['cloudfunctions.functions.get', 'cloudfunctions.functions.update', 'cloudfunctions.functions.sourceCodeSet']),
+              ...[
+                'mybrev-catalog-writer@ibreviaryby.iam.gserviceaccount.com',
+                'ibreviaryby@appspot.gserviceaccount.com',
+                '344097781816-compute@developer.gserviceaccount.com',
+              ]
+                .map(account => permissions('https://iam.googleapis.com/v1/projects/ibreviaryby/serviceAccounts/' + account,
+                  ['iam.serviceAccounts.actAs'])),
+            ]);
+            console.log('Deploy IAM permissions ' + JSON.stringify({ functionRole, runtimeAccount, defaultAccount, buildAccount }));
+            if (functionRole.granted?.length !== 3 || !runtimeAccount.granted?.includes('iam.serviceAccounts.actAs')
+              || !defaultAccount.granted?.includes('iam.serviceAccounts.actAs')
+              || !buildAccount.granted?.includes('iam.serviceAccounts.actAs')) {
+              throw new Error('Production Callable deployment permissions are missing');
+            }
+          }
+          let fn;
+          try {
+            ({ data: fn } = await client.request({ url, timeout: 60000 }));
+          } catch (error) {
+            const reason = error.response?.data?.error;
+            throw new Error(reason?.message ?? error.code ?? 'Cloud Functions metadata request failed');
+          }
+          const {serviceConfig: service, buildConfig: build} = fn;
+          const config = {
+            runtime: build.runtime, entryPoint: build.entryPoint, environment: fn.environment,
+            serviceAccountEmail: service.serviceAccountEmail, timeoutSeconds: service.timeoutSeconds,
+            minInstanceCount: service.minInstanceCount ?? 0, maxInstanceCount: service.maxInstanceCount,
+            concurrency: service.maxInstanceRequestConcurrency, availableMemory: service.availableMemory,
+            availableCpu: service.availableCpu, ingressSettings: service.ingressSettings,
+          };
+          if (config.environment !== 'GEN_2' || config.runtime !== 'nodejs22' || config.entryPoint !== 'canonicalCatalog'
+            || config.serviceAccountEmail !== 'mybrev-catalog-writer@ibreviaryby.iam.gserviceaccount.com'
+            || config.timeoutSeconds !== 60 || config.minInstanceCount !== 0 || config.maxInstanceCount !== 2
+            || config.concurrency !== 1) throw new Error('Production Callable configuration differs from the release contract: ' + JSON.stringify(config));
+          const snapshot = { state: fn.state, revision: service.revision, updateTime: fn.updateTime,
+            allTrafficOnLatestRevision: service.allTrafficOnLatestRevision, config };
+          const path = process.env.RUNNER_TEMP + '/catalog-before.json';
+          if (process.argv[2] === 'before') {
+            console.log('Before ' + JSON.stringify(snapshot));
+            await writeFile(path, JSON.stringify(snapshot), {mode: 0o600});
+          } else {
+            const before = JSON.parse(await readFile(path, 'utf8'));
+            console.log('After ' + JSON.stringify(snapshot));
+            if (snapshot.state !== 'ACTIVE' || snapshot.revision === before.revision
+              || JSON.stringify(snapshot.config) !== JSON.stringify(before.config)) {
+              throw new Error('Could not verify an active new revision with identical runtime settings');
+            }
+            if (snapshot.allTrafficOnLatestRevision !== before.allTrafficOnLatestRevision) {
+              throw new Error('The Cloud Functions traffic configuration changed');
+            }
+            let run;
+            try {
+              ({ data: run } = await client.request({
+                url: 'https://run.googleapis.com/v2/projects/ibreviaryby/locations/europe-west1/services/canonicalcatalog',
+                timeout: 30000,
+              }));
+            } catch (error) {
+              if (error.response?.status !== 403 || snapshot.allTrafficOnLatestRevision !== true) throw error;
+              console.log('Cloud Run read denied. Cloud Functions confirms all traffic on latest revision ' + snapshot.revision);
+            }
+            if (run) {
+              const traffic = run.trafficStatuses ?? [];
+              const ready = run.latestReadyRevision?.split('/').at(-1);
+              console.log('Cloud Run ready and traffic ' + JSON.stringify({ ready, traffic }));
+              const serving = traffic.filter(target => target.percent > 0);
+              if (ready !== snapshot.revision || serving.length !== 1 || serving[0].percent !== 100
+                || serving[0].revision?.split('/').at(-1) !== snapshot.revision) {
+                throw new Error('The new revision is not serving 100% of traffic');
+              }
+            }
+          }
+          JS
+          node "$RUNNER_TEMP/verify-catalog.mjs" before
+      - name: Update the existing canonicalCatalog source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$APPROVED_SHA"
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$APPROVED_SHA"
+          (
+            cd reports/access-sets-v2-s4/callable-source
+            zip -q -r "$RUNNER_TEMP/canonical-catalog.zip" . -x 'node_modules/*' '.env.local' 'firebase-debug*.log'
+          )
+          node --input-type=module <<'JS'
+          import { readFile } from 'node:fs/promises';
+          import { createRequire } from 'node:module';
+          import { resolve } from 'node:path';
+          import { setTimeout } from 'node:timers/promises';
+          const packageFile = resolve('reports/access-sets-v2-s4/callable-source/package.json');
+          const { GoogleAuth } = createRequire(packageFile)('google-auth-library');
+          const auth = new GoogleAuth({ scopes: ['https://www.googleapis.com/auth/cloud-platform'] });
+          const client = await auth.getClient();
+          const base = 'https://cloudfunctions.googleapis.com/v2/';
+          const location = 'projects/ibreviaryby/locations/europe-west1';
+          const name = location + '/functions/canonicalCatalog';
+          const runtimeAccount = 'mybrev-catalog-writer@ibreviaryby.iam.gserviceaccount.com';
+          async function request(url, options = {}) {
+            try {
+              return (await client.request({ url: base + url, timeout: 60000, ...options })).data;
+            } catch (error) {
+              const reason = error.response?.data?.error;
+              const message = (reason?.message ?? error.code ?? 'Request failed').toString().replace(/https?:\/\/[^\s]+/g, '[URL]');
+              throw new Error((reason?.status ?? error.response?.status ?? 'Cloud Functions') + ' ' + message);
+            }
+          }
+          const check = (fn) => {
+            if (fn.name !== name || fn.environment !== 'GEN_2'
+              || fn.serviceConfig?.serviceAccountEmail !== runtimeAccount
+              || fn.buildConfig?.runtime !== 'nodejs22'
+              || fn.buildConfig?.entryPoint !== 'canonicalCatalog') throw new Error('Production Callable configuration mismatch');
+          };
+          const before = await request(name);
+          check(before);
+          const source = await request(location + '/functions:generateUploadUrl', {
+            method: 'POST', data: { environment: 'GEN_2' },
+          });
+          const upload = await fetch(source.uploadUrl, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/zip' },
+            body: await readFile(process.env.RUNNER_TEMP + '/canonical-catalog.zip'),
+            signal: AbortSignal.timeout(60000),
+          });
+          if (!upload.ok) throw new Error('Source upload failed with HTTP ' + upload.status);
+          let operation = await request(name + '?updateMask=buildConfig.source', {
+            method: 'PATCH', data: { name, buildConfig: { source: { storageSource: source.storageSource } } },
+          });
+          console.log('Source update started for canonicalCatalog in europe-west1.');
+          for (let attempt = 0; !operation.done && attempt < 75; attempt++) {
+            await setTimeout(10000);
+            operation = await request(operation.name);
+          }
+          if (operation.error) {
+            const message = operation.error.message?.replace(/https?:\/\/[^\s]+/g, '[URL]') ?? '';
+            throw new Error('Function update failed (' + operation.error.code + ') ' + message);
+          }
+          if (!operation.done) throw new Error('Function update is still running.');
+          const after = await request(name);
+          check(after);
+          if (after.state !== 'ACTIVE' || after.serviceConfig.revision === before.serviceConfig.revision) {
+            throw new Error('Could not verify the new active Callable revision.');
+          }
+          console.log('Active revision ' + after.serviceConfig.revision);
+          JS
+      - name: Verify the new active Callable revision
+        run: node "$RUNNER_TEMP/verify-catalog.mjs" after
+      - name: Check that the live Callable rejects unauthenticated requests
+        run: |
+          set -euo pipefail
+          status="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 --request POST \
+            -H 'content-type: application/json' --data '{"data":{"action":"preview"}}' \
+            https://europe-west1-ibreviaryby.cloudfunctions.net/canonicalCatalog)"
+          test "$status" = 401
+      - name: Clean up credentials
+        if: always()
+        run: rm -f "$RUNNER_TEMP/firebase-catalog-credentials.json"
