@@ -22,9 +22,6 @@ export function prayerTagEntries(row) {
   if (!Array.isArray(row.prayerTagRefs)) return [];
   return row.prayerTagRefs.filter((ref) => ref && typeof ref.id === 'string' && ref.id
     && typeof ref.name === 'string' && ref.name && tags.includes(ref.name)
-    && (ref.label === undefined || (typeof ref.label === 'string' && Boolean(ref.label.trim())))
-    && (ref.personalAliases === undefined || (Array.isArray(ref.personalAliases)
-      && ref.personalAliases.every((alias) => typeof alias === 'string')))
     && typeof ref.visibleInFilters === 'boolean' && Array.isArray(ref.aliases)
     && ref.aliases.every((alias) => typeof alias === 'string'));
 }
@@ -33,22 +30,14 @@ export function filterablePrayerTags(prayers) {
   const tags = new Map();
   for (const prayer of prayers) {
     for (const tag of prayerTagEntries(prayer)) {
-      if (!tag.visibleInFilters) continue;
-      const previous = tags.get(tag.id);
-      const aliases = previous ? previous.aliases.filter((alias) => tag.aliases.includes(alias)) : tag.aliases;
-      tags.set(tag.id, { ...tag, ...(tag.label && { name: tag.label, selector: tag.name }), aliases });
+      if (tag.visibleInFilters) tags.set(tag.id, tag);
     }
   }
   return [...tags.values()];
 }
 
 export function reconcilePrayerTagSelection(selected, tags) {
-  const aliases = new Map();
-  for (const tag of tags) {
-    for (const alias of new Set([tag.selector ?? tag.name, ...tag.aliases])) {
-      aliases.set(alias, aliases.has(alias) ? null : tag.id);
-    }
-  }
+  const aliases = new Map(tags.flatMap((tag) => tag.aliases.map((alias) => [alias, tag.id])));
   const ids = new Set(tags.map((tag) => tag.id));
   return [...new Set(selected.map((id) => ids.has(id) ? id : aliases.get(id)).filter(Boolean))];
 }

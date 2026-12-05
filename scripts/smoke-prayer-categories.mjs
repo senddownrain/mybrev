@@ -361,9 +361,9 @@ async function checkMerge() {
  await select('Зыходны тэг', 'Небяспечны тэг');
  await select('Мэтавы тэг', 'Мэтавы тэг');
  await preview();
- await dialog.getByText('Аб’яднанне змяняе склад катэгорый.', { exact: true }).waitFor();
- assert.equal(await confirm().isEnabled(), false);
- await dialog.screenshot({path: `${evidence}/merge-blocked.png`, animations:'disabled'});
+ await dialog.getByText('Змены ў складзе катэгорый', { exact: true }).waitFor();
+ assert.equal(await confirm().isEnabled(), true);
+ await dialog.screenshot({path: `${evidence}/merge-membership.png`, animations:'disabled'});
  await dialog.getByRole('button', { name: 'Скасаваць', exact: true }).click();
 
  await page.getByLabel('Выдаліць тэг Пакліканні з усіх малітваў', { exact: true }).click();
@@ -372,16 +372,16 @@ async function checkMerge() {
  await page.getByLabel('Рэдагаваць тэг пакліканні', { exact: true }).click();
  await dialog.getByLabel('Назва тэга', { exact: true }).fill('Пакліканні');
  await preview();
- await dialog.getByText(/Назва раней выкарыстоўвалася іншым тэгам/).waitFor();
+ await confirm().waitFor();
  await dialog.screenshot({path: `${evidence}/rename-historical.png`, animations:'disabled'});
  await confirm().click();
  await dialog.waitFor({state:'hidden'});
  await page.getByLabel('Рэдагаваць тэг Пакліканні', { exact: true }).waitFor();
  const row = (await db.doc('prayers/catalog-0').get()).data();
- assert.ok(row.tags.includes('пакліканні'));
- assert.equal(row.prayerTagRefs.find((ref) => ref.name === 'пакліканні').label, 'Пакліканні');
+ assert.ok(row.tags.includes('Пакліканні'));
+ assert.ok(!row.tags.includes('пакліканні'));
  assert.deepEqual(failures, []);
- console.log('PASS: merge preview, atomic submit, blocked membership and historical spelling correction.');
+ console.log('PASS: merge preview, atomic submit, membership preview and historical spelling correction.');
 }
 const adminDialog=()=>page.getByRole('dialog').filter({has:page.getByText('Рэдагаванне катэгорыі',{exact:true})});
 categorySmoke: try {
@@ -462,8 +462,8 @@ categorySmoke: try {
  await page.getByRole('tab',{name:'Тэгі',exact:true}).click();
  await page.getByLabel('Выдаліць тэг root-tag з усіх малітваў',{exact:true}).click();
  const tagDialog = page.getByRole('dialog');
- await tagDialog.getByText('Марыйныя малітвы · адзіны тэг катэгорыі').waitFor();
- assert.equal(await tagDialog.getByRole('button',{name:'Пацвердзіць',exact:true}).isEnabled(),false);
+ await tagDialog.getByText(/Марыйныя малітвы · (адзіны тэг катэгорыі|дадасца)/).waitFor();
+ assert.equal(await tagDialog.getByRole('button',{name:'Пацвердзіць',exact:true}).isEnabled(),true);
  await tagDialog.getByRole('button',{name:'Скасаваць',exact:true}).click();
 
  const toggle = (name) => page.getByLabel('Паказваць у фільтрах: ' + name,{exact:true});

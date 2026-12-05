@@ -114,10 +114,8 @@ export function useAdminPrayerCatalog() {
   }
 
   const tags = computed(() => buildPrayerTagStats(content.value?.prayers, content.value?.categories, content.value?.tagRegistry));
-  const tagLabels = computed(() => new Map(tags.value.map((tag) => [tag.name, tag.label ?? tag.name])));
-  const tagLabel = (name) => tagLabels.value.get(name) ?? name;
   return {
-    tags, tagLabel,
+    tags,
     tagAssignmentsManaged: computed(() => Boolean(content.value?.tagRegistry)),
     prayers: computed(() => content.value?.prayers || []),
     categories: computed(() => [...(content.value?.categories || [])].sort(comparePrayerCategories)),

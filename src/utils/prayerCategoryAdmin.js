@@ -14,20 +14,23 @@ export function buildPrayerTagStats(prayers = [], categories = [], registry) {
 
   for (const tag of registry?.tags ?? []) {
     if (tag.deleted) continue;
-    Object.assign(ensureTag(tag.name), { id: tag.id, ...(tag.label && { label: tag.label }), visibleInFilters: tag.visibleInFilters, technical: tag.technical });
+    Object.assign(ensureTag(tag.name), { id: tag.id, visibleInFilters: tag.visibleInFilters, technical: tag.technical });
   }
-  prayers.forEach((prayer) => {
-    normalizedTags(prayer.tags).forEach((tag) => {
-      const stat = ensureTag(tag);
-      if (stat) stat.prayerCount += 1;
-    });
-  });
-  categories.forEach((category) => {
-    normalizedTags(category.tags).forEach((tag) => {
-      const stat = ensureTag(tag);
-      if (stat) stat.categoryCount += 1;
-    });
-  });
+  const countAssignments = (rows, field) => {
+    const counted = new Map();
+    for (const row of rows) {
+      const key = row.id ?? row;
+      for (const name of normalizedTags(row.tags)) {
+        if (!counted.has(name)) counted.set(name, new Set());
+        const ids = counted.get(name);
+        if (ids.has(key)) continue;
+        ids.add(key);
+        ensureTag(name)[field] += 1;
+      }
+    }
+  };
+  countAssignments(prayers, 'prayerCount');
+  countAssignments(categories, 'categoryCount');
 
   return [...stats.values()].sort((left, right) => (
     left.name.localeCompare(right.name, 'be', { sensitivity: 'base' })

@@ -242,7 +242,8 @@ test('catalog callable boundary and real Auth/Firestore transactions', { skip: !
     await assert.rejects(invoke(editor, { action: 'preview', edits: [edit('categories', root, 'delete')] }),
       { code: 'failed-precondition', message: 'category-has-children' });
     const { impact } = await invoke(editor, { action: 'preview', tagChange: { type: 'delete', id: tagId } });
-    assert.equal(impact.blocked, true);
+    assert.equal(impact.blocked, false);
+    assert.equal(impact.categories[0].losesSelector, true);
     await apply(edit('prayers', id, 'create', { title: id, text: 'Synthetic text for ' + scope, accessSets }));
     await apply(edit('categories', child, 'update', { name: child + ' renamed', prayerIds: [id] }));
     assert.deepEqual((await category.get()).data().prayerIds, [id]);

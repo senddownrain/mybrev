@@ -325,7 +325,7 @@ export function planCanonicalCatalog(snapshot, edits, draftId, { allowEmpty = fa
     applyEdit(content, edit, legacy);
     if ((registry || tagPlan) && edit.action !== 'delete' && (edit.action === 'create' || owns(edit.patch, 'tags'))) {
       const row = content[edit.kind].find((item) => item.id === edit.id);
-      applyPrayerTagReferences(row, before, tagPlan?.registry ?? registry, allowed, { tagChange: Boolean(tagPlan), merge: tagPlan?.target ? tagPlan : undefined });
+      applyPrayerTagReferences(row, before, tagPlan?.registry ?? registry, allowed, { tagChange: Boolean(tagPlan) });
     }
   }
   if (draftId !== undefined) {
@@ -336,31 +336,24 @@ export function planCanonicalCatalog(snapshot, edits, draftId, { allowEmpty = fa
   }
   const access = (rows) => legacy ? legacyAccess(rows) : evaluateAccessSets(rows, activeSets);
   let effective;
+  let impact = tagPlan?.impact;
   const beforeAccess = baseline && access(baseline);
-  const merge = tagChange?.type === 'merge';
-  const blockedMerge = (conflicts, changedCategories = []) => {
-    if (!preview) fail(conflicts.includes('access') ? 'prayer-tag-access-change' : 'prayer-tag-membership-change');
-    return { ...makePlan(snapshot.version, snapshot.documents, snapshot.documents),
-      impact: { ...tagPlan.impact, blocked: true, conflicts, changedCategories } };
-  };
   try {
     effective = access(content);
   } catch (error) {
-    if (merge && ['incompatible-access-sets', 'invalid-legacy-visibility', 'conflicting-legacy-visibility'].includes(error?.code)) {
-      const membership = tagMembershipImpact(baseline, content, beforeAccess, beforeAccess, true);
-      return blockedMerge(['access'], membership.changedCategories);
+    if (!tagPlan || !['incompatible-access-sets', 'invalid-legacy-visibility', 'conflicting-legacy-visibility'].includes(error?.code)) {
+      throw error;
     }
-    throw error;
   }
   if (tagPlan) {
     const { accessChanged, changedCategories } = tagMembershipImpact(baseline, content, beforeAccess, effective,
-      merge || tagChange.type === 'rename');
-    if (merge && (accessChanged || changedCategories.length)) {
-      const conflicts = [...(accessChanged ? ['access'] : []), ...(changedCategories.length ? ['membership'] : [])];
-      return blockedMerge(conflicts, changedCategories);
+      tagChange.type !== 'visibility');
+    impact = { ...impact, changedCategories };
+    if (accessChanged) {
+      if (!preview) fail('prayer-tag-access-change');
+      return { ...makePlan(snapshot.version, snapshot.documents, snapshot.documents),
+        impact: { ...impact, blocked: true, conflicts: ['access'] } };
     }
-    if (accessChanged) fail('prayer-tag-access-change');
-    if (changedCategories.length) fail('prayer-tag-membership-change');
   }
   const nextRegistry = tagPlan?.registry ?? registry;
   const tagsById = nextRegistry && new Map(nextRegistry.tags.map((tag) => [tag.id, tag]));
@@ -370,7 +363,7 @@ export function planCanonicalCatalog(snapshot, edits, draftId, { allowEmpty = fa
   projectTagRevisions(snapshot.documents, desired, nextRegistry, snapshot.sets, legacy);
   assertCatalogParity({ documents: desired, sets: snapshot.sets, mode: snapshot.mode });
   return { ...makePlan(snapshot.version, snapshot.documents, desired),
-    ...(tagPlan && { impact: tagPlan.impact, tagAudit: { type: tagChange.type, before: tagPlan.old ?? null, after: tagPlan.tag } }) };
+    ...(tagPlan && { impact, tagAudit: { type: tagChange.type, before: tagPlan.old ?? null, after: tagPlan.tag } }) };
 
 }
 

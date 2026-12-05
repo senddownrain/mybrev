@@ -29,7 +29,7 @@
 
           <v-card class="card" elevation="0">
             <h2>Тэгі і доступ</h2>
-            <component :is="tagAssignmentsManaged ? VAutocomplete : VCombobox" v-model="form.tags" :items="availableTags" :item-title="tagLabel" :item-value="tag => tag" label="Тэгі" multiple chips closable-chips variant="outlined" hide-details="auto" :readonly="locked" hint="Абярыце існуючыя тэгі; новыя дадавайце толькі пры патрэбе." persistent-hint />
+            <component :is="tagAssignmentsManaged ? VAutocomplete : VCombobox" v-model="form.tags" :items="availableTags" label="Тэгі" multiple chips closable-chips variant="outlined" hide-details="auto" :readonly="locked" hint="Абярыце існуючыя тэгі; новыя дадавайце толькі пры патрэбе." persistent-hint />
             <p v-if="newTags.length" class="hint hint--warn">Новыя тэгі (іх няма ў базе): {{ newTags.join(', ') }}</p>
             <p class="hint">Катэгорыі збіраюцца па тэгах: {{ categoryNames || 'пакуль ніводная не падыходзіць' }}.</p>
             <v-switch v-if="mode === 'legacy'" v-model="form.priestOnly" label="Святары" color="primary" hide-details :readonly="locked" />
@@ -124,7 +124,7 @@ import { DRAFT_ORIGINS, DRAFT_REASON_LABELS, DRAFT_STATUS_LABELS, draftSourceNot
 import { getDraftActions } from '@/services/prayerDraftService';
 
 const route = useRoute();
-const { prayers, categories, sets, mode, tagAssignmentsManaged, allTags, tagLabel, isLoading: prayersLoading } = useAdminPrayerCatalog();
+const { prayers, categories, sets, mode, tagAssignmentsManaged, allTags, isLoading: prayersLoading } = useAdminPrayerCatalog();
 const draft = ref(null);
 const loading = ref(true);
 const loadError = ref('');

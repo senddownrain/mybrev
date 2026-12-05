@@ -3,7 +3,7 @@ import { prayerTagEntries } from './prayerTags.mjs';
 
 export function prayerCategoryMatch(prayer, category) {
   const groupingTags = category.scope === 'personal' || category.scope === 'user'
-    ? [...(prayer.tags || []), ...prayerTagEntries(prayer).flatMap((tag) => [...tag.aliases, ...(tag.personalAliases ?? [])])]
+    ? [...(prayer.tags || []), ...prayerTagEntries(prayer).flatMap((tag) => tag.aliases)]
     : prayer.tags || [];
   const tagged = (category.tags || []).some((tag) => groupingTags.includes(tag));
   const manual = (category.prayerIds || []).includes(prayer.id);

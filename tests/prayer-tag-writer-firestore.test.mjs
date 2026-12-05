@@ -61,7 +61,7 @@ test('legacy tag transaction serializes concurrent writers, verifies and restore
   assert.equal(receiptRow.data().tag.type, 'merge');
   assert.equal(receiptRow.data().afterDigest, reviewedMerge.afterDigest);
   assert.deepEqual(publicRow.data().tags, ['Часовы тэг']);
-  assert.deepEqual(priestRow.data().prayerTagRefs[0].personalAliases, ['Ружанец']);
+  assert.deepEqual(priestRow.data().tags, ['Часовы тэг']);
   const mergeRollback = await writer.restoreTag(actor, merged.committedVersion);
   await writer.restoreTag(actor, merged.committedVersion, { apply: true, planDigest: mergeRollback.planDigest });
   assert.deepEqual((await db.doc('prayers/a').get()).data(), base);

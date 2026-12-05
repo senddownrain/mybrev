@@ -100,9 +100,8 @@ export function buildPublicPrayerCatalog(collections, publishedAt = new Date().t
   if (Object.keys(categoryComments).length) catalog.categoryComments = categoryComments;
   if (Number.isSafeInteger(collections.tagRevision) && collections.tagRevision > 0) catalog.tagRevision = collections.tagRevision;
   const rowMetadata = (rows) => Object.fromEntries(rows.filter((item) => item.prayerTagRefs !== undefined)
-    .map((item) => [item.id, prayerTagEntries(item).map(({ id, name, label, visibleInFilters, aliases, personalAliases }) => (
-      { id, name, visibleInFilters, aliases, ...(label !== undefined && { label }),
-        ...(personalAliases !== undefined && { personalAliases }) }))]));
+    .map((item) => [item.id, prayerTagEntries(item).map(({ id, name, visibleInFilters, aliases }) => (
+      { id, name, visibleInFilters, aliases }))]));
   const prayerRefs = rowMetadata(allowed.prayers);
   const categoryRefs = rowMetadata(allowed.categories);
   // A root extension is readable by the previous strict v1 row validator.
@@ -155,14 +154,13 @@ export function validatePublicPrayerCatalog(catalog) {
   if (tagRevision !== undefined && (!Number.isSafeInteger(tagRevision) || tagRevision < 1)) {
     throw new Error('Invalid public prayer tag revision');
   }
-  const tagRefFields = new Set(['aliases', 'id', 'label', 'name', 'personalAliases', 'visibleInFilters']);
   const addTags = (rows, refs) => {
     if (refs === undefined) return rows;
     if (!refs || typeof refs !== 'object' || Array.isArray(refs)) throw new Error('Invalid public prayer tag metadata');
     const ids = new Set(rows.map(({ id }) => id));
     for (const [id, entries] of Object.entries(refs)) {
       if (!ids.has(id) || !Array.isArray(entries) || entries.some((entry) => !entry
-        || Object.keys(entry).some((field) => !tagRefFields.has(field)))) {
+        || Object.keys(entry).sort().join(',') !== 'aliases,id,name,visibleInFilters')) {
         throw new Error('Invalid public prayer tag metadata');
       }
     }
