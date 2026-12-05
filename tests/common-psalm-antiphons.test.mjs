@@ -4,15 +4,8 @@ import test from 'node:test';
 import { parse } from 'node-html-parser';
 import { liturgicalText } from '../src/utils/liturgicalSourceHtml.js';
 
-// The printed volumes attest different opening and closing forms here.
-const pendingEditorialReview = [
-  'church-dedication.vesper1Ps1',
-  'martyr-one.vesper1Ps1',
-  ...['doctors-of-church', 'pastors'].flatMap((id) => [
-    `${id}.officeOfReadingsPs3`, `${id}._seasonalVariants.easter.officeOfReadingsPs3`,
-  ]),
-].sort();
 const antiphonLabel = /^(?:[123]\s*)?ант\./iu;
+const antiphon = (html) => liturgicalText(html).replace(antiphonLabel, '').trim();
 const psalmFields = (document, path = '') => Object.entries(document).flatMap(([key, value]) => {
   const field = `${path}${key}`;
   if (value && typeof value === 'object') return psalmFields(value, `${field}.`);
@@ -38,13 +31,30 @@ for (const directory of ['feasts/common-texts', 'db-templates']) {
             assert.equal(antiphons[0].replace(antiphonLabel, ''), antiphons[1].replace(antiphonLabel, ''));
           }
         } else if (marked.length) {
-          assert.equal(marked.length, 1, `${file} ${field}`);
-          assert.equal(marked[0], paragraphs.at(-1), `${file} ${field}`);
-          const id = file.slice(0, -5);
-          findings.push(`${id}.${field}`);
+          findings.push(`${file}.${field}`);
         }
       }
     }
-    assert.deepEqual(findings.sort(), pendingEditorialReview);
+    assert.deepEqual(findings, []);
+  });
+
+  test(`Approved antiphons keep their seasonal forms in ${directory}`, () => {
+    const root = new URL(`../patchs/${directory}/`, import.meta.url);
+    const load = (id) => JSON.parse(readFileSync(new URL(`${id}.json`, root), 'utf8'));
+    const dedication = load('church-dedication');
+    const jerusalem = 'Узрадуюцца плошчы Ерузалема, * і ўсе яго вуліцы заспяваюць з весялосцю: / Аллелюя.';
+    assert.equal(antiphon(dedication.vesper1Ant1), jerusalem);
+    assert.equal(antiphon(dedication._seasonalVariants.easter.vesper1Ant1), jerusalem);
+    assert.equal(antiphon(dedication._seasonalVariants.lent.vesper1Ant1), 'У святыні Пана * ўсе абвесцяць хвалу Яго.');
+    const martyr = load('martyr-one');
+    const confession = 'Кожнага, хто вызнае Мяне перад людзьмі, * і Я прызнаю перад Айцом Маім';
+    assert.equal(antiphon(martyr.vesper1Ant1), confession + '.');
+    assert.equal(antiphon(martyr._seasonalVariants.easter.vesper1Ant1), confession + ', / аллелюя.');
+    for (const id of ['pastors', 'doctors-of-church']) {
+      const doc = load(id);
+      const servant = 'Слуга добры і верны, * увайдзі ў радасць гаспадара твайго';
+      assert.equal(antiphon(doc.officeOfReadingsAnt3), servant + '.');
+      assert.equal(antiphon(doc._seasonalVariants.easter.officeOfReadingsAnt3), servant + ', / аллелюя.');
+    }
   });
 }
