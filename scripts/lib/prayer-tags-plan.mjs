@@ -27,60 +27,79 @@ export function inventoryPrayerTags(content, registry) {
   return tags;
 }
 
-// Only normalized uniqueness is new. Exact legacy spellings remain distinct
-// until an administrator resolves the collision.
-function assertNewName(tags, name, ownId) {
-  const key = prayerTagNameKey(name);
-  if ([...tags.values()].some((tag) => tag.id !== ownId
-    && [tag.name, ...tag.reservedNames].some((value) => prayerTagNameKey(value) === key))) fail('duplicate-prayer-tag');
+const spellings = (tag) => [tag.name, ...tag.reservedNames];
+const scopeUnion = (left = [], right = []) => [...new Set([...left, ...right])].sort();
+
+function findActiveTag(tags, registry, id, legacyName) {
+  const tag = tags.get(id) ?? [...tags.values()].find((entry) => entry.name === legacyName
+    && !registry?.tags?.some((stored) => stored.id === entry.id));
+  if (!tag || tag.deleted) fail('unknown-prayer-tag');
+  return tag;
+}
+
+function previousScopes(documents, name) {
+  let scopes = [];
+  for (const [path, row] of documents) {
+    if (!tagsOf(row).includes(name)) continue;
+    const collection = path.split('/')[0];
+    if (['prayers', 'prayerCategories'].includes(collection)) return ['public'];
+    if (['priestProtectedPrayers', 'priestProtectedCategories'].includes(collection)) scopes = scopeUnion(scopes, ['priest']);
+    if (['protectedPrayers', 'protectedCategories'].includes(collection)) scopes = scopeUnion(scopes, row.effectiveAccessSets);
+  }
+  return scopes;
 }
 
 export function preparePrayerTagChange(content, registry, change, documents) {
-  if (!change || !['create', 'rename', 'visibility', 'delete'].includes(change.type)) fail('invalid-prayer-tag-action');
+  if (!change || !['create', 'rename', 'visibility', 'delete', 'merge'].includes(change.type)) fail('invalid-prayer-tag-action');
   const tags = inventoryPrayerTags(content, registry);
-  const old = change.type === 'create' ? undefined : tags.get(change.id) ??
-    [...tags.values()].find((tag) => tag.name === change.legacyName && !registry?.tags?.some((entry) => entry.id === tag.id));
-  if (change.type !== 'create' && (!old || old.deleted)) fail('unknown-prayer-tag');
-  const name = ['create', 'rename'].includes(change.type) ? tagName(change.name) : old.name;
-  if (['create', 'rename'].includes(change.type)) assertNewName(tags, name, old?.id);
+  const old = change.type === 'create' ? undefined : findActiveTag(tags, registry, change.id, change.legacyName);
+  const target = change.type === 'merge' ? findActiveTag(tags, registry, change.targetId, change.targetLegacyName) : undefined;
+  if (target && target.id === old.id) fail('invalid-prayer-tag-action');
+  const name = ['create', 'rename'].includes(change.type) ? tagName(change.name) : (target ?? old).name;
+  if (['create', 'rename'].includes(change.type)) {
+    const key = prayerTagNameKey(name);
+    if ([...tags.values()].some((tag) => tag.id !== old?.id && !tag.deleted
+      && prayerTagNameKey(tag.name) === key)) fail('duplicate-prayer-tag');
+    if (!old && (tags.has(tagId(name)) || [...tags.values()].some((tag) =>
+      spellings(tag).some((value) => prayerTagNameKey(value) === key)))) fail('historical-prayer-tag-name');
+  }
   if (change.type === 'visibility' && typeof change.visibleInFilters !== 'boolean') fail('invalid-prayer-tag-action');
-  const previousScopes = new Set();
-  for (const [path, row] of documents) {
-    if (!old || name === old.name || !tagsOf(row).includes(old.name)) continue;
-    const collection = path.split('/')[0];
-    if (['prayers', 'prayerCategories'].includes(collection)) previousScopes.add('public');
-    if (['priestProtectedPrayers', 'priestProtectedCategories'].includes(collection)) previousScopes.add('priest');
-    if (['protectedPrayers', 'protectedCategories'].includes(collection)) {
-      for (const set of row.effectiveAccessSets ?? []) previousScopes.add(set);
-    }
+
+  let tag;
+  if (target) {
+    tag = target;
+  } else if (old) {
+    const scopes = name !== old.name ? previousScopes(documents, old.name) : [];
+    const publicAlias = scopes.includes('public');
+    const protectedAliases = new Map((old.protectedAliases ?? []).map(({ name, sets }) => [name, sets]));
+    if (scopes.length && !publicAlias) protectedAliases.set(old.name, scopeUnion(protectedAliases.get(old.name), scopes));
+    tag = {
+      ...old, name,
+      visibleInFilters: change.type === 'visibility' ? change.visibleInFilters : old.visibleInFilters,
+      deleted: change.type === 'delete',
+      reservedNames: name === old.name ? old.reservedNames : [...new Set([...old.reservedNames, old.name])],
+      publicAliases: publicAlias ? [...new Set([...old.publicAliases, old.name])] : old.publicAliases,
+      ...(protectedAliases.size && { protectedAliases: [...protectedAliases].map(([name, sets]) => ({ name, sets })) }),
+    };
+  } else {
+    tag = { id: tagId(name), name, visibleInFilters: true, reservedNames: [], publicAliases: [], technical: technicalNames.has(name) };
   }
-  const publicBefore = previousScopes.delete('public');
-  const protectedAliases = new Map((old?.protectedAliases ?? []).map(({ name: value, sets }) => [value, sets]));
-  if (previousScopes.size && !publicBefore) {
-    protectedAliases.set(old.name, [...new Set([...(protectedAliases.get(old.name) ?? []), ...previousScopes])].sort());
-  }
-  const tag = old ? {
-    ...old,
-    name,
-    visibleInFilters: change.type === 'visibility' ? change.visibleInFilters : old.visibleInFilters,
-    deleted: change.type === 'delete',
-    reservedNames: name === old.name ? old.reservedNames : [...new Set([...old.reservedNames, old.name])],
-    publicAliases: name === old.name || !publicBefore ? old.publicAliases : [...new Set([...old.publicAliases, old.name])],
-    ...(protectedAliases.size && { protectedAliases: [...protectedAliases].map(([value, sets]) => ({ name: value, sets })) }),
-  } : { id: tagId(name), name, visibleInFilters: true, reservedNames: [], publicAliases: [], technical: technicalNames.has(name) };
-  // Persist explicit changes. Legacy tags remain readable without rewriting the
-  // whole catalog at activation. A managed tag with zero references stays assignable.
   const next = new Map((registry?.tags ?? []).map((entry) => [entry.id, entry]));
+  if (target) next.set(old.id, { ...old, deleted: true });
   next.set(tag.id, tag);
   const edits = [];
   const categories = [];
   let prayerCount = 0;
+  let technicalConflict = Boolean(target && old.technical);
   if (old) {
     for (const kind of ['prayers', 'categories']) {
       for (const row of content[kind]) {
-        if (!tagsOf(row).includes(old.name)) continue;
-        const assigned = [...new Set(row.tags.flatMap((value) =>
-          value !== old.name ? [value] : tag.deleted ? [] : [tag.name]))];
+        const hadSource = tagsOf(row).includes(old.name);
+        const hadTarget = target && tagsOf(row).includes(target.name);
+        if (!hadSource && !hadTarget) continue;
+        if (target?.technical && hadSource && !hadTarget) technicalConflict = true;
+        const replacement = row.tags.flatMap((value) => value !== old.name ? [value] : tag.deleted ? [] : [tag.name]);
+        const assigned = target ? [...new Set(replacement)] : replacement;
         if (kind === 'categories') categories.push({
           id: row.id, name: row.name,
           losesSelector: tag.deleted && !assigned.length,
@@ -91,9 +110,10 @@ export function preparePrayerTagChange(content, registry, change, documents) {
     }
   }
   const impact = {
-    id: tag.id, name, oldName: old?.name ?? null, prayerCount, categories,
-    technical: tag.technical,
-    blocked: tag.deleted && (tag.technical || categories.some((row) => row.losesSelector)),
+    id: tag.id, name: tag.name, oldName: old?.name ?? null, prayerCount, categories,
+    visibleInFilters: tag.visibleInFilters, technical: tag.technical,
+    ...(technicalConflict && { conflicts: ['technical-tag'] }),
+    blocked: technicalConflict || Boolean(tag.deleted && tag.technical),
   };
   return { edits, registry: { schemaVersion: 1, tags: [...next.values()] }, impact, old, tag };
 }
@@ -117,19 +137,24 @@ export function applyPrayerTagReferences(row, before, registry, allowed, { tagCh
   if (managed || before?.prayerTagRefs !== undefined) row.prayerTagRefs = refs;
 }
 
-export function assertTagMembershipUnchanged(before, after, beforeAccess, afterAccess, type) {
-  for (const kind of ['prayers', 'categories']) {
-    for (const [id, sets] of beforeAccess[kind]) {
-      if (JSON.stringify(sets) !== JSON.stringify(afterAccess[kind].get(id))) fail('prayer-tag-access-change');
+export function tagMembershipImpact(before, after, beforeAccess, afterAccess, compareMembership) {
+  const accessChanged = !afterAccess || ['prayers', 'categories'].some((kind) =>
+    [...beforeAccess[kind]].some(([id, sets]) => JSON.stringify(sets) !== JSON.stringify(afterAccess[kind].get(id))));
+  const changedCategories = [];
+  if (compareMembership) {
+    for (const [index, category] of before.categories.entries()) {
+      let added = 0;
+      let removed = 0;
+      for (const [prayerIndex, prayer] of before.prayers.entries()) {
+        const was = prayerCategoryMatch(prayer, category).matches;
+        const next = prayerCategoryMatch(after.prayers[prayerIndex], after.categories[index]).matches;
+        if (was && !next) removed++;
+        if (!was && next) added++;
+      }
+      if (added || removed) changedCategories.push({ id: category.id, name: category.name, added, removed });
     }
   }
-  if (type !== 'rename') return;
-  for (const [index, category] of before.categories.entries()) {
-    for (const [prayerIndex, prayer] of before.prayers.entries()) {
-      if (prayerCategoryMatch(prayer, category).matches
-        !== prayerCategoryMatch(after.prayers[prayerIndex], after.categories[index]).matches) fail('prayer-tag-membership-change');
-    }
-  }
+  return { accessChanged, changedCategories };
 }
 
 // A row can be read through any of its effective sets. Each affected alias

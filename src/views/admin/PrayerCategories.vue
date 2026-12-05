@@ -128,6 +128,9 @@
             <p>Схаваныя тэгі застаюцца ў катэгорыях і формах рэдагавання.</p>
             <v-btn prepend-icon="mdi-plus" color="primary" variant="flat" class="text-none"
               :disabled="!canManageTags" :aria-disabled="catalogWriteBlocked || undefined" @click="openTagEditor()">Дадаць тэг</v-btn>
+            <v-btn prepend-icon="mdi-source-merge" variant="tonal" class="text-none"
+              :disabled="!canManageTags || tagStats.length < 2" :aria-disabled="catalogWriteBlocked || undefined"
+              @click="openTagMerge()">Аб’яднаць тэгі</v-btn>
           </div>
 
           <div v-if="tagRecovery" class="tag-recovery" role="status">
@@ -310,32 +313,52 @@
     <v-dialog :model-value="Boolean(tagEditor)" max-width="540" :persistent="tagEditorBusy"
       @update:model-value="!$event && (tagEditor = null)">
       <v-card v-if="tagEditor" class="dialog-card confirm-card">
-        <v-card-title>{{ tagEditor.type === 'delete' ? 'Выдаліць тэг?' : tagEditor.type === 'rename' ? 'Рэдагаваць тэг' : 'Дадаць тэг' }}</v-card-title>
+        <v-card-title>{{ tagEditorTitle[tagEditor.type] }}</v-card-title>
         <v-card-text>
-          <v-text-field v-if="tagEditor.type !== 'delete'" v-model="tagEditor.name"
+          <template v-if="tagEditor.type === 'merge'">
+            <v-autocomplete v-model="tagEditor.sourceKey" :items="tagMergeItems" label="Зыходны тэг" :menu-props="{ zIndex: 2500 }"
+              variant="outlined" :readonly="Boolean(tagPreview) || tagEditorBusy" />
+            <v-autocomplete v-model="tagEditor.targetKey" :items="tagMergeItems.filter(({ value }) => value !== tagEditor.sourceKey)"
+              label="Мэтавы тэг" :menu-props="{ zIndex: 2500 }" variant="outlined" :readonly="Boolean(tagPreview) || tagEditorBusy" />
+          </template>
+          <v-text-field v-else-if="tagEditor.type !== 'delete'" v-model="tagEditor.name"
             label="Назва тэга" variant="outlined" maxlength="120" :readonly="Boolean(tagPreview) || tagEditorBusy"
             @keydown.enter.prevent="submitTagEditor" />
           <p v-else>Тэг «{{ tagEditor.name }}» будзе выдалены са звязаных малітваў. Самі малітвы застануцца.</p>
           <template v-if="tagPreview">
             <p>{{ pluralize(tagPreview.impact.prayerCount, 'малітва', 'малітвы', 'малітваў') }}
+              · {{ pluralize(tagPreview.impact.categories.length, 'катэгорыя', 'катэгорыі', 'катэгорый') }}
               · {{ tagPreview.writes }} запісаў у каталогу</p>
+            <p v-if="tagEditor.type === 'merge'">
+              Вынік · «{{ tagPreview.impact.name }}» · {{ tagPreview.impact.visibleInFilters ? 'бачны ў фільтрах' : 'схаваны ў фільтрах' }}
+            </p>
             <p v-if="tagPreview.impact.technical">Тэг выкарыстоўваецца ў службовых падборках.</p>
             <ul v-if="tagPreview.impact.categories.length" class="tag-dependencies">
-              <li v-for="category in tagPreview.impact.categories" :key="category.id">
+              <li v-for="category in tagPreview.impact.categories.filter((entry) => !tagPreview.impact.changedCategories?.some(({ id }) => id === entry.id))" :key="category.id">
                 {{ category.name }}<template v-if="category.losesSelector"> · адзіны тэг катэгорыі</template>
               </li>
             </ul>
+            <p v-if="tagPreview.impact.changedCategories?.length">Змены ў складзе катэгорый</p>
+            <ul v-if="tagPreview.impact.changedCategories?.length" class="tag-dependencies">
+              <li v-for="category in tagPreview.impact.changedCategories" :key="category.id">
+                {{ category.name }} · дадасца {{ category.added }}, знікне {{ category.removed }}
+              </li>
+            </ul>
             <v-alert v-if="tagPreview.impact.blocked" type="warning" variant="tonal" class="mt-3">
-              Спачатку змяніце залежныя катэгорыі або службовую падборку.
+              <template v-if="tagPreview.impact.conflicts?.includes('access')">Змена тэга закранае правілы доступу.</template>
+              <template v-else-if="tagPreview.impact.conflicts?.includes('technical-tag')">Аб’яднанне закранае службовую падборку.</template>
+              <template v-else>Спачатку змяніце залежныя катэгорыі або службовую падборку.</template>
             </v-alert>
           </template>
           <v-alert v-if="tagError" type="error" variant="tonal" class="mt-3">{{ tagError }}</v-alert>
+          <v-btn v-if="mergeSuggestion" variant="text"
+            @click="openTagMerge(mergeSuggestion.source, mergeSuggestion.target)">Аб’яднаць існыя тэгі</v-btn>
         </v-card-text>
         <v-card-actions>
           <v-spacer />
           <v-btn variant="text" :disabled="tagEditorBusy" @click="tagEditor = null">Скасаваць</v-btn>
           <v-btn :color="tagEditor.type === 'delete' ? 'error' : 'primary'" variant="flat"
-            :disabled="catalogWriteBlocked || tagPreview?.impact.blocked || !tagEditor.name.trim()" :loading="tagEditorBusy"
+            :disabled="catalogWriteBlocked || tagPreview?.impact.blocked || !tagEditorReady" :loading="tagEditorBusy"
             @click="submitTagEditor">{{ tagPreview ? 'Пацвердзіць' : 'Праверыць' }}</v-btn>
         </v-card-actions>
       </v-card>
@@ -356,6 +379,7 @@ import CategoryIconPicker from '@/components/prayers/CategoryIconPicker.vue';
 import { DEFAULT_CATEGORY_ICON_KEY, displayCategoryIconKey, normalizeCategoryIconKey, suggestCategoryIconKey } from '@/constants/prayerCategoryIcons';
 import { ADMIN_TAG_SAVE_DEADLINE } from '@/utils/adminCatalogDeadline.mjs';
 import { firestoreErrorCode, firestoreErrorMessage } from '@/utils/firestoreErrors.mjs';
+import { prayerTagNameKey } from '@/utils/prayerTags.mjs';
 import { previewPrayerTagChange, savePrayerTagChange, verifyPrayerTagChange } from '@/services/prayerStorageService';
 import { createPrayerCategory, updatePrayerCategory, deletePrayerCategory, restoreDefaultPrayerCategories } from '@/services/prayerCategoryService';
 import { matchesPrayerAccessFilter, prayerAccessFilters, prayerAccessLabel, storedPrayerAccess } from '@/utils/prayerAccessPresentation.mjs';
@@ -403,6 +427,20 @@ const categoryToDelete = ref(null);
 const tagEditor = ref(null);
 const tagPreview = ref(null);
 const tagError = ref('');
+const tagEditorTitle = { create: 'Дадаць тэг', rename: 'Рэдагаваць тэг', delete: 'Выдаліць тэг?', merge: 'Аб’яднаць тэгі' };
+const tagMergeKey = (tag) => tag.id ? 'id:' + tag.id : 'legacy:' + tag.name;
+const tagMergeItems = computed(() => tagStats.value.map((tag) => ({ title: tag.name, value: tagMergeKey(tag) })));
+const tagEditorReady = computed(() => tagEditor.value?.type === 'merge'
+  ? Boolean(tagEditor.value.sourceKey && tagEditor.value.targetKey && tagEditor.value.sourceKey !== tagEditor.value.targetKey)
+  : Boolean(tagEditor.value?.name.trim()));
+const mergeSuggestion = computed(() => {
+  const editor = tagEditor.value;
+  if (editor?.type !== 'rename' || tagPreview.value || !tagError.value) return null;
+  const source = tagStats.value.find((tag) => editor.id ? tag.id === editor.id : tag.name === editor.legacyName);
+  const target = tagStats.value.find((tag) => tag !== source
+    && prayerTagNameKey(tag.name) === prayerTagNameKey(editor.name));
+  return source && target ? { source, target } : null;
+});
 const tagOperation = ref(null);
 const tagRecovery = ref(null);
 const confirmedVisibility = ref(null);
@@ -640,16 +678,24 @@ function tagVisibility(tag) {
 
 function openTagEditor(tag, type = tag ? 'rename' : 'create') {
   if (catalogWriteBlocked.value) return;
-  tagEditor.value = { type, name: tag?.name || '', ...(tag ? tagTarget(tag) : {}) };
+  tagEditor.value = { type, name: tag?.name ?? '', ...(tag ? tagTarget(tag) : {}) };
   tagPreview.value = null;
   tagError.value = '';
   if (type !== 'delete') return;
   void submitTagEditor();
 }
 
+function openTagMerge(source, target) {
+  if (catalogWriteBlocked.value) return;
+  tagEditor.value = { type: 'merge', sourceKey: source ? tagMergeKey(source) : null, targetKey: target ? tagMergeKey(target) : null };
+  tagPreview.value = null;
+  tagError.value = '';
+}
+
 function tagErrorMessage(error) {
   switch (error?.message) {
-    case 'duplicate-prayer-tag': return 'Тэг з такой назвай ужо існуе або выкарыстоўваўся раней.';
+    case 'duplicate-prayer-tag': return 'Тэг з такой назвай ужо існуе.';
+    case 'historical-prayer-tag-name': return 'Назва раней выкарыстоўвалася іншым тэгам. Выберыце новую назву або выпраўце назву існага тэга.';
     case 'invalid-prayer-tag-name': return 'Увядзіце сапраўдную назву тэга.';
     case 'content-snapshot-drift': return 'Каталог змяніўся. Праверце змены яшчэ раз.';
     case 'prayer-tag-access-change': return 'Змена закранае доступ да малітваў. Спачатку змяніце залежныя катэгорыі.';
@@ -722,11 +768,23 @@ async function handleTagFailure(error, owner, preview, startedAt, visibility) {
 }
 
 async function submitTagEditor() {
-  if (!tagEditor.value || catalogWriteBlocked.value || tagPreview.value?.impact.blocked) return;
+  if (!tagEditorReady.value || catalogWriteBlocked.value || tagPreview.value?.impact.blocked) return;
   const owner = session.value;
   tagOperation.value = { type: 'editor' };
   tagError.value = '';
   const change = { ...tagEditor.value };
+  if (change.type === 'merge') {
+    const source = tagStats.value.find((tag) => tagMergeKey(tag) === change.sourceKey);
+    const target = tagStats.value.find((tag) => tagMergeKey(tag) === change.targetKey);
+    if (!source || !target) {
+      tagOperation.value = null;
+      tagError.value = 'Тэг больш не даступны. Абнавіце спіс.';
+      return;
+    }
+    Object.assign(change, tagTarget(source), target.id ? { targetId: target.id } : { targetLegacyName: target.name });
+    delete change.sourceKey;
+    delete change.targetKey;
+  }
   const preview = tagPreview.value;
   const startedAt = Date.now();
   try {
@@ -740,7 +798,7 @@ async function submitTagEditor() {
     const refreshed = await refreshTags(owner, version);
     if (owner !== session.value) return;
     tagEditor.value = null;
-    if (refreshed) notifySuccess(change.type === 'delete' ? 'Тэг выдалены' : 'Тэг захаваны');
+    if (refreshed) notifySuccess(change.type === 'delete' ? 'Тэг выдалены' : change.type === 'merge' ? 'Тэгі аб’яднаны' : 'Тэг захаваны');
   } catch (error) {
     await handleTagFailure(error, owner, preview, startedAt);
     if (owner !== session.value) return;
