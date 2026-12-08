@@ -1,0 +1,490 @@
+{
+ "schemaVersion": 2,
+ "summary": {
+  "day-celebration": 1,
+  "day-colour": 9,
+  "note-not-applicable-on-source-day": 17
+ },
+ "corrections": [
+  {
+   "diocese": "vitebsk",
+   "kind": "source-date-typo",
+   "paragraph": 1707,
+   "printed": "21 сакавіка",
+   "used": "28 лютага"
+  },
+  {
+   "diocese": "vitebsk",
+   "kind": "section-scope",
+   "section": "ПРАДПІСАННІ НА ДНІ АДВЭНТУ З 17 ДА 24 СНЕЖНЯ",
+   "was": "advent",
+   "now": "advent dec17-24"
+  },
+  {
+   "diocese": "vitebsk",
+   "kind": "section-scope",
+   "section": "УРАЧЫСТАСЦЬ НАРАДЖЭННЯ СВЯТОГА ЯНА ХРЫСЦІЦЕЛЯ",
+   "was": "christmas",
+   "now": "anchor day"
+  }
+ ],
+ "conflicts": [
+  {
+   "id": "om2-c-9437dced92",
+   "kind": "note-not-applicable-on-source-day",
+   "noteId": "om2-2047672bd7",
+   "text": "Свята гадавіны асвячэння Катэдральнай Базылікі ў Гродне.",
+   "selector": {
+    "type": "celebration",
+    "celebrationId": "grodno-cathedral-dedication"
+   },
+   "misses": [
+    {
+     "diocese": "grodno",
+     "date": "2027-12-06",
+     "engine": "temporal:advent-w2-d2"
+    }
+   ]
+  },
+  {
+   "id": "om2-c-c2481fb882",
+   "kind": "note-not-applicable-on-source-day",
+   "noteId": "om2-8069957532",
+   "text": "Дзявяты дзень Навэнны да Дзіцятка Езуса (малітоўнік Прасіце і атрымаеце, стар. 272).",
+   "selector": {
+    "type": "celebration",
+    "celebrationId": "naradzhenne-pana"
+   },
+   "misses": [
+    {
+     "diocese": "vitebsk",
+     "date": "2026-12-24",
+     "engine": "temporal:advent-w4-d5"
+    }
+   ]
+  },
+  {
+   "id": "om2-c-ecb3047d6f",
+   "kind": "note-not-applicable-on-source-day",
+   "noteId": "om2-5f0d040d41",
+   "text": "У І і ІІІ эўхарыстычных малітвах узгадваецца таямніца дня.",
+   "selector": {
+    "type": "celebration",
+    "celebrationId": "naradzhenne-pana"
+   },
+   "misses": [
+    {
+     "diocese": "minsk-mohilev",
+     "date": "2026-12-24",
+     "engine": "temporal:advent-w4-d5"
+    }
+   ]
+  },
+  {
+   "id": "om2-c-222291afbc",
+   "kind": "note-not-applicable-on-source-day",
+   "noteId": "om2-a28b70967f",
+   "text": "Сёння і заўтра на ўсіх Імшах на словы Сімвала веры «І ўцелавіўся ад Духа Святога з Панны Марыі і стаўся чалавекам» – усе становяцца на калені.",
+   "selector": {
+    "type": "celebration",
+    "celebrationId": "naradzhenne-pana"
+   },
+   "misses": [
+    {
+     "diocese": "minsk-mohilev",
+     "date": "2026-12-24",
+     "engine": "temporal:advent-w4-d5"
+    }
+   ]
+  },
+  {
+   "id": "om2-c-01eea93fda",
+   "kind": "note-not-applicable-on-source-day",
+   "noteId": "om2-a5a2d35787",
+   "text": "Малітвай Пасля Апоўдня заканчваецца перыяд Адвэнту.",
+   "selector": {
+    "type": "celebration",
+    "celebrationId": "naradzhenne-pana"
+   },
+   "misses": [
+    {
+     "diocese": "vitebsk",
+     "date": "2026-12-24",
+     "engine": "temporal:advent-w4-d5"
+    }
+   ]
+  },
+  {
+   "id": "om2-c-319cd3ae59",
+   "kind": "note-not-applicable-on-source-day",
+   "noteId": "om2-8ed597fcc6",
+   "text": "Першая нядзеля месяца, велікапоснае набажэнства «Песні жальбы».",
+   "selector": {
+    "type": "nth-weekday-of-month",
+    "isoWeekday": 7,
+    "nth": 1
+   },
+   "misses": [
+    {
+     "diocese": "vitebsk",
+     "date": "2027-07-25",
+     "engine": "temporal:ordinary-w17-d1"
+    },
+    {
+     "diocese": "vitebsk",
+     "date": "2027-08-29",
+     "engine": "temporal:ordinary-w22-d1"
+    }
+   ]
+  },
+  {
+   "id": "om2-c-0c7943b273",
+   "kind": "note-not-applicable-on-source-day",
+   "noteId": "om2-8f2f144a8d",
+   "text": "Каляндар. Падчас актавы Нараджэння дазволены толькі ўласныя ўрачыстасці і святы; неабавязковыя ўспаміны адзначаюцца згодна з № 2, с. 23. У звычайныя дні пасля актавы дазволены ўсе цэлебрацыі.",
+   "selector": {
+    "type": "period-phase",
+    "period": "christmas",
+    "phase": "octave"
+   },
+   "misses": [
+    {
+     "diocese": "minsk-mohilev",
+     "date": "2026-12-24",
+     "engine": "temporal:advent-w4-d5"
+    }
+   ]
+  },
+  {
+   "id": "om2-c-3f851d92ea",
+   "kind": "note-not-applicable-on-source-day",
+   "noteId": "om2-777edcc920",
+   "text": "Імша. Падчас актавы Нараджэння Пана забараняюцца Імшы У розных патрэбах і Ватыўныя, калі няма дазволу Ардынарыя. Пасля актавы дазваляюцца ўсе Імшы, калі ў гэтым ёсць неабходнасць і душпастырская духоўная карысць. Забараняюцца штодзённыя Імшы за памерлых. У нядзелі і падчас актавы Нараджэння Пана забараняюцца Імшы за памерлых, за выключэннем пахавальных.",
+   "selector": {
+    "type": "period-phase",
+    "period": "christmas",
+    "phase": "octave"
+   },
+   "misses": [
+    {
+     "diocese": "minsk-mohilev",
+     "date": "2026-12-24",
+     "engine": "temporal:advent-w4-d5"
+    }
+   ]
+  },
+  {
+   "id": "om2-c-5134afabe5",
+   "kind": "note-not-applicable-on-source-day",
+   "noteId": "om2-b07eea73da",
+   "text": "Літургія гадзінаў. У асобныя гадзіны апроч таго, што прадпісана для паасобных дзён, трэба выкарыстоўваць уласныя элементы першай часткі перыяду Нараджэння Пана, а менавіта, антыфоны да псальмаў і гімны да кожнай гадзіны.",
+   "selector": {
+    "type": "period-phase",
+    "period": "christmas",
+    "phase": "octave"
+   },
+   "misses": [
+    {
+     "diocese": "minsk-mohilev",
+     "date": "2026-12-24",
+     "engine": "temporal:advent-w4-d5"
+    }
+   ]
+  },
+  {
+   "id": "om2-c-9a9e3564ae",
+   "kind": "note-not-applicable-on-source-day",
+   "noteId": "om2-2cd44dfabc",
+   "text": "Пасля Актавы Нараджэння Пана, калі існуе сапраўдная патрэба ці пастырская карысць, дазваляецца цэлебрацыя Імшаў ў розных патрэбах і Ватыўных Імшаў. У гэтым перыядзе цэлебрацыя штодзённых Імшаў за памерлых забаронена.",
+   "selector": {
+    "type": "period",
+    "period": "christmas"
+   },
+   "misses": [
+    {
+     "diocese": "vitebsk",
+     "date": "2026-12-24",
+     "engine": "temporal:advent-w4-d5"
+    }
+   ]
+  },
+  {
+   "id": "om2-c-b114576d4d",
+   "kind": "note-not-applicable-on-source-day",
+   "noteId": "om2-e77b5a0ea8",
+   "text": "У Актаве Нараджэння Пана забараняецца цэлебрацыя: Імшаў ў розных патрэбах, Ватыўных Імшаў і штодзённых Імшаў за памерлых. Пры неабходнасці цэлебрацыі Імшаў ў розных патрэбах і Ватыўных Імшаў трэба атрымаць дазвол Ардынарыя.",
+   "selector": {
+    "type": "period",
+    "period": "christmas"
+   },
+   "misses": [
+    {
+     "diocese": "vitebsk",
+     "date": "2026-12-24",
+     "engine": "temporal:advent-w4-d5"
+    }
+   ]
+  },
+  {
+   "id": "om2-c-fe17afca4e",
+   "kind": "note-not-applicable-on-source-day",
+   "noteId": "om2-2d4db2c8f2",
+   "text": "У ноч ва ўрачыстасць Нараджэння Пана дазваляецца цэлебраваць парафіяльную і канвентуальную Святую Імшу. Гэты прывілей маюць тыя законныя капліцы, у якіх захоўваецца Найсвяцейшы Сакрамэнт.",
+   "selector": {
+    "type": "period",
+    "period": "christmas"
+   },
+   "misses": [
+    {
+     "diocese": "vitebsk",
+     "date": "2026-12-24",
+     "engine": "temporal:advent-w4-d5"
+    }
+   ]
+  },
+  {
+   "id": "om2-c-6b675594cb",
+   "kind": "note-not-applicable-on-source-day",
+   "noteId": "om2-3db91abecc",
+   "text": "У пятніцу Актавы Нараджэння Пана, рашэннем, прынятым на на 74-м пленарным пасяджэнні ККББ (08.03.2019 г.), на падставе канона 87 § 1 СІС, усім вернікам Каталіцкага Касцёла на тэрыторыі Беларусі ўдзяляецца дыспенсацыя ад абавязу ўстрымання ад мясных страваў. Вернікі, якія будуць карыстацца дыспенсай, павінны памаліцца ў інтэнцыях Святога Айца.",
+   "selector": {
+    "type": "period",
+    "period": "christmas"
+   },
+   "misses": [
+    {
+     "diocese": "vitebsk",
+     "date": "2026-12-24",
+     "engine": "temporal:advent-w4-d5"
+    }
+   ]
+  },
+  {
+   "id": "om2-c-2afea198bc",
+   "kind": "note-not-applicable-on-source-day",
+   "noteId": "om2-f7909e32e9",
+   "text": "Урачыстасць Нараджэння Пана па традыцыі захоўвае за сабою пасля вігілійнай Імшы тры іншыя: уначы, на світанні і ўдзень. Кожны святар можа цэлебраваць альбо канцэлебраваць тры Імшы пад умовай, што кожная будзе цэлебравацца ў адпаведную пару. Святару, які цэлебруе тры Імшы, выключна ва ўрачыстасць Нараджэння Пана, дазваляецца пакінуць сабе ўсе тры ахвяраванні (кан. 951 § 1 СІС). Забараняецца цэлебраваць гэтыя Імшы запар.",
+   "selector": {
+    "type": "period",
+    "period": "christmas"
+   },
+   "misses": [
+    {
+     "diocese": "vitebsk",
+     "date": "2026-12-24",
+     "engine": "temporal:advent-w4-d5"
+    }
+   ]
+  },
+  {
+   "id": "om2-c-f3a4c32430",
+   "kind": "note-not-applicable-on-source-day",
+   "noteId": "om2-5a2418a695",
+   "text": "Літургія гадзінаў: І том (Адвэнт і перыяд Божага Нараджэння).",
+   "selector": {
+    "type": "period",
+    "period": "christmas"
+   },
+   "misses": [
+    {
+     "diocese": "vitebsk",
+     "date": "2026-12-24",
+     "engine": "temporal:advent-w4-d5"
+    }
+   ]
+  },
+  {
+   "id": "om2-c-970fac56ae",
+   "kind": "note-not-applicable-on-source-day",
+   "noteId": "om2-f53d72a789",
+   "text": "У Актаве Нараджэння Пана чытаюцца Нешпары з бягучага дня, за выключэннем урачыстасці і свята Святой Сям’і. Кожны дзень Актавы чытаецца камплета з Нядзелі: І і ІІ, на змену.",
+   "selector": {
+    "type": "period",
+    "period": "christmas"
+   },
+   "misses": [
+    {
+     "diocese": "vitebsk",
+     "date": "2026-12-24",
+     "engine": "temporal:advent-w4-d5"
+    }
+   ]
+  },
+  {
+   "id": "om2-c-2c26b19cc5",
+   "kind": "note-not-applicable-on-source-day",
+   "noteId": "om2-ce81147ff2",
+   "text": "У ноч Нараджэння Пана пажадана перад Імшой правесці цэлебрацыю ўрачыстай вігіліі з выкарыстаннем Гадзіны чытанняў. Удзельнікі гэтай вігіліі не чытаюць Камплету. Ютрань у дзень Нараджэння Пана звычайна чытаецца перад Імшой на світанні (ІН, 215-216).",
+   "selector": {
+    "type": "period",
+    "period": "christmas"
+   },
+   "misses": [
+    {
+     "diocese": "vitebsk",
+     "date": "2026-12-24",
+     "engine": "temporal:advent-w4-d5"
+    }
+   ]
+  },
+  {
+   "id": "om2-c-1feac68868",
+   "kind": "day-colour",
+   "diocese": "vitebsk",
+   "date": "2027-07-07",
+   "printed": "albus",
+   "engine": "viridis",
+   "engineCelebration": "temporal:ordinary-w14-d4",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 3249
+  },
+  {
+   "id": "om2-c-ef3e4b26f0",
+   "kind": "day-colour",
+   "diocese": "vitebsk",
+   "date": "2027-11-14",
+   "printed": "albus",
+   "engine": "viridis",
+   "engineCelebration": "temporal:ordinary-w33-d1",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 4796
+  },
+  {
+   "id": "om2-c-f65807bbaf",
+   "kind": "day-colour",
+   "diocese": "grodno",
+   "date": "2027-05-08",
+   "printed": "ruber",
+   "engine": "albus",
+   "engineCelebration": "temporal:easter-w6-d7",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 75,
+   "bbox": [
+    66,
+    224,
+    340,
+    328
+   ]
+  },
+  {
+   "id": "om2-c-f09987ffec",
+   "kind": "day-colour",
+   "diocese": "grodno",
+   "date": "2027-05-24",
+   "printed": "albus",
+   "engine": "viridis",
+   "engineCelebration": "temporal:ordinary-w8-d2",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 80,
+   "bbox": [
+    62,
+    125,
+    340,
+    224
+   ]
+  },
+  {
+   "id": "om2-c-3881c9db17",
+   "kind": "day-colour",
+   "diocese": "grodno",
+   "date": "2027-06-08",
+   "printed": "albus",
+   "engine": "viridis",
+   "engineCelebration": "temporal:ordinary-w10-d3",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 84,
+   "bbox": [
+    66,
+    224,
+    340,
+    323
+   ]
+  },
+  {
+   "id": "om2-c-938939d568",
+   "kind": "day-colour",
+   "diocese": "grodno",
+   "date": "2027-06-17",
+   "printed": "albus",
+   "engine": "viridis",
+   "engineCelebration": "temporal:ordinary-w11-d5",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 87,
+   "bbox": [
+    62,
+    26,
+    340,
+    126
+   ]
+  },
+  {
+   "id": "om2-c-f381ff4d00",
+   "kind": "day-colour",
+   "diocese": "grodno",
+   "date": "2027-07-05",
+   "printed": "viridis",
+   "engine": "albus",
+   "engineCelebration": "our-lady-trakai",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 92,
+   "bbox": [
+    66,
+    125,
+    340,
+    224
+   ]
+  },
+  {
+   "id": "om2-c-3bcb0fabe7",
+   "kind": "day-colour",
+   "diocese": "grodno",
+   "date": "2027-10-31",
+   "printed": "albus",
+   "engine": "viridis",
+   "engineCelebration": "temporal:ordinary-w31-d1",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 126,
+   "bbox": [
+    63,
+    25,
+    340,
+    125
+   ]
+  },
+  {
+   "id": "om2-c-670ba71892",
+   "kind": "day-colour",
+   "diocese": "grodno",
+   "date": "2027-12-04",
+   "printed": "violaceus",
+   "engine": "albus",
+   "engineCelebration": "grodno-cathedral-dedication",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 135,
+   "bbox": [
+    66,
+    224,
+    340,
+    328
+   ]
+  },
+  {
+   "id": "om2-c-81fc823e16",
+   "kind": "day-celebration",
+   "diocese": "grodno",
+   "date": "2027-12-06",
+   "printed": "Гадавіна Пасвячэння Катэдральнай Базылікі свята",
+   "printedId": "grodno-cathedral-dedication",
+   "engine": "temporal:advent-w2-d2",
+   "suppressedByEngine": false,
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 136,
+   "bbox": [
+    67,
+    127,
+    340,
+    224
+   ]
+  }
+ ]
+}

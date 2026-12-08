@@ -1,0 +1,1123 @@
+{
+ "schemaVersion": 2,
+ "summary": {
+  "total": 12,
+  "byStatus": {
+   "merged": 4,
+   "needs-approval": 8
+  },
+  "byCategory": {
+   "blessing": 3,
+   "devotion": 4,
+   "indulgence": 2,
+   "liturgical-rule": 3
+  },
+  "byScope": {
+   "belarus": 7,
+   "universal": 5
+  },
+  "byCharacter": {
+   "custom": 4,
+   "obligation": 3,
+   "permission": 5
+  },
+  "byConfidence": {
+   "multi-diocese": 8,
+   "single-source": 2,
+   "two-dioceses": 2
+  },
+  "bySource": {
+   "grodno": 9,
+   "minsk-mohilev": 7,
+   "pinsk": 9,
+   "vitebsk": 10
+  }
+ },
+ "notes": [
+  {
+   "id": "om2-cur-ash-wednesday-fast",
+   "category": "liturgical-rule",
+   "subcategory": "fast-abstinence",
+   "character": "obligation",
+   "scope": {
+    "level": "universal"
+   },
+   "observedDioceses": [
+    "minsk-mohilev",
+    "vitebsk",
+    "pinsk",
+    "grodno"
+   ],
+   "selector": {
+    "type": "celebration",
+    "celebrationId": "ash"
+   },
+   "originalText": "Дзень сціслага посту і ўстрымання ад мясных страў. Пост абавязвае ўсіх католікаў ад 18 да 59 году жыцця, устрыманне – ад 14 году жыцця (кан. 1252 ККП).",
+   "proposedText": "Дзень строгага посту і ўстрымання ад мясных страў. Пост абавязвае ад 18 гадоў да пачатку 60-га года жыцця, устрыманне — ад 14 гадоў (кан. 1251–1252 ККП).",
+   "edits": [
+    "hand-written"
+   ],
+   "flags": [],
+   "sources": [
+    {
+     "diocese": "minsk-mohilev",
+     "year": "2026-2027",
+     "file": "Liturg_kal-r_2027.docx",
+     "paragraph": 745,
+     "dates": [
+      "2027-02-10"
+     ]
+    },
+    {
+     "diocese": "pinsk",
+     "year": "2026",
+     "file": "kl-2026_A-II пінск.pdf",
+     "page": 42,
+     "bbox": [
+      146,
+      522,
+      373,
+      546
+     ],
+     "dates": [
+      "2026-02-18"
+     ]
+    },
+    {
+     "diocese": "grodno",
+     "year": "2027",
+     "file": "каляндар 2027 Гродна.pdf",
+     "page": 49,
+     "bbox": [
+      37,
+      339,
+      312,
+      357
+     ],
+     "dates": [
+      "2027-02-10"
+     ],
+     "announcedOn": "2027-02-06"
+    },
+    {
+     "diocese": "vitebsk",
+     "year": "2026-2027",
+     "file": "Літургічны каляндар 2026 - 2027.docx",
+     "paragraph": 1490,
+     "dates": [
+      "2027-02-10"
+     ]
+    },
+    {
+     "diocese": "grodno",
+     "year": "2027",
+     "file": "каляндар 2027 Гродна.pdf",
+     "page": 61,
+     "bbox": [
+      37,
+      379,
+      313,
+      404
+     ],
+     "dates": [
+      "2027-03-26"
+     ],
+     "announcedOn": "2027-03-20"
+    },
+    {
+     "diocese": "minsk-mohilev",
+     "year": "2026-2027",
+     "file": "Liturg_kal-r_2027.docx",
+     "paragraph": 1122,
+     "dates": [
+      "2027-03-26"
+     ]
+    },
+    {
+     "diocese": "minsk-mohilev",
+     "year": "2026-2027",
+     "file": "Liturg_kal-r_2027.docx",
+     "paragraph": 1055,
+     "dates": [
+      "2027-03-21"
+     ],
+     "announcedOn": "2027-03-21"
+    }
+   ],
+   "relatedNoteIds": [
+    "om2-9dd3546b02",
+    "om2-1355d50948",
+    "om2-841fa8a31e",
+    "om2-4e3112fdf7",
+    "om2-d22fd97427"
+   ],
+   "basis": "curated",
+   "confidence": "multi-diocese",
+   "status": "needs-approval",
+   "rationale": "Норма общего права Церкви.",
+   "matchesPerYear": {
+    "2026": 1,
+    "2027": 1,
+    "2028": 1,
+    "2029": 1,
+    "2030": 1,
+    "2031": 1,
+    "2032": 1
+   }
+  },
+  {
+   "id": "om2-cur-good-friday-fast",
+   "category": "liturgical-rule",
+   "subcategory": "fast-abstinence",
+   "character": "obligation",
+   "scope": {
+    "level": "universal"
+   },
+   "observedDioceses": [
+    "pinsk",
+    "grodno"
+   ],
+   "selector": {
+    "type": "relative",
+    "celebrationId": "eastersunday",
+    "offsetDays": -2
+   },
+   "originalText": "Вялікая Пятніца Мукі Пана ва ўсім Касцёле з›яўляецца днём пакуты. У гэты дзень абавязкова трэба захоўваць устрыманне і пост.",
+   "proposedText": "Дзень строгага посту і ўстрымання ад мясных страў (кан. 1251–1252 ККП).",
+   "edits": [
+    "hand-written"
+   ],
+   "flags": [],
+   "sources": [
+    {
+     "diocese": "grodno",
+     "year": "2027",
+     "file": "каляндар 2027 Гродна.pdf",
+     "page": 29,
+     "bbox": [
+      28,
+      172,
+      312,
+      194
+     ],
+     "dates": []
+    },
+    {
+     "diocese": "pinsk",
+     "year": "2026",
+     "file": "kl-2026_A-II пінск.pdf",
+     "page": 54,
+     "bbox": [
+      43,
+      71,
+      377,
+      135
+     ],
+     "dates": [
+      "2026-03-29"
+     ],
+     "announcedOn": "2026-03-29"
+    }
+   ],
+   "relatedNoteIds": [
+    "om2-0809cfab5a",
+    "om2-bb37d5b46b"
+   ],
+   "basis": "curated",
+   "confidence": "two-dioceses",
+   "status": "needs-approval",
+   "rationale": "Норма общего права Церкви.",
+   "matchesPerYear": {
+    "2026": 1,
+    "2027": 1,
+    "2028": 1,
+    "2029": 1,
+    "2030": 1,
+    "2031": 1,
+    "2032": 1
+   }
+  },
+  {
+   "id": "om2-cur-lent-friday-abstinence",
+   "category": "liturgical-rule",
+   "subcategory": "fast-abstinence",
+   "character": "obligation",
+   "scope": {
+    "level": "universal"
+   },
+   "observedDioceses": [
+    "vitebsk"
+   ],
+   "selector": {
+    "type": "period",
+    "period": "lent",
+    "dayOfWeek": 6
+   },
+   "originalText": "Устрыманне ад спажывання мяса або іншых страў павінна быць захавана ва ўсе пятніцы года і Вялікага, калі на некаторыя з іх не прыпадаюць урачыстасці. Закон аб устрыманні абавязвае тых, каму споўнілася чатырнаццаць гадоў (пар. кан. 1251-1252). Абавязак устрымання ад мяса не датычыць спажывання яек, малочных прадуктаў і дадаткаў з жывёльнага тлушчу да страваў (пар. Апостальская Канстытуцыя Paenitemini, III. — § 1).",
+   "proposedText": "Пятніца Вялікага посту: устрыманне ад мясных страў, калі на гэты дзень не прыпадае ўрачыстасць (кан. 1251 ККП).",
+   "edits": [
+    "hand-written"
+   ],
+   "flags": [],
+   "sources": [
+    {
+     "diocese": "vitebsk",
+     "year": "2026-2027",
+     "file": "Літургічны каляндар 2026 - 2027.docx",
+     "paragraph": 1467,
+     "dates": [
+      "2027-02-10"
+     ]
+    }
+   ],
+   "relatedNoteIds": [
+    "om2-31213eca5c"
+   ],
+   "basis": "curated",
+   "confidence": "single-source",
+   "status": "needs-approval",
+   "rationale": "Норма общего права Церкви; исключение для торжеств названо в тексте.",
+   "matchesPerYear": {
+    "2026": 6,
+    "2027": 6,
+    "2028": 6,
+    "2029": 6,
+    "2030": 6,
+    "2031": 6,
+    "2032": 6
+   }
+  },
+  {
+   "id": "om2-cur-november-indulgence",
+   "category": "indulgence",
+   "subcategory": "indulgence",
+   "character": "permission",
+   "scope": {
+    "level": "universal"
+   },
+   "observedDioceses": [
+    "minsk-mohilev"
+   ],
+   "selector": {
+    "type": "any",
+    "selectors": [
+     {
+      "type": "fixed-date",
+      "month": 11,
+      "day": 1
+     },
+     {
+      "type": "fixed-date",
+      "month": 11,
+      "day": 2
+     },
+     {
+      "type": "fixed-date",
+      "month": 11,
+      "day": 3
+     },
+     {
+      "type": "fixed-date",
+      "month": 11,
+      "day": 4
+     },
+     {
+      "type": "fixed-date",
+      "month": 11,
+      "day": 5
+     },
+     {
+      "type": "fixed-date",
+      "month": 11,
+      "day": 6
+     },
+     {
+      "type": "fixed-date",
+      "month": 11,
+      "day": 7
+     },
+     {
+      "type": "fixed-date",
+      "month": 11,
+      "day": 8
+     }
+    ]
+   },
+   "originalText": "З 1 па 8 лістапада можна кожны дзень атрымліваць поўны адпуст за пабожнае наведванне могілак і малітву за памерлых, ахвяраваць адпуст можна толькі за памерлых.",
+   "proposedText": "З 1 да 8 лістапада за пабожнае наведванне могілак і малітву за памерлых можна атрымаць поўны адпуст; яго можна ахвяраваць толькі за памерлых.",
+   "edits": [
+    "hand-written"
+   ],
+   "flags": [],
+   "sources": [
+    {
+     "diocese": "minsk-mohilev",
+     "year": "2026-2027",
+     "file": "Liturg_kal-r_2027.docx",
+     "paragraph": 3281,
+     "dates": [
+      "2027-11-01"
+     ]
+    }
+   ],
+   "relatedNoteIds": [
+    "om2-dcbc895c63"
+   ],
+   "basis": "curated",
+   "confidence": "single-source",
+   "status": "needs-approval",
+   "rationale": "Enchiridion Indulgentiarum; текст по минскому календарю.",
+   "matchesPerYear": {
+    "2026": 8,
+    "2027": 8,
+    "2028": 8,
+    "2029": 8,
+    "2030": 8,
+    "2031": 8,
+    "2032": 8
+   }
+  },
+  {
+   "id": "om2-cur-all-souls-indulgence",
+   "category": "indulgence",
+   "subcategory": "indulgence",
+   "character": "permission",
+   "scope": {
+    "level": "universal"
+   },
+   "observedDioceses": [
+    "minsk-mohilev",
+    "vitebsk"
+   ],
+   "selector": {
+    "type": "celebration",
+    "celebrationId": "all-faithful-departed"
+   },
+   "originalText": "Сёння можна атрымаць поўны адпуст за пабожнае наведванне касцёла або капліцы і за прачытанне “Ойча наш” і “Веру ў Бога”. Гэты адпуст можна ахвяраваць толькі за памерлых.",
+   "proposedText": "За пабожнае наведванне касцёла або капліцы з малітвамі «Ойча наш» і «Веру ў Бога» можна атрымаць поўны адпуст, які ахвяроўваецца толькі за памерлых.",
+   "edits": [
+    "hand-written"
+   ],
+   "flags": [],
+   "sources": [
+    {
+     "diocese": "minsk-mohilev",
+     "year": "2026-2027",
+     "file": "Liturg_kal-r_2027.docx",
+     "paragraph": 3298,
+     "dates": [
+      "2027-11-02"
+     ]
+    },
+    {
+     "diocese": "vitebsk",
+     "year": "2026-2027",
+     "file": "Літургічны каляндар 2026 - 2027.docx",
+     "paragraph": 4637,
+     "dates": [
+      "2027-11-02"
+     ]
+    }
+   ],
+   "relatedNoteIds": [
+    "om2-213f0d33b5"
+   ],
+   "basis": "curated",
+   "confidence": "two-dioceses",
+   "status": "needs-approval",
+   "rationale": "Enchiridion Indulgentiarum.",
+   "matchesPerYear": {
+    "2026": 1,
+    "2027": 1,
+    "2028": 1,
+    "2029": 1,
+    "2030": 1,
+    "2031": 1,
+    "2032": 1
+   }
+  },
+  {
+   "id": "om2-cur-divine-mercy-novena",
+   "category": "devotion",
+   "subcategory": "novena",
+   "character": "custom",
+   "scope": {
+    "level": "belarus",
+    "dioceseIds": [
+     "minsk-mohilev",
+     "vitebsk",
+     "pinsk",
+     "grodno"
+    ]
+   },
+   "observedDioceses": [
+    "minsk-mohilev",
+    "vitebsk",
+    "pinsk",
+    "grodno"
+   ],
+   "selector": {
+    "type": "relative",
+    "celebrationId": "eastersunday",
+    "offsetDays": -2,
+    "throughOffsetDays": 6
+   },
+   "originalText": "Іншае: першы чацвер месяца; сёмы дзень Навэнны да Божай Міласэрнасці (малітоўнік Прасіце і атрымаеце, стар. 292).",
+   "proposedText": "Навэнна да Божай Міласэрнасці.",
+   "edits": [
+    "hand-written"
+   ],
+   "flags": [],
+   "sources": [
+    {
+     "diocese": "vitebsk",
+     "year": "2026-2027",
+     "file": "Літургічны каляндар 2026 - 2027.docx",
+     "paragraph": 2152,
+     "dates": [
+      "2027-04-01",
+      "2027-07-01"
+     ]
+    },
+    {
+     "diocese": "vitebsk",
+     "year": "2026-2027",
+     "file": "Літургічны каляндар 2026 - 2027.docx",
+     "paragraph": 2159,
+     "dates": [
+      "2027-04-02",
+      "2027-05-07",
+      "2027-06-04"
+     ]
+    },
+    {
+     "diocese": "vitebsk",
+     "year": "2026-2027",
+     "file": "Літургічны каляндар 2026 - 2027.docx",
+     "paragraph": 2144,
+     "dates": [
+      "2027-03-26",
+      "2027-03-27",
+      "2027-03-28",
+      "2027-03-30",
+      "2027-03-31"
+     ]
+    },
+    {
+     "diocese": "grodno",
+     "year": "2027",
+     "file": "каляндар 2027 Гродна.pdf",
+     "page": 61,
+     "bbox": [
+      37,
+      379,
+      313,
+      404
+     ],
+     "dates": [
+      "2027-03-26"
+     ],
+     "announcedOn": "2027-03-20"
+    },
+    {
+     "diocese": "minsk-mohilev",
+     "year": "2026-2027",
+     "file": "Liturg_kal-r_2027.docx",
+     "paragraph": 1123,
+     "dates": [
+      "2027-03-26"
+     ]
+    },
+    {
+     "diocese": "pinsk",
+     "year": "2026",
+     "file": "kl-2026_A-II пінск.pdf",
+     "page": 65,
+     "bbox": [
+      43,
+      166,
+      369,
+      246
+     ],
+     "dates": [
+      "2026-04-03"
+     ]
+    },
+    {
+     "diocese": "grodno",
+     "year": "2027",
+     "file": "каляндар 2027 Гродна.pdf",
+     "page": 63,
+     "bbox": [
+      116,
+      154,
+      312,
+      163
+     ],
+     "dates": [
+      "2027-03-26"
+     ]
+    },
+    {
+     "diocese": "vitebsk",
+     "year": "2026-2027",
+     "file": "Літургічны каляндар 2026 - 2027.docx",
+     "paragraph": 2130,
+     "dates": [
+      "2027-03-29"
+     ]
+    },
+    {
+     "diocese": "minsk-mohilev",
+     "year": "2026-2027",
+     "file": "Liturg_kal-r_2027.docx",
+     "paragraph": 1055,
+     "dates": [
+      "2027-03-21"
+     ],
+     "announcedOn": "2027-03-21"
+    },
+    {
+     "diocese": "pinsk",
+     "year": "2026",
+     "file": "kl-2026_A-II пінск.pdf",
+     "page": 54,
+     "bbox": [
+      43,
+      71,
+      377,
+      135
+     ],
+     "dates": [
+      "2026-03-29"
+     ],
+     "announcedOn": "2026-03-29"
+    },
+    {
+     "diocese": "pinsk",
+     "year": "2026",
+     "file": "kl-2026_A-II пінск.pdf",
+     "page": 72,
+     "bbox": [
+      43,
+      331,
+      295,
+      344
+     ],
+     "dates": [
+      "2026-03-29"
+     ],
+     "announcedOn": "2026-03-29"
+    }
+   ],
+   "relatedNoteIds": [
+    "om2-a7f7b804a5",
+    "om2-c30ac8208e",
+    "om2-d80bed80c2",
+    "om2-841fa8a31e",
+    "om2-8db085e993",
+    "om2-12d16b7e6a",
+    "om2-d22fd97427",
+    "om2-bb37d5b46b",
+    "om2-bdb9c953be"
+   ],
+   "basis": "curated",
+   "confidence": "multi-diocese",
+   "status": "needs-approval",
+   "rationale": "От Великой пятницы до субботы Пасхальной октавы.",
+   "matchesPerYear": {
+    "2026": 9,
+    "2027": 9,
+    "2028": 9,
+    "2029": 9,
+    "2030": 9,
+    "2031": 9,
+    "2032": 9
+   }
+  },
+  {
+   "id": "om2-cur-saint-blaise",
+   "category": "blessing",
+   "subcategory": null,
+   "character": "permission",
+   "scope": {
+    "level": "belarus",
+    "dioceseIds": [
+     "minsk-mohilev",
+     "vitebsk",
+     "pinsk",
+     "grodno"
+    ]
+   },
+   "observedDioceses": [
+    "minsk-mohilev",
+    "vitebsk",
+    "pinsk",
+    "grodno"
+   ],
+   "selector": {
+    "type": "celebration",
+    "celebrationId": "sv-blazej"
+   },
+   "originalText": "БЛАГАСЛАЎЛЕННЕ СВЕЧАК ВА ЎСПАМІН СВ. БЛАЖЭЯ",
+   "proposedText": "Можна благаславіць свечкі ў гонар св. Блажэя з адмысловай малітвай.",
+   "edits": [
+    "hand-written"
+   ],
+   "flags": [],
+   "sources": [
+    {
+     "diocese": "vitebsk",
+     "year": "2026-2027",
+     "file": "Літургічны каляндар 2026 - 2027.docx",
+     "paragraph": 5222,
+     "dates": []
+    },
+    {
+     "diocese": "grodno",
+     "year": "2027",
+     "file": "каляндар 2027 Гродна.pdf",
+     "page": 174,
+     "bbox": [
+      109,
+      233,
+      243,
+      267
+     ],
+     "dates": []
+    },
+    {
+     "diocese": "pinsk",
+     "year": "2026",
+     "file": "kl-2026_A-II пінск.pdf",
+     "page": 34,
+     "bbox": [
+      146,
+      409,
+      373,
+      432
+     ],
+     "dates": [
+      "2026-02-03"
+     ]
+    },
+    {
+     "diocese": "minsk-mohilev",
+     "year": "2026-2027",
+     "file": "Liturg_kal-r_2027.docx",
+     "paragraph": 666,
+     "dates": [
+      "2027-02-03"
+     ]
+    },
+    {
+     "diocese": "vitebsk",
+     "year": "2026-2027",
+     "file": "Літургічны каляндар 2026 - 2027.docx",
+     "paragraph": 1394,
+     "dates": [
+      "2027-02-03"
+     ]
+    },
+    {
+     "diocese": "grodno",
+     "year": "2027",
+     "file": "каляндар 2027 Гродна.pdf",
+     "page": 47,
+     "bbox": [
+      37,
+      364,
+      267,
+      372
+     ],
+     "dates": [
+      "2027-02-03"
+     ],
+     "announcedOn": "2027-01-30"
+    }
+   ],
+   "relatedNoteIds": [
+    "om2-03aecdf109",
+    "om2-9a9859b836",
+    "om2-27708dbd68"
+   ],
+   "basis": "curated",
+   "confidence": "multi-diocese",
+   "status": "needs-approval",
+   "rationale": "Привязано к памяти святого, а не ко дню недели.",
+   "matchesPerYear": {
+    "2026": 1,
+    "2027": 1,
+    "2028": 1,
+    "2029": 1,
+    "2030": 0,
+    "2031": 1,
+    "2032": 1
+   }
+  },
+  {
+   "id": "om2-cur-saint-agatha",
+   "category": "blessing",
+   "subcategory": null,
+   "character": "permission",
+   "scope": {
+    "level": "belarus",
+    "dioceseIds": [
+     "minsk-mohilev",
+     "vitebsk",
+     "pinsk",
+     "grodno"
+    ]
+   },
+   "observedDioceses": [
+    "minsk-mohilev",
+    "vitebsk",
+    "pinsk",
+    "grodno"
+   ],
+   "selector": {
+    "type": "celebration",
+    "celebrationId": "sv-agata"
+   },
+   "originalText": "Можа адбывацца благаслаўленне хлеба і вады у гонар св. Агаты.",
+   "proposedText": "Можна благаславіць хлеб і ваду ў гонар св. Агаты.",
+   "edits": [
+    "hand-written"
+   ],
+   "flags": [],
+   "sources": [
+    {
+     "diocese": "minsk-mohilev",
+     "year": "2026-2027",
+     "file": "Liturg_kal-r_2027.docx",
+     "paragraph": 681,
+     "dates": [
+      "2027-02-05"
+     ]
+    },
+    {
+     "diocese": "vitebsk",
+     "year": "2026-2027",
+     "file": "Літургічны каляндар 2026 - 2027.docx",
+     "paragraph": 5255,
+     "dates": []
+    },
+    {
+     "diocese": "pinsk",
+     "year": "2026",
+     "file": "kl-2026_A-II пінск.pdf",
+     "page": 35,
+     "bbox": [
+      146,
+      78,
+      373,
+      90
+     ],
+     "dates": [
+      "2026-02-05"
+     ]
+    },
+    {
+     "diocese": "grodno",
+     "year": "2027",
+     "file": "каляндар 2027 Гродна.pdf",
+     "page": 49,
+     "bbox": [
+      115,
+      141,
+      262,
+      150
+     ],
+     "dates": [
+      "2027-02-05"
+     ]
+    }
+   ],
+   "relatedNoteIds": [
+    "om2-a854724d43"
+   ],
+   "basis": "curated",
+   "confidence": "multi-diocese",
+   "status": "needs-approval",
+   "rationale": "Привязано к памяти святого.",
+   "matchesPerYear": {
+    "2026": 1,
+    "2027": 1,
+    "2028": 1,
+    "2029": 1,
+    "2030": 1,
+    "2031": 1,
+    "2032": 1
+   }
+  },
+  {
+   "id": "om2-0cbe4f67aa",
+   "category": "devotion",
+   "subcategory": "first-friday",
+   "character": "custom",
+   "scope": {
+    "level": "belarus",
+    "dioceseIds": [
+     "minsk-mohilev",
+     "vitebsk",
+     "pinsk",
+     "grodno"
+    ]
+   },
+   "selector": {
+    "type": "nth-weekday-of-month",
+    "isoWeekday": 5,
+    "nth": 1
+   },
+   "originalText": "Першая пятніца месяца.",
+   "proposedText": "Першая пятніца месяца.",
+   "edits": [],
+   "flags": [
+    "very-short"
+   ],
+   "sources": [
+    {
+     "diocese": "grodno",
+     "year": "2027"
+    },
+    {
+     "diocese": "pinsk",
+     "year": "2026"
+    },
+    {
+     "diocese": "vitebsk",
+     "year": "2026-2027"
+    }
+   ],
+   "basis": "app-normalization",
+   "occurrences": 0,
+   "mergedInto": "om2-cur-first-friday",
+   "confidence": "multi-diocese",
+   "status": "merged",
+   "rationale": "Повторяет редакцию om2-cur-first-friday.",
+   "matchesPerYear": {
+    "2026": 0,
+    "2027": 0,
+    "2028": 0,
+    "2029": 0,
+    "2030": 0,
+    "2031": 0,
+    "2032": 0
+   }
+  },
+  {
+   "id": "om2-352d415703",
+   "category": "devotion",
+   "subcategory": "first-thursday",
+   "character": "custom",
+   "scope": {
+    "level": "belarus",
+    "dioceseIds": [
+     "minsk-mohilev",
+     "vitebsk",
+     "pinsk",
+     "grodno"
+    ]
+   },
+   "selector": {
+    "type": "nth-weekday-of-month",
+    "isoWeekday": 4,
+    "nth": 1
+   },
+   "originalText": "Першы чацвер месяца.",
+   "proposedText": "Першы чацвер месяца.",
+   "edits": [],
+   "flags": [
+    "very-short"
+   ],
+   "sources": [
+    {
+     "diocese": "grodno",
+     "year": "2027"
+    },
+    {
+     "diocese": "pinsk",
+     "year": "2026"
+    },
+    {
+     "diocese": "vitebsk",
+     "year": "2026-2027"
+    }
+   ],
+   "basis": "app-normalization",
+   "occurrences": 0,
+   "mergedInto": "om2-cur-first-thursday",
+   "confidence": "multi-diocese",
+   "status": "merged",
+   "rationale": "Повторяет редакцию om2-cur-first-thursday.",
+   "matchesPerYear": {
+    "2026": 0,
+    "2027": 0,
+    "2028": 0,
+    "2029": 0,
+    "2030": 0,
+    "2031": 0,
+    "2032": 0
+   }
+  },
+  {
+   "id": "om2-463f638274",
+   "category": "devotion",
+   "subcategory": "first-saturday",
+   "character": "custom",
+   "scope": {
+    "level": "belarus",
+    "dioceseIds": [
+     "minsk-mohilev",
+     "vitebsk",
+     "pinsk",
+     "grodno"
+    ]
+   },
+   "selector": {
+    "type": "nth-weekday-of-month",
+    "isoWeekday": 6,
+    "nth": 1
+   },
+   "originalText": "Першая субота месяца.",
+   "proposedText": "Першая субота месяца.",
+   "edits": [],
+   "flags": [
+    "very-short"
+   ],
+   "sources": [
+    {
+     "diocese": "grodno",
+     "year": "2027"
+    },
+    {
+     "diocese": "pinsk",
+     "year": "2026"
+    },
+    {
+     "diocese": "vitebsk",
+     "year": "2026-2027"
+    }
+   ],
+   "basis": "app-normalization",
+   "occurrences": 0,
+   "mergedInto": "om2-cur-first-saturday",
+   "confidence": "multi-diocese",
+   "status": "merged",
+   "rationale": "Повторяет редакцию om2-cur-first-saturday.",
+   "matchesPerYear": {
+    "2026": 0,
+    "2027": 0,
+    "2028": 0,
+    "2029": 0,
+    "2030": 0,
+    "2031": 0,
+    "2032": 0
+   }
+  },
+  {
+   "id": "om2-a854724d43",
+   "category": "blessing",
+   "subcategory": null,
+   "character": "permission",
+   "scope": {
+    "level": "belarus",
+    "dioceseIds": [
+     "minsk-mohilev",
+     "vitebsk",
+     "pinsk",
+     "grodno"
+    ]
+   },
+   "selector": {
+    "type": "celebration",
+    "celebrationId": "sv-agata"
+   },
+   "originalText": "Можа адбывацца благаслаўленне хлеба і вады у гонар св. Агаты.",
+   "originalVariants": [
+    {
+     "diocese": "vitebsk",
+     "text": "БЛАГАСЛАЎЛЕННЕ ХЛЕБА І ВАДЫ ВА ЎСПАМІН СВ. АГАТЫ"
+    },
+    {
+     "diocese": "pinsk",
+     "text": "Благ. хлеба і вады ў гонар св. Агаты (Аг 1336)."
+    },
+    {
+     "diocese": "grodno",
+     "text": "Благаслаўленне хлеба і вады (с. 175)."
+    },
+    {
+     "diocese": "grodno",
+     "text": "Благаслаўленне хлеба і вады ва ўспамін св. Агаты, Пн Мч 5 лютага"
+    }
+   ],
+   "proposedText": "Можа адбывацца благаслаўленне хлеба і вады у гонар св. Агаты.",
+   "edits": [],
+   "flags": [],
+   "sources": [
+    {
+     "diocese": "minsk-mohilev",
+     "year": "2026-2027",
+     "file": "Liturg_kal-r_2027.docx",
+     "paragraph": 681,
+     "dates": [
+      "2027-02-05"
+     ]
+    },
+    {
+     "diocese": "vitebsk",
+     "year": "2026-2027",
+     "file": "Літургічны каляндар 2026 - 2027.docx",
+     "paragraph": 5255,
+     "dates": []
+    },
+    {
+     "diocese": "pinsk",
+     "year": "2026",
+     "file": "kl-2026_A-II пінск.pdf",
+     "page": 35,
+     "bbox": [
+      146,
+      78,
+      373,
+      90
+     ],
+     "dates": [
+      "2026-02-05"
+     ]
+    },
+    {
+     "diocese": "grodno",
+     "year": "2027",
+     "file": "каляндар 2027 Гродна.pdf",
+     "page": 49,
+     "bbox": [
+      115,
+      141,
+      262,
+      150
+     ],
+     "dates": [
+      "2027-02-05"
+     ]
+    }
+   ],
+   "basis": "fixed-celebration",
+   "occurrences": 5,
+   "mergedInto": "om2-cur-saint-agatha",
+   "confidence": "multi-diocese",
+   "status": "merged",
+   "rationale": "Повторяет редакцию om2-cur-saint-agatha.",
+   "matchesPerYear": {
+    "2026": 0,
+    "2027": 0,
+    "2028": 0,
+    "2029": 0,
+    "2030": 0,
+    "2031": 0,
+    "2032": 0
+   }
+  }
+ ]
+}

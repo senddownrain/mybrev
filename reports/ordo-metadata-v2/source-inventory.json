@@ -1,0 +1,102 @@
+{
+ "sources": [
+  {
+   "diocese": "minsk-mohilev",
+   "period": "2026-2027",
+   "file": "Liturg_kal-r_2027.docx",
+   "sha256": "581a941f99c143acded2d4fb2829bafbdd7460c4d95439c47ffbb4fb261bfe87",
+   "bytes": 214222,
+   "adapter": "adapter_minsk",
+   "days": 364,
+   "from": "2026-11-29",
+   "to": "2027-11-27",
+   "sections": 8,
+   "announcements": 10,
+   "excluded": 268,
+   "unresolved": 0
+  },
+  {
+   "diocese": "vitebsk",
+   "period": "2026-2027",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "sha256": "f8ec96f07d5c1ab1d29e10a2629eb7a50f2dff2b5da18f740894846ebb12c1d9",
+   "bytes": 375226,
+   "adapter": "adapter_vitebsk",
+   "days": 364,
+   "from": "2026-11-29",
+   "to": "2027-11-27",
+   "sections": 47,
+   "announcements": 0,
+   "excluded": 92,
+   "unresolved": 0
+  },
+  {
+   "diocese": "grodno",
+   "period": "2027",
+   "file": "каляндар 2027 Гродна.pdf",
+   "sha256": "e23182aeab7c7711ca81e55870967e724ef166de7cb45215d422ae912ac75ce3",
+   "bytes": 1180977,
+   "adapter": "adapter_grodno",
+   "days": 371,
+   "from": "2026-12-27",
+   "to": "2028-01-01",
+   "sections": 14,
+   "announcements": 176,
+   "excluded": 234,
+   "unresolved": 4
+  },
+  {
+   "diocese": "pinsk",
+   "period": "2026",
+   "file": "kl-2026_A-II пінск.pdf",
+   "sha256": "ea9043412dd18df679a461ef57dac44541dd6d6bc4253316f826a44bcd0cb5ce",
+   "bytes": 2206266,
+   "adapter": "adapter_pinsk",
+   "days": 369,
+   "from": "2025-12-28",
+   "to": "2026-12-31",
+   "sections": 20,
+   "announcements": 268,
+   "excluded": 221,
+   "unresolved": 0
+  }
+ ],
+ "corrections": [
+  {
+   "diocese": "vitebsk",
+   "kind": "source-date-typo",
+   "paragraph": 1707,
+   "printed": "21 сакавіка",
+   "used": "28 лютага"
+  },
+  {
+   "diocese": "vitebsk",
+   "kind": "section-scope",
+   "section": "ПРАДПІСАННІ НА ДНІ АДВЭНТУ З 17 ДА 24 СНЕЖНЯ",
+   "was": "advent",
+   "now": "advent dec17-24"
+  },
+  {
+   "diocese": "vitebsk",
+   "kind": "section-scope",
+   "section": "УРАЧЫСТАСЦЬ НАРАДЖЭННЯ СВЯТОГА ЯНА ХРЫСЦІЦЕЛЯ",
+   "was": "christmas",
+   "now": "anchor day"
+  }
+ ],
+ "privateArchive": {
+  "repository": "senddownrain/ordo-sources",
+  "accessibleDuringBuild": false,
+  "used": "ordo-sources-2026-2027.zip (SHA256SUMS verified)"
+ },
+ "previousEditions": [
+  {
+   "edition": "minsk-mohilev 2025-2026",
+   "use": "проверка повторяемости заметок"
+  },
+  {
+   "edition": "vitebsk 2025-2026",
+   "use": "проверка повторяемости заметок"
+  }
+ ]
+}
