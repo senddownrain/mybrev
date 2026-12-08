@@ -4,7 +4,7 @@
   "heldBack": {
    "dated text without an observed date": 5,
    "refers to a page of the printed calendar": 27,
-   "section heading or fragment, not a note": 14
+   "section heading or fragment, not a note": 12
   },
   "referenceSections": {
    "grodno": 5,
@@ -181,34 +181,6 @@
    "text": "Абрадавыя прадпісанні на Вялікі Тыдзень (с. 25).",
    "dates": [
     "2027-03-21"
-   ]
-  },
-  {
-   "reason": "section heading or fragment, not a note",
-   "dioceses": [
-    "pinsk"
-   ],
-   "selector": {
-    "type": "celebration",
-    "celebrationId": "pentecost"
-   },
-   "text": "ПЕРЫЯД",
-   "dates": [
-    "2026-05-24"
-   ]
-  },
-  {
-   "reason": "section heading or fragment, not a note",
-   "dioceses": [
-    "pinsk"
-   ],
-   "selector": {
-    "type": "celebration",
-    "celebrationId": "pentecost"
-   },
-   "text": "ЎКАЗАННІ",
-   "dates": [
-    "2026-05-24"
    ]
   },
   {

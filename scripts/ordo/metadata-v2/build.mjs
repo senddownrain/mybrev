@@ -179,6 +179,54 @@ sources.forEach((source) => source.announcements.filter((a) => !a.targetDate).fo
   }));
 }));
 
+// Pinsk prose around the day tables (see pinsk_prose.py): the printed heading
+// gives the day, so no selector is guessed from the neighbouring day band.
+const easter = (offsetDays, throughOffsetDays) => ({
+  type: 'relative', celebrationId: 'eastersunday', offsetDays, ...(throughOffsetDays === undefined ? {} : { throughOffsetDays }),
+});
+const PINSK_BLOCKS = {
+  ash: { selector: { type: 'celebration', celebrationId: 'ash' }, date: '2026-02-18' },
+  'holy-thursday-chrism': { selector: easter(-3), date: '2026-04-02' },
+  triduum: { selector: easter(-3, 0), date: '2026-04-02' },
+  'triduum-three-days': { selector: easter(-3, -1), date: '2026-04-02' },
+  'holy-thursday': { selector: easter(-3), date: '2026-04-02' },
+  'announce-for-friday': { selector: easter(-3), date: '2026-04-02', announcement: true },
+  'good-friday': { selector: easter(-2), date: '2026-04-03' },
+  'announce-for-saturday': { selector: easter(-2), date: '2026-04-03', announcement: true },
+  'holy-saturday': { selector: easter(-1), date: '2026-04-04' },
+  vigil: { selector: easter(-1, 0), date: '2026-04-04' },
+  'easter-sunday': { selector: easter(0), date: '2026-04-05', announcement: true },
+  'ordinary-time': { selector: { type: 'period', period: 'ordinary' } },
+  'corpus-christi': { selector: { type: 'celebration', celebrationId: 'corpuschristi' } },
+};
+const proseCategory = (text, announcement) => {
+  if (announcement) return 'announcement';
+  if (/адпуст/iu.test(text)) return 'indulgence';
+  if (/благаслаўл|асвячэнн/iu.test(text)) return 'blessing';
+  if (/працэсі/iu.test(text)) return 'procession';
+  if (/Імш|Камуні/u.test(text)) return 'mass';
+  if (/ЛГ|Нешпар|Ютран/u.test(text)) return 'office';
+  return 'liturgical-rule';
+};
+raws.forEach((raw) => (raw.prose || []).forEach((item) => {
+  const diocese = raw.source.diocese;
+  const rule = PINSK_BLOCKS[item.block];
+  if (!rule) throw new Error(`Unknown prose block ${item.block}`);
+  const privacy = /^\d\.\s*Ахвяраванні/u.test(item.text) ? 'collection' : privacyCategory(item.text);
+  if (privacy) { exclude(privacy, diocese, location(item.evidence)); return; }
+  // An announcement that names a civil date belongs to that year only.
+  const dated = rule.announcement && /\d{1,2}\s+(?:студзеня|лютага|сакавіка|красавіка|мая|чэрвеня)/u.test(item.text);
+  notes.push(makeNote({
+    category: proseCategory(item.text, rule.announcement),
+    scopeDioceses: [diocese],
+    selector: dated ? { type: 'exact-date', date: rule.date } : rule.selector,
+    originals: [{ diocese, text: item.text }],
+    observations: [{ diocese, year: YEAR_OF[diocese], ...location(item.evidence), dates: rule.date ? [rule.date] : [] }],
+    basis: 'rubric-section',
+    extra: { occurrences: 1, heading: item.block },
+  }));
+}));
+
 // Hidden by the semantic guards of the generalization: kept for the editor.
 const heldBack = built.review.filter((item) => !privacyCategory(item.text)).map((item) => ({
   reason: item.reason, dioceses: dioceseIdsOf(item), selector: item.selector, text: clean(item.text), dates: item.dates,
@@ -397,7 +445,7 @@ raws.forEach((raw) => {
       if (/Аг\.?\s*\d|Агенд/u.test(line.text)) agenda.push({ diocese, date: printed.date, celebrationId: day.primary.id, ...location(line.evidence) });
     });
   });
-  raw.sections.forEach((section) => section.items.forEach((item) => {
+  [...raw.sections, { title: 'Pinsk prose around day tables', items: raw.prose || [] }].forEach((section) => section.items.forEach((item) => {
     missalPagesIn(item.text).forEach((pages) => missal.push({ pages, diocese, section: section.title, ...location(item.evidence) }));
     if (/Аг\.?\s*\d|Агенд/u.test(item.text)) agenda.push({ diocese, section: section.title, ...location(item.evidence) });
   }));

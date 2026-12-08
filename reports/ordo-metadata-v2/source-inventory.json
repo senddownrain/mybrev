@@ -55,8 +55,8 @@
    "days": 369,
    "from": "2025-12-28",
    "to": "2026-12-31",
-   "sections": 20,
-   "announcements": 268,
+   "sections": 15,
+   "announcements": 259,
    "excluded": 221,
    "unresolved": 0
   }
@@ -82,6 +82,31 @@
    "section": "УРАЧЫСТАСЦЬ НАРАДЖЭННЯ СВЯТОГА ЯНА ХРЫСЦІЦЕЛЯ",
    "was": "christmas",
    "now": "anchor day"
+  },
+  {
+   "diocese": "pinsk",
+   "kind": "prose-around-day-tables",
+   "pages": [
+    42,
+    59,
+    60,
+    61,
+    62,
+    63,
+    64,
+    65,
+    66,
+    67,
+    68,
+    69,
+    70,
+    71,
+    72,
+    90,
+    91
+   ],
+   "replacedItems": 99,
+   "proseItems": 116
   }
  ],
  "privateArchive": {

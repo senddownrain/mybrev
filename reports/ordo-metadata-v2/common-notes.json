@@ -142,6 +142,21 @@
       "2027-03-21"
      ],
      "announcedOn": "2027-03-21"
+    },
+    {
+     "diocese": "pinsk",
+     "year": "2026",
+     "file": "kl-2026_A-II пінск.pdf",
+     "page": 42,
+     "bbox": [
+      48,
+      276,
+      350,
+      289
+     ],
+     "dates": [
+      "2026-02-18"
+     ]
     }
    ],
    "relatedNoteIds": [
@@ -149,7 +164,8 @@
     "om2-1355d50948",
     "om2-841fa8a31e",
     "om2-4e3112fdf7",
-    "om2-d22fd97427"
+    "om2-d22fd97427",
+    "om2-873877c239"
    ],
    "basis": "curated",
    "confidence": "multi-diocese",
@@ -532,12 +548,12 @@
      "diocese": "pinsk",
      "year": "2026",
      "file": "kl-2026_A-II пінск.pdf",
-     "page": 65,
+     "page": 68,
      "bbox": [
-      43,
-      166,
-      369,
-      246
+      146,
+      288,
+      373,
+      312
      ],
      "dates": [
       "2026-04-03"
@@ -597,6 +613,21 @@
      "diocese": "pinsk",
      "year": "2026",
      "file": "kl-2026_A-II пінск.pdf",
+     "page": 65,
+     "bbox": [
+      43,
+      166,
+      369,
+      179
+     ],
+     "dates": [
+      "2026-04-02"
+     ]
+    },
+    {
+     "diocese": "pinsk",
+     "year": "2026",
+     "file": "kl-2026_A-II пінск.pdf",
      "page": 72,
      "bbox": [
       43,
@@ -605,9 +636,8 @@
       344
      ],
      "dates": [
-      "2026-03-29"
-     ],
-     "announcedOn": "2026-03-29"
+      "2026-04-05"
+     ]
     }
    ],
    "relatedNoteIds": [
@@ -619,7 +649,8 @@
     "om2-12d16b7e6a",
     "om2-d22fd97427",
     "om2-bb37d5b46b",
-    "om2-bdb9c953be"
+    "om2-bb4a366b00",
+    "om2-5f6b4359c6"
    ],
    "basis": "curated",
    "confidence": "multi-diocese",

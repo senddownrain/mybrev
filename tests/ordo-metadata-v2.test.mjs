@@ -93,3 +93,17 @@ test('curated rules follow movable days in later years', () => {
   assert.ok(day('2030-05-31', 'grodno', { notes: rules }).ordoNotes.some((n) => n.id === 'om2-cur-pentecost-novena'));
   assert.ok(day('2030-04-19', 'grodno', { notes: rules }).ordoNotes.some((n) => n.id === 'om2-cur-divine-mercy-novena'));
 });
+
+test('Pinsk Triduum prose is anchored by its printed heading', () => {
+  const find = (start) => notes.find((note) => note.originalText.startsWith(start) && JSON.stringify(note.scope).includes('pinsk'));
+  const shown = (start, date) => day(date, 'pinsk', { notes: offered.map((n) => ({ ...n, text: n.proposedText })) })
+    .ordoNotes.some((note) => note.id === find(start).id);
+  // 2027: Holy Thursday 25.03, Good Friday 26.03, Holy Saturday 27.03, Easter 28.03.
+  assert.ok(shown('1. Сёння найважнейшы дзень', '2027-03-28'));
+  assert.ok(!shown('1. Сёння найважнейшы дзень', '2027-03-21'));
+  assert.ok(shown('Прыняцце святых алеяў', '2027-03-25'));
+  assert.ok(shown('Тыя, хто ўдзельнічаў у Імшы Вячэры', '2027-03-25'));
+  assert.ok(shown('Сёння Касцёл прабывае каля Грабніцы', '2027-03-27'));
+  assert.ok(!shown('Сёння Касцёл прабывае каля Грабніцы', '2027-03-26'));
+  assert.ok(shown('У суботу асабліва рэкамендуецца', '2027-06-12'));
+});

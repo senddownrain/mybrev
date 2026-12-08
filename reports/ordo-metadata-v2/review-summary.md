@@ -2,7 +2,7 @@
 
 # Сводка для утверждения
 
-Записей замечаний: 1475 (общих 12, диоцезиальных 1463).
+Записей замечаний: 1502 (общих 12, диоцезиальных 1490).
 
 ## По статусам
 
@@ -10,11 +10,11 @@
 |---|---|---|
 | Редакции главных правил — на утверждение | 8 | 21 |
 | Готовы к утверждению | 0 | 336 |
-| Требуют проверки | 0 | 902 |
+| Требуют проверки | 0 | 931 |
 | Только конкретная дата года | 0 | 59 |
 | Расходятся с утверждённым Ordo (не предлагаются) | 0 | 17 |
-| Пинск 2026: не переносятся (не предлагаются) | 0 | 115 |
-| Объединены с редакцией (не предлагаются) | 4 | 13 |
+| Пинск 2026: не переносятся (не предлагаются) | 0 | 112 |
+| Объединены с редакцией (не предлагаются) | 4 | 14 |
 
 ## По источникам
 
@@ -22,24 +22,24 @@
 |---|---|
 | grodno | 335 |
 | minsk-mohilev | 155 |
-| pinsk | 639 |
+| pinsk | 658 |
 | vitebsk | 465 |
 
 ## По категориям
 
 | Значение | Количество |
 |---|---|
-| blessing | 105 |
-| devotion | 340 |
-| indulgence | 46 |
-| liturgical-rule | 350 |
-| announcement | 113 |
-| mass | 213 |
+| blessing | 111 |
+| devotion | 329 |
+| indulgence | 48 |
+| liturgical-rule | 356 |
+| announcement | 125 |
+| mass | 235 |
 | office | 68 |
-| other | 99 |
-| pastoral-note | 28 |
-| procession | 42 |
-| special-prayer-day | 71 |
+| other | 90 |
+| pastoral-note | 25 |
+| procession | 45 |
+| special-prayer-day | 70 |
 
 ## По областям применения
 
@@ -50,16 +50,16 @@
 | diocese:grodno | 273 |
 | diocese:grodno+pinsk | 1 |
 | diocese:minsk-mohilev | 127 |
-| diocese:minsk-mohilev+grodno | 5 |
+| diocese:minsk-mohilev+grodno | 6 |
 | diocese:minsk-mohilev+pinsk | 4 |
-| diocese:minsk-mohilev+pinsk+grodno | 7 |
+| diocese:minsk-mohilev+pinsk+grodno | 6 |
 | diocese:minsk-mohilev+vitebsk | 5 |
 | diocese:minsk-mohilev+vitebsk+grodno | 1 |
-| diocese:pinsk | 583 |
+| diocese:pinsk | 610 |
 | diocese:pinsk+grodno | 8 |
-| diocese:vitebsk | 403 |
+| diocese:vitebsk | 410 |
 | diocese:vitebsk+grodno | 19 |
-| diocese:vitebsk+pinsk | 15 |
+| diocese:vitebsk+pinsk | 8 |
 | diocese:vitebsk+pinsk+grodno | 12 |
 
 ## По характеру предписания
@@ -67,23 +67,23 @@
 | Значение | Количество |
 |---|---|
 | custom | 473 |
-| obligation | 113 |
-| permission | 128 |
-| information | 539 |
-| mixed | 92 |
+| obligation | 118 |
+| permission | 137 |
+| information | 546 |
+| mixed | 96 |
 | prohibition | 81 |
-| recommendation | 49 |
+| recommendation | 51 |
 
 ## По достоверности
 
 | Значение | Количество |
 |---|---|
-| multi-diocese | 28 |
+| multi-diocese | 27 |
 | single-source | 9 |
-| two-dioceses | 59 |
+| two-dioceses | 53 |
 | repeated-in-source | 38 |
-| single-occurrence | 1057 |
-| two-editions | 284 |
+| single-occurrence | 1084 |
+| two-editions | 291 |
 
 ## Причины исключения
 
@@ -109,7 +109,7 @@
 | minsk-mohilev · ordination-anniversary | 70 |
 | pinsk · clergy-birthday | 5 |
 | pinsk · clergy-contacts | 2 |
-| pinsk · collection | 26 |
+| pinsk · collection | 28 |
 | pinsk · general:holy-days-of-obligation-list | 1 |
 | pinsk · general:index-or-fragment | 16 |
 | pinsk · general:pastor-mass-pro-populo-obligation | 3 |

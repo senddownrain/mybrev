@@ -7,7 +7,7 @@ DIR is the unpacked private archive (`<year>/<diocese>/<file>`). The originals
 are only read. The published build (`scripts/ordo/extract.py`) is not changed.
 Output goes to `.ordo-sources/metadata-v2/raw` (ignored by Git).
 
-Three source-specific corrections are applied here and recorded in
+Source-specific corrections are applied here and recorded in
 `unresolved` / `corrections` so that a reviewer can check them.
 """
 
@@ -23,11 +23,13 @@ import unicodedata
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "scripts", "ordo"))
+sys.path.insert(0, HERE)
 
 import adapter_grodno  # noqa: E402
 import adapter_minsk  # noqa: E402
 import adapter_pinsk  # noqa: E402
 import adapter_vitebsk  # noqa: E402
+import pinsk_prose  # noqa: E402
 
 SOURCES = {
     "minsk-mohilev": (adapter_minsk, "2027/minsk-mohilev", "2026-2027"),
@@ -87,6 +89,8 @@ def main() -> int:
         result = module.extract(path)
         if diocese == "vitebsk":
             fix_vitebsk_sections(result)
+        if diocese == "pinsk":
+            corrections.append(pinsk_prose.apply(result, path, module.FILE))
         with open(path, "rb") as handle:
             data = handle.read()
         days = [d["date"] for d in result["days"] if not d.get("preview")]

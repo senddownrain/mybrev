@@ -7,7 +7,7 @@
 | Минско-Могилёвская | 2026-2027 | Liturg_kal-r_2027.docx | 364 | 2026-11-29 | 2027-11-27 | 8 | 10 | 268 |
 | Витебская | 2026-2027 | Літургічны каляндар 2026 - 2027.docx | 364 | 2026-11-29 | 2027-11-27 | 47 | 0 | 92 |
 | Гродненская | 2027 | каляндар 2027 Гродна.pdf | 371 | 2026-12-27 | 2028-01-01 | 14 | 176 | 234 |
-| Пинская | 2026 | kl-2026_A-II пінск.pdf | 369 | 2025-12-28 | 2026-12-31 | 20 | 268 | 221 |
+| Пинская | 2026 | kl-2026_A-II пінск.pdf | 369 | 2025-12-28 | 2026-12-31 | 15 | 259 | 221 |
 
 SHA-256 каждого файла — в `source-inventory.json`.
 
@@ -35,7 +35,7 @@ SHA-256 каждого файла — в `source-inventory.json`.
 | minsk-mohilev · ordination-anniversary | 70 |
 | pinsk · clergy-birthday | 5 |
 | pinsk · clergy-contacts | 2 |
-| pinsk · collection | 26 |
+| pinsk · collection | 28 |
 | pinsk · general:holy-days-of-obligation-list | 1 |
 | pinsk · general:index-or-fragment | 16 |
 | pinsk · general:pastor-mass-pro-populo-obligation | 3 |
@@ -87,4 +87,4 @@ SHA-256 каждого файла — в `source-inventory.json`.
 |---|---|
 | dated text without an observed date | 5 |
 | refers to a page of the printed calendar | 27 |
-| section heading or fragment, not a note | 14 |
+| section heading or fragment, not a note | 12 |

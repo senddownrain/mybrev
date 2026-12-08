@@ -7,4 +7,4 @@
 | [Минско-Могилёвская](diocesan-notes-minsk-mohilev.md) | 3 | 66 | 69 | 4 | 5 | 0 | 2 |
 | [Витебская](diocesan-notes-vitebsk.md) | 10 | 173 | 233 | 15 | 11 | 0 | 7 |
 | [Гродненская](diocesan-notes-grodno.md) | 1 | 95 | 137 | 40 | 1 | 0 | 0 |
-| [Пинская](diocesan-notes-pinsk.md) | 7 | 2 | 463 | 0 | 0 | 115 | 4 |
+| [Пинская](diocesan-notes-pinsk.md) | 7 | 2 | 492 | 0 | 0 | 112 | 5 |

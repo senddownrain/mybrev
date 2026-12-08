@@ -11205,19 +11205,43 @@
   },
   {
    "diocese": "pinsk",
-   "section": "page 64",
+   "section": "ПЕРЫЯД НАРАДЖЭННЯ ПАНА ЛІТУРГІЧНЫЯ ЎКАЗАННІ",
    "file": "kl-2026_A-II пінск.pdf",
-   "page": 64,
+   "page": 159,
    "bbox": [
-    43,
-    455,
-    268,
-    518
+    48,
+    207,
+    377,
+    355
    ]
   },
   {
    "diocese": "pinsk",
-   "section": "page 64",
+   "section": "Pinsk prose around day tables",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 42,
+   "bbox": [
+    48,
+    344,
+    377,
+    389
+   ]
+  },
+  {
+   "diocese": "pinsk",
+   "section": "Pinsk prose around day tables",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 64,
+   "bbox": [
+    48,
+    455,
+    268,
+    468
+   ]
+  },
+  {
+   "diocese": "pinsk",
+   "section": "Pinsk prose around day tables",
    "file": "kl-2026_A-II пінск.pdf",
    "page": 66,
    "bbox": [
@@ -11229,7 +11253,7 @@
   },
   {
    "diocese": "pinsk",
-   "section": "page 64",
+   "section": "Pinsk prose around day tables",
    "file": "kl-2026_A-II пінск.pdf",
    "page": 66,
    "bbox": [
@@ -11241,7 +11265,7 @@
   },
   {
    "diocese": "pinsk",
-   "section": "page 64",
+   "section": "Pinsk prose around day tables",
    "file": "kl-2026_A-II пінск.pdf",
    "page": 67,
    "bbox": [
@@ -11253,14 +11277,38 @@
   },
   {
    "diocese": "pinsk",
-   "section": "ПЕРЫЯД НАРАДЖЭННЯ ПАНА ЛІТУРГІЧНЫЯ ЎКАЗАННІ",
+   "section": "Pinsk prose around day tables",
    "file": "kl-2026_A-II пінск.pdf",
-   "page": 159,
+   "page": 69,
    "bbox": [
     48,
-    207,
+    30,
     377,
-    355
+    58
+   ]
+  },
+  {
+   "diocese": "pinsk",
+   "section": "Pinsk prose around day tables",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 72,
+   "bbox": [
+    43,
+    61,
+    377,
+    89
+   ]
+  },
+  {
+   "diocese": "pinsk",
+   "section": "Pinsk prose around day tables",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 72,
+   "bbox": [
+    43,
+    223,
+    377,
+    249
    ]
   },
   {

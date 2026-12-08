@@ -57,3 +57,4 @@ _нет_
 | Витебская | source-date-typo | 1707 | 21 сакавіка | 28 лютага |
 | Витебская | section-scope | ПРАДПІСАННІ НА ДНІ АДВЭНТУ З 17 ДА 24 СНЕЖНЯ | advent | advent dec17-24 |
 | Витебская | section-scope | УРАЧЫСТАСЦЬ НАРАДЖЭННЯ СВЯТОГА ЯНА ХРЫСЦІЦЕЛЯ | christmas | anchor day |
+| Пинская | prose-around-day-tables | — | — | — |
