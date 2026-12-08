@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolveLiturgicalDate } from '../../../src/utils/ordo/index.js';
 
 const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'reports', 'ordo-metadata-v2');
 const read = (name) => JSON.parse(fs.readFileSync(path.join(OUT, name), 'utf8'));
@@ -101,6 +102,34 @@ write('seasonal-notes.md', ['# Замечания по литургически�
     const n = byId.get(id);
     return [n.scope.level === 'diocese' ? (n.scope.dioceseIds || [n.scope.dioceseId]).join(', ') : n.scope.level, describe(n.selector), n.proposedText.slice(0, 220), n.status, `\`${id}\``];
   })), ''])]);
+
+// Review batches: every «needs-review» note in exactly one batch (by the most
+// serious reason) and one season (by the day it is printed on), Advent first.
+const BATCHES = [
+  ['day', 'А. Проверить день показа', 'Привязка к дню вызывает сомнение: сверить с оригиналом и выбрать правильное «когда».', /Привязка к неделе|не покрывает|ни разу не срабатывает|селектор даёт|должна привязываться/u],
+  ['text', 'Б. Проверить текст', 'Сокращения, возможные обрывки, несколько предписаний в одной записи.', /Текст требует редактора|несколько видов/u],
+  ['duplicate', 'В. Возможные дубли', 'Решить: объединить с редакцией главного правила или оставить отдельно.', /дублирует/u],
+  ['once', 'Г. Нет подтверждения повторяемости', 'Замечаний к дню и тексту нет, но запись встретилась один раз или только в Пинске 2026. Можно утверждать группами после выборочной проверки.', /./u],
+];
+const REVIEW_SEASONS = [['advent', 'Адвент'], ['christmas', 'Рождественский период'], ['lent', 'Великий пост'], ['holyweek', 'Страстная неделя'], ['easter', 'Пасхальный период'], ['ordinary', 'Обычное время'], ['other', 'Без дня в источнике (общие разделы)']];
+const seasonOfNote = (n) => {
+  const source = n.sources.find((s) => s.dates?.length);
+  if (source) return resolveLiturgicalDate(source.dates[0], { country: 'BY', diocese: source.diocese }).period;
+  return n.selector.type.startsWith('period') ? n.selector.period : 'other';
+};
+const review = all.filter((n) => n.status === 'needs-review')
+  .map((n) => ({ n, batch: BATCHES.find(([, , , test]) => test.test(n.rationale))[0], season: seasonOfNote(n) }));
+write('review-batches.md', ['# Пакеты проверки', '', `Записи со статусом «Требуют проверки»: ${review.length}. Каждая — ровно в одном пакете (по самой серьёзной причине). Начинать с Адвента и Рождества.`, '',
+  ...table(['Пакет', ...REVIEW_SEASONS.map(([, name]) => name), 'Всего'], BATCHES.map(([id, title]) => {
+    const list = review.filter((r) => r.batch === id);
+    return [title, ...REVIEW_SEASONS.map(([season]) => list.filter((r) => r.season === season).length), list.length];
+  })), '',
+  ...BATCHES.flatMap(([id, title, hint]) => [`## ${title}`, '', hint, '', ...REVIEW_SEASONS.flatMap(([season, name]) => {
+    const list = review.filter((r) => r.batch === id && r.season === season).sort((a, b) => describe(a.n.selector).localeCompare(describe(b.n.selector)));
+    if (!list.length) return [];
+    return [`### ${name} (${list.length})`, '', ...table(['Диоцезии', 'Когда', 'Текст', 'Причина', 'ID'], list.map(({ n }) => [
+      (n.scope.dioceseIds || [n.scope.dioceseId || n.scope.level]).join(', '), describe(n.selector), n.proposedText.slice(0, 220), n.rationale, `\`${n.id}\``])), ''];
+  })])]);
 
 const books = read('liturgical-books.json');
 write('liturgical-books.md', ['# Літургічныя кнігі', '',

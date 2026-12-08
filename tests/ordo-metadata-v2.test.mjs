@@ -106,4 +106,7 @@ test('Pinsk Triduum prose is anchored by its printed heading', () => {
   assert.ok(shown('Сёння Касцёл прабывае каля Грабніцы', '2027-03-27'));
   assert.ok(!shown('Сёння Касцёл прабывае каля Грабніцы', '2027-03-26'));
   assert.ok(shown('У суботу асабліва рэкамендуецца', '2027-06-12'));
+  // Corpus Christi 27.05.2027: the printed eight days of processions.
+  assert.ok(shown('На працягу наступных васьмі дзён', '2027-06-03'));
+  assert.ok(!shown('На працягу наступных васьмі дзён', '2027-06-04'));
 });

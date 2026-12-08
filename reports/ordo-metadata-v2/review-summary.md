@@ -2,7 +2,7 @@
 
 # Сводка для утверждения
 
-Записей замечаний: 1502 (общих 12, диоцезиальных 1490).
+Записей замечаний: 1504 (общих 12, диоцезиальных 1492).
 
 ## По статусам
 
@@ -10,7 +10,7 @@
 |---|---|---|
 | Редакции главных правил — на утверждение | 8 | 21 |
 | Готовы к утверждению | 0 | 336 |
-| Требуют проверки | 0 | 931 |
+| Требуют проверки | 0 | 933 |
 | Только конкретная дата года | 0 | 59 |
 | Расходятся с утверждённым Ordo (не предлагаются) | 0 | 17 |
 | Пинск 2026: не переносятся (не предлагаются) | 0 | 112 |
@@ -22,7 +22,7 @@
 |---|---|
 | grodno | 335 |
 | minsk-mohilev | 155 |
-| pinsk | 658 |
+| pinsk | 660 |
 | vitebsk | 465 |
 
 ## По категориям
@@ -31,14 +31,14 @@
 |---|---|
 | blessing | 111 |
 | devotion | 329 |
-| indulgence | 48 |
+| indulgence | 49 |
 | liturgical-rule | 356 |
 | announcement | 125 |
 | mass | 235 |
 | office | 68 |
 | other | 90 |
 | pastoral-note | 25 |
-| procession | 45 |
+| procession | 46 |
 | special-prayer-day | 70 |
 
 ## По областям применения
@@ -55,7 +55,7 @@
 | diocese:minsk-mohilev+pinsk+grodno | 6 |
 | diocese:minsk-mohilev+vitebsk | 5 |
 | diocese:minsk-mohilev+vitebsk+grodno | 1 |
-| diocese:pinsk | 610 |
+| diocese:pinsk | 612 |
 | diocese:pinsk+grodno | 8 |
 | diocese:vitebsk | 410 |
 | diocese:vitebsk+grodno | 19 |
@@ -68,9 +68,9 @@
 |---|---|
 | custom | 473 |
 | obligation | 118 |
-| permission | 137 |
+| permission | 138 |
 | information | 546 |
-| mixed | 96 |
+| mixed | 97 |
 | prohibition | 81 |
 | recommendation | 51 |
 
@@ -82,7 +82,7 @@
 | single-source | 9 |
 | two-dioceses | 53 |
 | repeated-in-source | 38 |
-| single-occurrence | 1084 |
+| single-occurrence | 1086 |
 | two-editions | 291 |
 
 ## Причины исключения

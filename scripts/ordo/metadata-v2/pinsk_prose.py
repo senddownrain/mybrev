@@ -16,7 +16,7 @@ from pdf_lines import build_lines, open_pdf, page_words, union_bbox
 
 # Pages whose whole body is prose, and pages where it surrounds a day table.
 FULL = {60, 61, 62, 64, 65, 66, 67, 70, 71, 91}
-MIXED = {42: "above", 59: "both", 63: "both", 68: "both", 69: "both", 72: "both", 90: "below"}
+MIXED = {42: "above", 59: "both", 63: "both", 68: "both", 69: "both", 72: "both", 90: "below", 92: "above"}
 
 HEADINGS = [
     (r"^ЛІТУРГІЧНЫЯ ЎКАЗАННІ НА ПАПЯЛЬЦОВУЮ", "ash"),
@@ -48,12 +48,18 @@ def rules_of(page) -> list[float]:
     return sorted(l["top"] for l in page.lines + page.rects + page.curves if l["width"] > 200 and l["height"] < 2)
 
 
+def table_top(page) -> float:
+    """Top of the first day table: where its column divider starts (the page
+    also has a rule under the running header, so the first rule is not it)."""
+    return min(l["top"] for l in page.lines + page.rects + page.curves if l["width"] < 2 and l["height"] > 20)
+
+
 def prose_lines(page, number: int):
     words = [w for w in page_words(page) if w["top"] >= 26]
     if number in FULL:
         return build_lines(words, number)
     rules = rules_of(page)
-    above = [w for w in words if w["bottom"] <= rules[0] + 1]
+    above = [w for w in words if w["bottom"] <= table_top(page) + 2]
     below = [w for w in words if w["top"] >= rules[-1] - 1]
     side = MIXED[number]
     return build_lines((above if side != "below" else []) + (below if side != "above" else []), number)

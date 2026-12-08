@@ -219,7 +219,9 @@ raws.forEach((raw) => (raw.prose || []).forEach((item) => {
   notes.push(makeNote({
     category: proseCategory(item.text, rule.announcement),
     scopeDioceses: [diocese],
-    selector: dated ? { type: 'exact-date', date: rule.date } : rule.selector,
+    selector: dated ? { type: 'exact-date', date: rule.date }
+      : /^На працягу наступных васьмі дзён/u.test(item.text)
+        ? { type: 'relative', celebrationId: 'corpuschristi', offsetDays: 0, throughOffsetDays: 7 } : rule.selector,
     originals: [{ diocese, text: item.text }],
     observations: [{ diocese, year: YEAR_OF[diocese], ...location(item.evidence), dates: rule.date ? [rule.date] : [] }],
     basis: 'rubric-section',

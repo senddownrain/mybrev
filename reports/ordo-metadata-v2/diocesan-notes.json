@@ -1,12 +1,12 @@
 {
  "schemaVersion": 2,
  "summary": {
-  "total": 1490,
+  "total": 1492,
   "byStatus": {
    "conflict": 17,
    "merged": 14,
    "needs-approval": 21,
-   "needs-review": 931,
+   "needs-review": 933,
    "not-carried-over": 112,
    "ready-for-approval": 336,
    "year-instance": 59
@@ -15,13 +15,13 @@
    "announcement": 125,
    "blessing": 108,
    "devotion": 325,
-   "indulgence": 46,
+   "indulgence": 47,
    "liturgical-rule": 353,
    "mass": 235,
    "office": 68,
    "other": 90,
    "pastoral-note": 25,
-   "procession": 45,
+   "procession": 46,
    "special-prayer-day": 70
   },
   "byScope": {
@@ -33,7 +33,7 @@
    "diocese:minsk-mohilev+pinsk+grodno": 6,
    "diocese:minsk-mohilev+vitebsk": 5,
    "diocese:minsk-mohilev+vitebsk+grodno": 1,
-   "diocese:pinsk": 610,
+   "diocese:pinsk": 612,
    "diocese:pinsk+grodno": 8,
    "diocese:vitebsk": 410,
    "diocese:vitebsk+grodno": 19,
@@ -43,16 +43,16 @@
   "byCharacter": {
    "custom": 469,
    "information": 546,
-   "mixed": 96,
+   "mixed": 97,
    "obligation": 115,
-   "permission": 132,
+   "permission": 133,
    "prohibition": 81,
    "recommendation": 51
   },
   "byConfidence": {
    "multi-diocese": 19,
    "repeated-in-source": 38,
-   "single-occurrence": 1084,
+   "single-occurrence": 1086,
    "single-source": 7,
    "two-dioceses": 51,
    "two-editions": 291
@@ -60,7 +60,7 @@
   "bySource": {
    "grodno": 326,
    "minsk-mohilev": 148,
-   "pinsk": 649,
+   "pinsk": 651,
    "vitebsk": 455
   }
  },
@@ -7062,6 +7062,54 @@
    "confidence": "single-occurrence",
    "status": "needs-review",
    "rationale": "Привязка к неделе и дню периода выведена из одного года: возможно, заметка относится к святому или к дате. Встречено один раз: повторяемость не доказана.",
+   "matchesPerYear": {
+    "2026": 1,
+    "2027": 1,
+    "2028": 1,
+    "2029": 1,
+    "2030": 1,
+    "2031": 1,
+    "2032": 1
+   }
+  },
+  {
+   "id": "om2-0bb3c934ce",
+   "category": "indulgence",
+   "subcategory": "indulgence",
+   "character": "permission",
+   "scope": {
+    "level": "diocese",
+    "dioceseId": "pinsk"
+   },
+   "selector": {
+    "type": "celebration",
+    "celebrationId": "corpuschristi"
+   },
+   "originalText": "За пабожны ўдзел у эўхарыстычнай працэсіі ў гэты дзень можна атрымаць поўны адпуст.",
+   "proposedText": "За пабожны ўдзел у эўхарыстычнай працэсіі ў гэты дзень можна атрымаць поўны адпуст.",
+   "edits": [],
+   "flags": [],
+   "sources": [
+    {
+     "diocese": "pinsk",
+     "year": "2026",
+     "file": "kl-2026_A-II пінск.pdf",
+     "page": 92,
+     "bbox": [
+      52,
+      111,
+      373,
+      139
+     ],
+     "dates": []
+    }
+   ],
+   "basis": "rubric-section",
+   "occurrences": 1,
+   "heading": "corpus-christi",
+   "confidence": "single-occurrence",
+   "status": "needs-review",
+   "rationale": "Только Пинск 2026: нужно подтвердить календарём 2027.",
    "matchesPerYear": {
     "2026": 1,
     "2027": 1,
@@ -50127,6 +50175,64 @@
     "2030": 1,
     "2031": 1,
     "2032": 0
+   }
+  },
+  {
+   "id": "om2-a0d1420759",
+   "category": "procession",
+   "subcategory": null,
+   "character": "mixed",
+   "characterParts": [
+    "obligation",
+    "permission"
+   ],
+   "scope": {
+    "level": "diocese",
+    "dioceseId": "pinsk"
+   },
+   "selector": {
+    "type": "relative",
+    "celebrationId": "corpuschristi",
+    "offsetDays": 0,
+    "throughOffsetDays": 7
+   },
+   "originalText": "На працягу наступных васьмі дзён неабходна захаваць традыцыйную вечаровую эўхарыстычную працэсію, якая адбываецца, як даўней, у дні актавы Божага Цела. Тады дазваляецца Імша пра Найсвяцейшую Эўхарыстыю ( белы ). Імша ватыўная (РІ 1478), Gl, чыт. з дня, прэф. 41–42.",
+   "proposedText": "На працягу наступных васьмі дзён неабходна захаваць традыцыйную вечаровую эўхарыстычную працэсію, якая адбываецца, як даўней, у дні актавы Божага Цела. Тады дазваляецца Імша пра Найсвяцейшую Эўхарыстыю (белы). Імша ватыўная (РІ 1478), Gl, чыт. з дня, прэф. 41–42.",
+   "edits": [
+    "spacing"
+   ],
+   "flags": [
+    "abbreviation"
+   ],
+   "sources": [
+    {
+     "diocese": "pinsk",
+     "year": "2026",
+     "file": "kl-2026_A-II пінск.pdf",
+     "page": 92,
+     "bbox": [
+      52,
+      34,
+      373,
+      107
+     ],
+     "dates": []
+    }
+   ],
+   "basis": "rubric-section",
+   "occurrences": 1,
+   "heading": "corpus-christi",
+   "confidence": "single-occurrence",
+   "status": "needs-review",
+   "rationale": "Текст требует редактора: abbreviation. В тексте несколько видов предписаний. Только Пинск 2026: нужно подтвердить календарём 2027.",
+   "matchesPerYear": {
+    "2026": 8,
+    "2027": 8,
+    "2028": 8,
+    "2029": 8,
+    "2030": 8,
+    "2031": 8,
+    "2032": 8
    }
   },
   {
