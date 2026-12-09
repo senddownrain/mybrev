@@ -476,6 +476,11 @@ function cycleLabel(value) {
   margin: 0 0 var(--reader-paragraph-gap);
 }
 
+.section-text:not(.psalm-verse-text, .passion__paragraph) {
+  max-inline-size: var(--reader-prose-measure);
+  margin-inline: auto;
+}
+
 .section-text :deep(p:last-child),
 .alleluia-verse :deep(p:last-child) {
   margin-bottom: 0;
@@ -725,9 +730,9 @@ function cycleLabel(value) {
 .reading-sentence--selected { outline: 1px solid var(--chrome-accent); background: rgba(var(--chrome-accent-rgb), 0.15); }
 .reading-sentence:focus-visible { outline: 2px solid var(--chrome-accent); }
 .reading-highlight-bar {
-  position: fixed; z-index: 100; bottom: calc(84px + env(safe-area-inset-bottom));
+  position: fixed; z-index: 100; bottom: var(--bottom-nav-clearance);
   left: 12px; right: 12px; width: max-content; max-width: calc(100% - 24px);
-  margin-inline: auto; padding: 8px; display: flex; gap: 3px;
+  margin-inline: auto; padding: 8px; display: flex; flex-wrap: wrap; gap: 3px;
   border: 1px solid var(--nav-border); border-radius: 18px;
   background: var(--overlay-surface); box-shadow: 0 10px 32px var(--nav-shadow);
 }

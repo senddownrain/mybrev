@@ -376,7 +376,10 @@ watch(() => [ordoCalendarEpoch.value, route.params.date || route.query.date, rou
 }
 .readings-feedback {
   margin-top: 24px;
-  margin-bottom: calc(94px + env(safe-area-inset-bottom, 0px));
+}
+
+.readings-container:has(.reading-highlight-bar) :deep(.back-to-top:not(:focus)) {
+  visibility: hidden;
 }
 
 /* The reading card already ends with a border. Avoid drawing a second

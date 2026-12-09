@@ -94,6 +94,14 @@
   max-width: 100%;
 }
 
+/* Keep the reader header and footer on the full surface. */
+@media (min-width: 601px) {
+  .prayer-reading-surface:not(.prayer-reading-surface--mass) > .prayer-text {
+    max-inline-size: calc(var(--reader-prose-measure) + 40px);
+    margin-inline: auto;
+  }
+}
+
 .prayer-text :deep(*:not([data-reader-prose])) {
   text-align: left !important;
 }
