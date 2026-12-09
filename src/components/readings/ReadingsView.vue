@@ -376,9 +376,10 @@ watch(() => [ordoCalendarEpoch.value, route.params.date || route.query.date, rou
 }
 .readings-feedback {
   margin-top: 24px;
+  margin-bottom: var(--back-to-top-size);
 }
 
-.readings-container:has(.reading-highlight-bar) :deep(.back-to-top:not(:focus)) {
+:global(.v-application:has(.reading-highlight-bar) .back-to-top:not(:focus)) {
   visibility: hidden;
 }
 
@@ -651,15 +652,20 @@ watch(() => [ordoCalendarEpoch.value, route.params.date || route.query.date, rou
 
 .set-choice__buttons {
   display: flex;
+  flex: 0 1 auto;
   flex-wrap: wrap;
+  min-width: 0;
   justify-content: flex-end;
   gap: 5px;
 }
 
 .set-choice__button {
   width: auto;
+  height: auto;
+  min-height: 38px;
   padding-inline: 12px;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 @media (max-width: 600px) {

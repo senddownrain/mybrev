@@ -150,8 +150,8 @@
     <div v-if="!hasSections && !reading._referenceOnly" class="no-content text-grey">
       Тэкст чытання недаступны
     </div>
-    <Teleport to=".v-application">
-      <aside v-if="settings.readingHighlightsEnabled && selected.size" class="reading-highlight-bar" aria-label="Колер вылучэння">
+    <Teleport v-if="settings.readingHighlightsEnabled && selected.size" to=".v-application">
+      <aside class="reading-highlight-bar" aria-label="Колер вылучэння">
         <button v-for="color in BIBLE_HIGHLIGHT_COLORS" :key="color.id" type="button"
           class="reading-color-button" :data-color="color.id" :aria-label="color.label" @click="applyHighlight(color.id)"></button>
         <button type="button" aria-label="Прыбраць вылучэнне" @click="applyHighlight(null)">Сцерці</button>

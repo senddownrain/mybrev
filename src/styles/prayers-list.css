@@ -102,6 +102,11 @@
   box-shadow: 0 9px 28px var(--nav-shadow), 0 0 0 3px rgba(var(--devotional-rgb), 0.11);
 }
 
+.prayer-search-dock:has(.prayer-search-input:focus-visible) {
+  outline: 2px solid var(--chrome-accent);
+  outline-offset: 3px;
+}
+
 .prayer-search-icon {
   flex: 0 0 auto;
   color: var(--devotional-accent);
