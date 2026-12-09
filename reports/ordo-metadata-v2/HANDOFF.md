@@ -33,3 +33,8 @@
 - Категории расставлены по ключевым словам.
 - Содержимое замечаний в production Firestore не читалось: аудит сделан по копии из репозитория.
 - Страницы проверялись выборочно, см. «Ограничения» в README.
+
+## V2.1 — для следующего разработчика/редактора
+1. Код: `scripts/ordo/metadata-v2/v21/` (`books.mjs` резолвер, `families.mjs` семейства, `triage.mjs` проверка по движку, `build-notes.mjs`, `render.mjs`).
+2. Коллеге-литургу: `needs-colleague-check` в `diocesan-catalog.md` (отмечены «?»); владельцу — только `owner-questions.md`.
+3. Не сделано: сверка с production ревизией 8 (нужно согласовать бюджет чтений Firestore), проверка индульгенций по Enchiridion Indulgentiarum, названия изданий книг.
