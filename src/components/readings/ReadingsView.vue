@@ -376,7 +376,11 @@ watch(() => [ordoCalendarEpoch.value, route.params.date || route.query.date, rou
 }
 .readings-feedback {
   margin-top: 24px;
-  margin-bottom: calc(94px + env(safe-area-inset-bottom, 0px));
+  margin-bottom: var(--back-to-top-size);
+}
+
+:global(.v-application:has(.reading-highlight-bar) .back-to-top:not(:focus)) {
+  visibility: hidden;
 }
 
 /* The reading card already ends with a border. Avoid drawing a second
@@ -489,7 +493,7 @@ watch(() => [ordoCalendarEpoch.value, route.params.date || route.query.date, rou
 .reading-choice__eyebrow,
 .cycle-choice__label {
   color: var(--reading-visible-color);
-  font-size: 0.68rem;
+  font-size: var(--ui-caption-size);
   font-weight: 800;
   line-height: 1.2;
   letter-spacing: 0.1em;
@@ -573,7 +577,7 @@ watch(() => [ordoCalendarEpoch.value, route.params.date || route.query.date, rou
   font-weight: 700;
   line-height: 1.35;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .reading-choice__summary .reading-choice__option-title {
@@ -583,7 +587,7 @@ watch(() => [ordoCalendarEpoch.value, route.params.date || route.query.date, rou
 .reading-choice__option-meta,
 .cycle-choice__hint {
   color: var(--nav-muted);
-  font-size: 0.72rem;
+  font-size: var(--ui-caption-size);
   line-height: 1.35;
 }
 
@@ -648,15 +652,20 @@ watch(() => [ordoCalendarEpoch.value, route.params.date || route.query.date, rou
 
 .set-choice__buttons {
   display: flex;
+  flex: 0 1 auto;
   flex-wrap: wrap;
+  min-width: 0;
   justify-content: flex-end;
   gap: 5px;
 }
 
 .set-choice__button {
   width: auto;
+  height: auto;
+  min-height: 38px;
   padding-inline: 12px;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 @media (max-width: 600px) {

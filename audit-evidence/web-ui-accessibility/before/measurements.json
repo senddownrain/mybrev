@@ -1,0 +1,536 @@
+[
+  {
+    "view": "catalog",
+    "width": 390,
+    "theme": "light",
+    "scale": 1,
+    "overflow": 0,
+    "metrics": {
+      ".subcategory-link > span:not(.category-icon-glyph)": {
+        "size": 16,
+        "weight": "400",
+        "lineHeight": "24px",
+        "measure": 268,
+        "color": "rgb(42, 34, 27)",
+        "background": [
+          254,
+          250,
+          242
+        ],
+        "contrast": 15.07
+      },
+      ".prayer-title-text": {
+        "size": 16.64,
+        "weight": "650",
+        "lineHeight": "22.6304px",
+        "measure": 230,
+        "color": "rgb(42, 34, 27)",
+        "background": [
+          254,
+          250,
+          242
+        ],
+        "contrast": 15.07
+      },
+      ".prayers-page-eyebrow": {
+        "size": 11.2,
+        "weight": "800",
+        "lineHeight": "16.8px",
+        "measure": 87.921875,
+        "color": "rgb(139, 73, 59)",
+        "background": [
+          245,
+          241,
+          232
+        ],
+        "contrast": 5.98
+      },
+      ".prayer-search-input": {
+        "size": 15.68,
+        "weight": "400",
+        "lineHeight": "23.52px",
+        "measure": 253,
+        "color": "rgb(42, 34, 27)",
+        "background": [
+          255,
+          251,
+          243
+        ],
+        "contrast": 15.11
+      }
+    },
+    "errors": []
+  },
+  {
+    "view": "office",
+    "width": 1440,
+    "theme": "light",
+    "scale": 1,
+    "overflow": 0,
+    "metrics": {
+      ".office-lection .ora-text [role=tabpanel]": {
+        "size": 17.2,
+        "weight": "400",
+        "lineHeight": "24.51px",
+        "measure": 1086,
+        "color": "rgb(42, 34, 27)",
+        "background": [
+          254,
+          250,
+          242
+        ],
+        "contrast": 15.02
+      },
+      ".ora-ant p": {
+        "size": 17.2,
+        "weight": "600",
+        "lineHeight": "27.52px",
+        "measure": 1086,
+        "color": "rgb(42, 34, 27)",
+        "background": [
+          254,
+          250,
+          242
+        ],
+        "contrast": 15.02
+      },
+      ".ora-ant :is(.ora-antiphon-label,span[style*=\"color\"])": {
+        "size": 17.2,
+        "weight": "600",
+        "lineHeight": "27.52px",
+        "measure": 52.125,
+        "color": "rgb(155, 48, 42)",
+        "background": [
+          254,
+          250,
+          242
+        ],
+        "contrast": 7.08
+      },
+      ".office-lection [data-office-label]": {
+        "size": 18,
+        "weight": "700",
+        "lineHeight": "22.5px",
+        "measure": 216.734375,
+        "color": "rgb(155, 48, 42)",
+        "background": [
+          254,
+          250,
+          242
+        ],
+        "contrast": 7.08
+      }
+    },
+    "errors": []
+  },
+  {
+    "view": "readings",
+    "width": 390,
+    "theme": "light",
+    "scale": 1,
+    "overflow": 0,
+    "metrics": {
+      ".section-text": {
+        "size": 16.64,
+        "weight": "400",
+        "lineHeight": "27.9552px",
+        "measure": 334,
+        "color": "rgb(42, 34, 27)",
+        "background": [
+          245,
+          241,
+          232
+        ],
+        "contrast": 13.87
+      },
+      ".cycle-choice__hint": {
+        "size": 11.52,
+        "weight": "400",
+        "lineHeight": "15.552px",
+        "measure": 240.421875,
+        "color": "rgba(42, 34, 27, 0.72)",
+        "background": [
+          254,
+          250,
+          242
+        ],
+        "contrast": 6.09
+      },
+      ".reading-set-meta__note": {
+        "size": 16,
+        "weight": "400",
+        "lineHeight": "24px",
+        "measure": 326,
+        "color": "color(srgb 0.575608 0.18651 0.18651)",
+        "background": [
+          245,
+          241,
+          232
+        ],
+        "contrast": 6.88
+      },
+      ".pill-item": {
+        "size": 16,
+        "weight": "400",
+        "lineHeight": "24px",
+        "measure": 56,
+        "color": "rgba(42, 34, 27, 0.72)",
+        "background": [
+          255,
+          251,
+          243
+        ],
+        "contrast": 6.09
+      }
+    },
+    "bottom": {
+      "linkGap": 137.875,
+      "backToTopGap": 16,
+      "lastTextGap": 287.28125
+    },
+    "errors": []
+  },
+  {
+    "view": "readings",
+    "width": 320,
+    "theme": "dark",
+    "scale": 1.8,
+    "overflow": 0,
+    "metrics": {
+      ".section-label": {
+        "size": 28.8,
+        "weight": "700",
+        "lineHeight": "37.44px",
+        "measure": 272,
+        "color": "color(srgb 0.815216 0.52102 0.52102)",
+        "background": [
+          15,
+          14,
+          12
+        ],
+        "contrast": 6.78
+      },
+      ".section-text": {
+        "size": 29.952,
+        "weight": "400",
+        "lineHeight": "50.3194px",
+        "measure": 272,
+        "color": "rgb(242, 235, 221)",
+        "background": [
+          15,
+          14,
+          12
+        ],
+        "contrast": 16.26
+      },
+      ".cycle-choice__hint": {
+        "size": 11.52,
+        "weight": "400",
+        "lineHeight": "15.552px",
+        "measure": 240.421875,
+        "color": "rgba(242, 235, 221, 0.72)",
+        "background": [
+          23,
+          21,
+          18
+        ],
+        "contrast": 8.47
+      },
+      ".pill-item": {
+        "size": 16,
+        "weight": "400",
+        "lineHeight": "24px",
+        "measure": 56,
+        "color": "rgba(242, 235, 221, 0.72)",
+        "background": [
+          23,
+          21,
+          18
+        ],
+        "contrast": 8.46
+      }
+    },
+    "errors": []
+  },
+  {
+    "view": "office",
+    "width": 768,
+    "theme": "dark",
+    "scale": 1,
+    "overflow": 0,
+    "metrics": {
+      ".ora-ant p": {
+        "size": 17.2,
+        "weight": "600",
+        "lineHeight": "27.52px",
+        "measure": 654,
+        "color": "rgb(242, 235, 221)",
+        "background": [
+          22,
+          20,
+          17
+        ],
+        "contrast": 15.46
+      },
+      ".ora-ant :is(.ora-antiphon-label,span[style*=\"color\"])": {
+        "size": 17.2,
+        "weight": "600",
+        "lineHeight": "27.52px",
+        "measure": 52.125,
+        "color": "rgb(239, 145, 136)",
+        "background": [
+          22,
+          20,
+          17
+        ],
+        "contrast": 7.92
+      },
+      ".office-lection [data-office-label]": {
+        "size": 18,
+        "weight": "700",
+        "lineHeight": "22.5px",
+        "measure": 216.734375,
+        "color": "rgb(239, 145, 136)",
+        "background": [
+          22,
+          20,
+          17
+        ],
+        "contrast": 7.92
+      }
+    },
+    "errors": []
+  },
+  {
+    "view": "office",
+    "width": 768,
+    "theme": "marian",
+    "scale": 1,
+    "overflow": 0,
+    "metrics": {
+      ".ora-ant p": {
+        "size": 17.2,
+        "weight": "600",
+        "lineHeight": "27.52px",
+        "measure": 654,
+        "color": "rgb(32, 45, 57)",
+        "background": [
+          251,
+          253,
+          255
+        ],
+        "contrast": 13.77
+      },
+      ".ora-ant :is(.ora-antiphon-label,span[style*=\"color\"])": {
+        "size": 17.2,
+        "weight": "600",
+        "lineHeight": "27.52px",
+        "measure": 52.125,
+        "color": "rgb(155, 48, 42)",
+        "background": [
+          251,
+          253,
+          255
+        ],
+        "contrast": 7.23
+      },
+      ".office-lection [data-office-label]": {
+        "size": 18,
+        "weight": "700",
+        "lineHeight": "22.5px",
+        "measure": 216.734375,
+        "color": "rgb(155, 48, 42)",
+        "background": [
+          251,
+          253,
+          255
+        ],
+        "contrast": 7.23
+      }
+    },
+    "errors": []
+  },
+  {
+    "view": "readings",
+    "width": 1440,
+    "theme": "marian",
+    "scale": 1,
+    "overflow": 0,
+    "metrics": {
+      ".section-text": {
+        "size": 16.64,
+        "weight": "400",
+        "lineHeight": "27.9552px",
+        "measure": 870,
+        "color": "rgb(32, 45, 57)",
+        "background": [
+          251,
+          253,
+          255
+        ],
+        "contrast": 13.77
+      },
+      ".cycle-choice__hint": {
+        "size": 11.52,
+        "weight": "400",
+        "lineHeight": "15.552px",
+        "measure": 240.421875,
+        "color": "rgba(32, 45, 57, 0.72)",
+        "background": [
+          254,
+          255,
+          255
+        ],
+        "contrast": 5.76
+      },
+      ".reading-set-meta__note": {
+        "size": 16,
+        "weight": "400",
+        "lineHeight": "24px",
+        "measure": 870,
+        "color": "color(srgb 0.575608 0.18651 0.18651)",
+        "background": [
+          251,
+          253,
+          255
+        ],
+        "contrast": 7.61
+      },
+      ".pill-item": {
+        "size": 16,
+        "weight": "400",
+        "lineHeight": "24px",
+        "measure": 56,
+        "color": "rgba(32, 45, 57, 0.72)",
+        "background": [
+          255,
+          255,
+          255
+        ],
+        "contrast": 5.76
+      }
+    },
+    "errors": []
+  },
+  {
+    "view": "prayer",
+    "width": 1440,
+    "theme": "light",
+    "scale": 1,
+    "overflow": 0,
+    "metrics": {
+      ".prayer-text": {
+        "size": 16.64,
+        "weight": "400",
+        "lineHeight": "27.9552px",
+        "measure": 838,
+        "color": "rgb(42, 34, 27)",
+        "background": [
+          254,
+          250,
+          242
+        ],
+        "contrast": 15.02
+      },
+      ".prayer-source": {
+        "size": 11.2,
+        "weight": "400",
+        "lineHeight": "15.68px",
+        "measure": 838,
+        "color": "color(srgb 0.164706 0.133333 0.105882 / 0.52)",
+        "background": [
+          254,
+          250,
+          242
+        ],
+        "contrast": 3.29
+      },
+      ".prayer-reading-eyebrow": {
+        "size": 10.88,
+        "weight": "800",
+        "lineHeight": "19.584px",
+        "measure": 838,
+        "color": "rgb(139, 73, 59)",
+        "background": [
+          254,
+          250,
+          242
+        ],
+        "contrast": 6.48
+      }
+    },
+    "errors": []
+  },
+  {
+    "view": "prayer",
+    "width": 768,
+    "theme": "dark",
+    "scale": 1,
+    "overflow": 0,
+    "metrics": {
+      ".prayer-text": {
+        "size": 16.64,
+        "weight": "400",
+        "lineHeight": "27.9552px",
+        "measure": 726,
+        "color": "rgb(242, 235, 221)",
+        "background": [
+          22,
+          20,
+          17
+        ],
+        "contrast": 15.46
+      },
+      ".prayer-source": {
+        "size": 11.2,
+        "weight": "400",
+        "lineHeight": "15.68px",
+        "measure": 726,
+        "color": "color(srgb 0.94902 0.921569 0.866667 / 0.52)",
+        "background": [
+          22,
+          20,
+          17
+        ],
+        "contrast": 4.97
+      }
+    },
+    "errors": []
+  },
+  {
+    "view": "prayer",
+    "width": 768,
+    "theme": "marian",
+    "scale": 1,
+    "overflow": 0,
+    "metrics": {
+      ".prayer-text": {
+        "size": 16.64,
+        "weight": "400",
+        "lineHeight": "27.9552px",
+        "measure": 726,
+        "color": "rgb(32, 45, 57)",
+        "background": [
+          251,
+          253,
+          255
+        ],
+        "contrast": 13.77
+      },
+      ".prayer-source": {
+        "size": 11.2,
+        "weight": "400",
+        "lineHeight": "15.68px",
+        "measure": 726,
+        "color": "color(srgb 0.12549 0.176471 0.223529 / 0.52)",
+        "background": [
+          251,
+          253,
+          255
+        ],
+        "contrast": 3.16
+      }
+    },
+    "errors": []
+  }
+]

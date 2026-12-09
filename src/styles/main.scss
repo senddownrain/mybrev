@@ -6,7 +6,12 @@
   --bottom-nav-height: 64px;
   --bottom-nav-inset: max(8px, var(--app-safe-bottom));
   --bottom-nav-clearance: calc(var(--bottom-nav-height) + 22px + var(--bottom-nav-inset) + 16px);
+  --back-to-top-size: 40px;
   --ui-font-family: "Source Sans 3", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --ui-list-title-size: 1.125rem;
+  --ui-metadata-size: 0.875rem;
+  --ui-caption-size: 0.8125rem;
+  --reader-prose-measure: 38em;
   --reader-heading-1: 1.59375em;
   --reader-heading-2: 1.41875em;
   --reader-heading-3: 1.2375em;
@@ -28,6 +33,15 @@
 // the final content above them (including devices with a system safe area).
 .app-main--bottom-nav {
   padding-bottom: var(--bottom-nav-clearance) !important;
+}
+
+html:has(.app-main--bottom-nav, .prayer-search-dock) {
+  scroll-padding-block-end: var(--bottom-nav-clearance);
+}
+
+.pill-nav-outer button:focus-visible {
+  outline: 2px solid var(--chrome-accent);
+  outline-offset: -3px;
 }
 
 // All components, including teleported menus/dialogs, consume Vuetify's
@@ -464,6 +478,11 @@ $base-content-font-size: 1rem; // 16px по умолчанию
 
 .liturgical-hour-column .ora--hymn .ora-text {
   line-height: 1.76;
+}
+
+.liturgical-hour-column .office-lection .ora-text [role="tabpanel"] {
+  max-inline-size: var(--reader-prose-measure);
+  margin-inline: auto;
 }
 
 .liturgical-hour-column .ora:not(.ora--hymn) .ora-text p {
