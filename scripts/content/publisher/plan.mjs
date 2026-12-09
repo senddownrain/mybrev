@@ -19,6 +19,7 @@ export function validateApproval(plan, approvedSha, stateId, implementation) {
   'Plan schema, environment, state identity or implementation mismatch');
   requireCondition(plan.policyVersion === POLICY_VERSION && plan.guardVersion === GUARD_VERSION,
     'Plan policy or guard version mismatch');
+  requireCondition(plan.compensates === null || isSha(plan.compensates), 'Invalid compensation receipt reference');
   requireCondition(Buffer.byteLength(canonical(plan)) <= LIMITS.planBytes, 'Plan byte budget exceeded');
   requireCondition(digest(plan) === approvedSha, 'Plan does not match the approved SHA');
 }
@@ -33,9 +34,13 @@ export function buildCandidate(documents, release, services) {
 }
 
 function validateSnapshot(snapshot, services) {
-  requireCondition(fixtureId(snapshot.stateId), 'Invalid fixture snapshot identity');
+  requireCondition(exactKeys(snapshot, ['stateId', 'legacy', 'cdn', 'lastReservedSeq'])
+    && fixtureId(snapshot.stateId), 'Invalid fixture snapshot identity');
   requireCondition(Buffer.byteLength(canonical(snapshot)) <= LIMITS.snapshotBytes, 'Snapshot byte budget exceeded');
   const { legacy, cdn, lastReservedSeq } = snapshot;
+  requireCondition(exactKeys(legacy, ['revision', 'documents', 'guards', 'manifest'])
+    && exactKeys(cdn, ['release', 'bundle'])
+    && exactKeys(cdn.release, ['releaseSeq', 'parent', 'restoresReleaseSeq']), 'Invalid fixture snapshot shape');
   validateGuards(legacy.guards);
   validateProjection(legacy.documents, services.checkContent);
   const manifest = { revision: legacy.revision, sha256: digest(projection(legacy.documents)) };
@@ -85,9 +90,11 @@ export function afterOperation(record, operation) {
 
 export function editsFromPlan(plan, value = 'after') {
   requireCondition(Array.isArray(plan.operations) && plan.operations.length <= LIMITS.operations, 'Invalid operations');
-  return plan.operations.map((operation) => ({
-    kind: operation.kind, path: operation.path, field: operation.fieldMask?.[0], value: operation[value],
-  }));
+  return plan.operations.map((operation) => {
+    requireCondition(exactKeys(operation, ['kind', 'path', 'fieldMask', 'precondition', 'before', 'after'])
+      && Array.isArray(operation.fieldMask) && operation.fieldMask.length === 1, 'Invalid operation or field mask');
+    return { kind: operation.kind, path: operation.path, field: operation.fieldMask[0], value: operation[value] };
+  });
 }
 
 export function buildPlan(snapshot, task, implementation, services = INTEGRATIONS, compensation = null) {

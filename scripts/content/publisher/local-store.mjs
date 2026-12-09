@@ -38,7 +38,16 @@ export function openLocalStore(filename, stateId, { create = false } = {}) {
   requireCondition(fixtureId(stateId), 'Invalid fixture state identity');
   const db = new DatabaseSync(filename, { readOnly: !create });
   try {
-    if (create) db.exec('CREATE TABLE IF NOT EXISTS fixture (key TEXT PRIMARY KEY, payload TEXT NOT NULL) STRICT');
+    if (create) transaction(db, 'BEGIN IMMEDIATE', () => {
+      db.exec('CREATE TABLE IF NOT EXISTS fixture (key TEXT PRIMARY KEY, payload TEXT NOT NULL) STRICT');
+      if (db.prepare("SELECT 1 FROM fixture WHERE key = 'identity'").get()) return;
+      const { legacy, cdn, lastReservedSeq } = fixtureSnapshot(stateId);
+      const insert = db.prepare('INSERT INTO fixture VALUES (?, ?)');
+      insert.run('identity', canonical({ stateId, version: 1 }));
+      insert.run('control', canonical({ lastReservedSeq, epoch: 0, active: null }));
+      insert.run('legacy', canonical(legacy));
+      insert.run('cdn', canonical(cdn));
+    });
     const read = db.prepare('SELECT payload FROM fixture WHERE key = ?');
     const write = create ? db.prepare('INSERT OR REPLACE INTO fixture VALUES (?, ?)') : null;
     const get = (key) => {
@@ -47,14 +56,6 @@ export function openLocalStore(filename, stateId, { create = false } = {}) {
     };
     const set = (key, value) => write.run(key, canonical(value));
     const update = (run) => transaction(db, 'BEGIN IMMEDIATE', () => run({ get, set }));
-    if (create) update(() => {
-      if (get('identity') !== null) return;
-      const { legacy, cdn, lastReservedSeq } = fixtureSnapshot(stateId);
-      set('identity', { stateId, version: 1 });
-      set('control', { lastReservedSeq, epoch: 0, active: null });
-      set('legacy', legacy);
-      set('cdn', cdn);
-    });
     const identity = get('identity');
     requireCondition(identity?.stateId === stateId && identity.version === 1, 'Local state identity mismatch');
     return {
