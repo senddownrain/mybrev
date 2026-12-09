@@ -362,7 +362,7 @@ function cycleLabel(value) {
 .reading-header__eyebrow {
   margin-bottom: 8px;
   color: var(--reading-visible-color);
-  font-size: 0.68rem;
+  font-size: var(--ui-caption-size);
   font-weight: 800;
   letter-spacing: 0.11em;
   text-transform: uppercase;
@@ -387,7 +387,7 @@ function cycleLabel(value) {
   border-radius: 999px;
   background: rgba(var(--reading-period-rgb), 0.075);
   color: var(--reading-visible-color);
-  font-size: 0.7rem;
+  font-size: var(--ui-caption-size);
   font-weight: 750;
 }
 
@@ -433,7 +433,7 @@ function cycleLabel(value) {
   min-width: 0;
   overflow-wrap: anywhere;
   color: var(--nav-muted);
-  font-size: calc(0.78rem * var(--font-size-multiplier, 1));
+  font-size: calc(var(--ui-metadata-size) * var(--font-size-multiplier, 1));
   font-weight: 700;
   line-height: 1.35;
   text-align: right !important;
@@ -441,7 +441,7 @@ function cycleLabel(value) {
 
 .section-comment {
   margin: -2px 0 14px;
-  color: rgba(var(--v-theme-on-surface), 0.6);
+  color: var(--reader-muted);
   font-size: calc(0.82rem * var(--font-size-multiplier, 1));
   font-style: italic;
   line-height: 1.58;
@@ -603,7 +603,7 @@ function cycleLabel(value) {
 
 .reading-set-meta__label {
   color: var(--reading-visible-color);
-  font-size: 0.78rem;
+  font-size: var(--ui-caption-size);
   font-weight: 800;
   letter-spacing: 0.06em;
   text-transform: uppercase;

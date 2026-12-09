@@ -489,7 +489,7 @@ watch(() => [ordoCalendarEpoch.value, route.params.date || route.query.date, rou
 .reading-choice__eyebrow,
 .cycle-choice__label {
   color: var(--reading-visible-color);
-  font-size: 0.68rem;
+  font-size: var(--ui-caption-size);
   font-weight: 800;
   line-height: 1.2;
   letter-spacing: 0.1em;
@@ -573,7 +573,7 @@ watch(() => [ordoCalendarEpoch.value, route.params.date || route.query.date, rou
   font-weight: 700;
   line-height: 1.35;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .reading-choice__summary .reading-choice__option-title {
@@ -583,7 +583,7 @@ watch(() => [ordoCalendarEpoch.value, route.params.date || route.query.date, rou
 .reading-choice__option-meta,
 .cycle-choice__hint {
   color: var(--nav-muted);
-  font-size: 0.72rem;
+  font-size: var(--ui-caption-size);
   line-height: 1.35;
 }
 
