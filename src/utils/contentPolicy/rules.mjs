@@ -1,0 +1,134 @@
+import { PRAYER_SPEAKERS } from '../prayerMarkdown.js';
+
+export const POLICY_VERSION = 'c2.1-1';
+export const profiles = new Set(['liturgical', 'reading', 'prayer', 'source', 'category-comment']);
+export const tags = 'p div span br em i strong b u blockquote ul ol li h1 h2 h3 h4 h5 h6 a aside sup hr'.split(' ');
+const inlineTags = new Set(['span', 'br', 'em', 'i', 'strong', 'b', 'u', 'a', 'sup']);
+const profileTags = {
+  source: new Set([...inlineTags, 'p']),
+  'category-comment': new Set(tags.filter(tag => tag !== 'u')),
+  prayer: new Set(tags.filter(tag => tag !== 'u')),
+  liturgical: new Set(tags.filter(tag => tag !== 'aside')),
+  reading: new Set(tags.filter(tag => tag !== 'aside')),
+};
+export const tagAllowed = (tag, context) => tag === 'hr'
+  ? context.mass === true || (context.generatedMarkdown === true && context.profile === 'prayer')
+  : profileTags[context.profile]?.has(tag);
+
+const textTags = ['p', 'div', 'span', 'em', 'i', 'strong', 'b'];
+const liturgical = ['liturgical', 'reading'];
+const classRules = [
+  [textTags, liturgical, 'rubric reading-rubric psalm-refrain liturgical-red'],
+  [['p'], ['reading'], 'reading-acclamation'],
+  [['span'], [...liturgical, 'prayer'], 'psalm-marker ora-antiphon-label psalm-antiphon-flexa'],
+  [['p'], ['liturgical'], 'intercessions__intro intercessions__refrain intercessions__refrain--repeat intercessions__petition intercessions__response intercessions__conclusion'],
+  [['span'], ['liturgical'], 'intercessions__marker'],
+  [['aside'], ['prayer', 'category-comment'], 'prayer-rubric'],
+  [['p'], ['prayer'], 'prayer-strophe'],
+  [['span'], ['prayer', 'source'], 'prayer-speaker prayer-line-indent prayer-section-heading prayer-invitation prayer-name-slot prayer-blessing-cross'],
+].map(([elements, allowedProfiles, names]) => [elements, allowedProfiles, names.split(' ')]);
+const massClasses = {
+  p: new Set(['mass-block', 'mass-rubric', 'mass-comment', 'mass-posture', 'mass-alternative', 'mass-spoken', 'mass-response']),
+  h2: new Set(['mass-block', 'mass-major']),
+  h3: new Set(['mass-block', 'mass-subsection']),
+  h4: new Set(['mass-block', 'mass-heading']),
+  span: new Set(['mass-alternative-inline', 'mass-cited', 'mass-speaker']),
+  hr: new Set(['mass-separator']),
+};
+const massId = value => /^[a-z][a-z0-9-]{0,80}$/u.test(value);
+
+export function classAllowed(tag, name, context) {
+  if (context.mass && massClasses[tag]?.has(name)) return true;
+  if (context.psalmody && tag === 'span'
+    && ['psalm-opening-flexa', 'psalm-continuation', 'psalm-cadence-indent'].includes(name)) return true;
+  return classRules.some(([elements, allowedProfiles, names]) =>
+    elements.includes(tag) && allowedProfiles.includes(context.profile) && names.includes(name));
+}
+
+const markers = {
+  p: new Set(['data-psalm-strophe', 'data-liturgical-heading', 'data-liturgical-subheading',
+    'data-office-source', 'data-office-bibliography', 'data-office-theme', 'data-office-reference',
+    'data-office-responsory-heading', 'data-office-after-reading', 'data-office-response', 'data-office-response-gap']),
+  span: new Set(['data-liturgical-reference', 'data-office-label', 'data-office-reference', 'data-office-speaker']),
+};
+const roles = new Set(Object.values(PRAYER_SPEAKERS));
+const controls = /[\u0000-\u001f\u007f-\u009f]/u;
+export const anchorPattern = /^content-[a-zA-Z0-9][a-zA-Z0-9_-]{0,119}$/u;
+export const boundedText = (value, limit) => value.length <= limit && !controls.test(value);
+
+export function dataAllowed(tag, { name, value }, attrs, context) {
+  if (context.mass && name === 'data-mass-section') return /^h[234]$/.test(tag) && massId(value) && attrs.get('id') === 'mass-' + value;
+  if (context.mass && tag === 'p' && name === 'data-role') return roles.has(value);
+  if (['prayer', 'source'].includes(context.profile) && name === 'data-role' && tag === 'span') {
+    return roles.has(value) && attrs.get('class')?.split(/\s+/u).includes('prayer-speaker');
+  }
+  if (!liturgical.includes(context.profile) && context.profile !== 'prayer') return false;
+  if (markers[tag]?.has(name)) return value === '';
+  if (context.profile !== 'liturgical') return false;
+  if (name === 'data-alternative-title') return tag === 'div' && Boolean(value.trim()) && boundedText(value, 160);
+  if (name === 'data-alternative-suffix') return tag === 'div' && value === '';
+  if (name === 'data-intercession-role') return tag === 'p' && ['response', 'petition'].includes(value);
+  return context.psalmody && tag === 'p' && name === 'data-psalm-side' && ['A', 'B'].includes(value);
+}
+
+export function uiAttributeAllowed(tag, { name, value }, attrs, context) {
+  if (context.mass) {
+    const section = attrs.get('data-mass-section');
+    if (/^h[234]$/.test(tag) && section && massId(section) && attrs.get('id') === 'mass-' + section) {
+      if (name === 'id') return value === 'mass-' + section;
+      if (name === 'tabindex') return value === '-1';
+    }
+    if (tag === 'span' && attrs.get('class') === 'mass-speaker' && name === 'aria-hidden') return value === 'true';
+  }
+  if (!context.psalmody || tag !== 'p' || !attrs.has('data-psalm-strophe')
+    || !['A', 'B'].includes(attrs.get('data-psalm-side'))) return false;
+  switch (name) {
+    case 'role': return value === 'button';
+    case 'tabindex': return value === '0';
+    case 'aria-pressed': return value === 'true' || value === 'false';
+    case 'aria-label': return value.startsWith(`Частка ${attrs.get('data-psalm-side')}: `) && boundedText(value, 8192);
+    case 'aria-description': return value === 'Націсніце, каб зацямніць гэтую частку ва ўсёй гадзіне або аднавіць яе.';
+    default: return false;
+  }
+}
+
+// Parse only a closed grammar of CSS declarations. Each accepted CSS token
+// is a literal from the allowlist. No CSS functions, escapes or comments.
+export function styleAllowed(tag, style) {
+  const allowed = tag === 'p' ? { 'text-align': ['center', 'justify'] }
+    : tag === 'span' ? { color: ['#ff0000'] } : {};
+  const seen = new Set();
+  for (const raw of style.split(';')) {
+    if (!raw.trim()) continue;
+    const [property, value, extra] = raw.trim().toLowerCase().split(':').map(part => part.trim());
+    if (extra !== undefined || seen.has(property) || !Object.hasOwn(allowed, property)
+      || !allowed[property].includes(value)) return false;
+    seen.add(property);
+  }
+  return seen.size > 0;
+}
+
+const base = 'https://content.invalid/';
+export function urlProblem(value) {
+  if (!value || value !== value.trim() || controls.test(value) || value.includes('\\')) return 'url-disallowed';
+  if (value === 'http://brest.catholic.by/' || value === 'http://brest.catholic.by') return 'url-legacy-http';
+  if (value.startsWith('#')) return anchorPattern.test(value.slice(1)) ? null : 'anchor-invalid';
+  if (/^\/prayer\/(?!add$|edit$)[A-Za-z0-9_-]{1,128}$/u.test(value)) return null;
+  if (!/^https:\/\/[^/]/iu.test(value)) return 'url-disallowed';
+  try {
+    const decoded = decodeURIComponent(value);
+    if (controls.test(decoded) || /%[\da-f]{2}|\\/iu.test(decoded)) return 'url-disallowed';
+    const url = new URL(value, base);
+    if (url.protocol === 'https:' && url.hostname && !url.username && !url.password) return null;
+  } catch {
+    return 'url-disallowed';
+  }
+  return 'url-disallowed';
+}
+
+export const attributes = [
+  'class', 'style', 'id', 'href', 'title', 'start', 'data-role', 'data-alternative-title',
+  'data-alternative-suffix', 'data-intercession-role', 'data-psalm-side',
+  'data-mass-section', 'role', 'tabindex', 'aria-pressed', 'aria-label', 'aria-description', 'aria-hidden',
+  ...new Set(Object.values(markers).flatMap(names => [...names])),
+];
