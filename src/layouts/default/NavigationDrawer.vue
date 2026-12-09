@@ -524,7 +524,7 @@ onBeforeUnmount(() => {
 }
 
 .drawer-list :deep(.v-list-item-title) {
-  font-size: 0.94rem;
+  font-size: 1rem;
   font-weight: 560;
 }
 
@@ -539,7 +539,7 @@ onBeforeUnmount(() => {
   border-radius: 17px;
   color: var(--nav-on-surface);
   text-align: start;
-  font-size: 0.94rem;
+  font-size: 1rem;
   font-weight: 560;
   overflow-wrap: anywhere;
   cursor: pointer;
@@ -549,7 +549,12 @@ onBeforeUnmount(() => {
 .drawer-collections-toggle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -3px; }
 .drawer-collections-chevron { margin-inline-start: 8px; color: var(--nav-muted); }
 .drawer-collections-toggle[aria-expanded='true'] .drawer-collections-chevron { transform: rotate(180deg); }
-#drawer-collections :deep(.v-list-item-title) { white-space: normal; overflow-wrap: anywhere; }
+#drawer-collections :deep(.v-list-item-title) {
+  font-size: var(--ui-list-title-size);
+  font-weight: 600;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 
 .drawer-list :deep(.v-list-item--active) {
   background: rgba(var(--chrome-accent-rgb), 0.13) !important;
@@ -581,7 +586,7 @@ onBeforeUnmount(() => {
 .drawer-section-label {
   padding: 8px 14px 7px;
   color: var(--nav-muted);
-  font-size: 0.68rem;
+  font-size: var(--ui-caption-size);
   font-weight: 750;
   letter-spacing: 0.08em;
   text-transform: uppercase;
