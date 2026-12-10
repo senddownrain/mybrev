@@ -52,7 +52,7 @@ function alter(store, key, change) {
 
 test('JCS preserves byte identity and rejects ambiguous or invalid JSON', () => {
   assert.equal(canonical({ 2: 2, 10: 10, '\uFB33': 3, '😀': 1 }), '{"10":10,"2":2,"😀":1,"דּ":3}');
-  assert.equal(canonical([333333333.33333329, 1e-27, -0, 'e\u0301']), '[333333333.3333333,1e-27,0,"é"]');
+  assert.equal(canonical([Number('333333333.33333329'), 1e-27, -0, 'e\u0301']), '[333333333.3333333,1e-27,0,"é"]');
   for (const input of ['{"a":1,"\\u0061":1}', '{"a":1,"a":2}', '9007199254740993', '1e1000', '"\\ud800"', '\uFEFF{}']) {
     assert.throws(() => parseCanonical(Buffer.from(input)), failure('validation'));
   }
