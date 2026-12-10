@@ -1,0 +1,48 @@
+import { requireValid } from './format.mjs';
+
+// Keep the values exactly as stored. The Web adapter runs two period queries
+// for days and one numeric/null-week query for readings.
+export function selectorsFor(collection, row) {
+  const selectors = [];
+  if (!['days', 'liturgicalProperTexts', 'readings'].includes(collection)) return selectors;
+  if (row._date != null) selectors.push([collection, 'date', row._date]);
+  if (collection === 'liturgicalProperTexts') return selectors;
+  if (row._feast != null) selectors.push([collection, 'feast', row._feast]);
+  if (collection === 'readings') {
+    for (const id of new Set([row._dayId, ...(row._dayIds ?? [])])) {
+      if (id !== undefined) selectors.push([collection, 'dayId', id]);
+    }
+  }
+  const week = row._periodWeekNumber;
+  const day = row._dayOfWeek;
+  if (row._periodType != null && day != null
+    && (collection === 'days' ? week != null && typeof week === typeof day : week !== undefined && typeof day === 'number')) {
+    selectors.push([collection, 'period', row._periodType, week, day]);
+  }
+  return selectors;
+}
+
+export function makeLookup(records, canonical, { strict = true } = {}) {
+  const bySelector = new Map();
+  for (const collection of ['days', 'liturgicalProperTexts', 'readings']) {
+    for (const [id, row] of records[collection] ?? []) {
+      const selectors = selectorsFor(collection, row);
+      if (strict) {
+        requireValid(selectors.length > 0 || (collection === 'days' && id === 'office-for-dead'), 'Record has no supported lookup selector');
+        if (row._periodType != null && (collection === 'readings' || row._date == null)) {
+          requireValid(selectors.some((selector) => selector[1] === 'period'), 'Incomplete or invalid period selector');
+        }
+      }
+      for (const selector of selectors) {
+        const key = canonical(selector);
+        if (!bySelector.has(key)) bySelector.set(key, { selector, ids: new Set() });
+        bySelector.get(key).ids.add(id);
+      }
+    }
+  }
+  const entries = [...bySelector.keys()].sort().map((key) => {
+    const { selector, ids } = bySelector.get(key);
+    return [selector, [...ids].sort()];
+  });
+  return { codecVersion: 1, kind: 'lookup', entries };
+}
