@@ -1,14 +1,14 @@
 import { performance } from 'node:perf_hooks';
 import { digest, PublisherError, requireCondition, same } from './canonical.mjs';
-import { artifactIndex, ENVIRONMENT, projection } from './fixture.mjs';
+import { FIXTURE, withLegacyManifest } from './profile.mjs';
 import { readSnapshot } from './local-store.mjs';
 import {
-  afterOperation, buildCandidate, buildPlan, editsFromPlan, INTEGRATIONS, LIMITS, validateApproval,
+  afterOperation, buildPlan, editsFromPlan, INTEGRATIONS, preparePlan, validateApproval,
 } from './plan.mjs';
 
 const journalKey = (sha) => 'journal/' + sha;
 const proofKey = (sha, step) => 'proof/' + sha + '/' + step;
-const taskFrom = (plan, value) => ({ schemaVersion: 1, edits: editsFromPlan(plan, value) });
+const taskFrom = (plan, value, profile) => ({ schemaVersion: 1, edits: editsFromPlan(plan, value, profile) });
 const inDoubt = (condition, message) => requireCondition(condition, message, 'reconciliation-required');
 const conflict = (condition, message) => requireCondition(condition, message, 'conflict');
 
@@ -16,35 +16,35 @@ export function assertFence(control, approvedSha, epoch) {
   requireCondition(control.active === approvedSha && control.epoch === epoch, 'Writer epoch expired', 'conflict');
 }
 
-function completedLegacy(legacy) {
-  return { ...legacy, manifest: { revision: legacy.revision, sha256: digest(projection(legacy.documents)) } };
-}
-
-function compensationFor(tx, snapshot, previousSha) {
+function compensationFor(tx, snapshot, previousSha, profile) {
   const source = tx.get(journalKey(previousSha));
   conflict(source?.phase === 'completed' && source.receipt?.approvedSha === previousSha
     && snapshot.cdn.release.releaseSeq === source.plan.release.releaseSeq
     && digest(snapshot.legacy) === source.receipt.legacySha256
     && digest(snapshot.cdn) === source.receipt.cdnSha256
     && tx.get('control').active === null, 'Current state is incompatible with the confirmed receipt');
-  return { source, approval: { approvedSha: previousSha, restoresReleaseSeq: source.plan.release.parent.releaseSeq } };
+  return { source, approval: {
+    approvedSha: previousSha, restoresReleaseSeq: source.plan.release.parent.releaseSeq,
+    ...profile.compensation?.(tx, source.baseline.cdn),
+  } };
 }
 
 export function buildRollback(store, previousSha, implementation, services = INTEGRATIONS) {
   requireCondition(typeof previousSha === 'string' && /^[a-f0-9]{64}$/u.test(previousSha), 'A receipt SHA is required');
   return store.read((tx) => {
-    const snapshot = readSnapshot(tx, store.stateId);
-    const { source, approval } = compensationFor(tx, snapshot, previousSha);
-    return buildPlan(snapshot, taskFrom(source.plan, 'before'), implementation, services, approval);
+    const { profile } = store;
+    const snapshot = readSnapshot(tx, store.stateId, profile);
+    const { source, approval } = compensationFor(tx, snapshot, previousSha, profile);
+    return buildPlan(snapshot, taskFrom(source.plan, 'before', profile), implementation, services, approval, profile);
   });
 }
 
 // Reconcile both sides before each mutation. Exact expected state includes all
 // documents, guards and revisions. Matching values without a proof cannot advance.
-function reconcile(tx, entry, candidate, epoch) {
+function reconcile(tx, entry, candidate, epoch, profile) {
   const { approvedSha, plan, baseline } = entry;
   const currentLegacy = tx.get('legacy');
-  const currentCdn = tx.get('cdn');
+  const currentCdn = profile.readCdn ? profile.readCdn(tx) : tx.get('cdn');
   const proof = (step, expected) => {
     const evidence = tx.get(proofKey(approvedSha, step));
     if (evidence === null) return false;
@@ -59,13 +59,13 @@ function reconcile(tx, entry, candidate, epoch) {
     if (!proof('op-' + index, record)) continue;
     inDoubt(confirmed === index, 'Commit evidence has a gap');
     expected.documents[operation.path] = record;
-    expected.revision += 1;
+    profile.advance(expected);
     confirmed += 1;
   }
-  const finished = completedLegacy(expected);
+  const finished = withLegacyManifest(expected, profile);
   const manifest = proof('manifest', finished.manifest);
   const legacy = manifest ? finished : expected;
-  const cdn = { release: plan.release, bundle: candidate.bundle };
+  const { cdn } = candidate;
   const activated = proof('head', cdn);
   inDoubt(confirmed >= entry.confirmed && (!entry.manifest || manifest) && (!entry.activated || activated)
     && (!manifest || confirmed === plan.operations.length) && (!activated || manifest), 'Commit evidence regressed');
@@ -76,6 +76,7 @@ function reconcile(tx, entry, candidate, epoch) {
 
 function reserve(store, plan, approvedSha, implementation, services, resume) {
   return store.update((tx) => {
+    const { profile } = store;
     const control = tx.get('control');
     const previous = tx.get(journalKey(approvedSha));
     const completed = previous?.phase === 'completed';
@@ -87,12 +88,12 @@ function reserve(store, plan, approvedSha, implementation, services, resume) {
         'Fixture reservation no longer belongs to this plan');
       conflict(previous.phase !== 'reconciliation-required', 'Journal requires manual reconciliation');
     }
-    const baseline = previous?.baseline ?? readSnapshot(tx, store.stateId);
-    const rollback = !previous && plan.compensates !== null ? compensationFor(tx, baseline, plan.compensates) : null;
+    const baseline = previous?.baseline ?? readSnapshot(tx, store.stateId, profile);
+    const rollback = !previous && plan.compensates !== null ? compensationFor(tx, baseline, plan.compensates, profile) : null;
     const compensation = previous?.compensation ?? rollback?.approval ?? null;
-    verifyAgainstSnapshot(baseline, plan, approvedSha, implementation, services,
-      rollback ? taskFrom(rollback.source.plan, 'before') : taskFrom(plan), compensation);
-    if (completed) return previous;
+    if (completed) return { entry: previous };
+    const candidate = verifyAgainstSnapshot(baseline, plan, approvedSha, implementation, services,
+      rollback ? taskFrom(rollback.source.plan, 'before', profile) : undefined, compensation, profile);
 
     const epoch = control.epoch + 1;
     conflict(Number.isSafeInteger(epoch), 'Fixture epoch exhausted');
@@ -103,15 +104,16 @@ function reserve(store, plan, approvedSha, implementation, services, resume) {
     };
     tx.set('control', { lastReservedSeq: plan.release.releaseSeq, active: approvedSha, epoch });
     tx.set(journalKey(approvedSha), entry);
-    return entry;
+    return { entry, candidate };
   });
 }
 
 export function verifyAgainstSnapshot(snapshot, plan, approvedSha, implementation, services = INTEGRATIONS,
-  task = taskFrom(plan), compensation = null) {
+  task, compensation = null, profile = FIXTURE) {
   conflict(digest(snapshot) === plan.snapshot?.sha256, 'Snapshot baseline has changed');
-  const rebuilt = buildPlan(snapshot, task, implementation, services, compensation);
+  const rebuilt = preparePlan(snapshot, task ?? taskFrom(plan, 'after', profile), implementation, services, compensation, profile);
   requireCondition(rebuilt.approvedSha === approvedSha, 'Plan is outside the authorized fixture contract');
+  return rebuilt.candidate;
 }
 
 function nextStep(entry, state) {
@@ -120,29 +122,30 @@ function nextStep(entry, state) {
   return state.activated ? 'receipt' : 'head';
 }
 
-function commitStep(tx, entry, state, step) {
+function commitStep(tx, entry, state, step, profile) {
   if (step === 'head') {
-    tx.set('cdn', state.cdn);
+    if (profile.writeCdn) profile.writeCdn(tx, state.cdn);
+    else tx.set('cdn', state.cdn);
     return state.cdn;
   }
   if (step === 'manifest') {
-    const legacy = completedLegacy(state.legacy);
+    const legacy = withLegacyManifest(state.legacy, profile);
     tx.set('legacy', legacy);
     return legacy.manifest;
   }
   const operation = entry.plan.operations[state.confirmed];
   const record = afterOperation(state.legacy.documents[operation.path], operation);
   state.legacy.documents[operation.path] = record;
-  state.legacy.revision += 1;
+  profile.advance(state.legacy);
   tx.set('legacy', state.legacy);
   return record;
 }
 
-function complete(tx, entry, state) {
-  const artifacts = artifactIndex(state.currentCdn.bundle, state.legacy.documents, state.currentCdn.release);
+function complete(tx, entry, state, profile) {
+  const artifacts = profile.readback(state.currentCdn, state.legacy);
   inDoubt(same(entry.plan.artifacts, artifacts), 'Readback does not match approved artifact hashes');
   const receipt = {
-    schemaVersion: 1, environment: ENVIRONMENT, stateId: entry.plan.stateId, approvedSha: entry.approvedSha,
+    schemaVersion: profile.schemaVersion, environment: profile.name, stateId: entry.plan.stateId, approvedSha: entry.approvedSha,
     implementation: entry.plan.implementation, snapshot: entry.plan.snapshot, artifacts,
     release: entry.plan.release, legacy: state.legacy.manifest, legacySha256: digest(state.legacy),
     cdnSha256: digest(state.currentCdn), confirmedOperations: state.confirmed, verifiedAt: new Date().toISOString(),
@@ -156,26 +159,24 @@ export function publish(store, plan, approvedSha, {
   apply = false, resume = false, implementation, services = INTEGRATIONS, afterCommit, beforeCommit,
 } = {}) {
   requireCondition(apply === true, 'An explicit --apply is required');
-  validateApproval(plan, approvedSha, store.stateId, implementation);
+  const { profile } = store;
+  const { limits } = profile;
+  validateApproval(plan, approvedSha, store.stateId, implementation, profile);
   const started = performance.now();
-  const entry = reserve(store, plan, approvedSha, implementation, services, resume);
+  const { entry, candidate } = reserve(store, plan, approvedSha, implementation, services, resume);
   if (entry.receipt) return entry.receipt;
   const update = (run) => store.update((tx) => {
     assertFence(tx.get('control'), approvedSha, entry.epoch);
     return run(tx, tx.get(journalKey(approvedSha)));
   });
   try {
-    const documents = { ...entry.baseline.legacy.documents };
-    for (const op of plan.operations) documents[op.path] = afterOperation(documents[op.path], op);
-    const candidate = buildCandidate(documents, plan.release, services);
-    requireCondition(same(candidate.artifacts, plan.artifacts), 'Candidate artifact hashes changed');
-    for (let count = 0; count <= LIMITS.operations + 2; count += 1) {
+    for (let count = 0; count <= limits.operations + 2; count += 1) {
       const step = update((tx, journal) => {
-        requireCondition(performance.now() - started <= LIMITS.millisecondsPerRun, 'Run time budget exhausted', 'budget');
-        const state = reconcile(tx, journal, candidate, entry.epoch);
+        requireCondition(performance.now() - started <= limits.millisecondsPerRun, 'Run time budget exhausted', 'budget');
+        const state = reconcile(tx, journal, candidate, entry.epoch, profile);
         const step = nextStep(journal, state);
         const attempts = (journal.attempts[step] ?? 0) + 1;
-        requireCondition(attempts <= LIMITS.attemptsPerStep, 'Commit retry budget exhausted', 'budget');
+        requireCondition(attempts <= limits.attemptsPerStep, 'Commit retry budget exhausted', 'budget');
         tx.set(journalKey(approvedSha), {
           ...journal, phase: step === 'receipt' ? 'readback' : 'applying', pendingStep: step,
           confirmed: state.confirmed, manifest: state.manifest, activated: state.activated,
@@ -185,11 +186,11 @@ export function publish(store, plan, approvedSha, {
       });
       beforeCommit?.(step);
       const receipt = update((tx, journal) => {
-        requireCondition(performance.now() - started <= LIMITS.millisecondsPerRun, 'Run time budget exhausted', 'budget');
-        const state = reconcile(tx, journal, candidate, entry.epoch);
+        requireCondition(performance.now() - started <= limits.millisecondsPerRun, 'Run time budget exhausted', 'budget');
+        const state = reconcile(tx, journal, candidate, entry.epoch, profile);
         inDoubt(nextStep(journal, state) === step, 'Commit step changed');
-        if (step === 'receipt') return complete(tx, journal, state);
-        const result = commitStep(tx, journal, state, step);
+        if (step === 'receipt') return complete(tx, journal, state, profile);
+        const result = commitStep(tx, journal, state, step, profile);
         tx.set(proofKey(approvedSha, step), { epoch: entry.epoch, sha256: digest(result) });
         return null;
       });

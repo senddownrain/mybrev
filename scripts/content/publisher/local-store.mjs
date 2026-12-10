@@ -1,12 +1,12 @@
 import { DatabaseSync } from 'node:sqlite';
 import { canonical, parseCanonical, requireCondition } from './canonical.mjs';
-import { fixtureSnapshot } from './fixture.mjs';
-import { fixtureId } from './plan.mjs';
+import { FIXTURE } from './profile.mjs';
 
 function transaction(db, begin, run) {
   db.exec(begin);
   try {
     const result = run();
+    requireCondition(typeof result?.then !== 'function', 'SQLite transactions require synchronous work');
     db.exec('COMMIT');
     return result;
   } catch (error) {
@@ -34,19 +34,21 @@ export function withLocalWriter(filename, run) {
 
 // Separate commits for legacy, CDN and journal model the service boundaries.
 // Each side stores its ownership proof in the same commit as the mutation.
-export function openLocalStore(filename, stateId, { create = false } = {}) {
-  requireCondition(fixtureId(stateId), 'Invalid fixture state identity');
+export function openLocalStore(filename, stateId, { create = false, profile = FIXTURE } = {}) {
+  requireCondition(profile.isStateId(stateId), 'Invalid fixture state identity');
   const db = new DatabaseSync(filename, { readOnly: !create });
   try {
     if (create) transaction(db, 'BEGIN IMMEDIATE', () => {
       db.exec('CREATE TABLE IF NOT EXISTS fixture (key TEXT PRIMARY KEY, payload TEXT NOT NULL) STRICT');
       if (db.prepare("SELECT 1 FROM fixture WHERE key = 'identity'").get()) return;
-      const { legacy, cdn, lastReservedSeq } = fixtureSnapshot(stateId);
+      const { legacy, cdn, lastReservedSeq } = profile.bootstrap(stateId);
       const insert = db.prepare('INSERT INTO fixture VALUES (?, ?)');
-      insert.run('identity', canonical({ stateId, version: 1 }));
-      insert.run('control', canonical({ lastReservedSeq, epoch: 0, active: null }));
-      insert.run('legacy', canonical(legacy));
-      insert.run('cdn', canonical(cdn));
+      const set = (key, value) => insert.run(key, canonical(value));
+      set('identity', { stateId, version: profile.storeVersion, ...(profile !== FIXTURE && { profile: profile.name }) });
+      set('control', { lastReservedSeq, epoch: 0, active: null });
+      set('legacy', legacy);
+      if (profile.writeCdn) profile.writeCdn({ get: () => null, set }, cdn);
+      else set('cdn', cdn);
     });
     const read = db.prepare('SELECT payload FROM fixture WHERE key = ?');
     const write = create ? db.prepare('INSERT OR REPLACE INTO fixture VALUES (?, ?)') : null;
@@ -57,12 +59,13 @@ export function openLocalStore(filename, stateId, { create = false } = {}) {
     const set = (key, value) => write.run(key, canonical(value));
     const update = (run) => transaction(db, 'BEGIN IMMEDIATE', () => run({ get, set }));
     const identity = get('identity');
-    requireCondition(identity?.stateId === stateId && identity.version === 1, 'Local state identity mismatch');
+    requireCondition(identity?.stateId === stateId && identity.version === profile.storeVersion
+      && (identity.profile ?? FIXTURE.name) === profile.name, 'Local state identity mismatch');
     return {
       read: (run) => transaction(db, 'BEGIN', () => run({ get })),
       update,
       close: () => db.close(),
-      stateId,
+      stateId, profile,
     };
   } catch (error) {
     db.close();
@@ -70,6 +73,7 @@ export function openLocalStore(filename, stateId, { create = false } = {}) {
   }
 }
 
-export function readSnapshot({ get }, stateId) {
-  return { stateId, legacy: get('legacy'), cdn: get('cdn'), lastReservedSeq: get('control').lastReservedSeq };
+export function readSnapshot(tx, stateId, profile = FIXTURE) {
+  return { stateId, legacy: tx.get('legacy'), cdn: profile.readCdn ? profile.readCdn(tx) : tx.get('cdn'),
+    lastReservedSeq: tx.get('control').lastReservedSeq };
 }

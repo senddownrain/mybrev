@@ -4,14 +4,15 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { canonical, digest, isSha, parseCanonical, PublisherError, requireCondition } from './canonical.mjs';
-import { fixtureSnapshot } from './fixture.mjs';
+import { v1Implementation } from './identity.mjs';
 import { openLocalStore, readSnapshot, withLocalWriter } from './local-store.mjs';
-import { buildPlan, fixtureId, LIMITS, validateApproval } from './plan.mjs';
+import { buildPlan, validateApproval } from './plan.mjs';
+import { FIXTURE } from './profile.mjs';
 import { buildRollback, publish, publisherStatus, verifyAgainstSnapshot } from './publisher.mjs';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const IMPLEMENTATION_FILES = [
-  'canonical.mjs', 'fixture.mjs', 'plan.mjs', 'local-store.mjs', 'publisher.mjs', 'cli.mjs',
+  'canonical.mjs', 'fixture.mjs', 'plan.mjs', 'local-store.mjs', 'publisher.mjs', 'cli.mjs', 'profile.mjs',
   '../../liturgy/lib/field-patch.mjs',
 ];
 const COMMANDS = {
@@ -30,12 +31,12 @@ function implementationIdentity() {
 function options(args) {
   const [command, ...argv] = args;
   requireCondition(Object.hasOwn(COMMANDS, command), 'Expected plan, apply, status, resume or rollback-plan');
-  const definitions = Object.fromEntries(COMMANDS[command].map((name) =>
+  const definitions = Object.fromEntries([...COMMANDS[command], 'profile'].map((name) =>
     [name, { type: name === 'apply' ? 'boolean' : 'string', multiple: true }]));
   const { values } = parseArgs({ args: argv, options: definitions });
   requireCondition(COMMANDS[command].every((name) => values[name]?.length === 1), 'Missing or repeated CLI option');
   const input = Object.fromEntries(Object.entries(values).map(([name, [value]]) => [name, value]));
-  requireCondition(fixtureId(input.state), 'State must be a fixture-* identifier');
+  requireCondition(!values.profile || values.profile.length === 1, 'Repeated profile option');
   for (const field of ['task', 'plan']) {
     const name = input[field];
     requireCondition(name === undefined || (/^[a-z][a-z0-9-]{0,40}$/u.test(name)
@@ -55,9 +56,10 @@ function safeStat(path, type) {
   return stat;
 }
 
-function fixturePaths(stateId, create = false) {
+function fixturePaths(profile, stateId, create = false) {
+  const segments = ['outputs', 'content-publisher', ...(profile === FIXTURE ? [] : [profile.name]), stateId];
   let directory = ROOT;
-  for (const segment of ['outputs', 'content-publisher', stateId]) {
+  for (const segment of segments) {
     directory = join(directory, segment);
     if (!safeStat(directory, 'dir')) {
       if (!create) break;
@@ -69,7 +71,7 @@ function fixturePaths(stateId, create = false) {
       safeStat(directory, 'dir');
     }
   }
-  const stateDir = join(ROOT, 'outputs', 'content-publisher', stateId);
+  const stateDir = join(ROOT, ...segments);
   const db = join(stateDir, 'state.sqlite');
   const lock = join(stateDir, 'writer.sqlite');
   for (const path of [db, lock]) {
@@ -78,19 +80,20 @@ function fixturePaths(stateId, create = false) {
   return { stateDir, db, lock, openable: Boolean(safeStat(db, 'file')?.size) };
 }
 
-function readInput(path) {
+function readInput(path, profile) {
   const stat = safeStat(path, 'file');
-  requireCondition(stat && stat.size <= LIMITS.planBytes, 'Missing fixture JSON or input byte budget exceeded');
+  requireCondition(stat && stat.size <= profile.limits.planBytes, 'Missing fixture JSON or input byte budget exceeded');
   return parseCanonical(readFileSync(path));
 }
 
-function loadTask(stateDir, name) {
+function loadTask(stateDir, name, profile) {
   const custom = join(stateDir, name + '.task.json');
-  return readInput(safeStat(custom, 'file') ? custom : fileURLToPath(new URL('fixtures/' + name + '.json', import.meta.url)));
+  const file = safeStat(custom, 'file') ? custom : fileURLToPath(new URL('fixtures/' + name + '.json', import.meta.url));
+  return readInput(file, profile);
 }
 
-function withStore(db, stateId, create, run) {
-  const store = openLocalStore(db, stateId, { create });
+function withStore(db, stateId, profile, create, run) {
+  const store = openLocalStore(db, stateId, { create, profile });
   try {
     return run(store);
   } finally {
@@ -98,56 +101,62 @@ function withStore(db, stateId, create, run) {
   }
 }
 
-function savePlan(stateId, name, { plan, approvedSha }) {
-  const { stateDir } = fixturePaths(stateId, true);
+function savePlan(profile, stateId, name, { plan, approvedSha, noChange }) {
+  if (noChange) return { phase: 'no-change' };
+  const { stateDir } = fixturePaths(profile, stateId, true);
   const filename = join(stateDir, name + '.plan.json');
   const bytes = canonical(plan);
   if (safeStat(filename, 'file')) {
-    requireCondition(canonical(readInput(filename)) === bytes, 'Plan name is already in use for different bytes');
+    requireCondition(canonical(readInput(filename, profile)) === bytes, 'Plan name is already in use for different bytes');
   } else {
     writeFileSync(filename, bytes, { flag: 'wx', mode: 0o600 });
   }
   return { plan: filename, planSha256: approvedSha, budget: plan.budget };
 }
 
-function run(args) {
+async function run(args) {
   const { command, input } = options(args);
   const stateId = input.state;
   const approvedSha = input['approved-sha'];
-  const files = fixturePaths(stateId);
-  const implementation = implementationIdentity();
-  if (command === 'plan') {
-    const snapshot = files.openable ? withStore(files.db, stateId, false, (store) =>
-      store.read((tx) => readSnapshot(tx, stateId))) : fixtureSnapshot(stateId);
-    return savePlan(stateId, input.plan, buildPlan(snapshot, loadTask(files.stateDir, input.task), implementation));
-  }
+  const name = input.profile ?? FIXTURE.name;
+  requireCondition([FIXTURE.name, 'v1-local-synthetic'].includes(name), 'Unknown local publisher profile');
+  const profile = name === FIXTURE.name ? FIXTURE : (await import('./v1-profile.mjs')).V1;
+  requireCondition(profile.isStateId(stateId), 'State identifier does not match the selected profile');
+  const files = fixturePaths(profile, stateId);
   if (command === 'status') {
-    return files.openable ? withStore(files.db, stateId, false, (store) =>
+    return files.openable ? withStore(files.db, stateId, profile, false, (store) =>
       publisherStatus(store, approvedSha)) : { phase: 'planned' };
+  }
+  const implementation = profile === FIXTURE ? implementationIdentity() : v1Implementation(ROOT);
+  if (command === 'plan') {
+    const snapshot = files.openable ? withStore(files.db, stateId, profile, false, (store) =>
+      store.read((tx) => readSnapshot(tx, stateId, profile))) : profile.bootstrap(stateId);
+    return savePlan(profile, stateId, input.plan,
+      buildPlan(snapshot, loadTask(files.stateDir, input.task, profile), implementation, undefined, null, profile));
   }
   if (command === 'rollback-plan') {
     requireCondition(files.openable, 'No local fixture receipt exists');
-    return savePlan(stateId, input.plan, withStore(files.db, stateId, false, (store) =>
+    return savePlan(profile, stateId, input.plan, withStore(files.db, stateId, profile, false, (store) =>
       buildRollback(store, input['receipt-sha'], implementation)));
   }
 
-  const plan = readInput(join(files.stateDir, input.plan + '.plan.json'));
-  validateApproval(plan, approvedSha, stateId, implementation);
+  const plan = readInput(join(files.stateDir, input.plan + '.plan.json'), profile);
+  validateApproval(plan, approvedSha, stateId, implementation, profile);
   const resume = command === 'resume';
   if (!files.openable) {
     requireCondition(!resume, 'No local fixture journal exists');
-    verifyAgainstSnapshot(fixtureSnapshot(stateId), plan, approvedSha, implementation);
+    verifyAgainstSnapshot(profile.bootstrap(stateId), plan, approvedSha, implementation, undefined, undefined, null, profile);
   }
   return withLocalWriter(files.lock, () => {
-    const current = fixturePaths(stateId);
+    const current = fixturePaths(profile, stateId);
     requireCondition(current.openable || !resume, 'No local fixture journal exists');
-    return withStore(files.db, stateId, true, (store) =>
+    return withStore(files.db, stateId, profile, true, (store) =>
       publish(store, plan, approvedSha, { apply: input.apply, resume, implementation }));
   });
 }
 
 try {
-  console.log(JSON.stringify(run(process.argv.slice(2)), null, 2));
+  console.log(JSON.stringify(await run(process.argv.slice(2)), null, 2));
 } catch (error) {
   // Avoid printing task bytes, filesystem exceptions or SQLite payloads.
   const diagnostic = error instanceof PublisherError ? error

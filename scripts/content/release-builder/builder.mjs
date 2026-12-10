@@ -93,7 +93,7 @@ export function createReleaseBuilder({ canonicalApi, policy, partitionProfile } 
       requireValid(result?.ok === true && result.policyVersion === POLICY_VERSION,
         `C2 policy rejected content at ${input.path}`);
     };
-    const { records, alias } = projectSnapshot({ documents, snapshot, release: normalized }, check, spend);
+    const { records, alias } = projectSnapshot({ documents, snapshot, release: normalized }, check, spend, policy.checkDocument);
     const { manifest, pointer, manifestPath, objects, warnings } = pack(records, normalized, PROFILES[partitionProfile], canonicalApi, spend);
     const aliasPath = 'public-prayers-v1.json';
     const aliasText = canonical(alias) + '\n';

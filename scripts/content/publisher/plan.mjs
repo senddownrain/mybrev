@@ -1,26 +1,20 @@
 import { applyPlan, planFieldPatch, valueHash } from '../../liturgy/lib/field-patch.mjs';
 import { canonical, digest, exactKeys, isSha, requireCondition, same } from './canonical.mjs';
-import {
-  artifactIndex, checkContent, ENVIRONMENT, FIELDS, fixtureArtifacts, GUARD_VERSION,
-  POLICY_VERSION, projection, validateGuards, validateProjection, validateValue,
-} from './fixture.mjs';
+import { artifactIndex, checkContent, fixtureArtifacts } from './fixture.mjs';
+import { FIXTURE, LIMITS, withLegacyManifest } from './profile.mjs';
 
 export const INTEGRATIONS = Object.freeze({ checkContent, buildArtifacts: fixtureArtifacts });
-export const LIMITS = Object.freeze({
-  documents: 2, operations: 2, snapshotBytes: 8192, planBytes: 8192, artifactBytes: 4096,
-  attemptsPerStep: 3, millisecondsPerRun: 5000,
-});
-export const fixtureId = (id) => typeof id === 'string' && /^fixture-[a-z0-9][a-z0-9-]{0,30}$/u.test(id);
+export { fixtureId, LIMITS } from './profile.mjs';
 
-export function validateApproval(plan, approvedSha, stateId, implementation) {
+export function validateApproval(plan, approvedSha, stateId, implementation, profile = FIXTURE) {
   requireCondition(isSha(approvedSha), 'A separate approved SHA-256 is required');
-  requireCondition(plan?.schemaVersion === 1 && plan.environment === ENVIRONMENT && plan.stateId === stateId
-    && fixtureId(stateId) && isSha(implementation) && plan.implementation === implementation,
+  requireCondition(plan?.schemaVersion === profile.schemaVersion && plan.environment === profile.name && plan.stateId === stateId
+    && profile.isStateId(stateId) && isSha(implementation) && plan.implementation === implementation,
   'Plan schema, environment, state identity or implementation mismatch');
-  requireCondition(plan.policyVersion === POLICY_VERSION && plan.guardVersion === GUARD_VERSION,
+  requireCondition(plan.policyVersion === profile.policyVersion && plan.guardVersion === profile.guardVersion,
     'Plan policy or guard version mismatch');
   requireCondition(plan.compensates === null || isSha(plan.compensates), 'Invalid compensation receipt reference');
-  requireCondition(Buffer.byteLength(canonical(plan)) <= LIMITS.planBytes, 'Plan byte budget exceeded');
+  requireCondition(Buffer.byteLength(canonical(plan)) <= profile.limits.planBytes, 'Plan byte budget exceeded');
   requireCondition(digest(plan) === approvedSha, 'Plan does not match the approved SHA');
 }
 
@@ -33,45 +27,45 @@ export function buildCandidate(documents, release, services) {
   return { bundle, artifacts, bytes };
 }
 
-function validateSnapshot(snapshot, services) {
+function validateSnapshot(snapshot, services, profile) {
   requireCondition(exactKeys(snapshot, ['stateId', 'legacy', 'cdn', 'lastReservedSeq'])
-    && fixtureId(snapshot.stateId), 'Invalid fixture snapshot identity');
-  requireCondition(Buffer.byteLength(canonical(snapshot)) <= LIMITS.snapshotBytes, 'Snapshot byte budget exceeded');
+    && profile.isStateId(snapshot.stateId), 'Invalid fixture snapshot identity');
+  requireCondition(Buffer.byteLength(canonical(snapshot)) <= profile.limits.snapshotBytes, 'Snapshot byte budget exceeded');
   const { legacy, cdn, lastReservedSeq } = snapshot;
-  requireCondition(exactKeys(legacy, ['revision', 'documents', 'guards', 'manifest'])
-    && exactKeys(cdn, ['release', 'bundle'])
-    && exactKeys(cdn.release, ['releaseSeq', 'parent', 'restoresReleaseSeq']), 'Invalid fixture snapshot shape');
-  validateGuards(legacy.guards);
-  validateProjection(legacy.documents, services.checkContent);
-  const manifest = { revision: legacy.revision, sha256: digest(projection(legacy.documents)) };
-  requireCondition(Number.isSafeInteger(legacy.revision) && legacy.revision > 0 && same(legacy.manifest, manifest),
-    'Legacy manifest baseline disagrees with snapshot');
-  requireCondition(Number.isSafeInteger(cdn.release.releaseSeq) && cdn.release.releaseSeq > 0
+  const artifacts = profile.validateSource(legacy, cdn, services);
+  requireCondition(Number.isSafeInteger(legacy.revision) && legacy.revision > 0
+    && same(legacy.manifest, withLegacyManifest(legacy, profile).manifest), 'Legacy manifest baseline disagrees with snapshot');
+  requireCondition(Object.keys(legacy.documents).length <= profile.limits.documents
+    && Number.isSafeInteger(cdn.release.releaseSeq) && cdn.release.releaseSeq > 0
     && Number.isSafeInteger(lastReservedSeq) && lastReservedSeq >= cdn.release.releaseSeq,
   'Invalid CDN sequence baseline');
-  return artifactIndex(cdn.bundle, legacy.documents, cdn.release).manifest;
+  return artifacts;
 }
 
-function planOperations(changes, documents) {
-  requireCondition(Array.isArray(changes) && changes.length > 0 && changes.length <= LIMITS.operations,
+function planOperations(changes, documents, profile) {
+  requireCondition(Array.isArray(changes) && changes.length > 0 && changes.length <= profile.limits.operations,
     'Operation count exceeds the fixture budget or is empty');
   const paths = new Set();
   const operations = changes.map((edit) => {
     requireCondition(exactKeys(edit, ['kind', 'path', 'field', 'value']) && edit.kind === 'set'
-      && Object.hasOwn(FIELDS, edit.path) && FIELDS[edit.path] === edit.field,
+      && Object.hasOwn(profile.fields, edit.path) && profile.fields[edit.path] === edit.field,
     'Unsupported operation or field mask');
     requireCondition(!paths.has(edit.path), 'Overlapping or repeated field mask');
     paths.add(edit.path);
-    validateValue(edit.path, edit.value);
+    profile.validateValue(edit.path, edit.value);
     const record = documents[edit.path];
+    requireCondition(record && Object.hasOwn(record.data, edit.field), 'Missing field preimage');
     const before = record.data[edit.field];
-    requireCondition(before !== edit.value, 'Operation has no effect');
+    if (before === edit.value) {
+      requireCondition(profile !== FIXTURE, 'Operation has no effect');
+      return null;
+    }
     return {
       kind: edit.kind, path: edit.path, fieldMask: [edit.field],
       precondition: { revision: record.revision, sha256: digest(record.data) }, before, after: edit.value,
     };
   });
-  return operations.sort((left, right) => left.path < right.path ? -1 : 1);
+  return operations.filter(Boolean).sort((left, right) => left.path < right.path ? -1 : 1);
 }
 
 export function afterOperation(record, operation) {
@@ -88,8 +82,8 @@ export function afterOperation(record, operation) {
   return { revision: record.revision + 1, data: documents.get(path) };
 }
 
-export function editsFromPlan(plan, value = 'after') {
-  requireCondition(Array.isArray(plan.operations) && plan.operations.length <= LIMITS.operations, 'Invalid operations');
+export function editsFromPlan(plan, value = 'after', profile = FIXTURE) {
+  requireCondition(Array.isArray(plan.operations) && plan.operations.length <= profile.limits.operations, 'Invalid operations');
   return plan.operations.map((operation) => {
     requireCondition(exactKeys(operation, ['kind', 'path', 'fieldMask', 'precondition', 'before', 'after'])
       && Array.isArray(operation.fieldMask) && operation.fieldMask.length === 1, 'Invalid operation or field mask');
@@ -97,37 +91,52 @@ export function editsFromPlan(plan, value = 'after') {
   });
 }
 
-export function buildPlan(snapshot, task, implementation, services = INTEGRATIONS, compensation = null) {
+export function preparePlan(snapshot, task, implementation, services = INTEGRATIONS, compensation = null, profile = FIXTURE) {
   requireCondition(exactKeys(task, ['schemaVersion', 'edits']) && task.schemaVersion === 1
     && isSha(implementation), 'Invalid task schema or implementation identity');
-  const manifest = validateSnapshot(snapshot, services);
+  const baseArtifacts = validateSnapshot(snapshot, services, profile);
   const { legacy, cdn, lastReservedSeq, stateId } = snapshot;
-  const operations = planOperations(task.edits, legacy.documents);
-  const documents = { ...legacy.documents };
-  for (const operation of operations) documents[operation.path] = afterOperation(documents[operation.path], operation);
-  validateProjection(documents, services.checkContent);
-  const release = {
-    releaseSeq: lastReservedSeq + 1,
-    parent: { releaseSeq: cdn.release.releaseSeq, sha256: manifest.sha256 },
-    restoresReleaseSeq: compensation?.restoresReleaseSeq ?? null,
-  };
-  requireCondition(Number.isSafeInteger(release.releaseSeq) && Number.isSafeInteger(legacy.revision + operations.length)
-    && Object.values(documents).every(({ revision }) => Number.isSafeInteger(revision)), 'Fixture revision exhausted');
-  const candidate = buildCandidate(documents, release, services);
+  const operations = planOperations(task.edits, legacy.documents, profile);
+  if (!operations.length) {
+    requireCondition(!compensation, 'Compensation has no eligible legacy change');
+    return { noChange: true };
+  }
+  const expected = structuredClone(legacy);
+  for (const operation of operations) {
+    expected.documents[operation.path] = afterOperation(expected.documents[operation.path], operation);
+    profile.advance(expected);
+  }
+  const compatibilityParent = { releaseSeq: cdn.release.releaseSeq, sha256: baseArtifacts.manifest.sha256 };
+  const release = profile.release({ compatibilityParent, lastReservedSeq, compensation, legacy: expected });
+  requireCondition(Number.isSafeInteger(release.releaseSeq) && Number.isSafeInteger(expected.revision)
+    && Object.values(expected.documents).every(({ revision }) => Number.isSafeInteger(revision)), 'Fixture revision exhausted');
+  const candidate = profile.build(expected, release, services);
+  requireCondition(candidate.bytes <= profile.limits.artifactBytes, 'Artifact byte budget exceeded');
+  if (baseArtifacts.contentVersion && baseArtifacts.contentVersion === candidate.artifacts.contentVersion) {
+    requireCondition(!compensation, 'Compensation has no eligible public content change');
+    return { noChange: true };
+  }
+  profile.verifyCompensation?.(candidate.artifacts, compensation);
   const plan = {
-    schemaVersion: 1, environment: ENVIRONMENT, stateId, implementation,
-    policyVersion: POLICY_VERSION, guardVersion: GUARD_VERSION,
-    snapshot: { sha256: digest(snapshot), revision: legacy.revision, complete: true, documentCount: Object.keys(documents).length },
+    schemaVersion: profile.schemaVersion, environment: profile.name, stateId, implementation,
+    policyVersion: profile.policyVersion, guardVersion: profile.guardVersion, ...profile.seal,
+    snapshot: { sha256: digest(snapshot), revision: legacy.revision, complete: true,
+      documentCount: Object.keys(expected.documents).length, ...profile.snapshotFacts(legacy) },
     baseline: {
       legacy: legacy.manifest, head: release.parent, lastReservedSeq,
       guards: digest(legacy.guards), documentRevisions: Object.fromEntries(
         Object.entries(legacy.documents).map(([path, record]) => [path, record.revision])),
     },
     release, operations, artifacts: candidate.artifacts, compensates: compensation?.approvedSha ?? null,
-    budget: { limits: LIMITS, documents: Object.keys(documents).length, operations: operations.length,
+    budget: { limits: profile.limits, documents: Object.keys(expected.documents).length, operations: operations.length,
       artifactBytes: candidate.bytes },
   };
   const approvedSha = digest(plan);
-  validateApproval(plan, approvedSha, stateId, implementation);
-  return { plan, approvedSha };
+  validateApproval(plan, approvedSha, stateId, implementation, profile);
+  return { plan, approvedSha, candidate };
+}
+
+export function buildPlan(...args) {
+  const { candidate: _candidate, ...sealed } = preparePlan(...args);
+  return sealed;
 }

@@ -97,7 +97,7 @@ function projectPrayers(records, guards, release, check) {
   return { alias, prayers: byId(validated.prayers), prayerCategories: byId(validated.categories) };
 }
 
-export function projectSnapshot({ documents, snapshot, release }, check, spend) {
+export function projectSnapshot({ documents, snapshot, release }, check, spend, checkDocument) {
   requireValid(snapshot?.profile === FIXTURE_PROFILE, 'Full V1 requires the trusted C1.2 snapshot loader and approved public schemas');
   requireValid(keys(snapshot, ['profile', 'schemaVersion', 'provenance', 'readTime', 'revision', 'inventory', 'guards'])
     && snapshot.schemaVersion === 1 && snapshot.provenance === 'c3-synthetic'
@@ -135,5 +135,13 @@ export function projectSnapshot({ documents, snapshot, release }, check, spend) 
   records.prayers = prayers;
   records.prayerCategories = prayerCategories;
   validateDependencies(records);
+  if (checkDocument) {
+    for (const [collection, rows] of Object.entries(records)) {
+      for (const row of rows.values()) {
+        spend();
+        checkDocument(collection, row);
+      }
+    }
+  }
   return { records, alias };
 }

@@ -38,8 +38,8 @@ export function verifyBaseline(manifest, head) {
 // Verify wire integrity independently of the source projection. A1's reduced
 // fixtures pass their own collection inventory explicitly. To establish public
 // eligibility or activate a fixture, also call verifyProjection with its input.
-export async function verifyCandidate({
-  pointerBytes, read, canonicalApi, partitionProfile, head, expectedCollections = COLLECTIONS, aliasBytes,
+function* verifyWire({
+  pointerBytes, canonicalApi, partitionProfile, head, expectedCollections = COLLECTIONS, aliasBytes,
 }) {
   checkCanonical(canonicalApi);
   requireValid(Object.hasOwn(PROFILES, partitionProfile), 'Choose partition profile A or B');
@@ -47,15 +47,15 @@ export async function verifyCandidate({
   const { canonical, parseCanonical, sha256, digest } = canonicalApi;
   const spend = budget();
   const pointer = readPointer(pointerBytes, parseCanonical);
-  const load = async (path, { bytes, sha256: hash }) => {
+  function* load(path, { bytes, sha256: hash }) {
     spend(bytes);
-    const raw = await read(path, bytes);
+    const raw = yield { path, bytes };
     requireValid(Buffer.isBuffer(raw) && raw.length === bytes, 'Artifact byte length mismatch');
     requireValid(sha256(raw) === hash, 'Artifact SHA-256 mismatch');
     return { raw, value: parseCanonical(raw) };
-  };
+  }
   const manifestPath = releasePath(pointer.releaseSeq, pointer.manifest.sha256);
-  const { raw: manifestBytes, value: manifest } = await load(manifestPath, pointer.manifest);
+  const { raw: manifestBytes, value: manifest } = yield* load(manifestPath, pointer.manifest);
   requireValid(keys(manifest, ['schemaVersion', 'releaseSeq', 'parent', 'publishedAt', 'requires', 'collections', 'lookup', 'contentVersion'],
     ['catalogTagRevision', 'restoresReleaseSeq'])
     && manifest.schemaVersion === 1 && manifest.releaseSeq === pointer.releaseSeq
@@ -82,7 +82,7 @@ export async function verifyCandidate({
       documents += ref.count;
       requireValid(documents <= LIMITS.documents, 'Release document budget exceeded');
       previous = ref.partition;
-      const { value: packet } = await load(objectPath(ref.sha256), ref);
+      const { value: packet } = yield* load(objectPath(ref.sha256), ref);
       requireValid(packet?.collection === collection && packet.partition === ref.partition, 'Shard identity mismatch');
       const decoded = decodeShard(packet, canonical);
       spend(boundJson(decoded, LIMITS.decoded));
@@ -100,7 +100,7 @@ export async function verifyCandidate({
     records[collection] = rows;
   }
   reference(manifest.lookup, LIMITS.object);
-  const { raw: lookupBytes } = await load(objectPath(manifest.lookup.sha256), manifest.lookup);
+  const { raw: lookupBytes } = yield* load(objectPath(manifest.lookup.sha256), manifest.lookup);
   requireValid(lookupBytes.equals(Buffer.from(canonical(makeLookup(records, canonical)))), 'Lookup selector coverage or ID mismatch');
   objects.set(manifest.lookup.sha256, manifest.lookup.bytes);
   requireValid(contentVersion(manifest.collections, catalogTagRevision, digest) === manifest.contentVersion, 'Content version mismatch');
@@ -119,6 +119,21 @@ export async function verifyCandidate({
   validateDependencies(records);
   spend();
   return { partitionProfile, pointer, manifest, records, objects, pointerBytes, manifestBytes, aliasBytes };
+}
+
+export async function verifyCandidate({ read, ...input }) {
+  const wire = verifyWire(input);
+  let step = wire.next();
+  while (!step.done) step = wire.next(await read(step.value.path, step.value.bytes));
+  return step.value;
+}
+
+// SQLite supplies the already-loaded bounded bytes inside its synchronous CAS.
+export function verifyCandidateSync({ read, ...input }) {
+  const wire = verifyWire(input);
+  let step = wire.next();
+  while (!step.done) step = wire.next(read(step.value.path, step.value.bytes));
+  return step.value;
 }
 
 export function verifyProjection(verified, expected) {
