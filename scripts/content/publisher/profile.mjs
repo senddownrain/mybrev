@@ -10,6 +10,15 @@ export const LIMITS = Object.freeze({
 });
 export const fixtureId = (id) => typeof id === 'string' && /^fixture-[a-z0-9][a-z0-9-]{0,30}$/u.test(id);
 
+export function fixtureCandidate(documents, release, services) {
+  requireCondition(typeof services.buildArtifacts === 'function', 'Required artifact provider is unavailable');
+  const bundle = services.buildArtifacts({ documents: structuredClone(documents), release: structuredClone(release) });
+  const artifacts = artifactIndex(bundle, documents, release);
+  const bytes = artifacts.manifest.bytes + artifacts.objects.reduce((sum, item) => sum + item.bytes, 0);
+  requireCondition(bytes <= LIMITS.artifactBytes, 'Artifact byte budget exceeded');
+  return { bundle, artifacts, bytes };
+}
+
 export const FIXTURE = Object.freeze({
   name: ENVIRONMENT,
   schemaVersion: 1,
@@ -39,12 +48,9 @@ export const FIXTURE = Object.freeze({
     };
   },
   build(legacy, release, services) {
-    requireCondition(typeof services.buildArtifacts === 'function', 'Required artifact provider is unavailable');
     validateProjection(legacy.documents, services.checkContent);
-    const bundle = services.buildArtifacts({ documents: structuredClone(legacy.documents), release: structuredClone(release) });
-    const artifacts = artifactIndex(bundle, legacy.documents, release);
-    const bytes = artifacts.manifest.bytes + artifacts.objects.reduce((sum, item) => sum + item.bytes, 0);
-    return { cdn: { release, bundle }, bundle, artifacts, bytes };
+    const candidate = fixtureCandidate(legacy.documents, release, services);
+    return { ...candidate, cdn: { release, bundle: candidate.bundle } };
   },
   readback(cdn, legacy) { return artifactIndex(cdn.bundle, legacy.documents, cdn.release); },
 });

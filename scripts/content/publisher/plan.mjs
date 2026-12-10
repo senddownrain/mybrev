@@ -1,10 +1,11 @@
+import { performance } from 'node:perf_hooks';
 import { applyPlan, planFieldPatch, valueHash } from '../../liturgy/lib/field-patch.mjs';
 import { canonical, digest, exactKeys, isSha, requireCondition, same } from './canonical.mjs';
-import { artifactIndex, checkContent, fixtureArtifacts } from './fixture.mjs';
-import { FIXTURE, LIMITS, withLegacyManifest } from './profile.mjs';
+import { checkContent, fixtureArtifacts } from './fixture.mjs';
+import { FIXTURE, withLegacyManifest } from './profile.mjs';
 
 export const INTEGRATIONS = Object.freeze({ checkContent, buildArtifacts: fixtureArtifacts });
-export { fixtureId, LIMITS } from './profile.mjs';
+export { fixtureCandidate as buildCandidate, fixtureId, LIMITS } from './profile.mjs';
 
 export function validateApproval(plan, approvedSha, stateId, implementation, profile = FIXTURE) {
   requireCondition(isSha(approvedSha), 'A separate approved SHA-256 is required');
@@ -16,15 +17,6 @@ export function validateApproval(plan, approvedSha, stateId, implementation, pro
   requireCondition(plan.compensates === null || isSha(plan.compensates), 'Invalid compensation receipt reference');
   requireCondition(Buffer.byteLength(canonical(plan)) <= profile.limits.planBytes, 'Plan byte budget exceeded');
   requireCondition(digest(plan) === approvedSha, 'Plan does not match the approved SHA');
-}
-
-export function buildCandidate(documents, release, services) {
-  requireCondition(typeof services.buildArtifacts === 'function', 'Required artifact provider is unavailable');
-  const bundle = services.buildArtifacts({ documents: structuredClone(documents), release: structuredClone(release) });
-  const artifacts = artifactIndex(bundle, documents, release);
-  const bytes = artifacts.manifest.bytes + artifacts.objects.reduce((sum, item) => sum + item.bytes, 0);
-  requireCondition(bytes <= LIMITS.artifactBytes, 'Artifact byte budget exceeded');
-  return { bundle, artifacts, bytes };
 }
 
 function validateSnapshot(snapshot, services, profile) {
@@ -92,6 +84,7 @@ export function editsFromPlan(plan, value = 'after', profile = FIXTURE) {
 }
 
 export function preparePlan(snapshot, task, implementation, services = INTEGRATIONS, compensation = null, profile = FIXTURE) {
+  const started = performance.now();
   requireCondition(exactKeys(task, ['schemaVersion', 'edits']) && task.schemaVersion === 1
     && isSha(implementation), 'Invalid task schema or implementation identity');
   const baseArtifacts = validateSnapshot(snapshot, services, profile);
@@ -117,6 +110,7 @@ export function preparePlan(snapshot, task, implementation, services = INTEGRATI
     return { noChange: true };
   }
   profile.verifyCompensation?.(candidate.artifacts, compensation);
+  const diff = profile.compare?.(cdn, candidate.cdn);
   const plan = {
     schemaVersion: profile.schemaVersion, environment: profile.name, stateId, implementation,
     policyVersion: profile.policyVersion, guardVersion: profile.guardVersion, ...profile.seal,
@@ -127,11 +121,12 @@ export function preparePlan(snapshot, task, implementation, services = INTEGRATI
       guards: digest(legacy.guards), documentRevisions: Object.fromEntries(
         Object.entries(legacy.documents).map(([path, record]) => [path, record.revision])),
     },
-    release, operations, artifacts: candidate.artifacts, compensates: compensation?.approvedSha ?? null,
+    release, operations, artifacts: candidate.artifacts, ...(diff && { diff }), compensates: compensation?.approvedSha ?? null,
     budget: { limits: profile.limits, documents: Object.keys(expected.documents).length, operations: operations.length,
       artifactBytes: candidate.bytes },
   };
   const approvedSha = digest(plan);
+  requireCondition(performance.now() - started <= profile.limits.millisecondsPerRun, 'Plan time budget exhausted', 'budget');
   validateApproval(plan, approvedSha, stateId, implementation, profile);
   return { plan, approvedSha, candidate };
 }

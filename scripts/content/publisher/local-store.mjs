@@ -37,6 +37,16 @@ export function withLocalWriter(filename, run) {
 export function openLocalStore(filename, stateId, { create = false, profile = FIXTURE } = {}) {
   requireCondition(profile.isStateId(stateId), 'Invalid fixture state identity');
   const db = new DatabaseSync(filename, { readOnly: !create });
+  const maxRowBytes = 2 * profile.limits.snapshotBytes + profile.limits.planBytes;
+  const reader = () => {
+    const read = db.prepare(`SELECT CASE WHEN length(CAST(payload AS BLOB)) <= ? THEN payload END AS payload
+      FROM fixture WHERE key = ?`);
+    return (key) => {
+      const row = read.get(maxRowBytes, key);
+      requireCondition(row?.payload !== null, 'Stored fixture row exceeds the byte limit', 'reconciliation-required');
+      return row ? parseCanonical(Buffer.from(row.payload)) : null;
+    };
+  };
   try {
     if (create) transaction(db, 'BEGIN IMMEDIATE', () => {
       db.exec('CREATE TABLE IF NOT EXISTS fixture (key TEXT PRIMARY KEY, payload TEXT NOT NULL) STRICT');
@@ -47,16 +57,16 @@ export function openLocalStore(filename, stateId, { create = false, profile = FI
       set('identity', { stateId, version: profile.storeVersion, ...(profile !== FIXTURE && { profile: profile.name }) });
       set('control', { lastReservedSeq, epoch: 0, active: null });
       set('legacy', legacy);
-      if (profile.writeCdn) profile.writeCdn({ get: () => null, set }, cdn);
+      if (profile.writeCdn) profile.writeCdn({ get: reader(), set }, cdn);
       else set('cdn', cdn);
     });
-    const read = db.prepare('SELECT payload FROM fixture WHERE key = ?');
+    const get = reader();
     const write = create ? db.prepare('INSERT OR REPLACE INTO fixture VALUES (?, ?)') : null;
-    const get = (key) => {
-      const row = read.get(key);
-      return row ? parseCanonical(Buffer.from(row.payload)) : null;
+    const set = (key, value) => {
+      const payload = canonical(value);
+      requireCondition(Buffer.byteLength(payload) <= maxRowBytes, 'Stored fixture row exceeds the byte limit', 'budget');
+      write.run(key, payload);
     };
-    const set = (key, value) => write.run(key, canonical(value));
     const update = (run) => transaction(db, 'BEGIN IMMEDIATE', () => run({ get, set }));
     const identity = get('identity');
     requireCondition(identity?.stateId === stateId && identity.version === profile.storeVersion

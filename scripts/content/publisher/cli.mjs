@@ -111,7 +111,7 @@ function savePlan(profile, stateId, name, { plan, approvedSha, noChange }) {
   } else {
     writeFileSync(filename, bytes, { flag: 'wx', mode: 0o600 });
   }
-  return { plan: filename, planSha256: approvedSha, budget: plan.budget };
+  return { plan: filename, planSha256: approvedSha, budget: plan.budget, ...(plan.diff && { diff: plan.diff }) };
 }
 
 async function run(args) {

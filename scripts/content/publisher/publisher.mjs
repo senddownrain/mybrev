@@ -1,5 +1,5 @@
 import { performance } from 'node:perf_hooks';
-import { digest, PublisherError, requireCondition, same } from './canonical.mjs';
+import { canonical, digest, parseCanonical, PublisherError, requireCondition, same } from './canonical.mjs';
 import { FIXTURE, withLegacyManifest } from './profile.mjs';
 import { readSnapshot } from './local-store.mjs';
 import {
@@ -19,6 +19,7 @@ export function assertFence(control, approvedSha, epoch) {
 function compensationFor(tx, snapshot, previousSha, profile) {
   const source = tx.get(journalKey(previousSha));
   conflict(source?.phase === 'completed' && source.receipt?.approvedSha === previousSha
+    && digest(source.plan) === previousSha
     && snapshot.cdn.release.releaseSeq === source.plan.release.releaseSeq
     && digest(snapshot.legacy) === source.receipt.legacySha256
     && digest(snapshot.cdn) === source.receipt.cdnSha256
@@ -74,7 +75,7 @@ function reconcile(tx, entry, candidate, epoch, profile) {
   return { confirmed, legacy, manifest, activated, cdn, currentCdn };
 }
 
-function reserve(store, plan, approvedSha, implementation, services, resume) {
+function reserve(store, plan, approvedSha, implementation, services, resume, checkTime) {
   return store.update((tx) => {
     const { profile } = store;
     const control = tx.get('control');
@@ -91,9 +92,13 @@ function reserve(store, plan, approvedSha, implementation, services, resume) {
     const baseline = previous?.baseline ?? readSnapshot(tx, store.stateId, profile);
     const rollback = !previous && plan.compensates !== null ? compensationFor(tx, baseline, plan.compensates, profile) : null;
     const compensation = previous?.compensation ?? rollback?.approval ?? null;
-    if (completed) return { entry: previous };
+    if (completed) {
+      conflict(same(previous.plan, plan) && previous.receipt?.approvedSha === approvedSha, 'Stored receipt identity disagrees');
+      return { entry: previous };
+    }
     const candidate = verifyAgainstSnapshot(baseline, plan, approvedSha, implementation, services,
       rollback ? taskFrom(rollback.source.plan, 'before', profile) : undefined, compensation, profile);
+    checkTime();
 
     const epoch = control.epoch + 1;
     conflict(Number.isSafeInteger(epoch), 'Fixture epoch exhausted');
@@ -152,7 +157,7 @@ function complete(tx, entry, state, profile) {
   };
   tx.set(journalKey(entry.approvedSha), { ...entry, phase: 'completed', pendingStep: null, receipt });
   tx.set('control', { ...tx.get('control'), active: null });
-  return receipt;
+  return parseCanonical(Buffer.from(canonical(receipt)));
 }
 
 export function publish(store, plan, approvedSha, {
@@ -163,7 +168,9 @@ export function publish(store, plan, approvedSha, {
   const { limits } = profile;
   validateApproval(plan, approvedSha, store.stateId, implementation, profile);
   const started = performance.now();
-  const { entry, candidate } = reserve(store, plan, approvedSha, implementation, services, resume);
+  const checkTime = () => requireCondition(performance.now() - started <= limits.millisecondsPerRun,
+    'Run time budget exhausted', 'budget');
+  const { entry, candidate } = reserve(store, plan, approvedSha, implementation, services, resume, checkTime);
   if (entry.receipt) return entry.receipt;
   const update = (run) => store.update((tx) => {
     assertFence(tx.get('control'), approvedSha, entry.epoch);
@@ -172,7 +179,7 @@ export function publish(store, plan, approvedSha, {
   try {
     for (let count = 0; count <= limits.operations + 2; count += 1) {
       const step = update((tx, journal) => {
-        requireCondition(performance.now() - started <= limits.millisecondsPerRun, 'Run time budget exhausted', 'budget');
+        checkTime();
         const state = reconcile(tx, journal, candidate, entry.epoch, profile);
         const step = nextStep(journal, state);
         const attempts = (journal.attempts[step] ?? 0) + 1;
@@ -186,11 +193,16 @@ export function publish(store, plan, approvedSha, {
       });
       beforeCommit?.(step);
       const receipt = update((tx, journal) => {
-        requireCondition(performance.now() - started <= limits.millisecondsPerRun, 'Run time budget exhausted', 'budget');
+        checkTime();
         const state = reconcile(tx, journal, candidate, entry.epoch, profile);
         inDoubt(nextStep(journal, state) === step, 'Commit step changed');
-        if (step === 'receipt') return complete(tx, journal, state, profile);
+        if (step === 'receipt') {
+          const result = complete(tx, journal, state, profile);
+          checkTime();
+          return result;
+        }
         const result = commitStep(tx, journal, state, step, profile);
+        checkTime();
         tx.set(proofKey(approvedSha, step), { epoch: entry.epoch, sha256: digest(result) });
         return null;
       });
@@ -219,6 +231,7 @@ export function publisherStatus(store, approvedSha) {
       phase: entry.phase, issue: entry.issue, epoch: entry.epoch, releaseSeq: entry.plan.release.releaseSeq,
       confirmedOperations: entry.confirmed, operations: entry.plan.operations.length,
       legacyConfirmed: entry.manifest, headConfirmed: entry.activated, pendingStep: entry.pendingStep ?? null,
+      ...(store.profile !== FIXTURE && { implementation: entry.plan.implementation }),
     } : { phase: 'planned' };
   });
 }

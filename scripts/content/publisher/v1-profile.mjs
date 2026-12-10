@@ -107,17 +107,25 @@ function writeCdn(tx, { release, files }) {
       'reconciliation-required');
     if (previous === null) tx.set(key, text);
   }
-  tx.set('cdn', { release, pointer, alias, paths: Object.keys(immutable).sort() });
+  const head = { release, pointer, alias, paths: Object.keys(immutable).sort() };
+  const stored = loadFiles(tx, head);
+  requireCondition(same(stored, files), 'Stored V1 candidate differs from the computed bytes', 'reconciliation-required');
+  checked(() => verifyFiles(stored, release.parent), 'reconciliation-required');
+  tx.set('cdn', head);
 }
 
-function readCdn(tx) {
-  const head = tx.get('cdn');
+function loadFiles(tx, head) {
   requireCondition(Array.isArray(head?.paths) && head.paths.length <= limits.files
     && new Set(head.paths).size === head.paths.length && head.paths.every((path) =>
       typeof path === 'string' && /^content-release\/v1\/(?:objects\/[a-f0-9]{64}|releases\/[1-9]\d*-[a-f0-9]{64})\.json$/u.test(path)),
   'Invalid archive index for the active V1 head', 'reconciliation-required');
-  const files = Object.fromEntries(head.paths.map((path) => ['' + path, tx.get('immutable/' + path)]));
-  return { release: head.release, files: { ...files, [pointerPath]: head.pointer, [aliasPath]: head.alias } };
+  const files = Object.fromEntries(head.paths.map((path) => [path, tx.get('immutable/' + path)]));
+  return { ...files, [pointerPath]: head.pointer, [aliasPath]: head.alias };
+}
+
+function readCdn(tx) {
+  const head = tx.get('cdn');
+  return { release: head?.release, files: loadFiles(tx, head) };
 }
 
 export const V1 = Object.freeze({
@@ -169,6 +177,7 @@ export const V1 = Object.freeze({
   build: (legacy, release) => checked(() => prepare(legacy, release)),
   writeCdn,
   readCdn,
+  compare: compareV1Releases,
   readback(cdn, legacy) {
     return checked(() => {
       const { verified, artifacts } = verifyFiles(cdn.files, cdn.release.parent);

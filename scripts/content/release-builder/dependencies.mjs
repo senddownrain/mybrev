@@ -1,8 +1,13 @@
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const repo = fileURLToPath(new URL('../../../', import.meta.url));
-export const dependencyRoot = () => path.resolve(repo, process.env.C3_DEPENDENCY_ROOT ?? 'outputs/content-release/dependencies');
+export function dependencyRoot() {
+  const fallback = existsSync(path.join(repo, 'scripts/content/publisher/canonical.mjs'))
+    ? repo : 'outputs/content-release/dependencies';
+  return path.resolve(repo, process.env.C3_DEPENDENCY_ROOT ?? fallback);
+}
 
 export async function loadDependencies(root = dependencyRoot()) {
   try {
