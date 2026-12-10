@@ -2,6 +2,7 @@ import { V2_CONTENT_FIELDS } from '../../../src/utils/accessSetsV2Policy.mjs';
 import { buildPublicPrayerCatalog, publicPrayerRows, validatePublicPrayerCatalog } from '../../../src/utils/publicPrayerCatalog.mjs';
 import { isPublishedPrayerContent } from '../../../src/utils/prayerCategoryComment.mjs';
 import { MAX_CATEGORY_DEPTH } from '../../../src/utils/prayerCategoryMembership.mjs';
+import { prayerTagNameKey } from '../../../src/utils/prayerTags.mjs';
 import { PRAYER_EXPORT_GUARDS } from '../lib/app-content.mjs';
 import { boundJson, COLLECTIONS, FIXTURE_PROFILE, isId, isObject, isTimestamp, keys, LIMITS, positive, requireValid } from './format.mjs';
 import { accessFields, projectRecord, validateDependencies } from './schema.mjs';
@@ -86,6 +87,15 @@ function projectPrayers(records, guards, release, check) {
   const publicRows = publicPrayerRows({ prayers, categories, ...guards });
   const allowedPrayers = publicRows.prayers.map((row) => projectRecord('prayers', row, check));
   const allowedCategories = publicRows.categories.map((row) => projectRecord('prayerCategories', row, check));
+  const publicCategoryIds = new Set(allowedCategories.map(({ id }) => id));
+  const restrictedTags = new Set([...guards.protectedCategories, ...categories.filter(({ id }) => !publicCategoryIds.has(id))]
+    .flatMap(({ tags }) => (tags ?? []).map(prayerTagNameKey)).filter(Boolean));
+  // The legacy association check covers prayer.tags. V1 also serializes tag
+  // references and aliases, so reject an excluded tag on either surface.
+  for (const row of [...allowedCategories, ...allowedPrayers]) {
+    const tagNames = [...(row.tags ?? []), ...(row.prayerTagRefs ?? []).flatMap(({ id, name, aliases }) => [id, name, ...aliases])];
+    requireValid(!tagNames.some((tag) => restrictedTags.has(prayerTagNameKey(tag))), 'Public row contains a restricted tag reference');
+  }
   const alias = buildPublicPrayerCatalog({
     prayers: allowedPrayers, categories: allowedCategories, tagRevision: release.catalogTagRevision,
   }, release.publishedAt);
