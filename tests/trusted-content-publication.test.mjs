@@ -12,17 +12,16 @@ import { prayerImportDiagnostics, sourceToPrayer } from '../scripts/import-praye
 import { publishDraft } from '../scripts/novena/publish.mjs';
 import { checkContent, POLICY_VERSION } from '../src/utils/contentPolicy/node.mjs';
 import { checkDocumentContent } from '../src/utils/contentPolicy/documents.mjs';
+import { publisherDay, rejectedPublisherField as rejectedHtml } from './fixtures/trusted-publisher-content.mjs';
 
-const antiphon = '<p>Сінтэтычны антыфон.</p>';
-const psalm = '<p><span style="color: #ff0000;">†</span> Сінтэтычны псальм.</p>';
-const rejectedHtml = '<p data-unknown="">Сінтэтычны тэкст.</p>';
+const { laudesAnt1: antiphon, laudesPs1: psalm } = publisherDay;
 const invalidMarkdown = '[Месца](#missing)';
 const prayer = { title: 'Сінтэтычная малітва', textFormat: 'mybrev-markdown', text: 'Тэставы тэкст.' };
 const blockedAt = path => error => error.code === 'content-policy-rejected'
   && error.diagnostics.some(item => item.path === path);
 
 test('C1/C3 field contract accepts both Hours fields with exact source and rejects unknown policy and field', () => {
-  const record = Object.freeze({ laudesAnt1: antiphon, laudesPs1: psalm });
+  const record = publisherDay;
   const context = { profile: 'liturgical', stage: 'publish', policyVersion: POLICY_VERSION };
   for (const [field, value] of Object.entries(record)) {
     const result = checkContent({ type: 'html', value, path: `days/fixture-day/${field}` }, context);
@@ -34,6 +33,10 @@ test('C1/C3 field contract accepts both Hours fields with exact source and rejec
   assert.equal(checkDocumentContent('days', record, { stage: 'publish', policyVersion: 'c2-test-only-v1' }).ok, false);
   assert.equal(checkDocumentContent('days', record, { stage: 'publish', fields: ['madeUp'] }).ok, false);
   assert.equal(checkDocumentContent('days', { ...record, laudesPs1: rejectedHtml }, { stage: 'publish' }).ok, false);
+  const rejected = checkContent({ type: 'html', value: rejectedHtml, path: 'days/fixture-day/laudesPs1' }, context);
+  assert.equal(rejected.ok, false);
+  assert.equal(rejected.checkedHtml, undefined);
+  assert.equal(rejected.diagnostics[0].code, 'attribute-disallowed');
 });
 
 test('editorial plan checks the exact after value without touching source bytes or masks', () => {

@@ -92,3 +92,42 @@ Rollout gate для Hosting остаётся отдельным решением
 | `catholicby-yearcycle-111877.text` (be) | `url-legacy-http`, `http://brest.catholic.by/` | Сохранить подпись, поменять адрес главной страницы на HTTPS-сайт той же парафии, проверенный в C2.0. [Сайт парафии](https://brestcatholic.by/) |
 
 Все четыре предложенные правки прошли политику на копиях. Требуется редакторское согласование каждой записи. Оригиналы сохранены.
+
+### C2.2 · Интерфейс C1/C3
+
+Проверка синхронна. Импорты ниже указаны от корня репозитория. Схему, полноту guards, разрешение на выпуск и ревизии проверяет вызывающий код.
+
+```js
+import { checkContent, POLICY_VERSION } from './src/utils/contentPolicy/node.mjs';
+import { assertDocumentContent } from './src/utils/contentPolicy/documents.mjs';
+
+const context = { stage: 'publish', policyVersion: POLICY_VERSION };
+const day = { laudesAnt1: '<p>Антыфон.</p>', laudesPs1: '<p>Псальм.</p>' };
+const result = checkContent(
+  { type: 'html', value: day.laudesAnt1, path: 'days/fixture-day/laudesAnt1' },
+  { ...context, profile: 'liturgical' },
+);
+if (result.ok !== true || result.policyVersion !== POLICY_VERSION) throw new Error('Content policy rejected the field');
+assertDocumentContent('days', day, { ...context, fields: ['laudesAnt1', 'laudesPs1'] });
+```
+
+- `checkDocumentContent(kind, record, { stage, policyVersion?, fields? })` возвращает `{ ok, policyVersion, checkedFields, diagnostics }`. `assertDocumentContent` при отказе бросает `CatalogError` с кодом `content-policy-rejected` и диагностикой по полям. Для молитв, категорий, чтений и новенн передавать полный итоговый документ. `fields` ограничивает проверку явно зарегистрированными путями Часослова в маске или публичной схеме. Неизвестный путь или версия блокируют операцию. [Общий fixture C1/C3](../../../tests/fixtures/trusted-publisher-content.mjs)
+- В C1.1 сохранить проверку схемы и guards из `validateProjection`. При интеграции заменить тестовый checker в `INTEGRATIONS` и синхронно заменить fixture policy version при создании плана и проверке apply/resume. Отсутствие функции, отрицательный результат или несовпадение версии должны блокировать seal и apply. Привязать `POLICY_VERSION` и идентичность renderer (код и версии зависимостей Markdown) к implementation identity и approved SHA. При смене версии подготовить и утвердить новый dry-run. Уже начатый выпуск сначала сверить по журналу и readback.
+- В C3 вызвать тот же адаптер для итоговых документов после публичной проекции и до JCS/SHA. Порт `buildArtifacts({ documents, release })` из #360 по-прежнему возвращает байты манифеста и карту объектов. При отказе нет нового кандидата и продвижения указателя. Поставлять проверенные исходные значения. Readback проверяет запечатанные байты. Фактическое соединение веток C1/C2/C3 и promotion — **NOT TESTED**.
+
+### C2.2 · Воспроизводимая проверка и статус
+
+```powershell
+$stage = Join-Path ([IO.Path]::GetTempPath()) ('mybrev-c22-' + [guid]::NewGuid())
+node scripts/stage-canonical-catalog-function.mjs --out $stage
+npm.cmd ci --prefix $stage --ignore-scripts --no-audit --no-fund
+Copy-Item tests/trusted-content-writer.test.mjs (Join-Path $stage 'isolated-test.mjs')
+$env:MYBREV_TEST_FUNCTION_PACKAGE = $stage
+$env:NODE_PATH = ''
+Push-Location $stage
+try { node --test isolated-test.mjs } finally { Pop-Location }
+```
+
+Прошли изолированный `npm ci`, импорт настоящего Function entrypoint и три проверки пакета. Синтетические тесты запускают упакованные binder и handler с заглушками транзакции и авторизации. Целевой набор Node дал 64 успешных и 2 пропущенных проверки с недоступными внешними fixtures. Дополнительный локальный набор дал 38 успешных и 1 пропущенную проверку. ESLint изменённых файлов и `git diff --check` прошли.
+
+Два рабочих коммита — `6ad674eb` и `61bfe399`. Draft PR #359 готов к следующему review. Перед rollout нужны редакторские решения по четырём полям, покрытие прямых путей записи, интеграция C1/C3 и проверка полного допустимого корпуса. Реальные cloud writes, actual deploy, staging CSP и Flutter/C5 — **NOT TESTED**. Чтения и записи в production — 0.
