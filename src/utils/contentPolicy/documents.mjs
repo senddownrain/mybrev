@@ -2,12 +2,15 @@ import { DAY_EDITOR_FIELDS } from '../../constants/days.js';
 import { CatalogError } from '../accessSetsV2Policy.mjs';
 import { validPrayerCategoryCommentFields } from '../prayerCategoryComment.mjs';
 import { PRAYER_TEXT_FORMAT } from '../prayerMarkdown.js';
+import { isValidFieldRule } from '../ordo/fieldRules.js';
 import { checkContent, POLICY_VERSION } from './node.mjs';
 
 export { POLICY_VERSION };
 const prayerFormats = new Set(['', 'html', 'legacy-html', PRAYER_TEXT_FORMAT]);
 const liturgicalKinds = new Set(['days', 'liturgicalTemplates', 'liturgicalProperTexts', 'invitatoriums', 'completoriums']);
-const officeFields = new Set([...DAY_EDITOR_FIELDS.filter(field => !field.startsWith('_') && field !== 'allowedAlleluia'), 'comment']);
+const officeFields = new Set([...DAY_EDITOR_FIELDS.filter(field => !field.startsWith('_')
+  && !['allowedAlleluia', 'officeOfReadingsTeDeum'].includes(field)), 'comment']);
+const seasons = new Set(['advent', 'christmas', 'lent', 'easter']);
 const objectValue = value => value !== null && typeof value === 'object'
   && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 
@@ -16,8 +19,8 @@ const objectValue = value => value !== null && typeof value === 'object'
 function officeField(path) {
   const parts = path.split('.');
   if (parts.length === 1) return officeFields.has(parts[0]);
-  return parts.length === 3 && parts[0] === 'seasonalVariants'
-    && /^[A-Za-z0-9_-]+$/u.test(parts[1]) && officeFields.has(parts[2]);
+  if (parts.length === 2) return parts[0] === '_mainSection' && officeFields.has(parts[1]);
+  return parts.length === 3 && parts[0] === '_seasonalVariants' && seasons.has(parts[1]) && officeFields.has(parts[2]);
 }
 
 export function checkDocumentContent(kind, record, { stage, policyVersion = POLICY_VERSION, fields } = {}) {
@@ -32,27 +35,87 @@ export function checkDocumentContent(kind, record, { stage, policyVersion = POLI
       else deny('validator-failed', path);
     }
   };
+  const checkOffice = (path, value) => {
+    if (path.startsWith('_seasonalVariants.') && (value === null || (objectValue(value)
+      && Object.keys(value).length === 1 && isValidFieldRule(value.rule)))) return;
+    if (Array.isArray(value)) value.forEach((text, index) => check(`${path}[${index}]`, text, 'liturgical'));
+    else check(path, value, 'liturgical');
+  };
+  const checkReading = (path, section) => {
+    if (!objectValue(section)) { deny('input-invalid', path); return; }
+    for (const field of ['text', 'verse']) if (Object.hasOwn(section, field)) {
+      check(`${path}.${field}`, section[field], 'reading');
+    }
+    for (const field of ['verses', 'alternatives', 'rubrics']) {
+      if (section[field] === undefined) continue;
+      const base = `${path}.${field}`;
+      if (!Array.isArray(section[field])) { deny('input-invalid', base); continue; }
+      section[field].forEach((value, index) => {
+        const key = `${base}[${index}]`;
+        if (field === 'alternatives') checkReading(key, value);
+        else if (field === 'rubrics') check(key, value, 'reading', 'plain');
+        else check(key, objectValue(value) ? value.text : value, 'reading');
+      });
+    }
+  };
+  const checkNovenaBlocks = (path, blocks) => {
+    if (!Array.isArray(blocks)) { deny('input-invalid', path); return; }
+    blocks.forEach((block, index) => {
+      if (block?.type === 'inline') check(`${path}[${index}].text`, block.text, 'prayer', 'markdown');
+      else if (!['prayer', 'section', 'daySection'].includes(block?.type)) deny('field-unregistered', `${path}[${index}]`);
+    });
+  };
   if (!objectValue(record) || !['write', 'publish'].includes(stage) || policyVersion !== POLICY_VERSION) {
     deny('context-invalid', '');
   } else if (liturgicalKinds.has(kind)) {
+    if (fields !== undefined && (!Array.isArray(fields) || fields.some(path => typeof path !== 'string'))) {
+      return { ok: false, policyVersion: POLICY_VERSION, checkedFields, diagnostics: [{ code: 'context-invalid', path: '', level: 'error' }] };
+    }
     const registered = fields ?? [...officeFields].filter(path => Object.hasOwn(record, path));
     for (const path of registered) {
       if (!officeField(path)) deny('field-unregistered', '');
-      else check(path, path.split('.').reduce((value, part) => value?.[part], record), 'liturgical');
+      else checkOffice(path, path.split('.').reduce((value, part) => value?.[part], record));
     }
-    if (!fields && record.seasonalVariants !== undefined) {
-      if (!objectValue(record.seasonalVariants)) deny('input-invalid', 'seasonalVariants');
-      else for (const [season, variant] of Object.entries(record.seasonalVariants)) {
-        if (!/^[A-Za-z0-9_-]+$/u.test(season) || !objectValue(variant)) deny('input-invalid', 'seasonalVariants');
-        else for (const field of officeFields) if (Object.hasOwn(variant, field)) {
-          check(`seasonalVariants.${season}.${field}`, variant[field], 'liturgical');
+    if (!fields && record._seasonalVariants !== undefined) {
+      if (!objectValue(record._seasonalVariants)) deny('input-invalid', '_seasonalVariants');
+      else for (const [season, variant] of Object.entries(record._seasonalVariants)) {
+        if (!seasons.has(season) || !objectValue(variant)) deny('input-invalid', '_seasonalVariants');
+        else for (const [field, value] of Object.entries(variant)) {
+          if (field === 'officeOfReadingsTeDeum') continue; // Structured flag, checked by the template schema.
+          if (!officeFields.has(field)) deny('field-unregistered', '_seasonalVariants');
+          else checkOffice(`_seasonalVariants.${season}.${field}`, value);
         }
+      }
+    }
+    if (!fields && record._mainSection !== undefined) {
+      if (!objectValue(record._mainSection)) deny('input-invalid', '_mainSection');
+      else for (const [field, value] of Object.entries(record._mainSection)) {
+        if (!officeFields.has(field)) deny('field-unregistered', '_mainSection');
+        else checkOffice(`_mainSection.${field}`, value);
       }
     }
     if (!checkedFields && !diagnostics.length) deny('field-unregistered', '');
   } else if (fields !== undefined) {
     // A prayer or category must be validated as a complete final record.
     deny('context-invalid', '');
+  } else if (kind === 'readings') {
+    const readingFields = Object.keys(record).filter(field => /^(?:reading\d*|psalm|alleluia|gospel|sequence)$/u.test(field));
+    for (const field of readingFields) checkReading(field, record[field]);
+    if (record.massReadings !== undefined) {
+      if (!Array.isArray(record.massReadings?.sets) || !record.massReadings.sets.length) deny('input-invalid', 'massReadings.sets');
+      else record.massReadings.sets.forEach((set, index) => {
+        const path = `massReadings.sets[${index}].sections`;
+        if (!Array.isArray(set?.sections) || !set.sections.length) deny('input-invalid', path);
+        else set.sections.forEach((section, offset) => checkReading(`${path}[${offset}]`, section));
+      });
+    }
+    if (!readingFields.length && record.massReadings === undefined && !objectValue(record._massReadingsRef)) {
+      deny('field-unregistered', 'massReadings');
+    }
+  } else if (kind === 'novenaDefinitions') {
+    checkNovenaBlocks('template', record.template);
+    if (!Array.isArray(record.days)) deny('input-invalid', 'days');
+    else record.days.forEach((day, index) => checkNovenaBlocks(`days[${index}].blocks`, day?.blocks));
   } else if (kind === 'prayers') {
     const markdownFormat = record.textFormat ?? '';
     const version = record.textFormatVersion;
@@ -67,7 +130,8 @@ export function checkDocumentContent(kind, record, { stage, policyVersion = POLI
         else check(`textVersions.${language}`, value, 'prayer', 'markdown', options);
       }
     }
-    if (!checkedFields) deny('input-invalid', 'text');
+    const versions = objectValue(record.textVersions) ? Object.values(record.textVersions) : [];
+    if (![record.text, ...versions].some(value => typeof value === 'string' && value.trim())) deny('input-invalid', 'text');
     for (const field of ['source', 'sourceBook']) if (Object.hasOwn(record, field)) {
       check(field, record[field], 'source', 'markdown', { markdownFormat: '' });
     }

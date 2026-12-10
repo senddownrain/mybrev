@@ -28,6 +28,7 @@ const inputs = [
   'src/utils/contentPolicy/documents.mjs',
   'src/utils/contentPolicy/node.mjs',
   'src/utils/contentPolicy/rules.mjs',
+  'src/utils/ordo/fieldRules.js',
   'src/utils/prayerMarkdown.js',
   'src/utils/prayerLegacyFormatting.js',
   'src/utils/prayerCategoryMembership.mjs',

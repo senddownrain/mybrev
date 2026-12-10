@@ -5,6 +5,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validatePublicPrayerCatalog } from '../src/utils/publicPrayerCatalog.mjs';
+import { assertPublicPrayerCandidate } from './content/lib/public-prayer-candidate.mjs';
 
 export function verifyHostingCatalog(contents, now = Date.now(), publishedSha256) {
   const catalog = JSON.parse(contents);
@@ -27,10 +28,17 @@ export function verifyHostingCatalog(contents, now = Date.now(), publishedSha256
   return { prayers: catalog.prayers.length, categories: catalog.categories.length };
 }
 
+export function verifyHostingCandidate(contents, now = Date.now()) {
+  return { ...verifyHostingCatalog(contents, now), ...assertPublicPrayerCandidate(JSON.parse(contents)) };
+}
+
 async function main() {
-  const input = process.argv[2] || 'dist/public-prayers-v1.json';
+  const candidate = process.argv[2] === '--candidate';
+  if (candidate && process.argv.length !== 4) throw new Error('Specify exactly one local file for --candidate');
+  const input = process.argv[candidate ? 3 : 2] || 'dist/public-prayers-v1.json';
   const contents = await fs.readFile(input);
-  const result = verifyHostingCatalog(contents, Date.now(), process.env.HOSTING_PUBLISHED_CATALOG_SHA256);
+  const result = candidate ? verifyHostingCandidate(contents)
+    : verifyHostingCatalog(contents, Date.now(), process.env.HOSTING_PUBLISHED_CATALOG_SHA256);
   console.log('Firebase Hosting catalog gate passed:', result);
 }
 

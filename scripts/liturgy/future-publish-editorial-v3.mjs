@@ -8,7 +8,8 @@ import { selectDaysTemplates } from './prepare-days-templates.mjs';
 import { loadCoordinatedContract,verifyCoordinatedAuthorization,binarySha256,executeCoordinatedRelease,publishCoordinatedManifest,loadVerifiedPreflightCheckpoint,verifyManifestOnlyResume } from './lib/coordinated-release.mjs';
 import { verifyCompatibleSubset } from './lib/editorial-compatible-subset.mjs';
 import { editorialHash } from './lib/editorial-responsories.mjs';
-import { preparePublicationResume,executePreparedPublication,boundPublicationWrites,validatePublicationPlan } from './lib/editorial-publication.mjs';
+import { preparePublicationResume,executePreparedPublication,boundPublicationWrites,assertEditorialContent } from './lib/editorial-publication.mjs';
+import { POLICY_VERSION } from '../../src/utils/contentPolicy/documents.mjs';
 import { createReleaseCommit } from './lib/firestore-release-commit.mjs';
 import { sanitizeReleaseValue } from './lib/firestore-release-errors.mjs';
 const args=process.argv.slice(2),get=key=>{const i=args.indexOf(key);return i<0?null:args[i+1];};
@@ -17,7 +18,9 @@ const allowed=['--mode','--plan','--authorization','--service-account','--receip
 if(args.length%2||args.some((v,i)=>i%2===0&&!allowed.includes(v))||new Set(args.filter((_,i)=>i%2===0)).size!==args.length/2)throw Error('Unknown/missing options');
 for(const name of allowed.slice(0,5))if(!get(name))throw Error('Missing '+name);
 const mode=get('--mode');if(!['preflight','execute'].includes(mode))throw Error('Invalid mode');
-const bytes=fs.readFileSync(get('--plan')),plan=JSON.parse(zlib.gunzipSync(bytes)),planSha256=editorialHash(bytes),authorization=JSON.parse(fs.readFileSync(get('--authorization')));validatePublicationPlan(plan);
+const bytes=fs.readFileSync(get('--plan')),plan=JSON.parse(zlib.gunzipSync(bytes)),planSha256=editorialHash(bytes),authorization=JSON.parse(fs.readFileSync(get('--authorization')));
+if(plan.policyVersion!==POLICY_VERSION)throw Error('Content policy version mismatch. Prepare and approve a new plan.');
+assertEditorialContent(plan);
 const coordinated=!!get('--coordinated-release');
 let releaseCompatibility,contract,baselineCatalog;
 if(coordinated){
