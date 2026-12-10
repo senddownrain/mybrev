@@ -1,9 +1,11 @@
 import { DAY_EDITOR_FIELDS, LITURGICAL_DAY_KIND } from '../../../src/constants/days.js';
+import { COMPLEMENTARY_PSALMODY_TEMPLATE, SUNDAY_WEEK_1_TEMPLATE } from '../../../src/constants/officeFields.js';
 import { COMMON_SEASON_KEYS } from '../../../src/utils/ordo/commonSeasons.js';
 import { fieldRuleKind } from '../../../src/utils/ordo/fieldRules.js';
 import { NOTE_CELEBRATION_ALIASES } from '../../../src/utils/ordo/notes.js';
+import { PERIOD_PHASES } from '../../../src/utils/ordo/season.js';
 import { PRAYER_TEXT_FORMAT, PRAYER_TEXT_FORMAT_VERSION } from '../../../src/utils/prayerMarkdown.js';
-import { PASSION_ROLES } from '../../../src/utils/massReadingSets.js';
+import { PASSION_ROLES, SET_CONTEXTS } from '../../../src/utils/massReadingSets.js';
 import { validateCollection } from '../lib/app-content.mjs';
 import { isId, isObject, keys, positive, requireValid } from './format.mjs';
 
@@ -26,8 +28,11 @@ const numeric = (min, max, strings = false) => rule((value) =>
   ((typeof value === 'number' && Number.isSafeInteger(value))
     || (strings && typeof value === 'string' && /^(?:0|[1-9][0-9]*)$/u.test(value)))
   && Number(value) >= min && Number(value) <= max);
-const date = rule((value) => typeof value === 'string' && /^(0[1-9]|[12]\d|3[01])\.(0[1-9]|1[0-2])$/u.test(value)
-  && Number(value.slice(0, 2)) <= [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][Number(value.slice(3)) - 1]);
+const date = rule((value) => {
+  if (typeof value !== 'string' || !/^(?:0?[1-9]|[12]\d|3[01])\.(?:0?[1-9]|1[0-2])$/u.test(value)) return false;
+  const [day, month] = value.split('.').map(Number);
+  return day <= [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+});
 const isoDate = rule((value) => typeof value === 'string' && /^\d{4}-\d\d-\d\d$/u.test(value)
   && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value);
 const nullable = (validate) => (value, context) => value === null ? null : validate(value, context);
@@ -72,7 +77,7 @@ const officeRule = (value, context) => {
 const seasonal = shape(Object.fromEntries(Object.entries(office).map(([field, validate]) => [
   field, nullable((value, context) => isObject(value) ? shape({ rule: officeRule }, ['rule'])(value, context) : validate(value, context)),
 ])));
-const period = oneOf('ordinary', 'advent', 'christmas', 'lent', 'holyweek', 'easter', 'any');
+const period = oneOf(...Object.keys(PERIOD_PHASES));
 const dayMeta = {
   ...fields('_dayName _weekDay _feastName _feastType _currentVersion _title _theme _officeSource place rank', plain),
   _feast: nullable(id), _rank: nullable(plain), _place: eitherText(plain), _date: nullable(date), _kind: plain,
@@ -98,11 +103,13 @@ const section = (value, context) => shape({
   ...fields('title bible comment role', readingPlain),
   ...fields('text chorus altChorus verse acclamation conclusion', nullable(readingText)),
   kind: oneOf('reading', 'psalm', 'acclamation', 'sequence', 'gospel', 'rubric'), cycle: oneOf('A', 'B', 'C'),
-  legend: bool, rubrics: list(readingPlain), verses: list(readingText), alternatives: list(section),
+  legend: bool, rubrics: list(readingPlain),
+  verses: list((value, context) => isObject(value) ? shape({ text: readingText }, ['text'])(value, context) : readingText(value, context)),
+  alternatives: list(section),
   passion: shape({ blocks: list(passionBlock) }, ['blocks']),
 })(value, context);
 const readingSet = shape({
-  id, label: readingPlain, context: readingPlain, default: bool, referenceOnly: bool,
+  id, label: readingPlain, context: oneOf(...SET_CONTEXTS), default: bool, referenceOnly: bool,
   note: readingPlain, sourceLabel: readingPlain, sections: list(section),
 }, ['id', 'label', 'sections'], ['source']);
 const calendarRef = shape({
@@ -130,6 +137,10 @@ const calendarFields = {
   readingsRef: shape({ _date: date, _feast: id, celebrationId: id }),
 };
 const noteScope = shape({ level: oneOf('universal', 'belarus', 'diocese'), dioceseId: id, dioceseIds: sortedSet(id) }, ['level']);
+const legacyPhases = {
+  advent: ['before-dec17'], christmas: ['after-octave'], lent: ['ash-wednesday-week'],
+  holyweek: ['holy-thursday'], easter: ['after-octave'],
+};
 function noteSelector(value, context) {
   const month = numeric(1, 12);
   const dom = numeric(1, 31);
@@ -139,10 +150,13 @@ function noteSelector(value, context) {
     'fixed-date': [{ month, day: dom }, ['month', 'day']],
     'exact-date': [{ date: isoDate }, ['date']],
     months: [{ months: sortedSet(month) }, ['months']],
-    celebration: [{ celebrationId: id, role: oneOf('celebrated', 'available', 'primary') }, ['celebrationId']],
+    celebration: [{ celebrationId: id, role: oneOf('celebrated', 'any', 'primary') }, ['celebrationId']],
     period: [{ period, dayOfWeek: weekday }, ['period']],
     'day-of-month': [{ day: dom, months: sortedSet(month) }, ['day']],
-    'period-phase': [{ period, phase: plain }, ['period', 'phase']],
+    'period-phase': [{ period, phase: (phase, context) => {
+      const name = period(value.period, context);
+      return oneOf(...PERIOD_PHASES[name], ...(legacyPhases[name] ?? []))(phase, context);
+    } }, ['period', 'phase']],
     'period-day': [{ period, week: numeric(0, 34), dayOfWeek: weekday }, ['period']],
     relative: [relative, ['celebrationId']],
     'relative-to-celebration': [relative, ['celebrationId']],
@@ -165,7 +179,7 @@ export const epochMillis = (value, context) => {
   }
   return integer(value, context);
 };
-const language = (value) => /^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8}){0,3}$/u.test(value);
+const language = (value) => typeof value === 'string' && /^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8}){0,3}$/u.test(value);
 const prayerMarkup = (value, context) => text('markdown', 'prayer', {
   markdownFormat: context.row.textFormat ?? '',
   markdownOptions: { verse: context.row.tags?.includes('Спевы') === true },
@@ -202,7 +216,7 @@ const schemas = {
   }, ['id', '_schema', '_celebrationId', '_date'], dayBookkeeping),
   invitatoriums: shape({ id, ...Object.fromEntries(officeNames.filter((key) => key.startsWith('invitatorium'))
     .map((key) => [key, officeText])) }, ['id'], dayBookkeeping),
-  completoriums: shape({ id, _periodType: period, _dayOfWeek: numeric(1, 7, true),
+  completoriums: shape({ id, _periodType: (value, context) => value === 'any' ? value : period(value, context), _dayOfWeek: numeric(1, 7, true),
     ...Object.fromEntries(officeNames.filter((key) => key.startsWith('comp')).map((key) => [key, officeText])),
   }, ['id', '_periodType'], dayBookkeeping),
   readings: shape({
@@ -225,7 +239,7 @@ const schemas = {
   liturgicalYearOverrides: shape({
     id, year: numeric(1, 9999), scope: oneOf('universal', 'belarus', 'diocese'), dioceseId: id, targetCelebrationId: id,
     action: oneOf('move', 'suppress', 'add', 'replace', 'changeRank', 'changeColor', 'changeRule'),
-    source: oneOf('manual', 'auto-transfer'), status: oneOf('confirmed', 'needs-review'), enabled: bool,
+    source: oneOf('manual', 'auto-transfer'), status: oneOf('confirmed'), enabled: bool,
     ...fields('originalDate effectiveDate computedDate from', isoDate),
     to: plain, rank: plain, color: plain, transferRule: plain, transferCase: plain, dateRule,
     celebration: shape({ id, ...calendarFields }),
@@ -273,7 +287,8 @@ export function validateDependencies(collections) {
     Object.entries(row._commonBase ?? {}).flat().forEach((id) => need('liturgicalTemplates', id));
     const checkRule = (rule) => {
       if (rule?.source === 'office-for-dead') need('days', 'office-for-dead');
-      if (['sunday-week-1', 'complementary'].includes(rule?.source)) need('liturgicalTemplates', rule.source);
+      if (rule?.source === 'sunday-week-1') need('liturgicalTemplates', SUNDAY_WEEK_1_TEMPLATE);
+      if (rule?.source === 'complementary') need('liturgicalTemplates', COMPLEMENTARY_PSALMODY_TEMPLATE);
       templates([rule?.template]);
     };
     Object.values(row._fieldRules ?? {}).forEach(checkRule);

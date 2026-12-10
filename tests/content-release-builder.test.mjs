@@ -31,6 +31,7 @@ test('Codec 1 orders IDs and fields by UTF-16 and rejects ambiguous or oversized
   assert.throws(() => encodeShard('days', '00', [['x', { id: 'x', antiphon: '\u0001literal' }]]), /literal/iu);
   assert.throws(() => encodeShard('days', '00', [['x', { id: 'x' }], ['x', { id: 'x' }]]), /duplicate/u);
   assert.throws(() => decodeShard({ ...packet, docs: { x: { id: 'y' } } }, JSON.stringify), /ID/u);
+  assert.throws(() => decodeShard({ ...packet, codecVersion: 2 }, JSON.stringify), /schema\/codec/u);
   for (const value of ['\u000100', '\u0001-1', '\u000199', '\u0001']) {
     assert.throws(() => decodeShard({ ...packet, docs: { x: { id: 'x', value } } }, JSON.stringify), /reference/u);
   }
@@ -171,7 +172,9 @@ test('verified public projection excludes canaries, validates nested fields, and
     ({ documents }) => { documents[dayPath].data.privateNote = 'unexpected'; },
     ({ documents }) => { documents[prayerPath].data.prayerTagRefs[0].privateNote = 'unexpected'; },
     ({ documents }) => { documents[prayerPath].data.categoryId = 'missing'; },
+    ({ documents }) => { documents['prayerCategories/fixture-category'].data.parentId = 'fixture-category'; },
     ({ documents }) => { documents['liturgicalOrdoNotes/fixture-note'].data.selector.type = 'unknown'; },
+    ({ documents }) => { documents['liturgicalOrdoNotes/fixture-note'].data.selector = { type: 'period-phase', period: 'advent', phase: 'unknown' }; },
     ({ documents }) => { documents['readings/fixture-vigil'].data._massReadingsRef.set = 'missing'; },
   ]) {
     const invalid = structuredClone(input);
@@ -210,7 +213,10 @@ test('generations reuse immutable objects, handle deletion and recheck historica
   const builder = createReleaseBuilder(dependencies);
   const initial = await memoryReader(builder.buildArtifacts(fixtureInput()), dependencies);
   const next = await memoryReader(builder.buildArtifacts(fixtureInput(2, parentOf(initial))), dependencies, { head: parentOf(initial) });
-  assert.equal(compareReleases(initial, initial).contentChanged, false);
+  const unchanged = compareReleases(initial, initial);
+  assert.equal(unchanged.contentChanged, false);
+  assert.equal(unchanged.pointerChanged, false);
+  assert.equal(unchanged.deltaBytes, unchanged.pointerBytes);
   assert.deepEqual(initial.manifest.lookup, next.manifest.lookup);
   const delta = compareReleases(initial, next);
   assert.deepEqual(delta.changedCollections, ['days']);
@@ -223,7 +229,7 @@ test('generations reuse immutable objects, handle deletion and recheck historica
   undoInput.snapshot.guards.exclusions.protectedPrayers.push({ id: 'fixture-prayer' });
   assert.throws(() => rollbackCandidate({ builder, historical: initial, head: next, input: undoInput }), /empty public prayer catalog/u);
 
-  const deleted = fixtureInput(4, parentOf(undo));
+  const deleted = fixtureInput(5, parentOf(undo));
   delete deleted.documents['days/fixture-string'];
   deleted.snapshot.inventory.days--;
   const remaining = await memoryReader(builder.buildArtifacts(deleted), dependencies, { head: parentOf(undo) });

@@ -132,11 +132,13 @@ export function compareReleases(before, after, cached = before.objects) {
   requireValid(before.partitionProfile === after.partitionProfile, 'Partition profile changed within release chain');
   const added = [...after.objects].filter(([hash]) => !cached.has(hash));
   const removed = [...before.objects.keys()].filter((hash) => !after.objects.has(hash)).sort();
-  const manifestBytes = after.manifestBytes.length;
+  const pointerChanged = before.pointer.manifest.sha256 !== after.pointer.manifest.sha256;
+  const manifestBytes = pointerChanged ? after.manifestBytes.length : 0;
   const pointerBytes = after.pointerBytes.length;
   const newObjectBytes = added.reduce((total, [, bytes]) => total + bytes, 0);
   return {
     contentChanged: before.manifest.contentVersion !== after.manifest.contentVersion,
+    pointerChanged,
     changedCollections: Object.keys(after.manifest.collections).filter((name) =>
       before.manifest.collections[name]?.digest !== after.manifest.collections[name].digest),
     newObjects: added.map(([hash]) => hash).sort(), removedObjects: removed,

@@ -1,6 +1,7 @@
 import { V2_CONTENT_FIELDS } from '../../../src/utils/accessSetsV2Policy.mjs';
 import { buildPublicPrayerCatalog, publicPrayerRows, validatePublicPrayerCatalog } from '../../../src/utils/publicPrayerCatalog.mjs';
 import { isPublishedPrayerContent } from '../../../src/utils/prayerCategoryComment.mjs';
+import { MAX_CATEGORY_DEPTH } from '../../../src/utils/prayerCategoryMembership.mjs';
 import { PRAYER_EXPORT_GUARDS } from '../lib/app-content.mjs';
 import { boundJson, COLLECTIONS, FIXTURE_PROFILE, isId, isObject, isTimestamp, keys, LIMITS, positive, requireValid } from './format.mjs';
 import { accessFields, projectRecord, validateDependencies } from './schema.mjs';
@@ -57,9 +58,17 @@ function projectPrayers(records, guards, release, check) {
   validatePrayerAccess(categories, true);
   const knownCategories = new Set([...categories, ...guards.protectedCategories].map((row) => row.id));
   const knownPrayers = new Set([...prayers, ...guards.protectedPrayers].map((row) => row.id));
+  const guardedIds = new Set(guards.protectedCategories.map((row) => row.id));
   for (const row of categories) {
     requireValid((row.parentId == null || knownCategories.has(row.parentId))
       && (row.prayerIds ?? []).every((id) => knownPrayers.has(id)), 'Incomplete prayer category relationships');
+    let node = row;
+    const seen = new Set();
+    while (node && !guardedIds.has(node.id)) {
+      requireValid(!seen.has(node.id) && seen.size < MAX_CATEGORY_DEPTH, 'Invalid prayer category inheritance');
+      seen.add(node.id);
+      node = records.prayerCategories.get(node.parentId);
+    }
   }
   for (const row of prayers) {
     requireValid([row.categoryId, ...(row.categoryIds ?? [])].every((id) => id == null || knownCategories.has(id)),
@@ -116,7 +125,8 @@ export function projectSnapshot({ documents, snapshot, release }, check, spend) 
     for (const [id, row] of records[collection]) {
       const withAccess = [...accessFields, ...V2_CONTENT_FIELDS]
         .some((field) => !(collection === 'liturgicalYearOverrides' && field === 'status') && Object.hasOwn(row, field));
-      requireValid(!withAccess && isPublishedPrayerContent(row), 'Unexpected access metadata in liturgical record');
+      requireValid(!withAccess && isPublishedPrayerContent(row) && row.enabled !== false,
+        'Liturgical record is unpublished or has unexpected access metadata');
       records[collection].set(id, projectRecord(collection, row, check));
     }
   }
