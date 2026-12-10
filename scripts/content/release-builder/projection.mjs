@@ -114,7 +114,8 @@ export function projectSnapshot({ documents, snapshot, release }, check, spend) 
     requireValid(records[collection].size === snapshot.inventory[collection], 'Snapshot collection inventory differs');
     if (['prayers', 'prayerCategories'].includes(collection)) continue;
     for (const [id, row] of records[collection]) {
-      const withAccess = [...accessFields, ...V2_CONTENT_FIELDS].some((field) => Object.hasOwn(row, field));
+      const withAccess = [...accessFields, ...V2_CONTENT_FIELDS]
+        .some((field) => !(collection === 'liturgicalYearOverrides' && field === 'status') && Object.hasOwn(row, field));
       requireValid(!withAccess && isPublishedPrayerContent(row), 'Unexpected access metadata in liturgical record');
       records[collection].set(id, projectRecord(collection, row, check));
     }

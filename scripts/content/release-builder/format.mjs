@@ -20,7 +20,8 @@ export const isObject = (value) => value != null && Object.getPrototypeOf(value)
 export const positive = (value) => Number.isSafeInteger(value) && value > 0;
 export const isSha = (value) => typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value);
 export const isId = (value) => typeof value === 'string' && value.isWellFormed() && value.length <= 512
-  && !/[\/\\\u0000-\u001f]/u.test(value) && !['', '.', '..', '__proto__', 'constructor', 'prototype'].includes(value);
+  && !value.includes('/') && !value.includes('\\') && !/\p{Cc}/u.test(value)
+  && !['', '.', '..', '__proto__', 'constructor', 'prototype'].includes(value);
 export const isTimestamp = (value) => typeof value === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/u.test(value)
   && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value;
 export const keys = (value, required, optional = []) => isObject(value)
