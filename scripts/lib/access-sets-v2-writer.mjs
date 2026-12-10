@@ -1,6 +1,7 @@
 import { FieldValue } from 'firebase-admin/firestore';
 import { resolveAdminRole } from '../../src/utils/adminAccess.js';
 import { catalogError } from '../../src/utils/accessSetsV2Policy.mjs';
+import { assertDocumentContent, POLICY_VERSION } from '../../src/utils/contentPolicy/documents.mjs';
 import { CONTENT_CONTROL, MAX_ATOMIC_CONTENT_WRITES } from '../../src/utils/prayerStoragePlan.mjs';
 import {
   assertCatalogParity, catalogDigest, CATALOG_KINDS, CATALOG_PATHS, CATALOG_ROLLOUT,
@@ -13,6 +14,18 @@ import { draftAuditPath, prepareDraftPublication, validatePublication, writeDraf
 
 const MAX_CATALOG_SCAN_READS = 2500;
 const fail = (code) => { throw catalogError(code); };
+const contentCollections = new Map([
+  ...CATALOG_PATHS.prayers.map(path => [path, 'prayers']),
+  ...CATALOG_PATHS.categories.map(path => [path, 'prayerCategories']),
+]);
+
+function assertPlanContent(operations) {
+  for (const { path, after } of operations) {
+    const [collection, , nested] = path.split('/');
+    const kind = !nested && contentCollections.get(collection);
+    if (kind && after !== null) assertDocumentContent(kind, after, { stage: 'write' });
+  }
+}
 
 // Admin Firestore instance, owned by a trusted operator/service. No default
 // app initialization or endpoint registration happens when importing S4.
@@ -113,9 +126,13 @@ export function createCanonicalCatalogWriter(db) {
       const advance = Boolean(publication || plan.operations.length);
       const extraWrites = publication ? 4 : advance ? 2 : 0; // control, catalog audit, draft, draft audit
       if (plan.operations.length + extraWrites > MAX_ATOMIC_CONTENT_WRITES) fail('content-transaction-too-large');
-      const digest = publication ? digestCatalogValue({
-        catalog: plan.planDigest, draftId: draft.id, version: publication.version, patch: publication.saved,
-      }) : plan.planDigest;
+      diagnostic?.mark(action, 'content-policy');
+      assertPlanContent(plan.operations);
+      const digest = digestCatalogValue({
+        policyVersion: POLICY_VERSION,
+        catalog: plan.planDigest,
+        ...(publication && { draftId: draft.id, version: publication.version, patch: publication.saved }),
+      });
       const summary = summarizeCatalogPlan(plan);
       const tagPreimage = plan.tagAudit && {
         tag: plan.tagAudit, prayerCount: plan.impact.prayerCount, categoryCount: plan.impact.categories.length,
@@ -137,7 +154,8 @@ export function createCanonicalCatalogWriter(db) {
         });
         if (advance) diagnostic?.mark(action, 'commit');
       }
-      return { ...summary, planDigest: digest, ...(plan.impact && { impact: plan.impact }), ...(publication && { id: publication.id }),
+      return { ...summary, policyVersion: POLICY_VERSION, planDigest: digest,
+        ...(plan.impact && { impact: plan.impact }), ...(publication && { id: publication.id }),
         ...(prepared && { importPlan: prepared.summary, beforeDigest: plan.beforeDigest, reads: snapshot.reads }),
         extraWrites, committedVersion: action === 'save' ? plan.version + Number(advance) : null };
     }, { maxAttempts: prepareImport ? 1 : 2 });
@@ -155,6 +173,7 @@ export function createCanonicalCatalogWriter(db) {
         const snapshot = await readSnapshot(transaction, uid, true);
         const receipt = (await transaction.get(db.doc(CATALOG_ROLLOUT + '/catalogAudit/' + version))).data();
         const plan = planPrayerTagRestore(snapshot, receipt);
+        assertPlanContent(plan.operations);
         if (restore) {
           if (plan.planDigest !== planDigest || plan.operations.length + 2 > MAX_ATOMIC_CONTENT_WRITES) fail('invalid-tag-restore');
           apply(transaction, plan);
@@ -170,6 +189,7 @@ export function createCanonicalCatalogWriter(db) {
       if (typeof uid !== 'string' || !uid.length || uid.includes('/')) fail('unauthenticated');
       return db.runTransaction(async (transaction) => {
         const plan = planCatalogRestore(await readSnapshot(transaction, uid), retainedPlan);
+        assertPlanContent(plan.operations);
         apply(transaction, plan);
         return summarizeCatalogPlan(plan);
       }, { maxAttempts: 2 });
