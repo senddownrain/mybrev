@@ -8,7 +8,7 @@ import { selectDaysTemplates } from './prepare-days-templates.mjs';
 import { loadCoordinatedContract,verifyCoordinatedAuthorization,binarySha256,executeCoordinatedRelease,publishCoordinatedManifest,loadVerifiedPreflightCheckpoint,verifyManifestOnlyResume } from './lib/coordinated-release.mjs';
 import { verifyCompatibleSubset } from './lib/editorial-compatible-subset.mjs';
 import { editorialHash } from './lib/editorial-responsories.mjs';
-import { preparePublicationResume,executePreparedPublication,boundPublicationWrites,assertEditorialContent } from './lib/editorial-publication.mjs';
+import { preparePublicationResume,executePreparedPublication,boundPublicationWrites,validatePublicationPlan,assertEditorialContent } from './lib/editorial-publication.mjs';
 import { POLICY_VERSION } from '../../src/utils/contentPolicy/documents.mjs';
 import { createReleaseCommit } from './lib/firestore-release-commit.mjs';
 import { sanitizeReleaseValue } from './lib/firestore-release-errors.mjs';
@@ -19,8 +19,7 @@ if(args.length%2||args.some((v,i)=>i%2===0&&!allowed.includes(v))||new Set(args.
 for(const name of allowed.slice(0,5))if(!get(name))throw Error('Missing '+name);
 const mode=get('--mode');if(!['preflight','execute'].includes(mode))throw Error('Invalid mode');
 const bytes=fs.readFileSync(get('--plan')),plan=JSON.parse(zlib.gunzipSync(bytes)),planSha256=editorialHash(bytes),authorization=JSON.parse(fs.readFileSync(get('--authorization')));
-if(plan.policyVersion!==POLICY_VERSION)throw Error('Content policy version mismatch. Prepare and approve a new plan.');
-assertEditorialContent(plan);
+validatePublicationPlan(plan);
 const coordinated=!!get('--coordinated-release');
 let releaseCompatibility,contract,baselineCatalog;
 if(coordinated){
@@ -36,6 +35,8 @@ if(coordinated){
 }else if(get('--baseline-catalog'))throw Error('Catalog requires coordinated release evidence');
 if(!coordinated&&(authorization.project!=='ibreviaryby'||authorization.planSha256!==planSha256||authorization.action!==mode||authorization.ownerApproved!==true||!authorization.reason||authorization.massRebuildReleaseGateReviewed!==true))throw Error('Concrete owner authorization and compatibility review required');
 if(!coordinated&&(plan.compatibility?.policy!=='proper-only-keep-manifest'||plan.documents.some(d=>!d.document.startsWith('liturgicalProperTexts/'))))throw Error('Legacy writer requires proper-only policy; published collections require coordinated release');
+if(plan.policyVersion!==POLICY_VERSION)throw Error('Content policy version mismatch. Prepare and approve a new plan.');
+assertEditorialContent(plan);
 const receiptFile=get('--receipt');if(fs.existsSync(receiptFile))throw Error('Never overwrite a prior receipt');
 const batchSize=Number(get('--batch-size')||25);if(!Number.isInteger(batchSize)||batchSize<1||batchSize>400)throw Error('Batch size outside bounds');
 if(coordinated&&batchSize>25)throw Error('Coordinated release batches must be <=25');

@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rmdir, unlink } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { mkdtemp, readFile, rmdir, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 import test from 'node:test';
 import { assertEditorialContent } from '../scripts/liturgy/lib/editorial-publication.mjs';
 import { editorialHash } from '../scripts/liturgy/lib/editorial-responsories.mjs';
@@ -19,6 +22,16 @@ const invalidMarkdown = '[Месца](#missing)';
 const prayer = { title: 'Сінтэтычная малітва', textFormat: 'mybrev-markdown', text: 'Тэставы тэкст.' };
 const blockedAt = path => error => error.code === 'content-policy-rejected'
   && error.diagnostics.some(item => item.path === path);
+
+function planFor(after, document = 'days/fixture') {
+  const before = '<p>Папярэдні тэкст.</p>';
+  return {
+    schema: 3, network: false, summary: { readyFields: 1, readyDocuments: 1 },
+    documents: [{ document, updateTime: { seconds: 1, nanoseconds: 0 },
+      fields: [{ status: 'ready', path: ['laudesAnt1'], field: 'laudesAnt1', updateMask: 'laudesAnt1',
+        before, after, beforeSha256: editorialHash(before), afterSha256: editorialHash(after) }] }],
+  };
+}
 
 test('C1/C3 field contract accepts both Hours fields with exact source and rejects unknown policy and field', () => {
   const record = publisherDay;
@@ -40,13 +53,6 @@ test('C1/C3 field contract accepts both Hours fields with exact source and rejec
 });
 
 test('editorial plan checks the exact after value without touching source bytes or masks', () => {
-  const before = '<p>Папярэдні тэкст.</p>';
-  const planFor = after => ({
-    schema: 3, network: false, summary: { readyFields: 1, readyDocuments: 1 },
-    documents: [{ document: 'days/fixture', updateTime: { seconds: 1, nanoseconds: 0 },
-      fields: [{ status: 'ready', path: ['laudesAnt1'], field: 'laudesAnt1', updateMask: 'laudesAnt1',
-        before, after, beforeSha256: editorialHash(before), afterSha256: editorialHash(after) }] }],
-  });
   const plan = planFor(antiphon);
   assert.equal(assertEditorialContent(plan), POLICY_VERSION);
   assert.deepEqual(plan, planFor(antiphon));
@@ -54,6 +60,37 @@ test('editorial plan checks the exact after value without touching source bytes 
   const nested = { _seasonalVariants: { advent: { laudesAnt1: rejectedHtml, laudesAnt2: null } } };
   assert.equal(checkDocumentContent('liturgicalTemplates', nested, { stage: 'publish' }).diagnostics[0].path,
     '_seasonalVariants.advent.laudesAnt1');
+});
+
+test('editorial CLI blocks a stale or rejected plan before creating a receipt or loading credentials', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'mybrev-c22-plan-'));
+  const planPath = join(dir, 'plan.gz');
+  const authPath = join(dir, 'approval.json');
+  const receipt = join(dir, 'receipt.json');
+  t.after(async () => {
+    await Promise.all([planPath, authPath].map(file => unlink(file)));
+    await rmdir(dir);
+  });
+  const script = fileURLToPath(new URL('../scripts/liturgy/future-publish-editorial-v3.mjs', import.meta.url));
+  for (const [after, policyVersion, expected] of [
+    [antiphon, undefined, /Content policy version mismatch/u],
+    [rejectedHtml, POLICY_VERSION, /content-policy-rejected/u],
+  ]) {
+    const plan = { ...planFor(after, 'liturgicalProperTexts/fixture'), policyVersion,
+      compatibility: { policy: 'proper-only-keep-manifest' } };
+    const bytes = gzipSync(JSON.stringify(plan));
+    await writeFile(planPath, bytes);
+    await writeFile(authPath, JSON.stringify({
+      project: 'ibreviaryby', action: 'execute', ownerApproved: true, reason: 'Synthetic rejection fixture',
+      massRebuildReleaseGateReviewed: true, planSha256: editorialHash(bytes),
+    }));
+    const run = spawnSync(process.execPath, [script, '--mode', 'execute', '--plan', planPath, '--authorization', authPath,
+      '--service-account', join(dir, 'MUST-NOT-BE-READ.json'), '--receipt', receipt], { encoding: 'utf8' });
+    assert.notEqual(run.status, 0);
+    assert.match(run.stderr, expected);
+    assert.doesNotMatch(run.stderr, /MUST-NOT-BE-READ/u);
+    await assert.rejects(readFile(receipt), { code: 'ENOENT' });
+  }
 });
 
 test('trusted readings migration covers raw alternative and verse postimages', () => {
