@@ -6,7 +6,9 @@ import { isPrayerLegacyHtml } from '../prayerMarkdown.js';
 export { POLICY_VERSION };
 const unavailable = 'Тэкст гэтага блока недаступны.';
 const config = {
-  ALLOWED_TAGS: tags,
+  // DOMPurify walks its scratch document's body even in fragment mode.
+  // The inert check has already rejected body in editorial input.
+  ALLOWED_TAGS: ['body', ...tags],
   ALLOWED_ATTR: attributes,
   ALLOW_DATA_ATTR: false,
   ALLOW_ARIA_ATTR: false,

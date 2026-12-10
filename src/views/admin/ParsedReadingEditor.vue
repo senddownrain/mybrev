@@ -247,11 +247,9 @@
               </v-col>
               <v-col cols="12">
                 <label class="reading-editor__field-label">Тэкст</label>
-                <quill-editor
+                <CheckedQuillEditor
                   v-model:content="section.text"
-                  content-type="html"
-                  theme="snow"
-                  toolbar="essential"
+                  profile="reading"
                 />
               </v-col>
             </v-row>
@@ -382,12 +380,10 @@
                 auto-grow
                 variant="outlined"
               />
-              <quill-editor
+              <CheckedQuillEditor
                 v-else
                 v-model:content="draft.gospel.text"
-                content-type="html"
-                theme="snow"
-                toolbar="essential"
+                profile="reading"
               />
             </v-col>
             <v-col v-if="draft.gospel.italicLines?.length" cols="12">
@@ -417,8 +413,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { QuillEditor } from '@vueup/vue-quill';
-import '@vueup/vue-quill/dist/vue-quill.snow.css';
+import CheckedQuillEditor from '@/components/admin/CheckedQuillEditor.vue';
 import {
   collection,
   doc,
