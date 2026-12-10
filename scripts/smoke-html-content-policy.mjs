@@ -85,9 +85,9 @@ try {
   assert.equal(await editor.locator('img, [onclick]').count(), 0);
   await editor.evaluate(element => {
     element.focus();
-    const clipboardData = new DataTransfer();
+    const clipboardData = new globalThis.DataTransfer();
     clipboardData.setData('text/html', '<p><strong>Устаўка</strong><img src="/unexpected-resource"></p>');
-    element.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }));
+    element.dispatchEvent(new globalThis.ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }));
   });
   await editor.getByText('Устаўка').waitFor();
   assert.equal(await editor.locator('img').count(), 0);

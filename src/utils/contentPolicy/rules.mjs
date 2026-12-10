@@ -55,9 +55,16 @@ const markers = {
 };
 const officeBlockMarkers = new Set([...markers.p].filter(name => name !== 'data-psalm-strophe'));
 const roles = new Set(Object.values(PRAYER_SPEAKERS));
-const controls = /[\u0000-\u001f\u007f-\u009f]/u;
 export const anchorPattern = /^content-[a-zA-Z0-9][a-zA-Z0-9_-]{0,119}$/u;
-export const boundedText = (value, limit) => value.length <= limit && !controls.test(value);
+
+function hasControls(value) {
+  for (const char of value) {
+    const code = char.codePointAt(0);
+    if (code <= 31 || (code >= 127 && code <= 159)) return true;
+  }
+  return false;
+}
+export const boundedText = (value, limit) => value.length <= limit && !hasControls(value);
 
 export function dataAllowed(tag, { name, value }, attrs, context) {
   if (context.mass && name === 'data-mass-section') return massSectionTags.has(tag) && massId(value) && attrs.get('id') === 'mass-' + value;
@@ -114,14 +121,14 @@ export function styleAllowed(tag, style) {
 const base = 'https://content.invalid/';
 const prayerPath = /^\/prayer\/((?:[A-Za-z0-9._~-]|%[\da-f]{2})+)$/iu;
 export function urlProblem(value) {
-  if (!value || value !== value.trim() || controls.test(value) || value.includes('\\')) return 'url-disallowed';
+  if (!value || value !== value.trim() || hasControls(value) || value.includes('\\')) return 'url-disallowed';
   if (value === 'http://brest.catholic.by/' || value === 'http://brest.catholic.by') return 'url-legacy-http';
   if (value.startsWith('#')) return anchorPattern.test(value.slice(1)) ? null : 'anchor-invalid';
   const prayer = value.startsWith('/prayer/') && prayerPath.exec(value);
   if (prayer) {
     try {
       const id = decodeURIComponent(prayer[1]);
-      if (validCatalogId(id) && !controls.test(id) && !/\\|%[\da-f]{2}/iu.test(id)
+      if (validCatalogId(id) && !hasControls(id) && !/\\|%[\da-f]{2}/iu.test(id)
         && !['add', 'edit'].includes(id.toLowerCase())) return null;
     } catch {
       return 'url-disallowed';
@@ -131,7 +138,7 @@ export function urlProblem(value) {
   if (!/^https:\/\/[^/]/iu.test(value)) return 'url-disallowed';
   try {
     const decoded = decodeURIComponent(value);
-    if (controls.test(decoded) || /%[\da-f]{2}|\\/iu.test(decoded)) return 'url-disallowed';
+    if (hasControls(decoded) || /%[\da-f]{2}|\\/iu.test(decoded)) return 'url-disallowed';
     const url = new URL(value, base);
     if (url.protocol === 'https:' && url.hostname && !url.username && !url.password) return null;
   } catch {

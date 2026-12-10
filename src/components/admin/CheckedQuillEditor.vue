@@ -6,7 +6,7 @@
       theme="snow"
       :toolbar="toolbar"
       :options="options"
-      @ready="quill = $event"
+      @ready="onReady"
       @textChange="updateContent"
     />
     <p v-if="invalid" class="text-error text-body-2" role="status">
@@ -38,6 +38,10 @@ const editorContent = ref('');
 const invalid = ref(false);
 let quill;
 let emittedValue;
+
+function onReady(editor) {
+  quill = editor;
+}
 
 const check = (value, stage) => checkContent(
   { type: 'html', value: value ?? '', path: 'text' }, { profile: props.profile, stage },
