@@ -1,12 +1,15 @@
-import { copyFile, mkdir, readdir, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const args = process.argv.slice(2);
+const [mode] = process.argv.slice(2);
+const directWriter = mode === '--direct-writer';
+const args = process.argv.slice(directWriter ? 3 : 2);
 if (args.length && (args.length !== 2 || args[0] !== '--out' || !args[1])) {
-  throw new Error('Usage: node scripts/stage-canonical-catalog-function.mjs [--out <directory>]');
+  throw new Error('Usage: node scripts/stage-canonical-catalog-function.mjs [--direct-writer] [--out <directory>]');
 }
+if (directWriter && !args.length) throw new Error('Provide a separate --out directory for the Emulator candidate');
 const output = args.length ? resolve(args[1]) : resolve(root, 'reports/access-sets-v2-s4/callable-source');
 const inputs = [
   'functions-catalog/index.mjs',
@@ -39,6 +42,18 @@ const inputs = [
   'src/utils/priestCode.mjs',
   'src/utils/priestPolicy.mjs',
 ];
+if (directWriter) inputs.push(
+  'functions-catalog/direct-index.mjs',
+  'functions-catalog/novena-publication.mjs',
+  'functions-catalog/office-text-patch.mjs',
+  'src/constants/officeFields.js',
+  'src/utils/publicPrayerCatalog.mjs',
+  'src/utils/novena/core.mjs',
+  'src/utils/novena/document.mjs',
+  'src/utils/novena/drafts.mjs',
+  'src/utils/novena/scheduleFields.mjs',
+  'src/utils/novena/schedules.mjs',
+);
 // The Functions Emulator creates .env.local for parameter defaults. Both
 // packaging configurations exclude it from the deploy source.
 const allowed = new Set([...inputs, 'package.json', 'package-lock.json', '.gcloudignore', '.env.local']);
@@ -62,6 +77,12 @@ for (const input of inputs) {
 }
 for (const name of ['package.json', 'package-lock.json']) {
   await copyFile(resolve(root, 'functions-catalog', name), resolve(output, name));
+}
+if (directWriter) {
+  const packagePath = resolve(output, 'package.json');
+  const metadata = JSON.parse(await readFile(packagePath, 'utf8'));
+  metadata.main = 'functions-catalog/direct-index.mjs';
+  await writeFile(packagePath, JSON.stringify(metadata, null, 2) + '\n');
 }
 await writeFile(resolve(output, '.gcloudignore'), ['.gcloudignore', 'node_modules', '.env.local', 'firebase-debug*', ''].join('\n'));
 console.log('Staged one catalog Function at', output);

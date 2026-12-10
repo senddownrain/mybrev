@@ -5,6 +5,7 @@
  *
  * Commands:
  *   node scripts/liturgy/patch-xi-sunday-first-vespers.mjs --validate-only
+ *   node scripts/liturgy/patch-xi-sunday-first-vespers.mjs --snapshot path
  *   node scripts/liturgy/patch-xi-sunday-first-vespers.mjs --service-account path
  *   node scripts/liturgy/patch-xi-sunday-first-vespers.mjs --service-account path --apply
  *
@@ -16,6 +17,8 @@ import process from 'node:process';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import admin from 'firebase-admin';
+import { assertDocumentContent, POLICY_VERSION } from '../../src/utils/contentPolicy/documents.mjs';
+import { openFirestoreSnapshot } from '../lib/firestore-snapshot.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 export const XI_SOURCE_PATH = path.join(ROOT, 'scripts/liturgy/sources/xi-sunday-first-vespers-by.json');
@@ -47,6 +50,7 @@ export function validateXiSundaySource(source) {
     if ((fields[key].match(/Хвала Айцу і Сыну/g) || []).length !== 1) throw Error(key + ' requires exactly one doxology');
   }
   if (/<p>1\.\s/.test(fields.vesper1Inter)) throw Error('Word list numbering escaped into intercessions');
+  assertDocumentContent('days', fields, { stage: 'write', policyVersion: POLICY_VERSION, fields: XI_FIELDS });
   return fields;
 }
 
@@ -60,6 +64,9 @@ export function planXiSundayPatch(current, fields) {
     return typeof old === 'string' && old.trim() && old !== fields[key] || (old != null && typeof old !== 'string');
   });
   const updates = Object.fromEntries(XI_FIELDS.filter((key) => current[key] == null || (typeof current[key] === 'string' && !current[key].trim())).map((key) => [key, fields[key]]));
+  if (!conflicts.length && Object.keys(updates).length) {
+    assertDocumentContent('days', { ...current, ...updates }, { stage: 'write', policyVersion: POLICY_VERSION });
+  }
   return { conflicts, updates, unchanged: XI_FIELDS.length - Object.keys(updates).length, status: conflicts.length ? 'CONFLICT' : Object.keys(updates).length ? 'PATCH_NEEDED' : 'ALREADY_APPLIED' };
 }
 
@@ -69,8 +76,10 @@ function argumentsOf(argv) {
     if (argv[i] === '--validate-only') options.validateOnly = true;
     else if (argv[i] === '--apply') options.apply = true;
     else if (argv[i] === '--service-account') options.serviceAccount = argv[++i];
+    else if (argv[i] === '--snapshot' && argv[i + 1] && !argv[i + 1].startsWith('--')) options.snapshot = argv[++i];
     else throw Error('Unknown argument ' + argv[i]);
   }
+  if (options.snapshot && (options.apply || options.validateOnly)) throw Error('--snapshot is for local dry-run only');
   return options;
 }
 
@@ -80,6 +89,18 @@ async function main() {
   const fields = validateXiSundaySource(source);
   if (args.validateOnly) {
     console.log(JSON.stringify({ verdict: 'VALID_SOURCE', document: source.document, fields: XI_FIELDS, sha256: sha(fields) }));
+    return;
+  }
+  if (args.snapshot) {
+    const snapshot = await openFirestoreSnapshot(args.snapshot);
+    const row = (await snapshot.collection('days'))?.find(({ id }) => id === XI_TARGET);
+    if (!row) throw Error('Target days/' + XI_TARGET + ' is absent from the snapshot');
+    const { id, ...before } = row;
+    const plan = planXiSundayPatch(before, fields);
+    console.log(JSON.stringify({ document: `days/${id}`, mode: 'snapshot-dry-run', policyVersion: POLICY_VERSION,
+      status: plan.status, changes: Object.keys(plan.updates), conflicts: plan.conflicts,
+      oldHash: sha(before), proposedHash: sha({ ...before, ...plan.updates }) }, null, 2));
+    if (plan.conflicts.length) throw Error('Nonempty target field(s) differ; manual investigation required, no writes performed');
     return;
   }
   if (!args.serviceAccount) throw Error('Supply a service account via --service-account (or GOOGLE_APPLICATION_CREDENTIALS)');
@@ -94,7 +115,7 @@ async function main() {
     if (!snapshot.exists) throw Error('Target days/' + XI_TARGET + ' does not exist');
     const before = snapshot.data();
     const plan = planXiSundayPatch(before, fields);
-    console.log(JSON.stringify({ document: ref.path, mode: args.apply ? 'apply' : 'dry-run', status: plan.status, changes: Object.keys(plan.updates), conflicts: plan.conflicts, oldHash: sha(before), proposedHash: sha({ ...before, ...plan.updates }), observedAt: snapshot.updateTime.toDate().toISOString() }, null, 2));
+    console.log(JSON.stringify({ document: ref.path, mode: args.apply ? 'apply' : 'dry-run', policyVersion: POLICY_VERSION, status: plan.status, changes: Object.keys(plan.updates), conflicts: plan.conflicts, oldHash: sha(before), proposedHash: sha({ ...before, ...plan.updates }), observedAt: snapshot.updateTime.toDate().toISOString() }, null, 2));
     if (plan.conflicts.length) throw Error('Nonempty target field(s) differ; manual investigation required, no writes performed');
     if (!args.apply || !Object.keys(plan.updates).length) return;
 
@@ -106,7 +127,7 @@ async function main() {
 
     await db.runTransaction(async (transaction) => {
       const now = await transaction.get(ref);
-      if (!now.exists || now.updateTime.toMillis() !== snapshot.updateTime.toMillis()) throw Error('Source document changed since dry-run; refusing to write');
+      if (!now.exists || !now.updateTime.isEqual(snapshot.updateTime)) throw Error('Source document changed since dry-run; refusing to write');
       const exactPlan = planXiSundayPatch(now.data(), fields);
       if (exactPlan.conflicts.length || sha(exactPlan.updates) !== sha(plan.updates)) throw Error('Concurrent or conflicting change, refusing to write');
       transaction.update(ref, exactPlan.updates);
