@@ -9,6 +9,7 @@ const root = packaged ? pathToFileURL(resolve(packaged) + sep) : new URL('../', 
 const entry = new URL('functions-catalog/index.mjs', root);
 const { bindCanonicalCatalogCallable } = await import(new URL('functions-catalog/bind.mjs', root));
 const { createCanonicalCatalogHandler } = await import(new URL('scripts/lib/access-sets-v2-writer.mjs', root));
+const { planCanonicalCatalog } = await import(new URL('scripts/lib/access-sets-v2-storage-plan.mjs', root));
 
 if (packaged) test('isolated package resolves its runtime closure and imports the actual Function entrypoint', async () => {
   const require = createRequire(entry);
@@ -92,6 +93,8 @@ test('canonical handler applies policy to complete final payload and preserves s
   const edits = [{ id: 'fixture', kind: 'prayers', action: 'create', patch }];
   const preview = await invoke({ action: 'preview', edits });
   assert.equal(preview.policyVersion, 'c2.1-1');
+  const sets = new Map([['marian', { status: 'active' }]]);
+  assert.equal(preview.planDigest, planCanonicalCatalog({ sets, documents: new Map(), version: 0 }, edits).planDigest);
   assert.equal(staged.length, 0);
   await invoke({ action: 'save', edits, expectedVersion: preview.version, planDigest: preview.planDigest });
   assert.equal(state.get('protectedPrayers/fixture').text, valid);

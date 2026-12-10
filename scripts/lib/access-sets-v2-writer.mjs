@@ -128,11 +128,9 @@ export function createCanonicalCatalogWriter(db) {
       if (plan.operations.length + extraWrites > MAX_ATOMIC_CONTENT_WRITES) fail('content-transaction-too-large');
       diagnostic?.mark(action, 'content-policy');
       assertPlanContent(plan.operations);
-      const digest = digestCatalogValue({
-        policyVersion: POLICY_VERSION,
-        catalog: plan.planDigest,
-        ...(publication && { draftId: draft.id, version: publication.version, patch: publication.saved }),
-      });
+      const digest = publication ? digestCatalogValue({
+        catalog: plan.planDigest, draftId: draft.id, version: publication.version, patch: publication.saved,
+      }) : plan.planDigest;
       const summary = summarizeCatalogPlan(plan);
       const tagPreimage = plan.tagAudit && {
         tag: plan.tagAudit, prayerCount: plan.impact.prayerCount, categoryCount: plan.impact.categories.length,
