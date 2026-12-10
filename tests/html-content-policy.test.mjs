@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { checkContent, POLICY_VERSION } from '../src/utils/contentPolicy/node.mjs';
 import { cases } from './fixtures/html-content-policy.mjs';
+import { checkContent as checkWithoutBrowser } from '../src/utils/contentPolicy/web.mjs';
 
 for (const fixture of cases) {
   test(fixture.name, () => {
@@ -54,4 +55,18 @@ test('context, version and invalid input fail closed', () => {
     assert.equal(checkContent(input, context).checkedHtml, undefined);
   }
   assert.equal(checkContent({ ...input, value: [] }, { stage: 'publish', profile: 'reading' }).diagnostics[0].code, 'input-invalid');
+  const unavailable = checkWithoutBrowser(input, { stage: 'render', profile: 'reading' });
+  assert.equal(unavailable.diagnostics[0].code, 'validator-unavailable');
+  assert.equal(unavailable.checkedHtml, undefined);
+});
+
+test('only Mass renderer context preserves the generated section navigation', () => {
+  const input = {
+    type: 'html', path: 'text',
+    value: '<p class="mass-block mass-spoken" id="mass-entrance" data-mass-section="entrance" tabindex="-1">Уступ</p>',
+  };
+  const rendered = checkContent(input, { profile: 'prayer', stage: 'render', mass: true });
+  assert.equal(rendered.ok, true);
+  assert.equal(rendered.checkedHtml, input.value);
+  assert.equal(checkContent(input, { profile: 'prayer', stage: 'publish' }).ok, false);
 });

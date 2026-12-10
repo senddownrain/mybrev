@@ -26,7 +26,13 @@ const props = defineProps({
   profile: { type: String, default: 'liturgical' },
 });
 const emit = defineEmits(['update:content']);
-const toolbar = [['bold', 'italic', 'underline'], [{ list: 'ordered' }, { list: 'bullet' }], ['link', 'clean']];
+const toolbar = [
+  [{ header: [1, 2, 3, 4, 5, 6, false] }],
+  ['bold', 'italic', 'underline'],
+  [{ list: 'ordered' }, { list: 'bullet' }, { align: [false, 'center', 'justify'] }],
+  ['blockquote', 'link'],
+  [{ color: ['#ff0000', false] }, 'clean'],
+];
 const options = { formats: ['bold', 'italic', 'underline', 'list', 'link', 'color', 'align', 'header', 'blockquote'] };
 const editorContent = ref('');
 const invalid = ref(false);

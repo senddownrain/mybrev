@@ -432,7 +432,6 @@ import {
   changedSetFields,
   createSetsDraft,
   linkedProjectionUpdates,
-  sanitizeSetsDraft,
   setFromLegacy,
   validateSetsDraft,
 } from '@/utils/massReadingSetsEditor';
@@ -476,9 +475,7 @@ const changedFields = computed(() => (setsDraft.value
   ? setsDraft.value.sets.flatMap((set, index) => changedSetFields(setsOriginal.value?.sets?.[index], set).map((field) => `${set.id}.${field}`))
   : []));
 const previewReading = computed(() => {
-  if (!setsDraft.value) return null;
-  const clean = sanitizeSetsDraft(setsDraft.value);
-  const set = clean.sets[activeSetIndex.value];
+  const set = setsDraft.value?.sets[activeSetIndex.value];
   return set ? readingViewOfSet({ id: documentId.value, title: original.value.title }, set, String(route.query.year || '')) : null;
 });
 

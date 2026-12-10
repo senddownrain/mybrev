@@ -20,7 +20,7 @@ export const cases = [
   {
     name: 'links scoped to one fragment',
     profile: 'prayer',
-    value: '<h2 id="content-intro">Уступ</h2><p><a href="#content-intro">Уступ</a> <a href="/prayer/ABC-123">Малітва</a> <a href="https://example.org/">Крыніца</a></p>',
+    value: '<h2 id="content-intro">Уступ</h2><p><a href="#content-intro">Уступ</a> <a href="/prayer/ABC-123">Малітва</a> <a href="/prayer/%D0%BC%D0%B0%D0%BB%D1%96%D1%82%D0%B2%D0%B0">Назва</a> <a href="https://example.org/">Крыніца</a></p>',
     ok: true,
   },
   {

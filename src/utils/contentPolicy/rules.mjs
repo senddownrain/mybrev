@@ -1,4 +1,5 @@
 import { PRAYER_SPEAKERS } from '../prayerMarkdown.js';
+import { validCatalogId } from '../accessSetsV2Policy.mjs';
 
 export const POLICY_VERSION = 'c2.1-1';
 export const profiles = new Set(['liturgical', 'reading', 'prayer', 'source', 'category-comment']);
@@ -36,6 +37,7 @@ const massClasses = {
   hr: new Set(['mass-separator']),
 };
 const massId = value => /^[a-z][a-z0-9-]{0,80}$/u.test(value);
+const massSectionTags = new Set(['p', 'h2', 'h3', 'h4']);
 
 export function classAllowed(tag, name, context) {
   if (context.mass && massClasses[tag]?.has(name)) return true;
@@ -51,19 +53,20 @@ const markers = {
     'data-office-responsory-heading', 'data-office-after-reading', 'data-office-response', 'data-office-response-gap']),
   span: new Set(['data-liturgical-reference', 'data-office-label', 'data-office-reference', 'data-office-speaker']),
 };
+const officeBlockMarkers = new Set([...markers.p].filter(name => name !== 'data-psalm-strophe'));
 const roles = new Set(Object.values(PRAYER_SPEAKERS));
 const controls = /[\u0000-\u001f\u007f-\u009f]/u;
 export const anchorPattern = /^content-[a-zA-Z0-9][a-zA-Z0-9_-]{0,119}$/u;
 export const boundedText = (value, limit) => value.length <= limit && !controls.test(value);
 
 export function dataAllowed(tag, { name, value }, attrs, context) {
-  if (context.mass && name === 'data-mass-section') return /^h[234]$/.test(tag) && massId(value) && attrs.get('id') === 'mass-' + value;
+  if (context.mass && name === 'data-mass-section') return massSectionTags.has(tag) && massId(value) && attrs.get('id') === 'mass-' + value;
   if (context.mass && tag === 'p' && name === 'data-role') return roles.has(value);
   if (['prayer', 'source'].includes(context.profile) && name === 'data-role' && tag === 'span') {
     return roles.has(value) && attrs.get('class')?.split(/\s+/u).includes('prayer-speaker');
   }
   if (!liturgical.includes(context.profile) && context.profile !== 'prayer') return false;
-  if (markers[tag]?.has(name)) return value === '';
+  if (markers[tag]?.has(name) || (tag === 'div' && officeBlockMarkers.has(name))) return value === '';
   if (context.profile !== 'liturgical') return false;
   if (name === 'data-alternative-title') return tag === 'div' && Boolean(value.trim()) && boundedText(value, 160);
   if (name === 'data-alternative-suffix') return tag === 'div' && value === '';
@@ -74,7 +77,7 @@ export function dataAllowed(tag, { name, value }, attrs, context) {
 export function uiAttributeAllowed(tag, { name, value }, attrs, context) {
   if (context.mass) {
     const section = attrs.get('data-mass-section');
-    if (/^h[234]$/.test(tag) && section && massId(section) && attrs.get('id') === 'mass-' + section) {
+    if (massSectionTags.has(tag) && section && massId(section) && attrs.get('id') === 'mass-' + section) {
       if (name === 'id') return value === 'mass-' + section;
       if (name === 'tabindex') return value === '-1';
     }
@@ -109,11 +112,22 @@ export function styleAllowed(tag, style) {
 }
 
 const base = 'https://content.invalid/';
+const prayerPath = /^\/prayer\/((?:[A-Za-z0-9._~-]|%[\da-f]{2})+)$/iu;
 export function urlProblem(value) {
   if (!value || value !== value.trim() || controls.test(value) || value.includes('\\')) return 'url-disallowed';
   if (value === 'http://brest.catholic.by/' || value === 'http://brest.catholic.by') return 'url-legacy-http';
   if (value.startsWith('#')) return anchorPattern.test(value.slice(1)) ? null : 'anchor-invalid';
-  if (/^\/prayer\/(?!add$|edit$)[A-Za-z0-9_-]{1,128}$/u.test(value)) return null;
+  const prayer = value.startsWith('/prayer/') && prayerPath.exec(value);
+  if (prayer) {
+    try {
+      const id = decodeURIComponent(prayer[1]);
+      if (validCatalogId(id) && !controls.test(id) && !/\\|%[\da-f]{2}/iu.test(id)
+        && !['add', 'edit'].includes(id.toLowerCase())) return null;
+    } catch {
+      return 'url-disallowed';
+    }
+    return 'url-disallowed';
+  }
   if (!/^https:\/\/[^/]/iu.test(value)) return 'url-disallowed';
   try {
     const decoded = decodeURIComponent(value);
