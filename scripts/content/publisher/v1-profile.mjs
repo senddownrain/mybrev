@@ -24,8 +24,7 @@ const limits = Object.freeze({
   files: 64, releases: 32, attemptsPerStep: 3, millisecondsPerRun: 15000, format: FORMAT,
 });
 
-const builder = createReleaseBuilder({
-  canonicalApi, partitionProfile, policy: {
+export const documentPolicy = Object.freeze({
     checkContent, POLICY_VERSION,
     checkDocument(collection, row) {
       if (!documentKinds.has(collection)) return;
@@ -33,8 +32,8 @@ const builder = createReleaseBuilder({
       requireCondition(result?.ok === true && result.policyVersion === POLICY_VERSION,
         'C2 document policy rejected the public projection');
     },
-  },
 });
+const builder = createReleaseBuilder({ canonicalApi, partitionProfile, policy: documentPolicy });
 
 function checked(run, code = 'validation') {
   try {
