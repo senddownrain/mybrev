@@ -1,0 +1,2 @@
+# Exact wire bytes: never convert line endings (alias keeps exactly one LF).
+* -text
