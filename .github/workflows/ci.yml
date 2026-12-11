@@ -198,7 +198,7 @@ jobs:
       - name: C2.3 trusted direct writer candidates (Firestore emulator, current Rules)
         run: >
           npx --yes firebase-tools@15.28.1 emulators:exec --only firestore --project demo-direct-writer
-          "node --test --test-concurrency=1 tests/direct-writer-hardening.test.mjs tests/reading-set-text-patch.test.mjs"
+          "node --test --test-concurrency=1 tests/direct-writer-hardening.test.mjs tests/reading-set-text-patch.test.mjs tests/year-override-write.test.mjs"
 
       - name: Prayer tag visibility under slow and failed responses
         env:

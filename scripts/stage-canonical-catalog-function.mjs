@@ -47,6 +47,7 @@ if (directWriter) inputs.push(
   'functions-catalog/novena-publication.mjs',
   'functions-catalog/office-text-patch.mjs',
   'functions-catalog/reading-set-text-patch.mjs',
+  'functions-catalog/year-override-write.mjs',
   'src/constants/officeFields.js',
   'src/utils/publicPrayerCatalog.mjs',
   'src/utils/massReadingSets.js',
@@ -56,6 +57,12 @@ if (directWriter) inputs.push(
   'src/utils/novena/drafts.mjs',
   'src/utils/novena/scheduleFields.mjs',
   'src/utils/novena/schedules.mjs',
+  // Year overrides reuse the editor's pure builder; its Ordo imports reach the calendar definitions.
+  'src/utils/ordo/yearOverrideDocument.mjs',
+  'src/utils/ordo/yearOverrides.js',
+  'src/utils/ordo/layers.js',
+  'src/utils/ordo/definitions.js',
+  'src/data/ordo/calendar-definitions.json',
 );
 // The Functions Emulator creates .env.local for parameter defaults. Both
 // packaging configurations exclude it from the deploy source.

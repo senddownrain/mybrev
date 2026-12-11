@@ -9,6 +9,7 @@ import { bindCanonicalCatalogCallable } from './bind.mjs';
 import { createNovenaPublication } from './novena-publication.mjs';
 import { createOfficeTextPatch } from './office-text-patch.mjs';
 import { createReadingSetTextPatch } from './reading-set-text-patch.mjs';
+import { createYearOverrideWrite } from './year-override-write.mjs';
 
 const local = /^(?:127\.0\.0\.1|localhost):[1-9][0-9]{0,4}$/u;
 
@@ -43,3 +44,4 @@ function bindCandidate(createHandler) {
 export const publishNovena = bindCandidate(createNovenaPublication);
 export const patchOfficeText = bindCandidate(createOfficeTextPatch);
 export const patchReadingSetText = bindCandidate(createReadingSetTextPatch);
+export const writeYearOverride = bindCandidate(createYearOverrideWrite);
