@@ -34,7 +34,7 @@ test('no closed canary reaches any served byte of any release', () => {
 test('alias /public-prayers-v1.json is kept, LF-terminated, same catalog across releases', () => {
   const aliases = releases.map((r) => r.files[ALIAS]);
   for (const bytes of aliases) assert.equal(bytes.at(-1), 0x0a);
-  const strip = (b) => { const { publishedAt, ...rest } = canonicalApi.parseCanonical(b.subarray(0, -1)); return rest; };
+  const strip = (b) => { const { publishedAt: _publishedAt, ...rest } = canonicalApi.parseCanonical(b.subarray(0, -1)); return rest; };
   assert.deepEqual(strip(aliases[2]), strip(aliases[0]));
 });
 

@@ -134,7 +134,7 @@ test(`C6 Rules matrix (${variant})`, { skip: !host || !variant }, async (t) => {
       await run();
       allowed = true;
     } catch (error) {
-      if (error?.code !== 'permission-denied') throw new Error(`${name}: unexpected ${error?.code}: ${error?.message}`);
+      if (error?.code !== 'permission-denied') throw new Error(`${name}: unexpected ${error?.code}: ${error?.message}`, { cause: error });
       allowed = false;
       detail = error.code;
     }
