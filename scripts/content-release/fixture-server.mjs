@@ -18,7 +18,7 @@ const ROOT = '/content-release/v1/';
 const SAFE = /^(?:releases\/[1-9]\d*-[a-f0-9]{64}\.json|objects\/[a-f0-9]{64}\.json)$/u;
 
 export async function startFixtureServer({ fixture = DEFAULT_FIXTURE, seq = 1, port = 0, app, log = [] } = {}) {
-  const state = { seq, faults: new Map(), gzip: false, pointerOverride: null };
+  const state = { seq, faults: new Map(), gzip: false, pointerOverride: null, overlay: null };
   const requests = log;
   const server = createServer(async (request, response) => {
     const url = new URL(request.url, 'http://fixture');
@@ -35,7 +35,9 @@ export async function startFixtureServer({ fixture = DEFAULT_FIXTURE, seq = 1, p
       response.end(request.method === 'HEAD' ? undefined : payload);
     };
     if (url.pathname === '/public-prayers-v1.json') {
-      return send(200, await readFile(statePath(fixture, state.seq, 'public-prayers-v1.json')), {
+      const aliasFile = state.overlay?.aliasOverride ? path.join(state.overlay.dir, 'public-prayers-v1.json')
+        : statePath(fixture, state.seq, 'public-prayers-v1.json');
+      return send(200, await readFile(aliasFile), {
         'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache, max-age=0, must-revalidate',
       });
     }
@@ -54,8 +56,9 @@ export async function startFixtureServer({ fixture = DEFAULT_FIXTURE, seq = 1, p
     }
     try {
       if (relative === 'current.json') {
-        const bytes = state.pointerOverride
-          ?? await readFile(statePath(fixture, state.seq, 'content-release/v1/current.json'));
+        const bytes = state.pointerOverride ?? await readFile(state.overlay?.pointerOverride
+          ? path.join(state.overlay.dir, 'content-release/v1/current.json')
+          : statePath(fixture, state.seq, 'content-release/v1/current.json'));
         return send(200, bytes, {
           'Content-Type': 'application/json; charset=utf-8',
           'Cache-Control': 'no-cache, max-age=0, must-revalidate',
@@ -63,7 +66,9 @@ export async function startFixtureServer({ fixture = DEFAULT_FIXTURE, seq = 1, p
         });
       }
       if (!SAFE.test(relative)) return send(404, 'Not found', { 'Content-Type': 'text/plain' });
-      const bytes = await readFile(immutablePath(fixture, relative));
+      if (state.overlay?.removed.has(`content-release/v1/${relative}`)) throw new Error('removed by overlay');
+      const overlayFile = state.overlay && path.join(state.overlay.dir, 'hosting/content-release/v1', relative);
+      const bytes = await readFile(overlayFile).catch(() => readFile(immutablePath(fixture, relative)));
       return send(200, bytes, {
         'Content-Type': 'application/json; charset=utf-8',
         'Cache-Control': 'public, max-age=31536000, immutable',
@@ -77,10 +82,19 @@ export async function startFixtureServer({ fixture = DEFAULT_FIXTURE, seq = 1, p
   return {
     origin,
     requests,
-    setSeq(value) { state.seq = value; state.pointerOverride = null; },
+    setSeq(value) { state.seq = value; state.pointerOverride = null; state.overlay = null; },
     setPointerBytes(bytes) { state.pointerOverride = Buffer.from(bytes); },
     fault(relative, spec) { if (spec) state.faults.set(relative, spec); else state.faults.delete(relative); },
     clearFaults() { state.faults.clear(); },
+    /** Apply a G1 negative overlay directory (negative/<id>) on top of its base state; null clears it. */
+    async setOverlay(dir) {
+      if (!dir) { state.overlay = null; return null; }
+      const spec = JSON.parse(await readFile(path.join(dir, 'case.json'), 'utf8'));
+      state.seq = Number(spec.base.split('/').at(-1));
+      state.pointerOverride = null;
+      state.overlay = { dir, removed: new Set(spec.removed), pointerOverride: spec.pointerOverride, aliasOverride: spec.aliasOverride };
+      return spec;
+    },
     setGzip(value) { state.gzip = value; },
     close: () => new Promise((resolve) => server.close(resolve)),
   };

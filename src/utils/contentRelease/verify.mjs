@@ -1,4 +1,5 @@
 import { decodeShard } from './codec.mjs';
+import { PUBLIC_FIELDS } from './publicFields.mjs';
 import { partitionOf, sha256Hex } from './hash.mjs';
 import { bytesEqual, canonical, parseCanonicalBytes, utf8 } from './jcs.mjs';
 import {
@@ -104,8 +105,12 @@ export async function verifyCollectionObject(bytes, ref, collection, { profile =
   const rows = decodeShard(packet, { collection, partition: ref.partition });
   const ids = Object.keys(rows);
   check(ids.length === ref.count, ERR.count, 'Object record count mismatch');
+  const allowed = PUBLIC_FIELDS[collection];
   for (const id of ids) {
     check(await partitionOf(id, profile[collection]) === ref.partition, ERR.partition, 'Record in the wrong partition');
+    for (const key of Object.keys(rows[id])) {
+      check(allowed.has(key), ERR.nonPublicField, 'Field outside the public V1 allowlist', { collection, id, field: key });
+    }
   }
   return rows;
 }

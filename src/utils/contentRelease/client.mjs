@@ -6,7 +6,7 @@ import {
 import {
   collectionDigest, readPointer, verifyCollectionObject, verifyLookup, verifyManifest,
 } from './verify.mjs';
-import { windowDates, windowDateSelectors } from './selectors.mjs';
+import { recordSelectors, SELECTORLESS_IDS, windowDates, windowDateSelectors } from './selectors.mjs';
 
 export const ACTIVE_KEY = 'active';
 export const objectKey = (sha) => `object:${sha}`;
@@ -103,6 +103,15 @@ class Generation {
 
   async #checkLookupCoverage(collection, partition, rows) {
     const index = await this.lookup();
+    for (const [id, row] of Object.entries(rows)) {
+      const selectors = recordSelectors(collection, row);
+      check(selectors.length > 0 || SELECTORLESS_IDS[collection]?.includes(id), ERR.lookup,
+        'Record has no lookup selector', { collection, id });
+      for (const selector of selectors) {
+        check(index.get(canonical(selector))?.includes(id), ERR.lookup, 'Lookup misses a record selector',
+          { collection, id, selector });
+      }
+    }
     for (const [key, ids] of index) {
       if (JSON.parse(key)[0] !== collection) continue;
       for (const id of ids) {
@@ -148,6 +157,30 @@ class Generation {
       rows.push(row);
     }
     return rows;
+  }
+
+  /**
+   * Global check without downloading every shard: each lookup-collection record
+   * has a selector (only `office-for-dead` may not), so the distinct lookup IDs
+   * must equal the manifest count. Catches duplicate or selector-less records in
+   * shards outside the installed window.
+   */
+  async checkLookupInventory() {
+    const index = await this.lookup();
+    const ids = new Map();
+    for (const [key, list] of index) {
+      const collection = JSON.parse(key)[0];
+      if (!ids.has(collection)) ids.set(collection, new Set());
+      for (const id of list) ids.get(collection).add(id);
+    }
+    for (const collection of ['days', 'liturgicalProperTexts', 'readings']) {
+      let expected = ids.get(collection)?.size ?? 0;
+      for (const id of SELECTORLESS_IDS[collection] ?? []) {
+        if (!ids.get(collection)?.has(id) && await this.get(collection, id) !== null) expected += 1;
+      }
+      check(expected === this.manifest.collections[collection].count, ERR.count,
+        'Lookup IDs differ from the collection count (duplicate, missing selector or extra record)', { collection });
+    }
   }
 
   /** Complete collection with full count and logical digest verification. */
@@ -229,6 +262,7 @@ export function createContentReleaseClient({
   /** Required object set: full collections + lookup + window shards (+ engine replay). */
   async function stage(generation, dates) {
     await generation.lookup();
+    await generation.checkLookupInventory();
     for (const collection of fullCollections(profile)) await generation.all(collection);
     for (const { collection, ref } of await generation.refsForSelectors(windowDateSelectors(dates))) {
       await generation.shard(collection, ref);

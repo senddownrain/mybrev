@@ -62,6 +62,9 @@ export const ERR = Object.freeze({
   dangling: 'dangling-ref',
   missing: 'missing',
   noGeneration: 'no-verified-generation',
+  nonPublicField: 'non-public-field',
+  duplicateId: 'duplicate-id',
+  alias: 'alias',
   storage: 'storage',
   disabled: 'disabled',
 });

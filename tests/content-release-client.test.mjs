@@ -29,9 +29,9 @@ const manifestOf = (seq) => {
 };
 const expectedOf = (seq) => JSON.parse(read(`expected/${seq}.json`));
 const recordsOf = (seq) => JSON.parse(read(`expected/${seq}.records.json`));
-// Pinned G1 checkpoint: evening-v3/handoff/G1-fixture.md.
-const G1_COMMIT = '788e8d95cdef0fe36dc75ab4caf9081de2872422';
-const G1_SHA256SUMS = '60bf18ec6c09924efe65095c0dbffa7d9e1434a0b9470129e27ce2dc4101ddb9';
+// Pinned G1 final fixture: evening-v3/handoff/G1.md (synthetic-c12a identical to checkpoint 788e8d95).
+const G1_COMMIT = '136eac8c9fd65589bdc7c0f7f315fe9243495a86';
+const G1_SHA256SUMS = '626713398ad0bb2766ee546c95f5ae392e9d5d66a382ab78075fd954f8cfc504';
 // Window 09.12–17.12.2026 covers the fixture date 09.12.
 const NOW = () => new Date(2026, 11, 10, 12);
 
@@ -255,8 +255,9 @@ describe('cold, warm and offline', () => {
     const june = () => new Date(2026, 5, 10, 12);
     await makeClient({ now: june }).update();
     const active = (await storage.getMany([ACTIVE_KEY]))[ACTIVE_KEY];
-    const days = manifestOf(1).collections.days.objects.map((ref) => ref.sha256);
-    assert.ok(!days.some((hash) => active.objects.includes(hash)), 'December day shards are not in a June window');
+    const partition = (Number.parseInt(sha('fixture-day').slice(0, 2), 16) >> 2).toString(16).padStart(2, '0');
+    const dayShard = manifestOf(1).collections.days.objects.find((ref) => ref.partition === partition).sha256;
+    assert.ok(!active.objects.includes(dayShard), 'the 09.12 day shard is not in a June window');
     online = false;
     await rejectsCode((await makeClient({ now: june }).open()).query(daysByDate('09.12')), ERR.missing);
     online = true;
