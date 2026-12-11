@@ -9,6 +9,7 @@ import { documentPolicy } from './v1-profile.mjs';
 const { digest, exactKeys, isSha, requireCondition, same } = canonicalApi;
 const syntheticTargets = new WeakMap();
 export const PROFILE_PATH = 'contentReleaseControl/emulatorProfile';
+export const HEAD_PATH = 'contentReleaseControl/emulatorHead';
 export const CONTROL_PATHS = Object.freeze({
   access: 'priestContentControl/state', accessMode: 'priestContentControl/accessSetsV2',
   publicTags: 'priestContentControl/publicPrayerTags', legacyTags: 'priestContentControl/legacyPrayerTags',
@@ -78,7 +79,7 @@ export async function readPublisherSnapshot(db, fixtureSha) {
   requireCondition(isSha(fixtureSha), 'A pinned synthetic fixture SHA is required');
   const deadline = Date.now() + LIMITS.deadlineMs;
   return db.runTransaction(async (tx) => {
-    const paths = [BARRIER_PATH, PROFILE_PATH, ...Object.values(CONTROL_PATHS), 'contentManifest/current',
+    const paths = [BARRIER_PATH, PROFILE_PATH, HEAD_PATH, ...Object.values(CONTROL_PATHS), 'contentManifest/current',
       ...COLLECTIONS.map((name) => 'contentManifest/' + name)];
     const controlRows = await tx.getAll(...paths.map((path) => db.doc(path)));
     const tick = controlRows[0].readTime;
@@ -91,6 +92,8 @@ export async function readPublisherSnapshot(db, fixtureSha) {
     const barrier = barrierOf(get(BARRIER_PATH));
     const profile = get(PROFILE_PATH);
     verifyProfile(profile, fixtureSha);
+    requireCondition(exactKeys(get(HEAD_PATH), ['releaseSeq', 'sha256'])
+      && positive(get(HEAD_PATH).releaseSeq) && isSha(get(HEAD_PATH).sha256), 'Missing isolated release head');
     const { access, accessMode, publicTags, legacyTags } = CONTROL_PATHS;
     requireCondition(positive(get(access)?.version) && get(access)?.lockUid === ''
       && get(accessMode)?.mode === 'canonical' && positive(get(publicTags)?.revision)

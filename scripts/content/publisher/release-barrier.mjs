@@ -3,6 +3,7 @@ import { exactKeys, isSha, requireCondition, same } from './canonical.mjs';
 export const BARRIER_PATH = 'contentReleaseControl/writers';
 const counter = (value) => Number.isSafeInteger(value) && value >= 0;
 const tickets = new WeakMap();
+const checkedTransactions = new WeakSet();
 const conflict = (ok, message) => requireCondition(ok, message, 'conflict');
 
 export function barrierOf(value) {
@@ -32,6 +33,8 @@ export async function readReleaseBarrier(tx, db) {
 }
 
 export async function checkReleaseBarrier(tx, db) {
+  requireCondition(!checkedTransactions.has(tx), 'Release barrier was already checked in this transaction');
+  checkedTransactions.add(tx);
   const { ref, barrier } = await readReleaseBarrier(tx, db);
   conflict(barrier.owner === null, 'Editorial writes are frozen');
   const ticket = {};

@@ -1,16 +1,21 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
-import { Timestamp } from '@google-cloud/firestore';
-import { describeDocuments, storedDocument } from '../scripts/content/lib/app-content.mjs';
+import { fileURLToPath } from 'node:url';
 import { parseCanonical, sha256 } from '../scripts/content/publisher/canonical.mjs';
+import { seedPublisherEmulator } from '../scripts/content/publisher/emulator-fixture.mjs';
 import {
-  builderSnapshot, CONTROL_PATHS, C12B_PROFILE, emulatorBuilder, openPublisherEmulator,
-  PROFILE_PATH, readPublisherSnapshot, sameFrozenSource,
+  builderSnapshot, C12B_PROFILE, emulatorBuilder, openPublisherEmulator, readPublisherSnapshot, sameFrozenSource,
 } from '../scripts/content/publisher/emulator-snapshot.mjs';
+import { emulatorProfile } from '../scripts/content/publisher/emulator-profile.mjs';
+import { applyEmulatorRelease, planEmulatorRelease } from '../scripts/content/publisher/emulator-publication.mjs';
+import { openLocalStore, readSnapshot } from '../scripts/content/publisher/local-store.mjs';
 import {
-  advanceReleaseBarrier, assertReleaseOwner, BARRIER_PATH, checkReleaseBarrier, readReleaseBarrier, refenceBarrier, reserveBarrier,
+  advanceReleaseBarrier, assertReleaseOwner, checkReleaseBarrier, readReleaseBarrier, refenceBarrier, reserveBarrier,
 } from '../scripts/content/publisher/release-barrier.mjs';
 
 const root = new URL('../outputs/c12b/', import.meta.url);
@@ -22,44 +27,12 @@ const fixture = parseCanonical(fixtureBytes.subarray(0, -1));
 const initialBarrier = Object.freeze({ schemaVersion: 1, revision: 1, fence: 0, directWritesFrozen: false, owner: null });
 const owner = Object.freeze({ approvedSha: 'a'.repeat(64), releaseSeq: 2 });
 const dayPath = 'days/advent-w2-d4';
-const paths = ['days', 'liturgicalCalendarMeta'];
 const failure = (code) => (error) => error.code === code;
-
-function seedValue(value) {
-  if (Array.isArray(value)) return value.map(seedValue);
-  if (value?.__firestoreType === 'timestamp') return new Timestamp(value.seconds, value.nanoseconds);
-  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, seedValue(v)]));
-  return value;
-}
 
 async function seed(t) {
   const db = openPublisherEmulator('demo-c12b-' + randomBytes(5).toString('hex'));
   t.after(() => db.terminate());
-  const batch = db.batch();
-  for (const [path, { data }] of Object.entries(fixture.documents)) batch.create(db.doc(path), seedValue(data));
-  const guardInventory = {};
-  for (const [collection, rows] of Object.entries(fixture.snapshot.guards.exclusions)) {
-    guardInventory[collection] = rows.length;
-    for (const { id, ...data } of rows) batch.create(db.doc(collection + '/' + id), data);
-  }
-  const { access, accessMode, publicTags, legacyTags } = CONTROL_PATHS;
-  batch.create(db.doc(access), { version: 1, lockUid: '' });
-  batch.create(db.doc(accessMode), { mode: 'canonical' });
-  batch.create(db.doc(publicTags), { revision: 1 });
-  batch.create(db.doc(legacyTags), { revision: 1 });
-  batch.create(db.doc(BARRIER_PATH), initialBarrier);
-  batch.create(db.doc(PROFILE_PATH), { profile: C12B_PROFILE, fixtureSha, guardInventory });
-  const legacy = {};
-  for (const collection of paths) {
-    const docs = Object.values(fixture.documents).map(({ data }) => data)
-      .filter(({ id }) => Object.hasOwn(fixture.documents, collection + '/' + id))
-      .map((data) => storedDocument(data.id, data));
-    const { hashes, sizes, ...summary } = describeDocuments(docs);
-    batch.create(db.doc('contentManifest/' + collection), { hashes, sizes, digest: summary.digest, version: 1 });
-    legacy[collection] = { ...summary, version: 1 };
-  }
-  batch.create(db.doc('contentManifest/current'), { schemaVersion: 1, contentVersion: 1, collections: legacy });
-  await batch.commit();
+  await seedPublisherEmulator(db, fixtureBytes);
   return db;
 }
 
@@ -71,7 +44,7 @@ test('Firestore proves one readTime for all 13 collections, controls and four ex
   assert.deepEqual(read.barrier, initialBarrier);
   assert.equal(Object.keys(read.baseline.guards).length, 4);
   const built = emulatorBuilder.buildArtifacts({ ...builderSnapshot(read), release: fixture.release });
-  assert.equal(built.manifest, emulatorBuilder.buildArtifacts(fixture).manifest);
+  assert.equal(sha256(built.manifest), '95923422c8aff53ec8b30ab92dbbbfc6ef26a8cccf58b93c07ea4f2be7ef4708');
   await db.doc('protectedCategories/cat-protected').delete();
   await assert.rejects(readPublisherSnapshot(db, fixtureSha), /Incomplete synthetic exclusion source/u);
 });
@@ -116,4 +89,110 @@ test('an atomic writer bumps once, and reserve fences both concurrent editors an
   // An isolated unguarded write is still possible via the Emulator Admin transport.
   await db.doc('days/emulator-out-of-band').set({ _date: '09.12' });
   assert.equal(sameFrozenSource(fresh, await readPublisherSnapshot(db, fixtureSha)), false);
+});
+
+test('one Publisher commits a SAFE CONTENT PATCH, resumes a lost acknowledgement and compensates', async (t) => {
+  const db = await seed(t);
+  const profile = emulatorProfile(fixture);
+  const dir = mkdtempSync(join(tmpdir(), 'publisher-c12b-'));
+  const path = join(dir, 'state.sqlite');
+  const open = () => openLocalStore(path, 'emu-release', { create: true, profile });
+  let store = open();
+  t.after(() => { store.close(); rmSync(dir, { recursive: true, force: true }); });
+  const implementation = 'b'.repeat(64);
+  const task = { schemaVersion: 1, edits: [
+    { path: dayPath, kind: 'set', field: 'laudesAnt1', value: '<p>Fixture antiphon revision.</p>' },
+    { path: 'liturgicalCalendarMeta/current', kind: 'set', field: 'notesRevision', value: 1 },
+  ] };
+  const begin = await readPublisherSnapshot(db, fixtureSha);
+  const sealed = await planEmulatorRelease(db, store, fixture, implementation, { task });
+  assert.equal((await readPublisherSnapshot(db, fixtureSha)).baselineSha, begin.baselineSha);
+  const apply = ({ plan, approvedSha }, options) =>
+    applyEmulatorRelease(db, store, fixture, plan, approvedSha, { apply: true, implementation, ...options });
+  await assert.rejects(apply(sealed, { beforeCommit: (step) => {
+    if (step === 'op-0') throw new Error('test disconnect after Firestore commit');
+  } }), failure('unconfirmed'));
+  const half = await readPublisherSnapshot(db, fixtureSha);
+  const mutation = half.baseline.documents[dayPath].updateTime;
+  assert.equal(half.barrier.revision, begin.barrier.revision + 1);
+  assert.equal(store.read((tx) => readSnapshot(tx, store.stateId, profile).cdn.release.releaseSeq), 1);
+  store.close();
+  store = open();
+  await assert.rejects(apply(sealed, { resume: true, beforeCommit: (step) => {
+    if (step === 'head') throw new Error('test disconnect before CDN activation');
+  } }), failure('unconfirmed'));
+  assert.equal(store.read((tx) => readSnapshot(tx, store.stateId, profile).cdn.release.releaseSeq), 1);
+  store.close();
+  store = open();
+  await assert.rejects(apply(sealed, { resume: true, afterCommit: (step) => {
+    if (step === 'head') throw new Error('test disconnect after CDN activation');
+  } }), failure('unconfirmed'));
+  assert.equal(store.read((tx) => readSnapshot(tx, store.stateId, profile).cdn.release.releaseSeq), 2);
+  store.close();
+  store = open();
+  const receipt = await apply(sealed, { resume: true });
+  const second = await readPublisherSnapshot(db, fixtureSha);
+  assert.equal(receipt.release.releaseSeq, 2);
+  assert.deepEqual(second.baseline.documents[dayPath].updateTime, mutation);
+  assert.equal(second.barrier.revision, begin.barrier.revision + 3);
+  assert.equal(second.barrier.owner, null);
+  assert.equal(second.baseline.controls['contentManifest/days'].data.version, 2);
+  assert.equal(second.baseline.controls['contentManifest/liturgicalCalendarMeta'].data.version, 2);
+  const inverse = await planEmulatorRelease(db, store, fixture, implementation, { receiptSha: receipt.approvedSha });
+  const compensated = await apply(inverse);
+  assert.equal(compensated.release.releaseSeq, 3);
+  assert.equal(compensated.release.restoresReleaseSeq, 1);
+  assert.equal(compensated.artifacts.contentVersion, 'e9858340c894952a65af6fc21d8ac0af4e37becb4c7e9017898eaf6d005776a9');
+  const restored = await readPublisherSnapshot(db, fixtureSha);
+  assert.equal(restored.baseline.controls['contentManifest/days'].data.version, 3);
+  assert.deepEqual(restored.baseline.documents[dayPath].data, begin.baseline.documents[dayPath].data);
+  assert.deepEqual(await apply(sealed), receipt);
+  assert.equal((await readPublisherSnapshot(db, fixtureSha)).baselineSha, restored.baselineSha);
+  const { inspectEmulatorRetention } = await import('../scripts/content/publisher/emulator-retention.mjs');
+  const retention = await inspectEmulatorRetention(store, new URL('hosting-retention.mjs', root), { pins: [1] });
+  assert.deepEqual(retention.retained, [1, 2, 3]);
+  assert.deepEqual(retention.gcDryRun, []);
+});
+
+test('a direct change between plan and freeze blocks the first Firestore edit', async (t) => {
+  const db = await seed(t);
+  const store = openLocalStore(':memory:', 'emu-stale', { create: true, profile: emulatorProfile(fixture) });
+  t.after(() => store.close());
+  const implementation = 'b'.repeat(64);
+  const task = { schemaVersion: 1, edits: [{ path: dayPath, kind: 'set', field: 'laudesAnt1', value: '<p>Fixture antiphon.</p>' }] };
+  const sealed = await planEmulatorRelease(db, store, fixture, implementation, { task });
+  const before = await readPublisherSnapshot(db, fixtureSha);
+  await db.doc('days/emulator-stale').set({ _date: '09.12' });
+  await assert.rejects(applyEmulatorRelease(db, store, fixture, sealed.plan, sealed.approvedSha, { apply: true, implementation }),
+    failure('reconciliation-required'));
+  const after = await readPublisherSnapshot(db, fixtureSha);
+  assert.deepEqual(after.baseline.documents[dayPath], before.baseline.documents[dayPath]);
+  assert.equal(after.barrier.revision, before.barrier.revision);
+  assert.equal(after.barrier.directWritesFrozen, true);
+});
+
+test('CLI validates independent approval, applies the one-shard edit, and rejects production target IDs', async (t) => {
+  const db = await seed(t);
+  const id = 'emu-cli-' + randomBytes(5).toString('hex');
+  const dir = fileURLToPath(new URL('../outputs/content-publisher/' + C12B_PROFILE + '/' + id, import.meta.url));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const cli = fileURLToPath(new URL('../scripts/content/publisher/cli.mjs', import.meta.url));
+  const command = (mode, project, ...args) => spawnSync(process.execPath, [
+    cli, mode, '--profile', C12B_PROFILE, '--state', id, '--project', project, ...args,
+  ], { encoding: 'utf8', timeout: 60000 });
+  const ok = (result) => {
+    assert.equal(result.status, 0, result.stderr || String(result.error ?? ''));
+    return JSON.parse(result.stdout);
+  };
+  assert.equal(command('plan', 'ibreviaryby', '--task', 'emulator-antiphon', '--plan', 'forward').status, 1);
+  const plan = ok(command('plan', db.projectId, '--task', 'emulator-antiphon', '--plan', 'forward'));
+  assert.equal(existsSync(join(dir, 'state.sqlite')), false);
+  assert.equal(plan.diff.newObjects.length, 1);
+  assert.equal(command('apply', db.projectId, '--plan', 'forward', '--approved-sha', 'f'.repeat(64), '--apply').status, 1);
+  assert.equal(existsSync(join(dir, 'state.sqlite')), false);
+  const result = command('apply', db.projectId, '--plan', 'forward', '--approved-sha', plan.planSha256, '--apply');
+  assert.equal(ok(result).release.releaseSeq, 2);
+  const replayed = command('apply', db.projectId, '--plan', 'forward', '--approved-sha', plan.planSha256, '--apply');
+  assert.equal(replayed.status, 0, replayed.stderr);
+  assert.equal(sha256(replayed.stdout), sha256(result.stdout));
 });

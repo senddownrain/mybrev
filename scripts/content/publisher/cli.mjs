@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { canonical, digest, isSha, parseCanonical, PublisherError, requireCondition } from './canonical.mjs';
 import { v1Implementation } from './identity.mjs';
-import { openLocalStore, readSnapshot, withLocalWriter } from './local-store.mjs';
+import { openLocalStore, readSnapshot, withLocalWriter, withLocalWriterAsync } from './local-store.mjs';
 import { buildPlan, validateApproval } from './plan.mjs';
 import { FIXTURE } from './profile.mjs';
 import { buildRollback, publish, publisherStatus, verifyAgainstSnapshot } from './publisher.mjs';
@@ -21,6 +21,7 @@ const COMMANDS = {
   status: ['state', 'approved-sha'],
   resume: ['state', 'plan', 'approved-sha', 'apply'],
   'rollback-plan': ['state', 'receipt-sha', 'plan'],
+  retention: ['state'],
 };
 
 function implementationIdentity() {
@@ -30,13 +31,16 @@ function implementationIdentity() {
 
 function options(args) {
   const [command, ...argv] = args;
-  requireCondition(Object.hasOwn(COMMANDS, command), 'Expected plan, apply, status, resume or rollback-plan');
-  const definitions = Object.fromEntries([...COMMANDS[command], 'profile'].map((name) =>
+  requireCondition(Object.hasOwn(COMMANDS, command), 'Expected plan, apply, status, resume, rollback-plan or retention');
+  const definitions = Object.fromEntries([...COMMANDS[command], 'profile', 'project', ...(command === 'retention' ? ['pins'] : [])].map((name) =>
     [name, { type: name === 'apply' ? 'boolean' : 'string', multiple: true }]));
   const { values } = parseArgs({ args: argv, options: definitions });
   requireCondition(COMMANDS[command].every((name) => values[name]?.length === 1), 'Missing or repeated CLI option');
   const input = Object.fromEntries(Object.entries(values).map(([name, [value]]) => [name, value]));
   requireCondition(!values.profile || values.profile.length === 1, 'Repeated profile option');
+  requireCondition(!values.project || values.project.length === 1, 'Repeated project option');
+  requireCondition(!values.pins || (values.pins.length === 1 && /^(?:[1-9]\d?)(?:,[1-9]\d?){0,31}$/u.test(input.pins)),
+    'Invalid retention pins');
   for (const field of ['task', 'plan']) {
     const name = input[field];
     requireCondition(name === undefined || (/^[a-z][a-z0-9-]{0,40}$/u.test(name)
@@ -119,6 +123,9 @@ async function run(args) {
   const stateId = input.state;
   const approvedSha = input['approved-sha'];
   const name = input.profile ?? FIXTURE.name;
+  if (name === 'v1-isolated-firestore-emulator') return runEmulator(command, input);
+  requireCondition(command !== 'retention', 'Retention requires the isolated Emulator profile');
+  requireCondition(input.project === undefined, 'Local SQLite profiles do not accept project IDs');
   requireCondition([FIXTURE.name, 'v1-local-synthetic'].includes(name), 'Unknown local publisher profile');
   const profile = name === FIXTURE.name ? FIXTURE : (await import('./v1-profile.mjs')).V1;
   requireCondition(profile.isStateId(stateId), 'State identifier does not match the selected profile');
@@ -153,6 +160,63 @@ async function run(args) {
     return withStore(files.db, stateId, profile, true, (store) =>
       publish(store, plan, approvedSha, { apply: input.apply, resume, implementation }));
   });
+}
+
+async function runEmulator(command, input) {
+  const { emulatorProfile, readEmulatorFixture } = await import('./emulator-profile.mjs');
+  const { openPublisherEmulator } = await import('./emulator-snapshot.mjs');
+  const { applyEmulatorRelease, planEmulatorRelease } = await import('./emulator-publication.mjs');
+  const fixture = readEmulatorFixture(readFileSync(join(ROOT, 'outputs', 'c12b', 'source-synthetic-input-1.json')));
+  const profile = emulatorProfile(fixture);
+  const stateId = input.state;
+  requireCondition(profile.isStateId(stateId), 'An emu-* state identifier is required');
+  const files = fixturePaths(profile, stateId);
+  const sha = input['approved-sha'];
+  if (command === 'status') {
+    return files.openable ? withStore(files.db, stateId, profile, false, (store) =>
+      publisherStatus(store, sha)) : { phase: 'planned' };
+  }
+  if (command === 'retention') {
+    requireCondition(files.openable, 'No isolated release archive exists');
+    const { inspectEmulatorRetention } = await import('./emulator-retention.mjs');
+    const store = openLocalStore(files.db, stateId, { profile });
+    try {
+      return await inspectEmulatorRetention(store, join(ROOT, 'outputs', 'c12b', 'hosting-retention.mjs'),
+        { pins: input.pins?.split(',').map(Number) ?? [] });
+    } finally {
+      store.close();
+    }
+  }
+  const implementation = v1Implementation(ROOT, { emulator: true });
+  const db = openPublisherEmulator(input.project);
+  try {
+    if (command === 'plan' || command === 'rollback-plan') {
+      requireCondition(command !== 'rollback-plan' || files.openable, 'No isolated release receipt exists');
+      const store = openLocalStore(files.openable ? files.db : ':memory:', stateId, { profile, create: !files.openable });
+      try {
+        const request = command === 'plan' ? { task: loadTask(files.stateDir, input.task, profile) }
+          : { receiptSha: input['receipt-sha'] };
+        return savePlan(profile, stateId, input.plan, await planEmulatorRelease(db, store, fixture, implementation, request));
+      } finally {
+        store.close();
+      }
+    }
+    const plan = readInput(join(files.stateDir, input.plan + '.plan.json'), profile);
+    validateApproval(plan, sha, stateId, implementation, profile);
+    const resume = command === 'resume';
+    return await withLocalWriterAsync(files.lock, async () => {
+      const current = fixturePaths(profile, stateId);
+      requireCondition(current.openable || !resume, 'No isolated release journal exists');
+      const store = openLocalStore(files.db, stateId, { create: true, profile });
+      try {
+        return await applyEmulatorRelease(db, store, fixture, plan, sha, { implementation, apply: input.apply, resume });
+      } finally {
+        store.close();
+      }
+    });
+  } finally {
+    await db.terminate();
+  }
 }
 
 try {
