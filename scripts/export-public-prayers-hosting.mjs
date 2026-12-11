@@ -2,7 +2,7 @@
 /**
  * One bounded release-time Firestore read, NEVER on a visitor's first load.
  * Usage (CI): node scripts/export-public-prayers-hosting.mjs --live --project ibreviaryby --out dist/public-prayers-v1.json
- * Offline tests: --snapshot <private-local-snapshot> --out <ignored-working-path>
+ * Strict local candidate: --candidate --snapshot <private-local-snapshot> --out <new-local-path>
  * No protected prayers, drafts, grant records, user records or arbitrary Firestore fields are published.
  */
 import fs from 'node:fs/promises';
@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { buildPublicPrayerCatalog, validatePublicPrayerCatalog } from '../src/utils/publicPrayerCatalog.mjs';
 import { PUBLIC_PRAYER_TAG_REVISION } from '../src/utils/prayerTags.mjs';
 import { CONTENT_CONTROL } from '../src/utils/prayerStoragePlan.mjs';
+import { assertPublicPrayerCandidate } from './content/lib/public-prayer-candidate.mjs';
 
 const catalogPaths = ['prayers', 'prayerCategories', 'priestProtectedCategories',
   'protectedCategories', 'protectedPrayers', 'priestProtectedPrayers'];
@@ -21,9 +22,10 @@ function inputCollections([prayers, categories, legacyCategories, canonicalCateg
 }
 
 export function parseArgs(argv) {
-  const opts = { live: false, snapshot: null, project: '', out: '' };
+  const opts = { live: false, candidate: false, snapshot: null, project: '', out: '' };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--live') opts.live = true;
+    else if (argv[i] === '--candidate') opts.candidate = true;
     else if (['--snapshot', '--project', '--out'].includes(argv[i])) {
       const value = argv[++i];
       if (!value) throw new Error('Missing value for ' + argv[i - 1]);
@@ -34,10 +36,11 @@ export function parseArgs(argv) {
     throw new Error('Specify exactly one of --live or --snapshot and --out');
   }
   if (opts.live && opts.project !== 'ibreviaryby') throw new Error('Production export requires explicit ibreviaryby project');
+  if (opts.candidate && !opts.snapshot) throw new Error('Strict candidate requires a local snapshot');
   return opts;
 }
 
-export async function readLocalCatalog(snapshotDir) {
+export async function readLocalCatalog(snapshotDir, { candidate = false } = {}) {
   const { openFirestoreSnapshot } = await import('./lib/firestore-snapshot.mjs');
   const snapshot = await openFirestoreSnapshot(snapshotDir);
   const rows = await Promise.all(catalogPaths.map(async (name) => {
@@ -48,7 +51,7 @@ export async function readLocalCatalog(snapshotDir) {
     throw new Error('Local snapshot must include prayers, prayerCategories and priestProtectedCategories');
   }
   const rollout = await snapshot.document('priestContentControl', 'accessSetsV2');
-  if (['canonical', 'suspended'].includes(rollout?.mode) && rows.slice(3).some((row) => !row)) {
+  if ((candidate || ['canonical', 'suspended'].includes(rollout?.mode)) && rows.slice(3).some((row) => !row)) {
     throw new Error('Canonical snapshot must include both protected paths and the legacy mirror');
   }
   const [markerCollection, markerId] = PUBLIC_PRAYER_TAG_REVISION.split('/');
@@ -85,20 +88,33 @@ export async function readLiveCatalog(project) {
   }
 }
 
-export async function exportCatalog({ collections, out }) {
-  const catalog = buildPublicPrayerCatalog(collections);
+async function writeCatalog(catalog, out, flag) {
   validatePublicPrayerCatalog(catalog);
   const payload = JSON.stringify(catalog) + '\n';
   if (Buffer.byteLength(payload) > 12 * 1024 * 1024) throw new Error('Public catalog is unexpectedly large');
   await fs.mkdir(path.dirname(out), { recursive: true });
-  await fs.writeFile(out, payload, { flag: 'w', mode: 0o644 });
+  await fs.writeFile(out, payload, { flag, mode: 0o644 });
   return { prayers: catalog.prayers.length, categories: catalog.categories.length, bytes: Buffer.byteLength(payload) };
+}
+
+export async function exportCatalog({ collections, out }) {
+  return writeCatalog(buildPublicPrayerCatalog(collections), out, 'w');
+}
+
+export async function exportCandidate({ collections, out }) {
+  if (!['prayers', 'categories', 'protectedPrayers', 'protectedCategories'].every(name => Array.isArray(collections?.[name]))) {
+    throw new Error('Strict candidate requires complete public input and exclusion inventories');
+  }
+  const catalog = buildPublicPrayerCatalog(collections);
+  const validation = assertPublicPrayerCandidate(catalog);
+  return { ...await writeCatalog(catalog, out, 'wx'), ...validation };
 }
 
 async function main() {
   const options = parseArgs(process.argv.slice(2));
-  const collections = options.live ? await readLiveCatalog(options.project) : await readLocalCatalog(options.snapshot);
-  const result = await exportCatalog({ collections, out: options.out });
+  const collections = options.live ? await readLiveCatalog(options.project) : await readLocalCatalog(options.snapshot, options);
+  const exporter = options.candidate ? exportCandidate : exportCatalog;
+  const result = await exporter({ collections, out: options.out });
   console.log('PUBLIC Hosting catalog:', JSON.stringify({ ...result, destination: options.out, firestoreWrites: 0 }));
 }
 
