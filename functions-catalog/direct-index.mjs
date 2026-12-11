@@ -6,6 +6,7 @@ import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { CatalogError } from '../src/utils/accessSetsV2Policy.mjs';
 import { createCatalogAuthorization } from './authorization.mjs';
 import { bindCanonicalCatalogCallable } from './bind.mjs';
+import { createNovenaDraftSave, createNovenaUnpublish } from './novena-draft.mjs';
 import { createNovenaPublication } from './novena-publication.mjs';
 import { createOfficeTextPatch } from './office-text-patch.mjs';
 import { createReadingSetTextPatch } from './reading-set-text-patch.mjs';
@@ -42,6 +43,8 @@ function bindCandidate(createHandler) {
 }
 
 export const publishNovena = bindCandidate(createNovenaPublication);
+export const saveNovenaDraft = bindCandidate(createNovenaDraftSave);
+export const unpublishNovena = bindCandidate(createNovenaUnpublish);
 export const patchOfficeText = bindCandidate(createOfficeTextPatch);
 export const patchReadingSetText = bindCandidate(createReadingSetTextPatch);
 export const writeYearOverride = bindCandidate(createYearOverrideWrite);

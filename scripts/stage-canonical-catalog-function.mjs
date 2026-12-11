@@ -44,6 +44,7 @@ const inputs = [
 ];
 if (directWriter) inputs.push(
   'functions-catalog/direct-index.mjs',
+  'functions-catalog/novena-draft.mjs',
   'functions-catalog/novena-publication.mjs',
   'functions-catalog/office-text-patch.mjs',
   'functions-catalog/reading-set-text-patch.mjs',
