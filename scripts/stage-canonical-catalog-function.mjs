@@ -50,6 +50,7 @@ if (directWriter) inputs.push(
   'functions-catalog/office-text-patch.mjs',
   'functions-catalog/parsed-reading-save.mjs',
   'functions-catalog/reading-set-text-patch.mjs',
+  'functions-catalog/reading-sets-save.mjs',
   'functions-catalog/year-override-write.mjs',
   'src/constants/officeFields.js',
   'src/constants/liturgicalEditor.js',

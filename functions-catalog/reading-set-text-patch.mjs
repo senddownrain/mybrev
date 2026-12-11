@@ -24,7 +24,7 @@ function flatPolicySection(section) {
   return result;
 }
 
-function assertReadingPolicy(record, policyVersion) {
+export function assertReadingPolicy(record, policyVersion) {
   const policyView = { ...record };
   const options = { stage: 'write', policyVersion };
   for (const [field, section] of Object.entries(record)) {
