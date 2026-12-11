@@ -64,6 +64,11 @@ test('an atomic writer bumps once, and reserve fences both concurrent editors an
   }), /ticket/u);
   const afterAbort = await readPublisherSnapshot(db, fixtureSha);
   assert.equal(before.baselineSha, afterAbort.baselineSha);
+  await assert.rejects(db.runTransaction(async (tx) => {
+    const obsolete = await checkReleaseBarrier(tx, db);
+    await checkReleaseBarrier(tx, db);
+    advanceReleaseBarrier(tx, obsolete);
+  }), /ticket/u);
   await change();
   await assert.rejects(db.runTransaction(async (tx) => {
     const { barrier } = await readReleaseBarrier(tx, db);

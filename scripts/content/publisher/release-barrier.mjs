@@ -2,8 +2,7 @@ import { exactKeys, isSha, requireCondition, same } from './canonical.mjs';
 
 export const BARRIER_PATH = 'contentReleaseControl/writers';
 const counter = (value) => Number.isSafeInteger(value) && value >= 0;
-const tickets = new WeakMap();
-const checkedTransactions = new WeakSet();
+const currentTickets = new WeakMap();
 const conflict = (ok, message) => requireCondition(ok, message, 'conflict');
 
 export function barrierOf(value) {
@@ -33,19 +32,20 @@ export async function readReleaseBarrier(tx, db) {
 }
 
 export async function checkReleaseBarrier(tx, db) {
-  requireCondition(!checkedTransactions.has(tx), 'Release barrier was already checked in this transaction');
-  checkedTransactions.add(tx);
+  // The SDK may reuse the transaction object for a new attempt. The ticket
+  // from that attempt supersedes any unread ticket from an aborted callback.
+  currentTickets.delete(tx);
   const { ref, barrier } = await readReleaseBarrier(tx, db);
   conflict(barrier.owner === null, 'Editorial writes are frozen');
   const ticket = {};
-  tickets.set(ticket, { tx, ref, revision: barrier.revision });
+  currentTickets.set(tx, { ticket, ref, revision: barrier.revision });
   return Object.freeze(ticket);
 }
 
 export function advanceReleaseBarrier(tx, ticket) {
-  const granted = tickets.get(ticket);
-  requireCondition(granted?.tx === tx, 'Release barrier ticket is invalid or already used');
-  tickets.delete(ticket);
+  const granted = currentTickets.get(tx);
+  requireCondition(granted && granted.ticket === ticket, 'Release barrier ticket is invalid or already used');
+  currentTickets.delete(tx);
   tx.update(granted.ref, { revision: increment(granted.revision) });
 }
 
