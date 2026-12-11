@@ -57,7 +57,7 @@
           <article v-for="(block, index) in preview.blocks" :key="index" class="preview__block" :class="`preview__block--${block.kind}`">
             <p class="preview__meta">{{ index + 1 }} · {{ kindLabels[block.kind] }}</p>
             <h4 v-if="block.title">{{ block.title }}</h4>
-            <div class="preview__text prayer-document" v-html="renderPrayerMarkdown(block.markdown, 'mybrev-markdown')" />
+            <div class="preview__text prayer-document" v-html="prayerHtml(block.markdown, 'prayer', 'mybrev-markdown')" />
           </article>
         </div>
       </section>
@@ -129,7 +129,7 @@ import { generatedDraft, stableJson } from '@/utils/novena/drafts.mjs';
 import { ORDO_DIOCESES, ordoDiocese } from '@/utils/ordoDiocese';
 import { ordoCalendarEpoch } from '@/utils/ordoCalendarState';
 import { ORDO_MAX_YEAR, ORDO_MIN_YEAR, isSupportedOrdoYear } from '@/utils/liturgicalMovableDates';
-import { renderPrayerMarkdown } from '@/utils/prayerMarkdown';
+import { prayerHtml } from '@/utils/contentPolicy/web.mjs';
 
 const route = useRoute();
 const id = String(route.params.id);

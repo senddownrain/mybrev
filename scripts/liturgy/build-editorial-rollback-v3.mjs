@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { editorialHash } from './lib/editorial-responsories.mjs';
-import { validatePublicationPlan } from './lib/editorial-publication.mjs';
+import { assertEditorialContent } from './lib/editorial-publication.mjs';
 const a=process.argv.slice(2);if(![4,6].includes(a.length)||a[0]!=='--receipt'||a[2]!=='--out'||(a.length===6&&a[4]!=='--source-plan'))throw Error('Usage: --receipt <private-json> --out <new-private-plan.gz> [--source-plan <pinned-plan.gz>]');
 const receipt=JSON.parse(fs.readFileSync(a[1]));if(receipt.schema!==3||receipt.project!=='ibreviaryby'||receipt.mode!=='execute'||!Array.isArray(receipt.receipts))throw Error('Not a write receipt');
 let source;
@@ -20,5 +20,6 @@ const documents=receipt.receipts.flatMap(batch=>batch.documents.filter(d=>!Array
   return {...f,status:'ready',updateMask:f.field,before:f.after,after:f.before,beforeSha256:f.afterSha256,afterSha256:f.beforeSha256,edits:[{start:0,end:f.after.length,value:f.before}],operationClass:'owner-authorized-rollback',provenance:['Private write receipt '+receipt.planSha256]};
  })};
 }));
-const plan={schema:3,network:false,summary:{state:'rollback-content-ready, awaiting-live-preflight-and-separate-authorization',readyDocuments:documents.length,readyFields:documents.reduce((n,d)=>n+d.fields.length,0),heldFields:0},documents};validatePublicationPlan(plan);
+const plan={schema:3,network:false,summary:{state:'rollback-content-ready, awaiting-live-preflight-and-separate-authorization',readyDocuments:documents.length,readyFields:documents.reduce((n,d)=>n+d.fields.length,0),heldFields:0},documents};
+plan.policyVersion=assertEditorialContent(plan);
 fs.writeFileSync(a[3],zlib.gzipSync(JSON.stringify(plan)+'\n',{level:9}),{mode:0o600});console.log('Offline rollback plan saved; no writes.');

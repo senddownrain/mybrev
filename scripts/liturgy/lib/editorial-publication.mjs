@@ -1,6 +1,7 @@
 /** Pure plan verification and bounded future execution, independently testable. */
 import { editorialHash } from './editorial-responsories.mjs';
 import { buildFirestoreWrite } from '../audit-doxologies.mjs';
+import { assertDocumentContent, POLICY_VERSION } from '../../../src/utils/contentPolicy/documents.mjs';
 const at=(d,p)=>p.reduce((v,k)=>v?.[k],d);
 const sameTime=(a,b)=>a?.seconds===b?.seconds&&a?.nanoseconds===b?.nanoseconds;
 export const serverTime=value=>{const m=/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?Z$/u.exec(value||'');if(!m)throw Error('Invalid server updateTime');return {seconds:Date.parse(m[1]+'Z')/1000,nanoseconds:Number((m[2]||'').padEnd(9,'0'))};};
@@ -27,6 +28,19 @@ export function prepareFreshPublication(plan,records){
  }
  if(conflicts.length){const error=Error('Fresh preflight conflicts; no writes authorized');error.conflicts=conflicts;throw error;}
  return prepared;
+}
+
+export function assertEditorialContent(plan) {
+  validatePublicationPlan(plan);
+  if (!plan.summary.readyFields) throw Error('Editorial content plan is empty');
+  for (const { document, fields } of plan.documents) {
+    const kind = document.split('/')[0];
+    for (const field of fields) {
+      const after = field.path.reduceRight((value, part) => ({ [part]: value }), field.after);
+      assertDocumentContent(kind, after, { fields: [field.field], stage: 'publish', policyVersion: plan.policyVersion });
+    }
+  }
+  return POLICY_VERSION;
 }
 export function boundPublicationWrites(prepared,{maxWrites=400,maxBytes=8*1024*1024}={}){
  if(!Number.isInteger(maxWrites)||maxWrites<1||maxWrites>400||maxBytes>8*1024*1024||maxBytes<1)throw Error('Invalid batch bound');
