@@ -126,6 +126,9 @@ jobs:
       - name: Public content cache, staged warmup and quota regressions (offline)
         run: node --test tests/content-cache.test.mjs tests/firestore-warmup.test.mjs tests/extended-cache-warmup.test.mjs
 
+      - name: Web Firestore read limits and offline compatibility
+        run: node --test tests/firestore-client-read-guard.test.mjs tests/completorium-firestore-reads.test.mjs tests/access-sets-v2-catalog.test.mjs
+
       - name: Ordinary Friday Vespers repair regressions (offline)
         run: node --test tests/ordinary-friday-vespers.test.mjs
 
