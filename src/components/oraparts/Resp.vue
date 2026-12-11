@@ -1,5 +1,5 @@
 <template>
-    <div>
+    <div v-if="text" class="office-versicle">
         <v-card class="ora" flat>
             <v-card-text class="ora-text">
                 <alternative-text :text="formattedText" aria-label="Выбар верша" />

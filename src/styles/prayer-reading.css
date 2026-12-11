@@ -48,7 +48,7 @@
 .prayer-reading-eyebrow {
   margin-bottom: 8px;
   color: var(--devotional-accent);
-  font-size: 0.68rem;
+  font-size: var(--ui-caption-size);
   font-weight: 800;
   letter-spacing: 0.11em;
   text-transform: uppercase;
@@ -73,7 +73,7 @@
   font-family: var(--reader-font-family);
   font-optical-sizing: auto;
   font-size: calc(1.04rem * var(--font-size-multiplier, 1));
-  line-height: 1.78;
+  line-height: var(--reader-body-line);
   word-wrap: break-word;
   overflow-wrap: break-word;
   width: 100%;
@@ -86,12 +86,20 @@
 }
 
 .prayer-text :deep(p) {
-  margin-bottom: 1em;
+  margin-bottom: var(--reader-paragraph-gap);
   font-size: inherit;
   line-height: inherit;
   word-wrap: break-word;
   overflow-wrap: break-word;
   max-width: 100%;
+}
+
+/* Keep the reader header and footer on the full surface. */
+@media (min-width: 601px) {
+  .prayer-reading-surface:not(.prayer-reading-surface--mass) > .prayer-text {
+    max-inline-size: calc(var(--reader-prose-measure) + 40px);
+    margin-inline: auto;
+  }
 }
 
 .prayer-text :deep(*:not([data-reader-prose])) {
@@ -106,24 +114,6 @@
 .prayer-text :deep(p:last-child) {
   margin-bottom: 0;
 }
-
-/* The document title lives in the header. Markdown headings are subordinate,
-   scale once with the reader text, and retain six distinct levels. These
-   selectors beat the legacy blanket h1-h6 rule in main.scss (including mobile). */
-.prayer-content-area .prayer-text :is(h1, h2, h3, h4, h5, h6) {
-  margin: 1.35em 0 0.5em;
-  color: var(--reader-ink);
-  font-family: var(--reader-display-font-family);
-  line-height: 1.32;
-  letter-spacing: -0.01em;
-  overflow-wrap: break-word;
-}
-.prayer-content-area .prayer-text h1 { font-size: 1.34em !important; font-weight: 650; }
-.prayer-content-area .prayer-text h2 { font-size: 1.24em !important; font-weight: 650; }
-.prayer-content-area .prayer-text h3 { font-size: 1.15em !important; font-weight: 630; }
-.prayer-content-area .prayer-text h4 { font-size: 1.09em !important; font-weight: 620; }
-.prayer-content-area .prayer-text h5 { font-size: 1.03em !important; font-weight: 600; }
-.prayer-content-area .prayer-text h6 { font-size: 0.98em !important; font-weight: 600; }
 
 /* Keep list markers inside the reading column: the default browser indentation
    places them outside and they get clipped on narrow screens. */
@@ -189,9 +179,9 @@
 .prayer-source {
   margin: 0 20px;
   padding: 0 0 18px;
-  color: color-mix(in srgb, var(--reader-ink) 52%, transparent);
+  color: var(--reader-muted);
   font-family: var(--reader-font-family);
-  font-size: calc(0.7rem * var(--font-size-multiplier, 1));
+  font-size: calc(var(--ui-metadata-size) * var(--font-size-multiplier, 1));
   font-weight: 400;
   line-height: 1.4;
   overflow-wrap: anywhere;

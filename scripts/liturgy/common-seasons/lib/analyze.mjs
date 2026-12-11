@@ -1,4 +1,5 @@
 import { preEditorialComparison, expandApprovedEditorial } from '../../lib/editorial-policy.mjs';
+import { hasApprovedClosingAntiphon, printedOpeningForComparison } from './approved-antiphons.mjs';
 /**
  * Seasonal analysis of the Commons: three volumes × stored `common-texts`.
  * Produces the Common × Hour × Field × Season matrix and the PROPOSED sparse
@@ -63,6 +64,9 @@ export function fixSourceTypos(text, onFix) {
   return out;
 }
 
+export const antiphonWords = (text) => text.normalize('NFC').toLocaleLowerCase('be')
+  .match(/[\p{L}\p{M}\p{N}]+/gu)?.join(' ') ?? '';
+
 export function loadCorpus({ sourcesDir, commonDir }) {
   const volumes = {};
   Object.values(VOLUMES).forEach((meta) => {
@@ -78,16 +82,25 @@ export function loadCorpus({ sourcesDir, commonDir }) {
     const id = section.file.replace(/\.json$/, '');
     const doc = JSON.parse(fs.readFileSync(path.join(commonDir, section.file), 'utf8'));
     for (const field of OFFICE_CONTENT_FIELDS) {
-      let baseValue = preEditorialComparison(doc[field], 'patchs/feasts/common-texts/'+section.file, field);
+      let baseValue = printedOpeningForComparison(
+        id, field, preEditorialComparison(doc[field], 'patchs/feasts/common-texts/'+section.file, field),
+      );
     // The book prints a repeated antiphon inside each psalm unit. Canonical
-    // storage keeps it in AntN. Supply that comparison context in memory;
-    // final generation removes an exact duplicate against effective AntN.
+    // storage keeps it in AntN. Supply the printed repeat for comparison
+    // for the approved editorial changes and for typographic differences.
     if (/Ps[123]$/u.test(field) && typeof baseValue === 'string'
       && !/<hr|data-alternative/iu.test(baseValue)
       && !splitBlocks(baseValue).some(block => /^(?:[123]\s*)?Ант\./iu.test(htmlToPlain(block).trim()))) {
       const ant = doc[field.replace(/Ps([123])$/u, 'Ant$1')];
       if (typeof ant === 'string' && splitBlocks(ant).length === 1) {
-        baseValue += '\n' + paragraph(escapeHtml(htmlToPlain(ant).trim().replace(/^[123]\s+ант\./iu, 'Ант.')));
+        const opening = htmlToPlain(ant).trim().replace(/^[123]\s+ант\./iu, 'Ант.');
+        const sourceId = id === 'doctors-of-church' && hasApprovedClosingAntiphon(id, field) ? 'pastors' : id;
+        const ordinary = volumes.III.commons.get(sourceId)?.fields.get(field) ?? [];
+        const repeats = ordinary.flatMap((unit) => unit.repeats.filter((repeat) => repeat.season === null));
+        const repeat = repeats.length === 1 && (hasApprovedClosingAntiphon(id, field)
+          || antiphonWords(repeats[0].text) === antiphonWords(opening))
+          ? repeats[0].text : opening;
+        baseValue += '\n' + paragraph(escapeHtml(repeat));
       }
     }
       if (baseValue !== undefined) doc[field] = baseValue;

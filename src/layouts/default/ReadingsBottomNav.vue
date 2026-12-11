@@ -1,6 +1,6 @@
 <template>
   <div class="pill-nav-outer">
-    <div class="pill-nav-row">
+    <nav class="pill-nav-row" aria-label="Навігацыя па чытаннях">
 
       <!-- Prev-day arrow (readings date routes only) -->
       <button
@@ -17,7 +17,7 @@
         <button
           class="pill-item"
           :class="{ 'pill-item--active': activeIndex === 0 }"
-          aria-label="Выбраць"
+          aria-label="Знайсці літургічны дзень"
           @click="openLiturgicalPicker"
         >
           <PhListBullets :size="23" />
@@ -35,7 +35,8 @@
         <button
           class="pill-item"
           :class="{ 'pill-item--active': activeIndex === 2 }"
-          aria-label="Каляндар"
+          aria-label="Выбраць дату"
+          aria-haspopup="dialog"
           @click="toggleCalendarDialog"
         >
           <PhCalendarBlank :size="23" />
@@ -52,7 +53,7 @@
         <PhCaretRight :size="20" />
       </button>
 
-    </div>
+    </nav>
 
     <!-- Calendar dialog -->
     <v-dialog

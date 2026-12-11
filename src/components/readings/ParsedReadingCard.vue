@@ -150,8 +150,8 @@
     <div v-if="!hasSections && !reading._referenceOnly" class="no-content text-grey">
       Тэкст чытання недаступны
     </div>
-    <Teleport to=".v-application">
-      <aside v-if="settings.readingHighlightsEnabled && selected.size" class="reading-highlight-bar" aria-label="Колер вылучэння">
+    <Teleport v-if="settings.readingHighlightsEnabled && selected.size" to=".v-application">
+      <aside class="reading-highlight-bar" aria-label="Колер вылучэння">
         <button v-for="color in BIBLE_HIGHLIGHT_COLORS" :key="color.id" type="button"
           class="reading-color-button" :data-color="color.id" :aria-label="color.label" @click="applyHighlight(color.id)"></button>
         <button type="button" aria-label="Прыбраць вылучэнне" @click="applyHighlight(null)">Сцерці</button>
@@ -362,7 +362,7 @@ function cycleLabel(value) {
 .reading-header__eyebrow {
   margin-bottom: 8px;
   color: var(--reading-visible-color);
-  font-size: 0.68rem;
+  font-size: var(--ui-caption-size);
   font-weight: 800;
   letter-spacing: 0.11em;
   text-transform: uppercase;
@@ -387,7 +387,7 @@ function cycleLabel(value) {
   border-radius: 999px;
   background: rgba(var(--reading-period-rgb), 0.075);
   color: var(--reading-visible-color);
-  font-size: 0.7rem;
+  font-size: var(--ui-caption-size);
   font-weight: 750;
 }
 
@@ -433,7 +433,7 @@ function cycleLabel(value) {
   min-width: 0;
   overflow-wrap: anywhere;
   color: var(--nav-muted);
-  font-size: calc(0.78rem * var(--font-size-multiplier, 1));
+  font-size: calc(var(--ui-metadata-size) * var(--font-size-multiplier, 1));
   font-weight: 700;
   line-height: 1.35;
   text-align: right !important;
@@ -441,7 +441,7 @@ function cycleLabel(value) {
 
 .section-comment {
   margin: -2px 0 14px;
-  color: rgba(var(--v-theme-on-surface), 0.6);
+  color: var(--reader-muted);
   font-size: calc(0.82rem * var(--font-size-multiplier, 1));
   font-style: italic;
   line-height: 1.58;
@@ -465,7 +465,7 @@ function cycleLabel(value) {
   font-size: calc(1.04rem * var(--font-size-multiplier, 1));
   font-weight: 400;
   font-optical-sizing: auto;
-  line-height: 1.78;
+  line-height: var(--reader-body-line);
   hanging-punctuation: first last;
   hyphens: auto;
   text-wrap: pretty;
@@ -473,7 +473,12 @@ function cycleLabel(value) {
 
 .section-text :deep(p),
 .alleluia-verse :deep(p) {
-  margin: 0 0 1.05em;
+  margin: 0 0 var(--reader-paragraph-gap);
+}
+
+.section-text:not(.psalm-verse-text, .passion__paragraph) {
+  max-inline-size: var(--reader-prose-measure);
+  margin-inline: auto;
 }
 
 .section-text :deep(p:last-child),
@@ -487,7 +492,7 @@ function cycleLabel(value) {
   /* A sibling of .section-text, so it needs the same scaled size itself. */
   font-size: calc(1.04rem * var(--font-size-multiplier, 1));
   font-weight: 700;
-  line-height: 1.78;
+  line-height: var(--reader-body-line);
 }
 
 /* Inside the formatted HTML the parent is already scaled: do not scale twice. */
@@ -554,11 +559,11 @@ function cycleLabel(value) {
 }
 
 .psalm-strophe + .psalm-strophe {
-  margin-top: 20px;
+  margin-top: var(--reader-strophe-gap);
 }
 
 .psalm-refrain--repeat {
-  margin: 15px 0 0;
+  margin: var(--reader-strophe-gap) 0 0;
   padding-block: 7px;
   background: transparent;
 }
@@ -603,7 +608,7 @@ function cycleLabel(value) {
 
 .reading-set-meta__label {
   color: var(--reading-visible-color);
-  font-size: 0.78rem;
+  font-size: var(--ui-caption-size);
   font-weight: 800;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -711,10 +716,6 @@ function cycleLabel(value) {
     padding-inline: 12px;
   }
 
-  .section-text,
-  .alleluia-verse {
-    line-height: 1.7;
-  }
 }
 </style>
 
@@ -729,9 +730,9 @@ function cycleLabel(value) {
 .reading-sentence--selected { outline: 1px solid var(--chrome-accent); background: rgba(var(--chrome-accent-rgb), 0.15); }
 .reading-sentence:focus-visible { outline: 2px solid var(--chrome-accent); }
 .reading-highlight-bar {
-  position: fixed; z-index: 100; bottom: calc(84px + env(safe-area-inset-bottom));
+  position: fixed; z-index: 100; bottom: var(--bottom-nav-clearance);
   left: 12px; right: 12px; width: max-content; max-width: calc(100% - 24px);
-  margin-inline: auto; padding: 8px; display: flex; gap: 3px;
+  margin-inline: auto; padding: 8px; display: flex; flex-wrap: wrap; gap: 3px;
   border: 1px solid var(--nav-border); border-radius: 18px;
   background: var(--overlay-surface); box-shadow: 0 10px 32px var(--nav-shadow);
 }

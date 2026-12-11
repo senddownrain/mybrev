@@ -58,6 +58,13 @@ function onKeydown(event) {
   opacity: .68;
 }
 .psalmody-text :deep(p[data-psalm-side]) {
+  line-height: var(--reader-body-line) !important;
+  margin-bottom: var(--reader-strophe-gap) !important;
+}
+.psalmody-text :deep(p[data-psalm-side]:last-child) {
+  margin-bottom: 0 !important;
+}
+.psalmody-text :deep(p[data-psalm-side]) {
   margin-inline: 0 !important;
   padding-inline: 0 !important;
   text-indent: 0 !important;

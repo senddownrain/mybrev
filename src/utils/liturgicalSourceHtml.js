@@ -10,12 +10,12 @@ const red = (text) => `<span style="color: #ff0000;">${text}</span>`;
 /** Remove only an entire closing paragraph whose words equal the dedicated
  * antiphon. A label alone is never evidence. Distinct alternative antiphons
  * and their internally owned repeats stay intact for manual review. */
-export function removeMatchingPsalmAntiphons(html, antiphon) {
+export function removeMatchingPsalmAntiphons(html, antiphon, normalize = (text) => text) {
   const source = String(html || '');
   const antRoot = parse(String(antiphon || ''));
   const antParagraphs = antRoot.querySelectorAll('p');
   const texts = new Set((antParagraphs.length ? antParagraphs : [antRoot])
-    .map((node) => antiphonText(node.toString())).filter(Boolean));
+    .map((node) => normalize(antiphonText(node.toString()))).filter(Boolean));
   if (texts.size !== 1) return source;
   const expected = [...texts][0];
   const root = parse(source);
@@ -29,7 +29,7 @@ export function removeMatchingPsalmAntiphons(html, antiphon) {
     elements.forEach((node, index) => {
       if (node.rawTagName !== 'p' || (elements[index + 1] && elements[index + 1].rawTagName !== 'hr')) return;
       if (!label.test(liturgicalText(node.toString()))) return;
-      if (antiphonText(node.toString()) !== expected) return;
+      if (normalize(antiphonText(node.toString())) !== expected) return;
       removals.push(node.range);
     });
   };

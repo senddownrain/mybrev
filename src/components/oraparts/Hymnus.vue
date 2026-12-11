@@ -1,6 +1,6 @@
 <template>
     <div>
-        <v-card class="ora" flat>
+        <v-card class="ora ora--hymn" flat>
             <v-card-title class="ora-title">
                 ГІМН
             </v-card-title >

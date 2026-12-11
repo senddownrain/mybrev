@@ -247,7 +247,7 @@
               :prayer-id="route.params.id"
               :document-title="form.title"
             />
-            <div v-else-if="plainTextLength" class="prayer-preview__text" v-html="previewHtml" />
+            <div v-else-if="plainTextLength" v-reader-prose class="prayer-preview__text prayer-document" v-html="previewHtml" />
             <p v-else class="preview-placeholder">Тэкст з’явіцца тут падчас рэдагавання.</p>
             <div v-if="form.source.trim()" class="preview-source">
               <span class="preview-source__label">Крыніца:</span>
@@ -264,6 +264,7 @@
 </template>
 
 <script setup>
+import { vReaderProse } from '@/directives/readerProse';
 import ContentAccessSets from '@/components/admin/accessSets/ContentAccessSets.vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
@@ -317,7 +318,7 @@ const isSubmitting = computed(() => saving.value || copying.value);
 const loadingPrayer = computed(() => isEditMode.value && isLoading.value && !hydrated.value);
 const plainText = computed(() => prayerMarkdownToPlainText(form.value.text, PRAYER_TEXT_FORMAT));
 const plainTextLength = computed(() => plainText.value.length);
-const previewHtml = computed(() => renderPrayerMarkdown(form.value.text, PRAYER_TEXT_FORMAT));
+const previewHtml = computed(() => renderPrayerMarkdown(form.value.text, PRAYER_TEXT_FORMAT, { verse: form.value.tags?.includes('Спевы') }));
 const previewSourceHtml = computed(() => renderPrayerMarkdown(form.value.source.trim()));
 const textError = computed(() => {
   if (!saveAttempted.value) return '';
@@ -627,16 +628,8 @@ onBeforeUnmount(() => {
 .preview-heading h2 { margin: 0; font-size: 1rem; font-weight: 720; }
 .prayer-preview { padding: 26px 24px 28px; }
 .prayer-preview h3 { margin: 0 0 22px; font-size: calc(1.65rem * var(--font-size-multiplier, 1)); font-weight: 700; line-height: 1.18; letter-spacing: -0.025em; overflow-wrap: anywhere; }
-.prayer-preview__text { color: var(--reader-ink); font-family: var(--reader-font-family); font-size: calc(1.04rem * var(--font-size-multiplier, 1)); line-height: 1.78; overflow-wrap: anywhere; }
+.prayer-preview__text { color: var(--reader-ink); font-family: var(--reader-font-family); font-size: calc(1.04rem * var(--font-size-multiplier, 1)); line-height: var(--reader-body-line); overflow-wrap: anywhere; }
 /* Preview matches the published reader; internal headings remain below the title. */
-.prayer-preview__text :deep(:is(h1, h2, h3, h4, h5, h6)) { margin: 1.35em 0 0.5em; color: var(--reader-ink); font-family: var(--reader-display-font-family); line-height: 1.32; letter-spacing: -0.01em; overflow-wrap: break-word; }
-.prayer-preview__text :deep(h1) { font-size: 1.34em !important; font-weight: 650; }
-.prayer-preview__text :deep(h2) { font-size: 1.24em !important; font-weight: 650; }
-.prayer-preview__text :deep(h3) { font-size: 1.15em !important; font-weight: 630; }
-.prayer-preview__text :deep(h4) { font-size: 1.09em !important; font-weight: 620; }
-.prayer-preview__text :deep(h5) { font-size: 1.03em !important; font-weight: 600; }
-.prayer-preview__text :deep(h6) { font-size: 0.98em !important; font-weight: 600; }
-.prayer-preview__text :deep(p) { margin: 0 0 1em; }
 .prayer-preview__text :deep(p:last-child) { margin-bottom: 0; }
 .prayer-preview__text :deep(ul), .prayer-preview__text :deep(ol) { max-width: 100%; margin: 0.65em 0 1em; padding-inline-start: 1.45em; list-style-position: outside; }
 .prayer-preview__text :deep(li) { min-width: 0; padding-inline-start: 0.16em; overflow-wrap: anywhere; }
@@ -644,7 +637,6 @@ onBeforeUnmount(() => {
 .prayer-preview__text :deep(ul ul), .prayer-preview__text :deep(ul ol), .prayer-preview__text :deep(ol ul), .prayer-preview__text :deep(ol ol) { margin-block: 0.3em; padding-inline-start: 1.2em; }
 .prayer-preview__text :deep(.prayer-rubric) { margin: 1.05em 0; padding: 0.08em 0; color: var(--rubric-color); font-size: 0.86em; line-height: 1.45; }
 .prayer-preview__text :deep(.prayer-rubric p) { margin-bottom: 0.45em; }
-.prayer-preview__text :deep(.prayer-speaker) { color: var(--rubric-color); font-weight: 700; font-size: inherit; font-style: normal; }
 .preview-placeholder { margin: 0; color: var(--nav-muted); font-style: italic; line-height: 1.6; }
 .preview-source { margin: 22px 0 0; color: var(--nav-muted); font-size: 0.7rem; line-height: 1.4; overflow-wrap: anywhere; }
 .preview-source__label { font-weight: 600; }

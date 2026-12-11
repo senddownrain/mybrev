@@ -40,13 +40,15 @@
       :class="{ 'intercessions': kind === 'intercession' }"
     >
       <slot :html="displayedHtml">
-        <div v-html="displayedHtml"></div>
+        <div v-reader-prose="['reading', 'office-reading', 'prayer'].includes(kind)" v-html="displayedHtml"></div>
       </slot>
     </div>
   </div>
 </template>
 
 <script setup>
+import { formatOfficeReadingPresentation } from '@/utils/officeReadingPresentation';
+import { vReaderProse } from '@/directives/readerProse';
 import { computed, getCurrentInstance, nextTick, ref, watch } from 'vue';
 import { formatIntercessions, getLiturgicalAlternatives, omitTrailingPaterNoster, normalizeGospelAntiphonColor } from '@/utils/liturgicalAlternatives';
 import { markAntiphonLabel } from '@/utils/liturgicalHtml';
@@ -57,6 +59,7 @@ import { formatOfficeCollectConclusion } from '@/utils/officeCollectConclusion';
 
 const props = defineProps({
   text: { type: String, default: '' },
+  sectionTitle: { type: String, default: '' },
   ariaLabel: { type: String, default: 'Выбар варыянта' },
   kind: { type: String, default: 'generic' },
   highlightAntiphonLabel: { type: Boolean, default: false },
@@ -88,6 +91,7 @@ const displayedHtml = computed(() => {
   if (props.kind === 'gospel-antiphon') formatted = normalizeGospelAntiphonColor(formatted);
   // Expand only after choosing a reading alternative; no cross-variant text reuse.
   if (['reading', 'office-reading', 'responsory'].includes(props.kind)) {
+    if (props.sectionTitle) formatted = formatOfficeReadingPresentation(formatted, { sectionTitle: props.sectionTitle });
     formatted = expandOfficeResponsoryRepeats(formatted);
   }
   if (props.kind === 'prayer' && props.collectConclusion) {

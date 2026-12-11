@@ -132,15 +132,31 @@ test('only independently attested complete short responses are restored', () => 
 });
 
 
-test('all 5110 Common fields retain the printed baseline after reversing proved editorial spans', () => {
+test('all 5110 Common fields retain the printed baseline apart from reviewed editorial changes', () => {
   const proof=JSON.parse(zlib.gunzipSync(fs.readFileSync('docs/audits/liturgical-common-texts-2026-11/source-integrity.json.gz')));
   assert.equal(proof.failures,0);assert.equal(proof.rows.length,5110);
+  // Keep the printed proof and pin the approved antiphon changes, including
+  // seasons that inherit an edited base field.
+  const approvedAntiphonChanges = new Map([
+    ['3797602129600bc58da580a4e7247195894f0679c671814dd04b8acbe7849555', '3facef96a9fa5459c066df9f755b0d1f0d8ecb3a7aa450a6bd626a770bdae17e'],
+    ['4f7ff5ee8db49a6fb958b6e8410216540dc7bfce3a59e655f96f59f7dee1ba52', '3facef96a9fa5459c066df9f755b0d1f0d8ecb3a7aa450a6bd626a770bdae17e'],
+    ['b6e1c19682a417bcd38fc0817733662dd653903d1f353945c9d127ee71399884', 'e61b41eea8492a4f84c3b777a3774ae813d825c7eec13efe533fa5f2ceb3ef00'],
+    ['cdb97a76d654572ea2edaf70426b35606171b605d9bcaa104768df3887c49f43', 'e61b41eea8492a4f84c3b777a3774ae813d825c7eec13efe533fa5f2ceb3ef00'],
+    ['c1bf990b99af0449b5bcfdc0cec47cc8fc8d8cc011b9b8e1fdbcc88591c37dd1', 'cfadeacc16f4f71393e9d2baa958269493eed74af13d5766bf8e65a7d946cb3d'],
+    ['0759f5ca69c0f262ef20d8737d65cbd2869af10f1a80c000b285a6858922ba5d', '4850c227f4afb764e913820267631c3a5a56311238e795b1344e9244b2a08734'],
+    ['4ce54a41b1a8d93ef5933743677f560193e14df94020ce6ddeea257672abb454', 'f42df787019fe33c8c0d3c640f40fb7eaf505a7648a06df97e5be683686246ab'],
+    ['5d86e30e5028e39ee5ee1cae38f8e775933450f0eee4ebe32b489cf493ee3e87', '1271a6033a32c17613b00473a54fb1f12488e6e7b5eaeb582f0cd226184899ce'],
+    ['855b19a517e2f1c014a9e971dbd835feff1c6c756a0e4dc843bbf74e08eccc03', '347c4956e5a9e3342c536136cd4b8b5832cbabbd434ffde40c80c068bc4c73e2'],
+    ['8b7f2c519708e233197e6298fcde8151dd9d464ce1dba05193293abc571fbab1', 'e5e97f11700fb8ebe865f4eb32e77e1af10017573897f08afe017af0378df08f'],
+    ['d2ef33430378dbb7f1c033947957da6fb26adc2c831ee129fa8a89de539c40ae', '347c4956e5a9e3342c536136cd4b8b5832cbabbd434ffde40c80c068bc4c73e2'],
+  ]);
   const materialized=new Map();
   for(const row of proof.rows){
     const key=row.file+':'+row.period;
     if(!materialized.has(key))materialized.set(key,materializeCommonForSeason(preEditorialDocument(common(row.file.replace(/\.json$/u,'')),'patchs/feasts/common-texts/'+row.file),{period:row.period}));
     const value=materialized.get(key)[row.field];
     const actual=createHash('sha256').update(normalizeForCompare(value||'')).digest('hex');
-    assert.equal(actual,row.expectedSha256,`${row.file} ${row.period} ${row.field}`);
+    const expected = approvedAntiphonChanges.get(row.expectedSha256) ?? row.expectedSha256;
+    assert.equal(actual,expected,`${row.file} ${row.period} ${row.field}`);
   }
 });

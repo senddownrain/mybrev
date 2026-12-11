@@ -77,7 +77,7 @@ test('reader variant policy is keyed by prayer ID and leaves Gadzinki alone', ()
 });
 
 test('speaker labels are marked once only at the start of a response line', () => {
-  const cases = ['К:', 'К.:', 'К.', 'Кантар:', 'Н.:', 'Н.', 'С.', 'Молімся:', 'Молiмся:'];
+  const cases = ['К:', 'К.:', 'К.', 'Кантар:', 'Н.:', 'Н.', 'С.'];
   for (const label of cases) {
     for (const source of [label + ' Адказ', '**' + label + '** Адказ']) {
       const html = devotionalSpeakerHtml({ source });
@@ -88,6 +88,17 @@ test('speaker labels are marked once only at the start of a response line', () =
   const multiline = devotionalSpeakerHtml({ source: 'К. Першы адказ\nН.: Другі адказ' });
   assert.equal((multiline.match(/data-office-speaker/gu) || []).length, 2);
   assert.ok(!devotionalSpeakerHtml({ source: 'Пасля слова К. іншы тэкст' }).includes('data-office-speaker'));
+});
+
+test('a prayer invitation is distinct from a devotional speaker label', () => {
+  for (const label of ['Молімся:', 'Молiмся:']) {
+    for (const source of [label + ' Адказ', '**' + label + '** Адказ']) {
+      const html = devotionalSpeakerHtml({ source });
+      assert.match(html, /class="prayer-invitation"/u);
+      assert.ok(html.replace('</strong>', '').includes(label + '</span> Адказ'), source);
+      assert.doesNotMatch(html, /data-office-speaker/u);
+    }
+  }
 });
 
 test('office heading policy hides import labels without changing Gadzinki headings', () => {

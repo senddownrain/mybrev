@@ -1,6 +1,6 @@
 import {
   parsePrayerMarkdown, prayerSpeakerPrefix, prayerMarkdownToPlainText,
-  validatePrayerMarkdown, PRAYER_TEXT_FORMAT,
+  validatePrayerMarkdown, PRAYER_TEXT_FORMAT, isInvitationPrefix,
 } from './prayerMarkdown.js';
 
 export const PRAYER_NORMALIZATION_VERSION = 2;
@@ -87,21 +87,24 @@ export function collectQuotedPrayerSpeakers(value = '') {
   return ranges;
 }
 
-function namedAttribution(line) {
+function namedAttribution(line, displayRoles = false) {
   return /^([*_]{0,6})[КСНДЛЦ]\.[ \t]+\p{Lu}[\p{Ll}\p{M}-]+(?:[ \t]+\p{Lu}[\p{Ll}\p{M}-]+)*:\1(?:\s|$)/u.test(line)
-    && !/^[*_]*[КСНДЛЦ]\.[ \t]+(?:Молімся|Памолімся):/u.test(line);
+    && !(displayRoles ? isInvitationPrefix(line.slice(line.indexOf('.') + 1).trimStart())
+      : /^[*_]*[КСНДЛЦ]\.[ \t]+(?:Молімся|Памолімся):/u.test(line));
 }
 
 /** Returns source positions, display projection and a separate canonical edit. No Latin lookalike aliases. */
-export function legacySpeakerLine(line, { paragraph = null, pairedInvocation = false } = {}) {
-  if (namedAttribution(line)) return null;
-  const label = /^( {0,3})([*_]{0,6})([КСНДЛЦУVR]\.:?|Усе:|Цэлебрант:)([*_]{0,6})(:)?(?=[ \t]+|$)/u.exec(line);
-  if (label && !(label[3].endsWith(':') && label[5])) {
+export function legacySpeakerLine(line, { paragraph = null, pairedInvocation = false, displayRoles = false } = {}) {
+  if (namedAttribution(line, displayRoles)) return null;
+  const label = displayRoles
+    ? /^( {0,3})([*_]{0,6})([КСНДЛЦУVR]\.:?|Усе[.:]?|Цэлебрант:|[КСНДЛЦУVR](?=[*_]+[.]))([*_]{0,6})([.:])?(?=[ \t]+|$)/u.exec(line)
+    : /^( {0,3})([*_]{0,6})([КСНДЛЦУVR]\.:?|Усе:|Цэлебрант:)([*_]{0,6})(:)?(?=[ \t]+|$)/u.exec(line);
+  if (label && !(label[5] && (label[3].endsWith(':') || label[5] === '.' && label[3].endsWith('.')))) {
     const visible = label[3] + (label[5] || '');
     const raw = label[0].slice(label[1].length);
     if (validLabelMarkup(raw, visible)) {
       const body = line.slice(label[0].length).trimStart();
-      const prefix = body ? prayerSpeakerPrefix(visible + ' ' + body, { pairedInvocation }) : null;
+      const prefix = body ? prayerSpeakerPrefix(visible + ' ' + body, { pairedInvocation, displayRoles }) : null;
       if (body && !prefix) return null;
       return {
         label: visible, canonicalLabel: label[3].replace(/\.:$/, '.'), role: prefix?.role,
@@ -112,6 +115,21 @@ export function legacySpeakerLine(line, { paragraph = null, pairedInvocation = f
         display: label[1] + visible + line.slice(label[0].length),
         canonical: label[1] + label[3].replace(/\.:$/, '.') + line.slice(label[0].length),
       };
+    }
+  }
+  if (displayRoles) {
+    const nested = /^( {0,3})(\*|_)(\*\*|__)([КСНДЛЦУVR]\.:?|Усе[.:]?|Цэлебрант:)\3([.:]?)([ \t]+)(.+)\2[ \t]*$/u.exec(line);
+    if (nested) {
+      const [, indent, outer, inner, label, punctuation, gap, body] = nested;
+      const visible = label + punctuation;
+      const prefix = prayerSpeakerPrefix(visible + ' ' + body, { displayRoles });
+      const parsed = parsePrayerMarkdown(line, PRAYER_TEXT_FORMAT).find(token => token.type === 'inline');
+      if (prefix && parsed && inlineText(parsed.children).startsWith(visible + ' ')) {
+        const labelFrom = indent.length + outer.length + inner.length;
+        return { label: visible, canonicalLabel: label, role: prefix.role, kind: 'whole-line-emphasis',
+          standalone: false, labelFrom, labelTo: labelFrom + label.length + (punctuation ? inner.length + 1 : 0),
+          display: indent + visible + gap + outer + body + outer };
+      }
     }
   }
   const whole = /^( {0,3})(\*\*|__|\*|_)([КСНДЛЦУVR]\.:?|Усе:|Цэлебрант:)([ \t]+)(.+)\2[ \t]*$/u.exec(line);
@@ -141,7 +159,7 @@ export function legacySpeakerLine(line, { paragraph = null, pairedInvocation = f
   };
 }
 
-export function collectLegacyPrayerSpeakers(value = '') {
+export function collectLegacyPrayerSpeakers(value = '', { displayRoles = false } = {}) {
   const structure = prayerLegacyStructure(value);
   const candidates = [];
   const offsets = [];
@@ -154,22 +172,23 @@ export function collectLegacyPrayerSpeakers(value = '') {
       // explicit assembly response in the same paragraph establishes dialogue.
       const pairedInvocation = /^ {0,3}Л\.[ \t]/u.test(line) && index + 1 < paragraph.to
         && prayerSpeakerPrefix(structure.lines[index + 1])?.role === 'all';
-      const speaker = legacySpeakerLine(line, { paragraph, pairedInvocation });
+      const speaker = legacySpeakerLine(line, { paragraph, pairedInvocation, displayRoles });
       if (!speaker) continue;
       // Prefixes inside inline code/links are rejected by the markup validator.
       candidates.push({ ...speaker, line: index + 1, index, paragraph, from: offsets[index] + speaker.labelFrom, to: offsets[index] + speaker.labelTo });
     }
   }
-  for (const speaker of candidates.filter(speaker => speaker.standalone)) {
+  for (const speaker of candidates.filter(speaker => speaker.standalone || displayRoles && speaker.label === 'Усе.')) {
     const body = structure.lines[speaker.index + 1];
-    const parsed = body && prayerSpeakerPrefix(speaker.label + ' ' + body);
+    const parsed = body && prayerSpeakerPrefix((speaker.label === 'Усе' ? 'Усе:' : speaker.label) + ' ' + body, { displayRoles });
     const neighbour = candidates.some(other => other !== speaker && other.canonicalLabel !== speaker.canonicalLabel
       && other.paragraph === speaker.paragraph && Math.abs(other.index - speaker.index) <= 8);
     const ordinaryBody = body && !/^\s*(?:[>#`~]|:::|[-+*]\s|\d+[.)]\s)/.test(body) && !legacySpeakerLine(body);
+    if (!speaker.standalone) { speaker.confirmed = neighbour; continue; }
     speaker.confirmed = Boolean(parsed && neighbour && ordinaryBody && speaker.index + 1 < speaker.paragraph.to);
     speaker.role = parsed?.role;
   }
-  return candidates.filter(speaker => !speaker.standalone || speaker.confirmed);
+  return candidates.filter(speaker => speaker.confirmed ?? !speaker.standalone);
 }
 
 /** Read compatibility: preserve visible punctuation and body emphasis, never change the stored string. */
@@ -179,14 +198,22 @@ export function explicitPrayerDirectionLines(value = '') {
     .map(paragraph => paragraph.from + 1);
 }
 
+const joinedPrayerTurns = /^\*([КСНДЛЦУVR]\.:?)[ \t]+([^*]+[,.!?])\*\*(Усе:)[ \t]+([^*]+[.!?])\*$/u;
+
 export function projectLegacyPrayerSpeakers(value = '') {
   const structure = prayerLegacyStructure(value);
-  for (const speaker of collectLegacyPrayerSpeakers(structure.source)) {
+  for (const speaker of collectLegacyPrayerSpeakers(structure.source, { displayRoles: true })) {
     structure.lines[speaker.index] = speaker.display;
   }
   for (const paragraph of structure.paragraphs) {
     if (paragraph.to - paragraph.from === 1 && EXACT_DIRECTIONS.has(inlineText(paragraph.children).trim())) {
       structure.lines[paragraph.from] = ':::rubric\n' + structure.lines[paragraph.from] + '\n:::';
+    }
+  }
+  for (const paragraph of structure.paragraphs) {
+    for (let index = paragraph.from; index < paragraph.to; index++) {
+      const match = joinedPrayerTurns.exec(structure.lines[index]);
+      if (match) structure.lines[index] = `${match[1]} _${match[2]}_\n${match[3]} _${match[4]}_`;
     }
   }
   return structure.lines.join('\n');
@@ -275,7 +302,7 @@ export function normalizePrayerLegacyMarkdown(value = '', { rules = AUTOMATIC_PR
       if (namedAttribution(line) || (hasRomanSections && /^(?:\*\*|__)V\.\s+[^.!?:]+(?:\*\*|__)$/.test(line))) continue;
       // Corpus-confirmed malformed import shape. The first '*' is literal in the AST;
       // correcting intent requires group approval, so it never enters automatic output.
-      const joined = /^\*([КСНДЛЦУVR]\.:?)[ \t]+(.+[,.!?])\*\*(Усе:)[ \t]+(.+[.!?])\*$/.exec(line);
+      const joined = joinedPrayerTurns.exec(line);
       const parsedLine = parsePrayerMarkdown(line, PRAYER_TEXT_FORMAT).find(token => token.type === 'inline');
       if (joined && parsedLine?.children[0]?.type === 'text' && parsedLine.children[0].content.startsWith('*' + joined[1])
         && parsedLine.children.some(child => child.type === 'em_open')) {

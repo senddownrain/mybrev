@@ -18,16 +18,15 @@ test('only selected Hours parts opt into reader alignment', () => {
     const content = readFileSync(new URL(`${name}.vue`, base), 'utf8');
     assert.match(content, /class="ora-text reader-align-office"/);
   }
-  const dayTitle = readFileSync(new URL('DayTitle.vue', base), 'utf8');
-  assert.match(dayTitle, /reader-align-comment/g);
+  const alternatives = readFileSync(new URL('AlternativeText.vue', base), 'utf8');
+  assert.match(alternatives, /v-reader-prose=.*office-reading/);
   const css = readFileSync(new URL('../src/styles/main.scss', import.meta.url), 'utf8');
-  assert.match(css, /\.ora-text\.reader-align-office/);
-  assert.match(css, /\.day-title-comment\.reader-align-comment/);
+  assert.match(css, /data-reader-prose="justify"/);
 });
 
 test('only prose paragraphs are marked; structured and liturgical content stays intact', () => {
   const root = parse(`<div>
-    <p id="prose">Звычайны абзац.</p><p id="inline">Частка <em>абзаца</em> вылучана.</p>
+    <p id="prose">Звычайны абзац. Ён утрымлівае дастаткова доўгі тэкст для пераносаў.</p><p id="inline">Частка <em>абзаца</em> вылучана. У астатняй частцы ёсць словы гэтага абзаца.</p>
     <h2>Загаловак</h2><p><strong>Падзагаловак</strong></p>
     <p><em>Курсіўная рубрыка.</em></p><p style="text-align:center">Подпіс</p>
     <aside class="prayer-rubric"><p>Рубрыка</p></aside>
@@ -37,7 +36,7 @@ test('only prose paragraphs are marked; structured and liturgical content stays 
     <p><span style="color:red">Рубрыка</span></p><p data-liturgical-reference>Лк 1</p>
     <p class="reading-acclamation">Гэта слова Божае.</p><p class="mass-comment">Рубрыка</p>
     <p class="mass-posture">Стоячы</p><p class="mass-alternative">Або</p>
-    <p class="mass-response">Амэн.</p><p class="mass-spoken" id="mass">Звычайны тэкст Імшы.</p>
+    <p class="mass-response">Амэн.</p><p class="mass-spoken" id="mass">Звычайны тэкст Імшы. Словы гэтай часткі прамаўляе святар.</p>
     <div class="psalmody-text"><p>Псальм</p></div>
     <div class="liturgical-hour-column"><p>Чытанне ў Гадзінах</p></div>
     <div class="devotional-office"><p>Малітва ў Гадзінах</p></div>

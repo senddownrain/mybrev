@@ -237,9 +237,12 @@ function isShortPsalmTail(previous, rest) {
     || /(?:\*|†|&ast;|&dagger;|&#0*42;|&#0*8224;|&#x0*2020;)/iu.test(rest)) return false;
 
   const text = visibleText(rest);
-  return /^\p{Ll}/u.test(text)
-    && text.split(/\s+/u).length <= 3
-    && !/[.!?]$/u.test(visibleText(previous));
+  const before = visibleText(previous);
+  // A relative clause following its demonstrative belongs to the same
+  // half-verse even when the printed wrap leaves more than three words.
+  return /(?:^|\s)(?:тых|таго|той|тыя),$/iu.test(before)
+      && /^(?:хто|што|які|якая|якія|каго|каму)\s/u.test(text)
+    || /^\p{Ll}/u.test(text) && text.split(/\s+/u).length <= 3 && !/[.!?]$/u.test(before);
 }
 
 function splitPsalmParagraph(attributes, content) {
