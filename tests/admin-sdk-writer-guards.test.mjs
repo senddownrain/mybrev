@@ -16,6 +16,9 @@ import {
   applyIntercessionCleanup, buildCleanupPlan, buildIntercessionWritePlan, cleanupIntercessionHtml,
 } from '../scripts/cleanup-fixed-day-intercessions.mjs';
 import { FieldValue } from 'firebase-admin/firestore';
+import {
+  applyReadingParagraphCleanup, buildReadingParagraphPlan, buildReadingParagraphWritePlan,
+} from '../scripts/cleanup-reading-paragraphs.mjs';
 
 const projectId = 'demo-direct-writer';
 const localEmulator = /^(127\.0\.0\.1|localhost):[1-9][0-9]{0,4}$/u.test(process.env.FIRESTORE_EMULATOR_HOST ?? '');
@@ -216,6 +219,58 @@ test('Firestore Emulator: intercession cleanup keeps unrelated fields and refuse
       await assert.rejects(applyIntercessionCleanup(db, ['inter-bad'], badPlan.planDigest, { serverTimestamp, backupDir }),
         { code: 'content-policy-rejected' });
       assert.deepEqual((await col.doc('inter-bad').get()).data(), bad);
+    } finally {
+      await close();
+    }
+  });
+
+// ---------- 3. reading paragraphs ----------
+
+const poemLines = ['Пан мой пастыр', 'нічога мне не бракуе', 'на зялёных пашах', 'дае мне адпачыць',
+  'да ціхіх водаў', 'мяне вядзе', 'душу маю ўмацоўвае', 'вядзе мяне сцежкамі'];
+const poem = poemLines.join('\n\n');
+
+test('reading paragraph transformation output is unchanged for known inputs', () => {
+  const { changes, review } = buildReadingParagraphPlan([{ id: 'r', reading1: { text: poem } }]);
+  assert.equal(changes.length, 1);
+  assert.equal(review.length, 0);
+  const plan = buildReadingParagraphWritePlan([{ id: 'r', data: { reading1: { text: poem, title: 'Пс 23' } } }]);
+  assert.deepEqual(plan.entries[0].mask, ['reading1.text']);
+});
+
+test('reading paragraph plan keeps section structure and blocks structured massReadings or invalid sections', () => {
+  const plan = buildReadingParagraphWritePlan([
+    { id: 'sets', data: { reading1: { text: poem }, massReadings: { sets: [{ sections: [{ text: poem }] }] } } },
+    { id: 'html', data: { reading1: { text: poem }, gospel: { text: invalidHtml } } },
+  ]);
+  assert.deepEqual(plan.blocked.map(({ id, diagnostics }) => [id, diagnostics[0].code]),
+    [['sets', 'structured-mass-readings-present'], ['html', 'element-disallowed']]);
+});
+
+test('Firestore Emulator: reading paragraph cleanup merges section.text only and refuses stale or invalid writes',
+  { skip: !localEmulator }, async () => {
+    const { db, close } = emulatorDb('readings');
+    const backupDir = await tempDir();
+    const col = db.collection('readings');
+    try {
+      const reading = { title: 'Сінтэтычныя чытанні', reading1: { text: poem, title: 'Пс 23', verse: 'Пан мой пастыр' },
+        gospel: { text: 'Евангелле.', title: 'Ян 10' } };
+      await col.doc('reading-good').set(reading);
+      const plan = buildReadingParagraphWritePlan([{ id: 'reading-good', data: reading }]);
+      await assert.rejects(applyReadingParagraphCleanup(db, ['reading-good'], plan.planDigest, { backupDir,
+        hooks: { beforeCommit: () => col.doc('reading-good').update({ 'gospel.title': 'Ян 11' }) } }),
+      (error) => error.code === 9 || /FAILED_PRECONDITION/u.test(error.message));
+      await col.doc('reading-good').set(reading);
+      await applyReadingParagraphCleanup(db, ['reading-good'], plan.planDigest, { backupDir });
+      assert.deepEqual((await col.doc('reading-good').get()).data(),
+        { ...reading, reading1: { ...reading.reading1, text: poemLines.join('\n') } });
+
+      const bad = { reading1: { text: poem }, gospel: { text: invalidHtml } };
+      await col.doc('reading-bad').set(bad);
+      const badPlan = buildReadingParagraphWritePlan([{ id: 'reading-bad', data: bad }]);
+      await assert.rejects(applyReadingParagraphCleanup(db, ['reading-bad'], badPlan.planDigest, { backupDir }),
+        { code: 'content-policy-rejected' });
+      assert.deepEqual((await col.doc('reading-bad').get()).data(), bad);
     } finally {
       await close();
     }
