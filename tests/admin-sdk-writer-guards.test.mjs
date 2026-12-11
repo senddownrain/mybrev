@@ -12,6 +12,10 @@ import {
 import {
   applyPsalmCadenceCleanup, buildPsalmBreakCleanupPlan, buildPsalmCadenceWritePlan, cleanupPsalmField,
 } from '../scripts/cleanup-psalm-cadence-breaks.mjs';
+import {
+  applyIntercessionCleanup, buildCleanupPlan, buildIntercessionWritePlan, cleanupIntercessionHtml,
+} from '../scripts/cleanup-fixed-day-intercessions.mjs';
+import { FieldValue } from 'firebase-admin/firestore';
 
 const projectId = 'demo-direct-writer';
 const localEmulator = /^(127\.0\.0\.1|localhost):[1-9][0-9]{0,4}$/u.test(process.env.FIRESTORE_EMULATOR_HOST ?? '');
@@ -159,6 +163,59 @@ test('Firestore Emulator: psalm cleanup writes with preconditions, refuses stale
       await assert.rejects(applyPsalmCadenceCleanup(db, ['psalm-rb'], rbPlan.planDigest, { backupDir,
         hooks: { afterCommit: () => col.doc('psalm-rb').update({ title: 'Паралельная праўка' }) } }),
       { code: 'trusted-write-readback-mismatch' });
+    } finally {
+      await close();
+    }
+  });
+
+// ---------- 2. fixed-day intercessions ----------
+
+const intercession = '<p style="text-align: justify;"><span style="color: #ff0000;">Просьбы</span><br />Уступ</p>\n<p>Прашэнне.</p>\n<p>Ойча наш.</p>';
+
+test('intercession transformation output and legacy plan are unchanged for known inputs', () => {
+  assert.equal(cleanupIntercessionHtml(intercession).html, '<p style="text-align: justify;">Уступ</p>\n<p>Прашэнне.</p>');
+  assert.equal(cleanupIntercessionHtml('<p>Просьбы</p><p>Уступ.</p><p>Ойча наш.</p>').html, '<p>Уступ.</p>');
+  assert.deepEqual(buildCleanupPlan([{ id: 'd', laudesInter: intercession, laudesAnt1: '<p>Просьбы</p>' }])
+    .map(({ field }) => field), ['laudesInter']);
+});
+
+test('intercession write plan masks only *Inter fields, records updatedAt metadata and blocks invalid days', () => {
+  const plan = buildIntercessionWritePlan([
+    { id: 'a', data: { laudesInter: intercession, vesperInter: intercession } },
+    { id: 'b', data: { laudesInter: intercession, laudesAnt1: invalidHtml } },
+  ]);
+  assert.deepEqual(plan.entries[0].mask, ['laudesInter', 'vesperInter']);
+  assert.deepEqual(plan.entries[0].metadataFields, ['updatedAt']);
+  assert.deepEqual(plan.blocked.map(({ id }) => id), ['b']);
+});
+
+test('Firestore Emulator: intercession cleanup keeps unrelated fields and refuses stale or invalid writes',
+  { skip: !localEmulator }, async () => {
+    const { db, close } = emulatorDb('intercessions');
+    const backupDir = await tempDir();
+    const col = db.collection('days');
+    const serverTimestamp = () => FieldValue.serverTimestamp();
+    try {
+      const day = { laudesInter: intercession, laudesAnt1: '<p>Антыфон.</p>', _date: '01-01', checked: true };
+      await col.doc('inter-good').set(day);
+      const plan = buildIntercessionWritePlan([{ id: 'inter-good', data: day }]);
+      await assert.rejects(applyIntercessionCleanup(db, ['inter-good'], plan.planDigest, { serverTimestamp, backupDir,
+        hooks: { beforeCommit: () => col.doc('inter-good').update({ checked: false }) } }),
+      (error) => error.code === 9 || /FAILED_PRECONDITION/u.test(error.message));
+      assert.equal((await col.doc('inter-good').get()).get('laudesInter'), intercession);
+      await col.doc('inter-good').set(day);
+      const result = await applyIntercessionCleanup(db, ['inter-good'], plan.planDigest, { serverTimestamp, backupDir });
+      const { updatedAt, ...stored } = (await col.doc('inter-good').get()).data();
+      assert.ok(updatedAt);
+      assert.deepEqual(stored, { ...day, laudesInter: '<p style="text-align: justify;">Уступ</p>\n<p>Прашэнне.</p>' });
+      assert.equal(result.releaseBarrier, 'NOT INTEGRATED');
+
+      const bad = { vesperInter: intercession, vesperAnt1: invalidHtml };
+      await col.doc('inter-bad').set(bad);
+      const badPlan = buildIntercessionWritePlan([{ id: 'inter-bad', data: bad }]);
+      await assert.rejects(applyIntercessionCleanup(db, ['inter-bad'], badPlan.planDigest, { serverTimestamp, backupDir }),
+        { code: 'content-policy-rejected' });
+      assert.deepEqual((await col.doc('inter-bad').get()).data(), bad);
     } finally {
       await close();
     }
