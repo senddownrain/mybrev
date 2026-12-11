@@ -16,7 +16,10 @@ import {
 import {
   applyIntercessionCleanup, buildCleanupPlan, buildIntercessionWritePlan, cleanupIntercessionHtml,
 } from '../scripts/cleanup-fixed-day-intercessions.mjs';
-import { FieldValue } from 'firebase-admin/firestore';
+import { FieldPath, FieldValue } from 'firebase-admin/firestore';
+import {
+  applyPrayerNormalization, assertPrayerFinalPolicy, firestorePrayerAdapter,
+} from '../scripts/lib/prayer-normalization-apply.mjs';
 import {
   applyReadingParagraphCleanup, buildReadingParagraphPlan, buildReadingParagraphWritePlan,
 } from '../scripts/cleanup-reading-paragraphs.mjs';
@@ -340,3 +343,59 @@ test('Firestore Emulator: English Mass create refuses existing ids, protected mi
       await close();
     }
   });
+
+// ---------- 5. prayer normalization apply/restore ----------
+
+const prayerDocument = (id, before, after) => ({ id, before,
+  updates: [{ field: 'text', locale: null, before: before.text, after, beforeExists: true }] });
+
+test('prayer normalization refuses policy-rejected final fields and restore payloads before any read or write', async () => {
+  const clean = prayerDocument('p1', { title: 'Малітва', text: 'С.: Пане.', textFormat: 'mybrev-markdown', textFormatVersion: 1 }, '**С.:** Пане.');
+  assert.equal(assertPrayerFinalPolicy([clean]).checkedDocuments, 1);
+  assert.equal(assertPrayerFinalPolicy([clean], { restore: true }).checkedDocuments, 1);
+  const badAfter = prayerDocument('p2', { title: 'Малітва', text: '<p>Пане.</p>', textFormat: 'html' }, invalidHtml);
+  assert.throws(() => assertPrayerFinalPolicy([badAfter]), { code: 'prayer-normalization-policy-rejected' });
+  const badRestore = prayerDocument('p3', { title: 'Малітва', text: invalidHtml, textFormat: 'html' }, '<p>Пане.</p>');
+  assert.throws(() => assertPrayerFinalPolicy([badRestore], { restore: true }), { code: 'prayer-restore-policy-rejected' });
+  let reads = 0;
+  const adapter = { read: async () => { reads += 1; return []; }, commit: async () => { throw new Error('must not write'); } };
+  await assert.rejects(applyPrayerNormalization([badRestore], adapter, { planHash: 'x', restore: true, persist: async () => {} }),
+    { code: 'prayer-restore-policy-rejected' });
+  assert.equal(reads, 0);
+});
+
+test('Firestore Emulator: prayer normalization applies with lastUpdateTime and restore refuses a policy-rejected payload',
+  { skip: !localEmulator }, async () => {
+    const { db, close } = emulatorDb('prayers');
+    const adapter = firestorePrayerAdapter(db, { firestore: { FieldPath, FieldValue } });
+    try {
+      const good = { title: 'Сінтэтычная малітва', text: 'С.: Пане, пачуй нас.', textFormat: 'mybrev-markdown', textFormatVersion: 1, priestOnly: true };
+      await db.doc('prayers/norm-good').set(good);
+      const document = prayerDocument('norm-good', good, '**С.:** Пане, пачуй нас.');
+      const journal = await applyPrayerNormalization([document], adapter, { planHash: 'selection', persist: async () => {} });
+      assert.equal(journal.status, 'verified');
+      assert.deepEqual((await db.doc('prayers/norm-good').get()).data(), { ...good, text: '**С.:** Пане, пачуй нас.' });
+
+      const legacy = { title: 'Сінтэтычная', text: invalidHtml, textFormat: 'html' };
+      const current = { ...legacy, text: '<p>Сінтэтычны тэкст</p>' };
+      await db.doc('prayers/norm-restore').set(current);
+      await assert.rejects(applyPrayerNormalization([prayerDocument('norm-restore', legacy, current.text)], adapter,
+        { planHash: 'restore', restore: true, persist: async () => {} }), { code: 'prayer-restore-policy-rejected' });
+      assert.deepEqual((await db.doc('prayers/norm-restore').get()).data(), current);
+    } finally {
+      await close();
+    }
+  });
+
+// ---------- 6. hours sources import (NO-GO) ----------
+
+test('hours sources --apply fails closed before any Firestore access; dry-run flags remain allowed', async () => {
+  const { assertHoursSourcesApplyAllowed } = await import('../scripts/liturgy/import-hours-sources.mjs');
+  assertHoursSourcesApplyAllowed(['node', 'x']);
+  assertHoursSourcesApplyAllowed(['node', 'x', '--write-sources']);
+  assert.throws(() => assertHoursSourcesApplyAllowed(['node', 'x', '--apply']), { code: 'hours-sources-apply-no-go' });
+  const run = spawnSync(process.execPath, ['scripts/liturgy/import-hours-sources.mjs', '--apply', '--service-account',
+    path.join(await tempDir(), 'absent.json')], { env: scriptEnv(), encoding: 'utf8' });
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /hours-sources-apply-no-go/u);
+});

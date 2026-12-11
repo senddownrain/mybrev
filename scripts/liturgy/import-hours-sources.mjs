@@ -29,6 +29,24 @@ import { plain } from './lib/lh-catholic-by.mjs';
 const ROOT = process.cwd();
 const PLAN = path.join(ROOT, 'reports', 'liturgy', 'hours-sources-import-plan.json');
 
+// C2.3 NO-GO: the live write below has no final-document policy check, no
+// lastUpdateTime/create precondition, no plan digest and no readback, and its
+// field-level "plain text equal" skip cannot be bound to a reviewed plan cheaply.
+// `--apply` therefore fails closed before any credential is read. Re-enable only
+// through scripts/lib/trusted-admin-write.mjs after an owner decision.
+// release-barrier: NOT INTEGRATED (C1.2b).
+export const HOURS_SOURCES_APPLY_NO_GO = 'hours-sources-apply-no-go';
+
+export function assertHoursSourcesApplyAllowed(argv = process.argv) {
+  if (!argv.includes('--apply')) return;
+  const error = new Error(`${HOURS_SOURCES_APPLY_NO_GO}: --apply is disabled (C2.3 NO-GO: no policy validation, `
+    + 'no updateTime/create precondition, no plan digest, no readback). Dry-run and --write-sources are unchanged. '
+    + 'No Firestore reads or writes performed. release-barrier: NOT INTEGRATED.');
+  error.code = HOURS_SOURCES_APPLY_NO_GO;
+  throw error;
+}
+
+// Retained historical writer; unreachable while the NO-GO guard above is in place.
 async function apply(plan, serviceAccountPath) {
   const { default: admin } = await import('firebase-admin');
   const serviceAccount = JSON.parse(fs.readFileSync(serviceAccountPath, 'utf8'));
@@ -73,6 +91,7 @@ async function apply(plan, serviceAccountPath) {
 }
 
 async function main() {
+  assertHoursSourcesApplyAllowed();
   const snapshot = await openFirestoreSnapshot(snapshotDirectory());
   const days = await snapshot.collection('days');
   const proper = planProperImports(ROOT);
@@ -112,5 +131,5 @@ async function main() {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  main().catch((error) => { console.error(error); process.exitCode = 1; });
+  main().catch((error) => { console.error(error.code ? error.message : error); process.exitCode = 1; });
 }
