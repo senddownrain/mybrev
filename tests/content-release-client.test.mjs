@@ -12,6 +12,8 @@ import {
   daysByDate, daysByFeast, daysByPeriod, properTextsByDate, readingsBySpec, windowDates,
 } from '../src/utils/contentRelease/selectors.mjs';
 import { createTransport } from '../src/utils/contentRelease/transport.mjs';
+import { prayerCatalogFromGeneration } from '../src/utils/contentRelease/prayerCatalog.mjs';
+import { resolveContentReleaseMode } from '../src/utils/contentRelease/mode.mjs';
 import { readPointer, verifyManifest } from '../src/utils/contentRelease/verify.mjs';
 import { createMemoryStorage } from './helpers/content-release-memory-storage.mjs';
 
@@ -135,6 +137,33 @@ describe('pinned G1 fixture', () => {
       }
     });
   }
+});
+
+describe('public prayer catalogue and mode', () => {
+  for (const seq of [1, 2, 3]) {
+    test(`catalogue from generation ${seq} equals the same release's /public-prayers-v1.json alias`, async () => {
+      server.setSeq(seq);
+      await makeClient().update();
+      const catalog = await prayerCatalogFromGeneration(await makeClient().open());
+      const aliasBytes = read(`states/${seq}/public-prayers-v1.json`);
+      assert.equal(aliasBytes.at(-1), 10);
+      const { releaseSeq, contentVersion, ...legacyShape } = catalog;
+      assert.equal(releaseSeq, seq);
+      assert.equal(contentVersion, manifestOf(seq).contentVersion);
+      assert.equal(canonical(legacyShape), aliasBytes.subarray(0, -1).toString('utf8'));
+      assert.ok(!JSON.stringify(catalog).includes('restricted-canary'));
+    });
+  }
+
+  test('mode defaults to legacy; v1 only by explicit build mode or allowed opt-in', () => {
+    assert.equal(resolveContentReleaseMode({}), 'legacy');
+    assert.equal(resolveContentReleaseMode({ buildMode: 'bogus' }), 'legacy');
+    assert.equal(resolveContentReleaseMode({ buildMode: 'v1' }), 'v1');
+    assert.equal(resolveContentReleaseMode({ readOptIn: () => 'v1' }), 'legacy', 'opt-in ignored unless the build allows it');
+    assert.equal(resolveContentReleaseMode({ allowOptIn: true, readOptIn: () => 'v1' }), 'v1');
+    assert.equal(resolveContentReleaseMode({ buildMode: 'v1', allowOptIn: true, readOptIn: () => 'legacy' }), 'legacy');
+    assert.equal(resolveContentReleaseMode({ allowOptIn: true, readOptIn: () => { throw new Error('blocked'); } }), 'legacy');
+  });
 });
 
 describe('codec and strict JCS', () => {
