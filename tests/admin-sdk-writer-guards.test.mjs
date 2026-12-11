@@ -3,6 +3,7 @@ import { mkdtemp, readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { spawnSync } from 'node:child_process';
 import { deleteApp, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import {
@@ -19,6 +20,9 @@ import { FieldValue } from 'firebase-admin/firestore';
 import {
   applyReadingParagraphCleanup, buildReadingParagraphPlan, buildReadingParagraphWritePlan,
 } from '../scripts/cleanup-reading-paragraphs.mjs';
+import {
+  applyMassEnglishCreate, buildMassEnglishDocument, planMassEnglishCreate,
+} from '../scripts/import-mass-english.mjs';
 
 const projectId = 'demo-direct-writer';
 const localEmulator = /^(127\.0\.0\.1|localhost):[1-9][0-9]{0,4}$/u.test(process.env.FIRESTORE_EMULATOR_HOST ?? '');
@@ -271,6 +275,67 @@ test('Firestore Emulator: reading paragraph cleanup merges section.text only and
       await assert.rejects(applyReadingParagraphCleanup(db, ['reading-bad'], badPlan.planDigest, { backupDir }),
         { code: 'content-policy-rejected' });
       assert.deepEqual((await col.doc('reading-bad').get()).data(), bad);
+    } finally {
+      await close();
+    }
+  });
+
+// ---------- 4. English Order of Mass (create-only) ----------
+
+const scriptEnv = () => Object.fromEntries(Object.entries(process.env).filter(([key]) =>
+  !['FIRESTORE_EMULATOR_HOST', 'GOOGLE_APPLICATION_CREDENTIALS', 'GCLOUD_PROJECT', 'GOOGLE_CLOUD_PROJECT'].includes(key)));
+
+test('English Mass final document passes policy before credentials and the CLI refuses unconfirmed apply', async () => {
+  const { id, document } = await buildMassEnglishDocument();
+  assert.equal(id, 'order-of-mass-en');
+  const { item, summary } = planMassEnglishCreate(id, document);
+  assert.equal(item.blocked, undefined);
+  assert.equal(item.entry.op, 'create');
+  const out = path.join(await tempDir(), 'plan.json');
+  const noDigest = spawnSync(process.execPath, ['scripts/import-mass-english.mjs', '--apply', '--output', out],
+    { env: scriptEnv(), encoding: 'utf8' });
+  assert.equal(noDigest.status, 1);
+  assert.match(noDigest.stderr, /trusted-write-plan-digest-required/u);
+  const noProject = spawnSync(process.execPath, ['scripts/import-mass-english.mjs', '--apply', '--plan-digest', summary.planDigest,
+    '--output', out, '--service-account', path.join(await tempDir(), 'absent.json')], { env: scriptEnv(), encoding: 'utf8' });
+  assert.equal(noProject.status, 1);
+  assert.match(noProject.stderr, /trusted-write-project-confirmation-required/u);
+  const invalid = planMassEnglishCreate(id, { ...document, text: invalidHtml, textFormat: 'html' });
+  assert.ok(invalid.item.blocked.length);
+});
+
+test('Firestore Emulator: English Mass create refuses existing ids, protected mirrors and invalid HTML',
+  { skip: !localEmulator }, async () => {
+    const { db, close } = emulatorDb('mass');
+    const serverTimestamp = () => FieldValue.serverTimestamp();
+    try {
+      const document = { title: 'Synthetic Mass', text: 'Сінтэтычны **тэкст**.', textFormat: 'mybrev-markdown',
+        textFormatVersion: 1, tags: ['Святая Імша'] };
+      const fresh = planMassEnglishCreate('mass-fresh', document);
+      await assert.rejects(applyMassEnglishCreate(db, fresh.item, 'f'.repeat(64), { serverTimestamp }),
+        { code: 'trusted-write-plan-digest-mismatch' });
+      const result = await applyMassEnglishCreate(db, fresh.item, fresh.summary.planDigest, { serverTimestamp });
+      assert.equal(result.releaseBarrier, 'NOT INTEGRATED');
+      const { createdAt, updatedAt, ...stored } = (await db.doc('prayers/mass-fresh').get()).data();
+      assert.ok(createdAt && updatedAt);
+      assert.deepEqual(stored, document);
+
+      await db.doc('prayers/mass-existing').set({ title: 'Існуючая', text: 'Не чапаць.' });
+      const existing = planMassEnglishCreate('mass-existing', document);
+      await assert.rejects(applyMassEnglishCreate(db, existing.item, existing.summary.planDigest, { serverTimestamp }),
+        { code: 'trusted-write-create-target-exists' });
+      assert.deepEqual((await db.doc('prayers/mass-existing').get()).data(), { title: 'Існуючая', text: 'Не чапаць.' });
+
+      await db.doc('protectedPrayers/mass-protected').set({ title: 'Абаронены' });
+      const mirrored = planMassEnglishCreate('mass-protected', document);
+      await assert.rejects(applyMassEnglishCreate(db, mirrored.item, mirrored.summary.planDigest, { serverTimestamp }),
+        { code: 'trusted-write-protected-mirror-exists' });
+      assert.equal((await db.doc('prayers/mass-protected').get()).exists, false);
+
+      const invalid = planMassEnglishCreate('mass-invalid', { ...document, text: invalidHtml, textFormat: 'html' });
+      await assert.rejects(applyMassEnglishCreate(db, invalid.item, invalid.summary.planDigest, { serverTimestamp }),
+        { code: 'content-policy-rejected' });
+      assert.equal((await db.doc('prayers/mass-invalid').get()).exists, false);
     } finally {
       await close();
     }
