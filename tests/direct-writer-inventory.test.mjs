@@ -101,6 +101,7 @@ test('emulator-only and candidate claims are backed by code', () => {
       assert.ok(!regularIndex.includes(module), `${item.path}: candidate must stay out of the regular package`);
       assert.match(text, /assertDocumentContent|POLICY_VERSION/u, `${item.path}: policy`);
     }
+    if (item.status === 'closed') assert.match(text, /no-go/iu, `${item.path}: fail-closed apply`);
     if (item.status === 'barrier') assert.ok(/CONTENT_CONTROL|priestContentControl|prayerContentWriter|access-sets-v2-writer|prayerDraftActions|writer\.mutate/u.test(text), `${item.path}: barrier`);
   }
 });
