@@ -1,5 +1,6 @@
 import { useLiturgicalDay } from '@/composables/useLiturgicalDay';
-import { getCompletoriums } from '@/services/staticLiturgicalService';
+import { getCompletoriumById } from '@/services/staticLiturgicalService';
+import { createReadSession } from '@/utils/contentCache';
 import { getCompletoriumWeekday } from '@/utils/liturgicalOffice';
 
 // Holy Week has no separate templates in the normalized 35-document
@@ -37,16 +38,17 @@ export function useCompletorium() {
       throw new Error('Не атрымалася вызначыць перыяд або дзень тыдня для камплеты.');
     }
 
-    const records = await getCompletoriums();
-    const completorium = records.find((record) => record.id === id);
-
+    const session = createReadSession();
+    const completorium = await getCompletoriumById(id, { session });
     if (!completorium) {
       throw new Error(`Камплета ${id} не знойдзена ў калекцыі completoriums.`);
     }
 
     const firstId = selectedDay?._ordo?.complineChoice
       ? getCompletoriumId(context.periodType, context.dayOfWeek, selectedDay, true) : null;
-    const first = records.find((record) => record.id === firstId);
+    let first;
+    if (firstId === id) first = completorium;
+    else if (firstId) first = await getCompletoriumById(firstId, { session });
     if (firstId && !first) {
       throw new Error(`Камплета ${firstId} не знойдзена ў калекцыі completoriums.`);
     }

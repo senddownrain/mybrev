@@ -7,7 +7,7 @@ export async function refreshSavedContent() {
   await refreshCalendarDefinitions({ fresh: true, revalidate: true });
   const keys = await publicContentCache.keys();
   requestContentRefresh();
-  const [{ useLiturgicalStore }, { getStaticCollection, getLiturgicalTemplates }, { getPublicPrayerContent }] = await Promise.all([
+  const [{ useLiturgicalStore }, staticContent, { getPublicPrayerContent }] = await Promise.all([
     import('../stores/liturgical.js'),
     import('../services/staticLiturgicalService.js'), import('../services/prayerContentService.js'),
   ]);
@@ -27,9 +27,10 @@ export async function refreshSavedContent() {
             ...options, dayId, includeAlternatives, diocese: readingsDiocese,
           }); break;
           case 'static':
-            if (value === 'liturgicalTemplates') await getLiturgicalTemplates(options);
-            else await getStaticCollection(value, options);
+            if (value === 'liturgicalTemplates') await staticContent.getLiturgicalTemplates(options);
+            else await staticContent.getStaticCollection(value, options);
             break;
+          case 'static-completorium': await staticContent.getCompletoriumById(value, options); break;
           case 'prayer-content':
           case 'prayers': await getPublicPrayerContent(); break;
           case 'songs': await (await import('../services/songService.js')).getSavedSongs(options); break;

@@ -94,9 +94,19 @@ export async function getLiturgicalTemplate(id, session) {
 }
 
 export const getInvitatoriums = (options) => getStaticCollection('invitatoriums', options);
-export const getCompletoriums = (options) => getStaticCollection('completoriums', options);
 
-export async function getCompletoriumById(id, options) {
-  const items = await getCompletoriums(options);
-  return items.find((item) => item.id === id) || null;
+export async function getCompletoriumById(id, options = {}) {
+  const name = 'completoriums';
+  const fromLegacy = (items) => items.find((item) => item.id === id);
+  const entry = await readStaticResource(publicContentKey('static-completorium', id), name, async (session) => {
+    const snapshot = await getDocOfflineAware(doc(db, name, id), session);
+    return snapshot.exists() ? publicDocument(snapshot) : null;
+  }, {
+    ...options,
+    legacyKey: publicContentKey('static', name),
+    acceptCached: ({ data }) => !Array.isArray(data) || Boolean(fromLegacy(data)),
+    revalidateInBackground: options.requireFresh ? undefined : afterContentPaint,
+  });
+  if (options.requireFresh && !entry.complete) throw new Error('Не атрымалася абнавіць агульныя тэксты.');
+  return Array.isArray(entry.data) ? fromLegacy(entry.data) : entry.data;
 }
