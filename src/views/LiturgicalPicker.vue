@@ -143,7 +143,7 @@ function openSelection({ dayId, date, optionId, diocese, referenceOnly, periodOn
 .picker-eyebrow,
 .control-label {
   color: var(--nav-muted);
-  font-size: 0.7rem;
+  font-size: var(--ui-caption-size);
   font-weight: 800;
   letter-spacing: 0.12em;
   text-transform: uppercase;

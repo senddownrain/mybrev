@@ -124,7 +124,7 @@
         </v-list-item>
       </v-list>
 
-      <div v-if="!isLoading && filteredPrayers.length === 0 && !categoryNavigation.children.length && (!categoryComment || searchQuery || selectedTags.length)" class="text-center text-grey-darken-1 mt-16">
+      <div v-if="!isLoading && filteredPrayers.length === 0 && !categoryNavigation.children.length && (!categoryComment || searchQuery || selectedTags.length)" class="prayer-list-empty text-center mt-16">
         <v-icon size="48" class="mb-2">mdi-note-off-outline</v-icon>
         <p>Малітвы не знойдзены</p>
         <p v-if="searchQuery || selectedTags.length > 0" class="text-caption mt-2">
@@ -407,7 +407,15 @@ async function confirmDelete() {
 .category-parent-link svg { flex: none; }
 .subcategory-list { display: grid; gap: 8px; margin: 0 0 20px; }
 .subcategory-link { display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 12px 16px; border: 1px solid var(--nav-border); border-radius: 16px; background: var(--nav-surface); color: var(--nav-on-surface); text-decoration: none; }
-.subcategory-link > span:not(.category-icon-glyph) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.subcategory-link > span:not(.category-icon-glyph) {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--ui-list-title-size);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.prayer-list-empty { color: var(--nav-muted); }
+.prayer-list-empty p + p { font-size: var(--ui-caption-size) !important; }
 .subcategory-link > svg { flex: none; color: var(--nav-muted); }
 .subcategory-link:hover { background: var(--nav-active); }
 .subcategory-link:focus-visible, .category-parent-link:focus-visible { outline: 2px solid var(--chrome-accent); outline-offset: 3px; }

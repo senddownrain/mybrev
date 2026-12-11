@@ -48,7 +48,7 @@
 .prayer-reading-eyebrow {
   margin-bottom: 8px;
   color: var(--devotional-accent);
-  font-size: 0.68rem;
+  font-size: var(--ui-caption-size);
   font-weight: 800;
   letter-spacing: 0.11em;
   text-transform: uppercase;
@@ -92,6 +92,14 @@
   word-wrap: break-word;
   overflow-wrap: break-word;
   max-width: 100%;
+}
+
+/* Keep the reader header and footer on the full surface. */
+@media (min-width: 601px) {
+  .prayer-reading-surface:not(.prayer-reading-surface--mass) > .prayer-text {
+    max-inline-size: calc(var(--reader-prose-measure) + 40px);
+    margin-inline: auto;
+  }
 }
 
 .prayer-text :deep(*:not([data-reader-prose])) {
@@ -171,9 +179,9 @@
 .prayer-source {
   margin: 0 20px;
   padding: 0 0 18px;
-  color: color-mix(in srgb, var(--reader-ink) 52%, transparent);
+  color: var(--reader-muted);
   font-family: var(--reader-font-family);
-  font-size: calc(0.7rem * var(--font-size-multiplier, 1));
+  font-size: calc(var(--ui-metadata-size) * var(--font-size-multiplier, 1));
   font-weight: 400;
   line-height: 1.4;
   overflow-wrap: anywhere;
