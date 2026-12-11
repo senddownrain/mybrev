@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { TextDecoder } from 'node:util';
+import * as canonicalApi from '../scripts/content/publisher/canonical.mjs';
+import { verifyCandidateSync } from '../scripts/content/release-builder/verify.mjs';
 import {
   checkFixtureTree, FIXTURE_ROOT, PROTECTED_MARKERS, verifyState,
 } from '../scripts/content/client-fixtures/generate.mjs';
@@ -135,4 +137,107 @@ test('no protected canary reaches any public fixture byte', () => {
     const text = file(path).toString('utf8');
     for (const marker of PROTECTED_MARKERS) assert.ok(!text.includes(marker), `${marker} in ${path}`);
   }
+});
+
+const negativeIndex = JSON.parse(file('negative/INDEX.json'));
+
+function overlay(id) {
+  const meta = JSON.parse(file(`negative/${id}/case.json`));
+  const seq = Number(meta.base.split('/').pop());
+  const files = stateFiles(seq);
+  for (const path of meta.removed) delete files[path];
+  for (const path of Object.keys(meta.added)) files[path] = file(`negative/${id}/hosting/${path}`);
+  if (meta.pointerOverride) files[cdn + 'current.json'] = file(`negative/${id}/${cdn}current.json`);
+  if (meta.aliasOverride) files['public-prayers-v1.json'] = file(`negative/${id}/public-prayers-v1.json`);
+  return { meta, files };
+}
+
+test('every negative vector trips exactly its named C3 check', () => {
+  assert.ok(negativeIndex.length >= 35);
+  for (const { id } of negativeIndex) {
+    const { meta, files } = overlay(id);
+    assert.equal(meta.publishable, false);
+    for (const [path, ref] of Object.entries(meta.added)) {
+      assert.equal(sha(files[path]), ref.sha256, `${id} ${path}`);
+    }
+    const raw = Object.fromEntries(Object.entries(files).map(([path, value]) => [path, Buffer.isBuffer(value) ? value : Buffer.from(value)]));
+    assert.throws(() => verifyCandidateSync({
+      pointerBytes: raw[cdn + 'current.json'], aliasBytes: raw['public-prayers-v1.json'], head: meta.head,
+      read: (path) => raw[cdn + path] ?? Buffer.alloc(0), canonicalApi, partitionProfile: 'A',
+    }), new RegExp(meta.expect.c3, 'u'), id);
+  }
+});
+
+test('negative vectors without a head check are client-valid where the contract says so', () => {
+  for (const id of ['parent-mismatch']) {
+    const { files } = overlay(id);
+    const raw = Object.fromEntries(Object.entries(files).map(([path, value]) => [path, Buffer.isBuffer(value) ? value : Buffer.from(value)]));
+    // Parent is audit-only for readers: the wire itself verifies without a head.
+    verifyCandidateSync({ pointerBytes: raw[cdn + 'current.json'], aliasBytes: raw['public-prayers-v1.json'],
+      read: (path) => raw[cdn + path] ?? Buffer.alloc(0), canonicalApi, partitionProfile: 'A' });
+  }
+});
+
+test('coverage chain: N+1 edits and deletes, N+2 restores N under a new seq (A and B)', () => {
+  const coverage = JSON.parse(file('coverage-v1/COVERAGE.json'));
+  const versions = {};
+  for (const profile of ['a', 'b']) {
+    const dir = `coverage-v1/profile-${profile}/`;
+    const [e1, e2, e3] = [1, 2, 3].map((seq) => JSON.parse(file(`${dir}expected/${seq}.json`)));
+    const [r1, r2, r3] = [1, 2, 3].map((seq) => JSON.parse(file(`${dir}expected/${seq}.records.json`)));
+    assert.deepEqual([e1.releaseSeq, e2.releaseSeq, e3.releaseSeq], [1, 2, 3]);
+    assert.equal(e2.parent.sha256, e1.manifest.sha256);
+    assert.equal(e3.parent.sha256, e2.manifest.sha256);
+    assert.equal(e3.restoresReleaseSeq, 1);
+    assert.equal(e3.contentVersion, e1.contentVersion);
+    assert.notEqual(e2.contentVersion, e1.contentVersion);
+    assert.notEqual(e3.manifest.sha256, e1.manifest.sha256);
+    assert.deepEqual(e3.collections, e1.collections);
+    assert.equal(e3.lookup.sha256, e1.lookup.sha256);
+    assert.ok(r1.readings['r-delete-me'] && !r2.readings['r-delete-me'] && r3.readings['r-delete-me']);
+    assert.notEqual(r2.days['advent-w2-d4'].laudesAnt1, r1.days['advent-w2-d4'].laudesAnt1);
+    assert.deepEqual(r3, r1);
+    for (const [feature, paths] of Object.entries(coverage)) {
+      for (const path of paths) {
+        const [collection, id] = path.split('/');
+        assert.ok(r1[collection]?.[id], `${feature}: ${path}`);
+      }
+    }
+    assert.equal(Object.keys(e1.collections).length, 13);
+    for (const [name, spec] of Object.entries(e1.collections)) assert.ok(spec.count > 0, name);
+    versions[profile] = [e1, e2, e3].map((item) => item.contentVersion);
+    const verified = verifyState(coverageState(profile, 1), undefined, profile.toUpperCase());
+    assert.equal(verified.manifest.contentVersion, e1.contentVersion);
+  }
+  // Partition profile changes packaging only: identical logical versions, different manifests.
+  assert.deepEqual(versions.a, versions.b);
+  assert.notEqual(JSON.parse(file('coverage-v1/profile-a/expected/1.json')).manifest.sha256,
+    JSON.parse(file('coverage-v1/profile-b/expected/1.json')).manifest.sha256);
+});
+
+function coverageState(profile, seq) {
+  const prefix = `coverage-v1/profile-${profile}/`;
+  const files = {};
+  for (const path of sums.keys()) {
+    if (path.startsWith(prefix + 'hosting/')) files[path.slice((prefix + 'hosting/').length)] = file(path).toString('utf8');
+  }
+  files[cdn + 'current.json'] = file(`${prefix}states/${seq}/${cdn}current.json`).toString('utf8');
+  files['public-prayers-v1.json'] = file(`${prefix}states/${seq}/public-prayers-v1.json`).toString('utf8');
+  return files;
+}
+
+test('no protected coverage canary or protected ID reaches public coverage or negative bytes', () => {
+  const markers = ['g1-coverage-protected-canary', 'closed-tag', 'cat-protected', 'cat-collision', 'cat-closed-tag',
+    'p-canonical-protected', 'p-legacy-priest', 'p-in-protected-child', 'p-closed-tag', 'p-draft', 'p-priest-only',
+    'p-unpublished', 'p-in-collision', ...PROTECTED_MARKERS];
+  let checked = 0;
+  for (const path of sums.keys()) {
+    if (path.includes('source-synthetic-input/')) continue;
+    const text = file(path).toString('utf8');
+    for (const marker of markers) assert.ok(!text.includes(marker), `${marker} in ${path}`);
+    checked++;
+  }
+  assert.ok(checked > 200);
+  // The synthetic input does contain them: the exclusion is real, not vacuous.
+  assert.match(file('coverage-v1/source-synthetic-input/1.json').toString('utf8'), /g1-coverage-protected-canary/u);
 });

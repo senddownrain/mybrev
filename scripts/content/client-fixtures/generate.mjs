@@ -21,7 +21,7 @@ export const FIXTURE_ROOT = join(ROOT, 'tests/fixtures/content-release-v1');
 export const BASE_SHA = '222a6663c4e65cbfc6fb47f16df8299971fa7570';
 export const PROTECTED_MARKERS = Object.freeze([CANARY, 'fixture-canonical', 'fixture-legacy', 'fixture-protected',
   'fixture-closed-child', 'fixture-closed-tag', 'fixture-draft', 'restricted-tag']);
-const GENERATOR_FILES = ['generate.mjs', 'synthetic-chain.mjs', 'negative.mjs', 'coverage.mjs'];
+const GENERATOR_FILES = ['generate.mjs', 'synthetic-chain.mjs', 'negative.mjs', 'coverage.mjs', 'coverage-corpus.mjs'];
 const json = (value) => canonical(value);
 // Human-facing metadata files are canonical JCS + LF (not wire artifacts).
 const doc = (value) => json(value) + '\n';
@@ -31,10 +31,10 @@ export function generatorIdentity() {
     sha256(readFileSync(new URL(name, import.meta.url), 'utf8').replaceAll('\r\n', '\n'))]));
 }
 
-export function verifyState(files, head) {
+export function verifyState(files, head, partitionProfile = 'A') {
   return verifyCandidateSync({
     pointerBytes: Buffer.from(files[CDN_PREFIX + 'current.json']), aliasBytes: Buffer.from(files[ALIAS_PATH]),
-    read: (path) => Buffer.from(files[CDN_PREFIX + path] ?? ''), head, canonicalApi, partitionProfile: 'A',
+    read: (path) => Buffer.from(files[CDN_PREFIX + path] ?? ''), head, canonicalApi, partitionProfile,
   });
 }
 
@@ -85,12 +85,13 @@ function expectedFor(state, verified, previous) {
 
 export function buildFixtureTree() {
   const out = new Map();
-  const put = (path, text) => {
+  const put = (path, content) => {
+    const bytes = Buffer.isBuffer(content) ? content : Buffer.from(content, 'utf8');
     if (out.has(path)) {
-      if (out.get(path) !== text) throw new Error(`Immutable fixture path has different bytes: ${path}`);
+      if (!out.get(path).equals(bytes)) throw new Error(`Immutable fixture path has different bytes: ${path}`);
       return;
     }
-    out.set(path, text);
+    out.set(path, bytes);
   };
   const base = 'synthetic-c12a/';
   const states = runSyntheticChain();
@@ -126,7 +127,7 @@ export function buildFixtureTree() {
     chain: summary, generator: generatorIdentity(),
   }));
   const sums = [...out.keys()].sort().map((path) => `${sha256(out.get(path))}  ${path}`).join('\n') + '\n';
-  out.set('SHA256SUMS', sums);
+  out.set('SHA256SUMS', Buffer.from(sums));
   return out;
 }
 
@@ -142,7 +143,7 @@ export function checkFixtureTree(dir = FIXTURE_ROOT, tree = buildFixtureTree()) 
   const present = new Set(listFiles(dir));
   for (const [path, text] of tree) {
     if (!present.delete(path)) problems.push(`missing ${path}`);
-    else if (!readFileSync(join(dir, path)).equals(Buffer.from(text, 'utf8'))) problems.push(`differs ${path}`);
+    else if (!readFileSync(join(dir, path)).equals(text)) problems.push(`differs ${path}`);
   }
   for (const path of present) problems.push(`unexpected ${path}`);
   return problems;
