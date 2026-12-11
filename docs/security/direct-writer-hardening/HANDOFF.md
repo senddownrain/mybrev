@@ -55,3 +55,42 @@
 
 - **C1.2b**. Подключить реальную политику по контракту C2.2 к Publisher/Builder после проверок схемы и публичности. Связать версию политики и renderer с digest плана. Проверять итоговые записи и артефакты до seal и записи, сохранить preconditions, readback и resume. Утверждение и фактическое исполнение локального плана четырёх правок остаются отдельным шагом.
 - **C6**. Согласовать судьбу каждого прямого пути и совместимость старых клиентов, затем проверить кандидат Rules в Emulator. Проверить сервисные учётные записи, разделение общедоступных и закрытых записей, отзыв доступа и offline-поведение. До утверждения порядка переключения прямые записи, разрешённые текущими Rules, сохраняются.
+
+## C2.3c · Инвентарь, оставшиеся writers и подготовка C6
+
+Стартовый HEAD `48f6a9b106e4b7d2ca102de560d549dae9a409bb`. Чтения и записи в production — 0/0, credentials в тестах нет. Ревизионный барьер C1.2b ещё не закреплён. Здесь нет второго маркера или lock. В Admin SDK есть одна точка подключения `checkReleaseBarrier()` в [`trusted-admin-write.mjs`](../../../scripts/lib/trusted-admin-write.mjs), она всегда сообщает `NOT INTEGRATED`.
+
+**Инвентарь.** Единственный источник — [`writers.json`](writers.json). Из него генерируется [`WRITER_MATRIX.md`](WRITER_MATRIX.md) (path/role/revision/guard/test/compat/C6). [`tests/direct-writer-inventory.test.mjs`](../../../tests/direct-writer-inventory.test.mjs) падает, если появляется незарегистрированный Firestore writer V1-коллекций или guards. Тест также сверяет привязки npm и workflow, утверждения emulator-only, candidate и closed, а также актуальность матрицы. Живой writer со статусом unguarded или guarded может иметь только gate NO-GO. В инвентаре впервые учтён `yearOverridesAdminService.js` (`liturgicalYearOverrides`).
+
+**Новые кандидаты** (только `--direct-writer`, demo Emulator). Каждый проверяет роль в транзакции, политику `c2.1-1` для итогового документа, точный `updateTime` или ожидаемое отсутствие, и делает readback:
+- `saveOfficeBatch` — полный batch DayEditor: create, merge или sparse, плюс invitatoriums и completorium в одной транзакции. Удаления нет: редактор его не предлагает.
+- `saveParsedReading` — плоское сохранение и создание. ID проверяется в транзакции, используется builder редактора.
+- `saveNovenaDraft` и `unpublishNovena`.
+- `writeYearOverride` — create, save, enabled и delete.
+
+**Admin SDK.** Пять скриптов защищены общим хелпером: plan digest, маска, политика, preconditions, backup и readback. Это `cleanup-psalm-cadence-breaks`, `cleanup-fixed-day-intercessions`, `cleanup-reading-paragraphs`, `import-mass-english` и `normalize-prayer-legacy`. В последнем restore отказывает, если восстановленные данные не проходят политику. Для `import-hours-sources` `--apply` закрыт в коде.
+
+**Проверки.** На Firestore Emulator v1.22.0 с Java 21 и текущими Rules: 65/65 (семь файлов, шаг добавлен в CI `draft-publication-emulator`). Также `test:prayer-normalization` 54/54, `test:novena` 20/20, `test:ordo` 236/236 и staged `--direct-writer`, который импортирует 8 callable. HTTP через Functions Emulator, настоящая аттестация, миграция клиентов, старые клиенты на новых маршрутах, Rules cutover, apply на реальных данных и batch больше 400 документов — **NOT TESTED**.
+
+**Пробелы.**
+- Структурные наборы чтений (`massReadings`, связи, циклы, добавление и удаление) отклоняются с `reading-structure-unsupported`.
+- Копия дня с полями вне `DAY_EDITOR_FIELDS` отклоняется.
+- У коллекций Ordo нет реестра политики C2.
+- `cleanup-psalm-cadence-breaks` пишет в legacy `fixedDays`.
+- `import-mass-english` теперь завершается ошибкой, если документ уже существует.
+- 39 unguarded Admin SDK, REST и workflow writers не исправлялись. Их список и окно закрытия — в матрице.
+
+### C6 transition map
+
+| Путь | Сейчас | C6-кандидат | Условие переключения |
+| --- | --- | --- | --- |
+| DayEditor | client batch, Rules admin | `saveOfficeBatch`, `patchOfficeText` | CAS C1.2b, адаптер за выключенным флагом, Rules deny для `days`, `liturgicalProperTexts`, `invitatoriums`, `completoriums` |
+| ParsedReadingEditor flat | client setDoc | `saveParsedReading` | то же для `readings` |
+| ParsedReadingEditor sets | client, не атомарно | только `patchReadingSetText` (текст) | **NO-GO**, нужен структурный маршрут |
+| YearOverrides | client set, update, delete | `writeYearOverride` | CAS для группы Ordo (`liturgicalCalendarMeta/current.revision`?) и Rules deny |
+| Novena | client transaction | `saveNovenaDraft`, `publishNovena`, `unpublishNovena` | вне V1; адаптер передаёт digest |
+| Legacy prayers, drafts, canonical | `priestContentControl/state` | уже барьер | окно через `lockUid` или `legacyWritesFrozen` |
+| Admin SDK guarded | preconditions без барьера | `checkReleaseBarrier()` | подключить барьер C1.2b, иначе NO-GO |
+| Admin SDK, REST и workflows unguarded | operator, production environment | — | **NO-GO**: барьер или проверяемое закрытие через IAM и environment на окно (G5) |
+
+Trusted Publisher apply остаётся **BLOCKED**, пока каждый NO-GO путь из матрицы не участвует в барьере или не закрыт проверяемо.
