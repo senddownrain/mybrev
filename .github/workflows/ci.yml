@@ -111,6 +111,9 @@ jobs:
       - name: Firebase web build configuration tests (offline)
         run: node --test tests/firebase-web-config.test.mjs
 
+      - name: Firebase manual release guards (offline)
+        run: node --test tests/firebase-release-workflow.test.mjs
+
       - name: Public privacy policy tests (offline)
         run: node --test tests/privacy-policy.test.mjs
 

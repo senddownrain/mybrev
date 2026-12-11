@@ -15,4 +15,4 @@
 
 При всплеске трафика Firestore используйте [аварийный порядок](firebase-finops.md).
 
-На момент подготовки PR у окружения production не настроены required reviewers и ограничения ветки. В репозитории действует gate ручного события, репозитория, ветки и SHA. Для независимого подтверждения владельцем на уровне GitHub до первого V2-выпуска требуется настроить required reviewer, запрет self-review и допуск только main. Настройки GitHub environment и Firebase IAM контролируются владельцем. [GitHub environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
+Для подключения краткоживущих credentials, настройки независимого подтверждения и проверки ролей используйте [план B4](firebase-release-wif.md). Перед первым запуском с WIF владелец подтверждает GitHub environment protections и staging-прогон.
