@@ -9,6 +9,7 @@ import { bindCanonicalCatalogCallable } from './bind.mjs';
 import { createNovenaDraftSave, createNovenaUnpublish } from './novena-draft.mjs';
 import { createNovenaPublication } from './novena-publication.mjs';
 import { createOfficeTextPatch } from './office-text-patch.mjs';
+import { createParsedReadingSave } from './parsed-reading-save.mjs';
 import { createReadingSetTextPatch } from './reading-set-text-patch.mjs';
 import { createYearOverrideWrite } from './year-override-write.mjs';
 
@@ -27,7 +28,7 @@ function bindCandidate(createHandler) {
       const app = getApps().find((item) => item.name === name) ?? initializeApp({ projectId }, name);
       const db = getFirestore(app);
       const handler = createHandler({ db, authorize: createCatalogAuthorization({ db, auth: getAuth(app), HttpsError }),
-        serverTimestamp: FieldValue.serverTimestamp });
+        serverTimestamp: FieldValue.serverTimestamp, deleteField: FieldValue.delete });
       return async (request, diagnostic) => {
         try {
           return await handler(request, diagnostic);
@@ -48,3 +49,4 @@ export const unpublishNovena = bindCandidate(createNovenaUnpublish);
 export const patchOfficeText = bindCandidate(createOfficeTextPatch);
 export const patchReadingSetText = bindCandidate(createReadingSetTextPatch);
 export const writeYearOverride = bindCandidate(createYearOverrideWrite);
+export const saveParsedReading = bindCandidate(createParsedReadingSave);
