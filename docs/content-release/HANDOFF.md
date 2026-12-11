@@ -6,7 +6,7 @@
 | --- | --- |
 | Web B2 [#364](https://github.com/senddownrain/mybrev/pull/364) | merged, Web main `e224dc4de4bd512ad9db952f3e13333a2a023fc7` |
 | Flutter B9 [#184](https://github.com/senddownrain/ibreviarybyapp/pull/184) | merged, база B3 `bee8551905205575b3c0048b58f5e588c9decd31` |
-| Flutter B3 [#189](https://github.com/senddownrain/ibreviarybyapp/pull/189) | Draft, HEAD `2ea59c83534cfd1bfe6c3da2b407669413733602`, CI 6/6 |
+| Flutter B3 [#189](https://github.com/senddownrain/ibreviarybyapp/pull/189) | merged в Flutter `main` коммитом `619f5a03da6af84a9c7ed183d09eb5312f85f1ad`. Проверенный HEAD `2ea59c83534cfd1bfe6c3da2b407669413733602`, CI 6/6. |
 
 Матрицы сверены по комментариям #357 и по закреплённым исходникам. Нумерация Restart V2 — B2 Web и B3 Flutter. B6 / SEC-02 — номер исходного аудита. SHA версии handoff доступен в истории PR или через `git rev-parse HEAD`. [Передача Web B2](https://github.com/senddownrain/mybrev/pull/357#issuecomment-7611699881) · [Передача Flutter B3](https://github.com/senddownrain/mybrev/pull/357#issuecomment-7612659028).
 
@@ -22,7 +22,7 @@
 
 ## Решение владельца
 
-- Утверждены ADR и четыре исключения B3. `prayers` и `prayerCategories` остаются до миграции публичного каталога на Content Release, `priestProtectedPrayers` и `priestProtectedCategories` — до отдельного legacy cutover D9. Полнота каталогов сохраняется. Закрытое содержимое исключено из CDN. Решение по исключениям позволяет принять проверенный HEAD B3.
+- Утверждены ADR и четыре исключения B3. `prayers` и `prayerCategories` остаются до миграции публичного каталога на Content Release, `priestProtectedPrayers` и `priestProtectedCategories` — до отдельного legacy cutover D9. Полнота каталогов сохраняется. Закрытое содержимое исключено из CDN.
 - Утверждён проверяемый ревизионный барьер для текстов, категорий, назначений тегов и access guards, включая Admin SDK. `publicPrayerTags` относится только к назначениям. CAS, fencing, preconditions, монотонный `releaseSeq` и отдельно утверждаемая компенсация остаются условиями допуска.
 - Профиль A остаётся предварительно основным. Утверждено хранение последних 30 выпусков, всех выпусков за 90 дней и pins. Автоматического удаления нет. D7 и D8 отложены. Бюджет хранения, облачные параметры, rollout и D9 утверждаются отдельно.
 
