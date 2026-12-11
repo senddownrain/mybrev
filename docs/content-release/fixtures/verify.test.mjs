@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { TextDecoder } from 'node:util';
 
 const read = (file) => readFile(new URL(file, import.meta.url));
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -67,7 +68,7 @@ async function readOnlyRecord(manifest, collection, bits) {
   assert.equal(packet.partition, ref.partition);
   const doc = Object.fromEntries(Object.entries(packet.docs[id]).map(([key, value]) => {
     if (typeof value !== 'string' || !value.startsWith('\u0001')) return [key, value];
-    assert.match(value, /^\u0001(?:0|[1-9][0-9]*)$/u);
+    assert.match(value.slice(1), /^(?:0|[1-9][0-9]*)$/u);
     const decoded = packet.strings[Number(value.slice(1))];
     assert.equal(typeof decoded, 'string');
     assert.ok(decoded.length >= 32);
