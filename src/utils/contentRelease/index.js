@@ -32,6 +32,11 @@ export function updateContentRelease({ attempt = 0 } = {}) {
   const current = getContentReleaseClient();
   if (!current) return Promise.resolve({ status: 'disabled' });
   updating ??= current.update().catch((error) => {
+    if (error.code === 'unsupported-version') {
+      // Not damage: the release needs a newer app. Retrying cannot help.
+      console.warn('[ContentRelease] release needs a newer reader; previous generation kept');
+      return { status: 'reader-update-required', code: error.code };
+    }
     console.warn('[ContentRelease] update failed; previous generation kept:', error.code || error.message);
     if (attempt < RETRY_MS.length && globalThis.navigator?.onLine !== false) {
       globalThis.setTimeout(() => updateContentRelease({ attempt: attempt + 1 }), RETRY_MS[attempt]);

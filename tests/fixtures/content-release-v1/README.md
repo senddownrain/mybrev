@@ -44,7 +44,10 @@
 | `coverage-v1/COVERAGE.json` | Карта «признак → записи»: 4 диоцеза, temporal/sanctoral/Proper/Commons, переносы, циклы A/B/C и годы I/II, альтернативы и наборы, `_date/_feast/_dayId/_dayIds`, строковые и числовые week/day, week 0/null, I/II Нешпары, holyweek→lent (камплета), sparse Proper, notes, молитвы/категории/наследование, tag refs/comments, удаление. |
 | `coverage-v1/PROFILE_COMPARISON.json` | Размеры/GET/delta A vs B на синтетике (не репрезентативно). |
 | `coverage-v1/source-synthetic-input/<seq>.json` | Синтетический вход builder. **Содержит protected canaries намеренно**; не публичные байты, не монтировать. |
-| `negative/<case>/` + `negative/INDEX.json` | 38 непубликуемых overlay-векторов поверх `synthetic-c12a/states/<n>`: `case.json` (head клиента, заменённые/удалённые файлы, `expect.client` ∈ reject/keep-previous/ignore/accept, `expect.reason`, `expect.c3` — regex ожидаемой ошибки C3). Re-sealed случаи пересчитывают SHA вверх по цепочке, чтобы срабатывала ровно названная проверка. |
+| `negative/<case>/` + `negative/INDEX.json` | 51 непубликуемый overlay-вектор поверх `synthetic-c12a/states/<n>`: `case.json` (head клиента, заменённые/удалённые файлы, `expect.client` ∈ reject/keep-previous/ignore/accept, `expect.reason`, `expect.c3` — regex ожидаемой ошибки C3). Re-sealed случаи пересчитывают SHA вверх по цепочке, чтобы срабатывала ровно названная проверка. |
+| `edge-cases-v1/CASES.json` | Спорные формы источника (решения 5–7) × 4 диоцеза: ответы Web и Flutter, диагностика, результат C3. Не wire. См. `docs/content-release-client-fixtures/EDGE_CASES.md`. |
+
+Норма чтения и смысл `expect` — `docs/content-release-client-fixtures/CLIENT_CONTRACT.md`.
 
 Применение overlay: взять `hosting/` и `states/<n>` базы, удалить `removed`, наложить `negative/<id>/hosting/…`, при `pointerOverride`/`aliasOverride` заменить pointer/alias. Клиент с заданным `head` должен дать `expect.client`.
 
@@ -52,7 +55,7 @@
 
 ```bash
 node scripts/content/client-fixtures/generate.mjs --check
-node --test tests/content-release-client-fixtures.test.mjs tests/content-release-lookup-parity.test.mjs
+node --test tests/content-release-client-fixtures.test.mjs tests/content-release-client-edge-cases.test.mjs tests/content-release-lookup-parity.test.mjs
 ```
 
 `--check` заново прогоняет неизменённый C1.2a Publisher (SQLite во временном каталоге) и сравнивает каждый байт. Перезапись — без `--check`, только в ветке G1.

@@ -38,7 +38,8 @@ export function encodeShard(collection, partition, rows) {
 export function decodeShard(packet, { collection, partition }) {
   check(hasKeys(packet, ['codecVersion', 'collection', 'partition', 'strings', 'docs']), ERR.codec,
     'Invalid collection object schema');
-  check(packet.codecVersion === 1, ERR.unsupported, 'Unknown codec version');
+  // `requires` was already accepted, so another codec here is damage, not a newer format.
+  check(packet.codecVersion === 1, ERR.codec, 'Object codec differs from the release requirements');
   check(packet.collection === collection && packet.partition === partition, ERR.partition,
     'Object collection/partition differs from its manifest descriptor');
   check(Array.isArray(packet.strings) && isPlainObject(packet.docs), ERR.codec, 'Invalid string table or docs');

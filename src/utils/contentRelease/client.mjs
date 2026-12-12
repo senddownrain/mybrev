@@ -33,7 +33,7 @@ async function fetchImmutable(transport, path, maxBytes, verify) {
   try {
     return await attempt(false);
   } catch (error) {
-    if (error.code === ERR.transport) throw error;
+    if (error.code === ERR.transport || error.code === ERR.unsupported) throw error;
     return attempt(true);
   }
 }

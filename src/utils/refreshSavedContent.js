@@ -54,7 +54,7 @@ export async function refreshSavedContent() {
 async function refreshRelease() {
   const { updateContentRelease } = await import('./contentRelease/index.js');
   const { status } = await updateContentRelease();
-  if (status === 'failed') return { refreshed: 0, failed: 1 };
+  if (status === 'failed' || status === 'reader-update-required') return { refreshed: 0, failed: 1 };
   await (await import('./contentRelease/liturgical.js')).restoreReleaseCalendar();
   const songsSaved = (await publicContentCache.keys()).some((key) => JSON.parse(key)[0] === 'songs');
   if (!songsSaved) return { refreshed: 1, failed: 0 };

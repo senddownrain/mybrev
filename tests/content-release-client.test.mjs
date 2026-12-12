@@ -31,8 +31,8 @@ const manifestOf = (seq) => {
 const expectedOf = (seq) => JSON.parse(read(`expected/${seq}.json`));
 const recordsOf = (seq) => JSON.parse(read(`expected/${seq}.records.json`));
 // Pinned G1 final fixture: evening-v3/handoff/G1.md (synthetic-c12a identical to checkpoint 788e8d95).
-const G1_COMMIT = '136eac8c9fd65589bdc7c0f7f315fe9243495a86';
-const G1_SHA256SUMS = '626713398ad0bb2766ee546c95f5ae392e9d5d66a382ab78075fd954f8cfc504';
+const G1_COMMIT = 'b14228b850bf86f3b248aa322dcf33f598adb418';
+const G1_SHA256SUMS = '83e50c495d42ff3ff756a61e405d59d7a956c4459dabe940f544743248b2bf89';
 // Window 09.12–17.12.2026 covers the fixture date 09.12.
 const NOW = () => new Date(2026, 11, 10, 12);
 
@@ -192,7 +192,7 @@ describe('codec and strict JCS', () => {
     bad((copy) => { copy.docs.a.id = 'z'; }); // ID differs from key
     bad((copy) => { copy.strings[0] = 'short'; });
     assert.throws(() => decodeShard({ ...packet, codecVersion: 2 }, { collection: 'days', partition: '00' }),
-      (error) => error.code === ERR.unsupported);
+      (error) => error.code === ERR.codec);
   });
 
   test('N+2 compensation restores N content version, N+1 differs', () => {
@@ -368,7 +368,7 @@ describe('rejection keeps the previous complete generation', () => {
     ['unknown codec', ERR.unsupported, () => forge(2, (manifest) => { manifest.requires.codecVersions = [1, 2]; })],
     ['newer reader required', ERR.unsupported, () => forge(2, (manifest) => { manifest.requires.minReaderVersion = 2; })],
     ['unknown liturgyDataVersion', ERR.unsupported, () => forge(2, (manifest) => { manifest.requires.liturgyDataVersion = 2; })],
-    ['unknown manifest field', ERR.schema, () => forge(2, (manifest) => { manifest.signature = 'x'; })],
+    ['unknown field inside parent', ERR.schema, () => forge(2, (manifest) => { manifest.parent.signature = 'x'; })],
     ['collection outside the V1 allowlist', ERR.schema, () => forge(2, (manifest) => { manifest.collections.songs = manifest.collections.days; })],
     ['contentVersion mismatch', ERR.digest, () => forge(2, (manifest) => { manifest.contentVersion = '0'.repeat(64); })],
     ['collection digest mismatch', ERR.digest, () => forge(2, (manifest) => {
