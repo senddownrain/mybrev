@@ -23,13 +23,24 @@ const sections = (prefix) => [
   { kind: 'gospel', bible: `${prefix} 2:1`, text: longGospel },
 ];
 
+// The 35 IDs both apps read: `<period>-d<1–7>` (Web useCompletorium.js getCompletoriumId,
+// Flutter liturgical_office.dart completoriumId). Every text names its own record.
+const COMPLINE_PERIODS = ['advent', 'christmas', 'easter', 'lent', 'ordinary'];
+const COMPLINE_DAYS = [1, 2, 3, 4, 5, 6, 7];
+const COMPLINE_FIELDS = { compHymn: 'Гімн', compAnt1: 'Антыфон 1', compPs1: 'Псальм 1', compAnt2: 'Антыфон 2', compPs2: 'Псальм 2',
+  compR: 'Чытанне', compResp: 'Рэспансорый', compAntS: 'Антыфон да песні Сімяона', compPr: 'Малітва', compAntM: 'Антыфон да Марыі' };
+const completoriums = () => Object.fromEntries(COMPLINE_PERIODS.flatMap((period) => COMPLINE_DAYS.map((day) =>
+  [`completoriums/${period}-d${day}`, { _periodType: period, _dayOfWeek: day, ...Object.fromEntries(Object.entries(COMPLINE_FIELDS)
+    .map(([field, label]) => [field, p(`Камплета ${period}-d${day}: ${label}`)])) }])));
+
 // Coverage map: feature → record paths (checked by the test).
 export const COVERAGE = Object.freeze({
   'temporal/numeric-period': ['days/advent-w2-d4', 'readings/r-advent-w2-d4'],
   'temporal/string-period': ['days/advent-w2-d5-legacy'],
   'temporal/week0-ash-days': ['days/lent-w0-d4', 'readings/r-lent-w0-d4'],
-  'temporal/holyweek': ['days/holyweek-w0-d1', 'readings/r-palm-sunday'],
-  'compline/holyweek-uses-lent': ['completoriums/comp-lent'],
+  'temporal/holyweek': ['days/holyweek-w1-d1', 'readings/r-palm-sunday'],
+  'compline/period-and-weekday': COMPLINE_PERIODS.flatMap((period) => COMPLINE_DAYS.map((day) => `completoriums/${period}-d${day}`)),
+  'compline/holyweek-uses-lent': COMPLINE_DAYS.map((day) => `completoriums/lent-d${day}`),
   'vespers/first-and-second': ['days/ordinary-w33-d1', 'days/08-12-immaculate', 'liturgicalCelebrations/immaculate-conception'],
   'sanctoral/fixed-date': ['days/08-12-immaculate', 'readings/r-08-12'],
   'sanctoral/date-spelling-D.M': ['days/8-12-legacy'],
@@ -71,7 +82,7 @@ function rows(seq) {
     'days/advent-w2-d5-legacy': { _kind: 'period', _periodType: 'advent', _periodWeekNumber: '2', _dayOfWeek: '5',
       ...office({ laudesAnt1: p('Старая форма тыдня радком') }) },
     'days/lent-w0-d4': { _kind: 'period', _periodType: 'lent', _periodWeekNumber: 0, _dayOfWeek: 4, ...office() },
-    'days/holyweek-w0-d1': { _kind: 'period', _periodType: 'holyweek', _periodWeekNumber: 0, _dayOfWeek: 1,
+    'days/holyweek-w1-d1': { _kind: 'period', _periodType: 'holyweek', _periodWeekNumber: 1, _dayOfWeek: 1,
       ...office({ vesper1Hymn: p('І Нешпары Пальмовай нядзелі') }) },
     'days/ordinary-w33-d1': { _kind: 'period', _periodType: 'ordinary', _periodWeekNumber: 33, _dayOfWeek: 1,
       vesper1Hymn: p('Гімн І Нешпараў'), vesper1Ant1: p('І Нешпары, антыфон'), vesperHymn: p('Гімн ІІ Нешпараў'),
@@ -102,15 +113,13 @@ function rows(seq) {
     'liturgicalTemplates/complementary-psalmody': { _kind: 'psalter', title: 'Дадатковая псалмодыя', laudesPr: p('Псалмы') },
     'invitatoriums/invitatorium-ps95': { invitatoriumAnt: p('Прыйдзіце'), invitatoriumPs1: p('Пс 95') },
     'invitatoriums/invitatorium-ps100': { invitatoriumPs1: p('Пс 100'), invitatoriumPs2: p('Пс 67') },
-    'completoriums/comp-sunday-1': { _periodType: 'any', _dayOfWeek: 1, compPs1: p('Пс 91') },
-    'completoriums/comp-lent': { _periodType: 'lent', compPs1: p('Пс 4'), compHymn: p('Камплета Вялікага посту') },
-    'completoriums/comp-easter': { _periodType: 'easter', compPs1: p('Пс 134'), compAntM: p('Regina caeli') },
+    ...completoriums(),
     // readings
     'readings/r-advent-w2-d4': { _periodType: 'advent', _periodWeekNumber: 2, _dayOfWeek: 4, title: 'Чацвер ІІ тыдня Адвэнту',
       massReadings: { schema: 1, flatSet: 'day', sets: [{ id: 'day', label: 'Дзень', sections: sections('Іс') }] } },
     'readings/r-lent-w0-d4': { _periodType: 'lent', _periodWeekNumber: null, _dayOfWeek: 4, title: 'Чацвер пасля Папялца',
       massReadings: { schema: 1, sets: [{ id: 'day', label: 'Дзень', sections: sections('Дрг') }] } },
-    'readings/r-palm-sunday': { _periodType: 'holyweek', _periodWeekNumber: null, _dayOfWeek: 1, title: 'Пальмовая нядзеля',
+    'readings/r-palm-sunday': { _periodType: 'holyweek', _periodWeekNumber: 1, _dayOfWeek: 1, title: 'Пальмовая нядзеля',
       massReadings: { schema: 1, sets: [
         { id: 'procession', label: 'Працэсія', context: 'procession', sections: sections('Мц') },
         { id: 'mass', label: 'Імша', context: 'mass', sections: [{ kind: 'gospel', cycle: 'A', bible: 'Мц 26', passion: { blocks: [

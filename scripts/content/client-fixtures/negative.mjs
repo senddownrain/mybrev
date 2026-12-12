@@ -82,8 +82,10 @@ export function negativeCases(states) {
   }
   add('object-missing', 'A referenced object returns 404.', 2, head1,
     { client: 'reject', reason: 'missing-object', c3: 'byte length mismatch' }, { removed: [`objects/${days.ref.sha256}.json`] });
-  add('lookup-missing', 'The lookup object returns 404.', 2, head1,
-    { client: 'reject', reason: 'missing-object', c3: 'byte length mismatch' },
+  // Releases 1 and 2 share this lookup SHA, so the outcome depends on what the client already stores.
+  add('lookup-missing', 'The lookup object returns 404. `client` is the result without stored objects.', 2, head1,
+    { client: 'reject', reason: 'missing-object', c3: 'byte length mismatch',
+      byStoredObjects: { none: 'reject', 'release-1': 'accept' } },
     { removed: [`objects/${s2.manifest.lookup.sha256}.json`] });
   resealed('invalid-utf8', 'Re-sealed object with an invalid UTF-8 sequence.', s2, head1,
     { client: 'reject', reason: 'utf8', c3: 'valid UTF-8 JSON' },

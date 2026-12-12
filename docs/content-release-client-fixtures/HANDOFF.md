@@ -30,7 +30,7 @@
 ## Результаты
 
 - `synthetic-c12a`: неизменённый C1.2a Publisher (SQLite) N→N+1→N+2; manifest SHA и contentVersion совпадают с таблицей C1.2a HANDOFF.
-- `coverage-v1`: 63 входных документа (51 публичная запись + 12 protected canaries) во всех 13 коллекциях через C3 builder + реальный C2; seq 2 = правка + удаление, seq 3 = `rollbackCandidate` (все SHA объектов seq 1, тот же contentVersion). A и B дают одинаковые contentVersion и записи, разные manifests.
+- `coverage-v1`: 103 входных документа (91 публичная запись + 12 protected canaries) во всех 13 коллекциях через C3 builder + реальный C2; seq 2 = правка + удаление, seq 3 = `rollbackCandidate` (все SHA объектов seq 1, тот же contentVersion). A и B дают одинаковые contentVersion и записи, разные manifests.
 - 51 негативный вектор (38 Wave 1 + 13 Wave 2), каждый проверен против C3 verifier (ожидаемое сообщение, не просто отказ).
 - Ни один canary/protected ID не попадает в публичные байты (проверено по всем файлам, кроме `source-synthetic-input`, где они есть намеренно).
 
@@ -43,7 +43,7 @@
 2. Даты: обе формы `DD.MM` и `D.M`; `extraFixedDates` для переносов. Feast: обе формы `x` и `feast-x`.
 3. Readings week 0: план даёт `[0, null]` — оба селектора. Отбор `hasReadingDocumentContent`, `_place`, циклов, альтернатив остаётся у адаптера.
 4. **Расхождение Flutter (B3)**: локальный индекс приводит week/day к int (`'2'`≡`2`) и week `null`≡`0`. Для строк без смешанных типов результат объединения совпадает; смешанный кортеж (`'2'`, `3`) Web не находит, Flutter находит. C3 такие days без `_date` отвергает, с `_date` молча не индексирует по period. Flutter ставит полное поколение и может фильтровать локально — lookup ему не обязателен.
-5. `holyweek → lent` для камплеты — клиентское отображение (`useCompletorium`), селектора lookup нет; fixture содержит только `comp-lent`.
+5. `holyweek → lent` для камплеты — клиентское отображение (`useCompletorium`), селектора lookup нет; fixture содержит `lent-d1`…`lent-d7`.
 
 ## Schema gaps для владельца C1.2b (allowlist не расширялся)
 

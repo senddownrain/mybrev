@@ -8,6 +8,8 @@ import { COVERAGE_PROTECTED_IDS } from '../scripts/content/client-fixtures/cover
 import { FIXTURE_ROOT } from '../scripts/content/client-fixtures/generate.mjs';
 import { fingerprintTrustedInput, readOutsideGit } from '../scripts/content/client-fixtures/import-trusted.mjs';
 import { DIOCESES, isoRange, webQueriesFor } from '../scripts/content/client-fixtures/lookup-parity.mjs';
+import { getCompletoriumWeekday } from '../src/utils/liturgicalOffice.js';
+import { legacyContextOf, optionDescriptor, resolveRuntimeDay } from '../src/utils/ordo/runtime.js';
 import { registryGaps } from '../scripts/content/client-fixtures/registry-gaps.mjs';
 
 const read = (path) => readFileSync(join(FIXTURE_ROOT, path));
@@ -152,4 +154,65 @@ test('registry gaps report schema names and counts only', () => {
   const { rejected, gaps } = registryGaps({ days: { 'secret-id': { _kind: 'fixed', _date: '10.12', _obsolete: true } } });
   assert.deepEqual(rejected, { days: 1 });
   assert.deepEqual(gaps, { 'days · unregistered field · _obsolete': 1 });
+});
+
+test('lookup-missing: releases 1 and 2 share the lookup, while object-missing removes a new object', () => {
+  const [first, second] = [1, 2].map((seq) => JSON.parse(read(`synthetic-c12a/expected/${seq}.json`)));
+  const stored = new Set([first.lookup.sha256, ...first.objects.map((item) => item.sha256)]);
+  const removed = (id) => JSON.parse(read(`negative/${id}/case.json`)).removed.map((path) => path.split('/').pop().replace('.json', ''));
+  assert.deepEqual(removed('lookup-missing'), [second.lookup.sha256]);
+  assert.ok(stored.has(second.lookup.sha256));
+  assert.ok(removed('object-missing').every((sha) => !stored.has(sha)));
+  assert.deepEqual(JSON.parse(read('negative/lookup-missing/case.json')).expect.byStoredObjects, { none: 'reject', 'release-1': 'accept' });
+});
+
+// The app's own ID builder; its module needs Vite aliases, so only the pure function is evaluated.
+function appCompletoriumId() {
+  const source = readFileSync(new URL('../src/composables/useCompletorium.js', import.meta.url), 'utf8');
+  const body = source.slice(source.indexOf('const COMPLETORIUM_PERIOD_ALIASES'), source.indexOf('export function useCompletorium'));
+  assert.match(body, /export function getCompletoriumId/u);
+  return new Function('getCompletoriumWeekday', `${body.replace('export function', 'function')}\nreturn getCompletoriumId;`)(getCompletoriumWeekday);
+}
+
+test('every Compline the Web app asks for in a year exists in coverage', () => {
+  const getCompletoriumId = appCompletoriumId();
+  const records = JSON.parse(read('coverage-v1/profile-a/expected/1.records.json')).completoriums;
+  assert.equal(Object.keys(records).length, 35);
+  const used = new Set();
+  for (const diocese of DIOCESES) {
+    for (const iso of isoRange('2026-11-29', '2027-12-04')) {
+      const day = resolveRuntimeDay(iso, { diocese });
+      const { periodType, dayOfWeek } = legacyContextOf(day);
+      const ids = day.options.flatMap((option) => {
+        const ordo = { _ordo: optionDescriptor(day, option) };
+        return [false, true].map((first) => getCompletoriumId(periodType, dayOfWeek, ordo, first));
+      });
+      assert.ok(ids.length > 0);
+      for (const id of ids) {
+        assert.ok(records[id]?.compHymn.includes(id), `${iso} ${diocese} ${id}`);
+        used.add(id);
+      }
+    }
+  }
+  assert.ok(used.size > 30);
+});
+
+test('checked comparison holds raw sizes only', () => {
+  assert.doesNotMatch(read('coverage-v1/PROFILE_COMPARISON.json').toString('utf8'), /gzip/u);
+});
+
+test('the Ordo engine reaches every selectable coverage record within two liturgical years', () => {
+  const records = JSON.parse(read('coverage-v1/profile-a/expected/1.records.json'));
+  const entries = JSON.parse(read('coverage-v1/profile-a/expected/1.json')).lookupEntries;
+  const lookup = new Map(entries.map(([selector, ids]) => [canonical(selector), ids]));
+  const unreached = new Set(['days', 'liturgicalProperTexts', 'readings'].flatMap((name) => Object.keys(records[name]).map((id) => `${name}/${id}`)));
+  for (const diocese of DIOCESES) {
+    for (const iso of isoRange('2026-11-29', '2028-12-02')) {
+      for (const { lookup: selector } of webQueriesFor(iso, diocese)) {
+        for (const id of lookup.get(canonical(selector)) ?? []) unreached.delete(`${selector[0]}/${id}`);
+      }
+    }
+  }
+  // Read by ID only; and the N+1 deletion, which is checked as a record, not on a screen.
+  assert.deepEqual([...unreached], ['days/office-for-dead', 'readings/r-delete-me']);
 });
