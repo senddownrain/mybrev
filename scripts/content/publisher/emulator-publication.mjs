@@ -1,0 +1,219 @@
+import { Timestamp } from '@google-cloud/firestore';
+import { documentHash, storedDocument } from '../lib/app-content.mjs';
+import { planPatchManifest } from '../publish-patch-manifest.mjs';
+import { valueHash } from '../../liturgy/lib/field-patch.mjs';
+import { digest, requireCondition, same } from './canonical.mjs';
+import { emulatorProfile, EMULATOR_FIXTURE_SHA } from './emulator-profile.mjs';
+import { builderSnapshot, emulatorTarget, HEAD_PATH, readPublisherSnapshot, sourceValue } from './emulator-snapshot.mjs';
+import { readSnapshot } from './local-store.mjs';
+import { buildPlan } from './plan.mjs';
+import { buildRollback, publishWithTransport, publisherStatus } from './publisher.mjs';
+import {
+  advanceOwnedBarrier, assertReleaseOwner, BARRIER_PATH, finalizeBarrier, readReleaseBarrier, refenceBarrier, reserveBarrier,
+} from './release-barrier.mjs';
+
+const CURRENT = 'contentManifest/current';
+const journalPath = (sha) => 'contentReleaseJournal/' + sha;
+const proofPath = (sha, step) => journalPath(sha) + '/proofs/' + step;
+const conflict = (ok, message) => requireCondition(ok, message, 'conflict');
+const uncertain = (ok, message) => requireCondition(ok, message, 'reconciliation-required');
+const stamp = ({ seconds, nanoseconds }) => new Timestamp(seconds, nanoseconds);
+const stored = (tx, refs) => tx.getAll(...refs);
+
+function precision(value) {
+  if (Array.isArray(value)) return value.map(precision);
+  if (value?.__firestoreType === 'timestamp') return { ...value, nanoseconds: Math.floor(value.nanoseconds / 1000) * 1000 };
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([field, item]) => [field, precision(item)]));
+  return value;
+}
+
+export async function planEmulatorRelease(db, store, fixture, implementation, { task, receiptSha } = {}) {
+  const read = await readPublisherSnapshot(db, EMULATOR_FIXTURE_SHA);
+  conflict(read.barrier.owner === null, 'Firestore already has a reserved release');
+  const snapshot = store.read((tx) => readSnapshot(tx, store.stateId, store.profile));
+  const input = builderSnapshot(read);
+  const values = (documents) => Object.fromEntries(Object.entries(documents).map(([path, record]) => [path, precision(record.data)]));
+  const guards = ({ exclusions, ...metadata }) => ({ ...metadata, exclusions: Object.fromEntries(
+    Object.entries(exclusions).map(([name, rows]) => [name, [...rows].sort((a, b) => a.id < b.id ? -1 : Number(a.id > b.id))]),
+  ) });
+  conflict(same(values(snapshot.legacy.documents), values(input.documents))
+    && same(guards(snapshot.legacy.guards), guards(input.snapshot.guards))
+    && same(read.baseline.controls[HEAD_PATH].data, {
+      releaseSeq: snapshot.cdn.release.releaseSeq, sha256: store.profile.validateSource(snapshot.legacy, snapshot.cdn).manifest.sha256,
+    }), 'SQLite generation differs from the Firestore source');
+  const profile = emulatorProfile(fixture, read);
+  if (receiptSha) return buildRollback({ ...store, profile }, receiptSha, implementation);
+  return buildPlan(snapshot, task, implementation, undefined, null, profile);
+}
+
+function legacyChanges(plan) {
+  const baseline = plan.firestore.baseline;
+  const current = baseline.controls[CURRENT].data;
+  const documents = new Map(Object.entries(baseline.documents).map(([path, row]) => [path, { ...row.data }]));
+  const indexes = new Map(Object.entries(current.collections).map(([collection]) => {
+    const index = baseline.controls['contentManifest/' + collection]?.data;
+    conflict(index, 'Legacy manifest index is missing');
+    return [collection, index];
+  }));
+  const changes = plan.operations.map(({ path, fieldMask: [field], before, after }) => {
+    const [collection, document] = path.split('/');
+    const row = documents.get(path);
+    conflict(row?.[field] === before && current.collections[collection]
+      && documentHash(storedDocument(document, row)) === indexes.get(collection)?.hashes[document],
+    'Legacy baseline is not synchronized or the field is outside the patch');
+    row[field] = after;
+    return { collection, document, field, beforeSha256: valueHash(before), afterSha256: valueHash(after) };
+  });
+  const patch = planPatchManifest({ patch: { changes }, documents, current, indexes, now: Date.parse(plan.release.publishedAt) });
+  conflict(patch.changed && !patch.heldBack.length, 'Legacy change is not a SAFE CONTENT PATCH');
+  return {
+    documents, manifest: [[CURRENT, patch.nextCurrent],
+      ...Array.from(patch.nextIndexes, ([collection, row]) => ['contentManifest/' + collection, row])],
+  };
+}
+
+function exactObserved(row, expected, proof) {
+  uncertain(row.exists && same(sourceValue(row.data()), expected) && row.updateTime.isEqual(proof.updateTime),
+    'Committed bytes or ownership evidence changed');
+}
+
+function transport(db, plan, approvedSha, expected) {
+  const journalRef = db.doc(journalPath(approvedSha));
+  const owner = { approvedSha, releaseSeq: plan.release.releaseSeq };
+  let window;
+  const run = (callback) => db.runTransaction(callback, { maxAttempts: 1 });
+  const bind = async (epoch) => {
+    if (window) return;
+    window = await run(async (tx) => {
+      const { ref, barrier } = await readReleaseBarrier(tx, db);
+      const [row, head] = await stored(tx, [journalRef, db.doc(HEAD_PATH)]);
+      if (row.exists) {
+        const journal = sourceValue(row.data());
+        uncertain(same(journal.owner, owner), 'Firestore journal belongs to another operation');
+        if (journal.finished) {
+          uncertain(same(sourceValue(head.data()), journal.head), 'Finalized Firestore head differs');
+          return journal;
+        }
+        assertReleaseOwner(barrier, journal.barrier);
+        conflict(epoch >= journal.epoch, 'Local publisher epoch moved backwards');
+        if (epoch === journal.epoch) return journal;
+        const next = { ...journal, barrier: refenceBarrier(barrier, journal.barrier), epoch };
+        tx.set(ref, next.barrier);
+        tx.set(journalRef, next);
+        return next;
+      }
+      conflict(same(sourceValue(head.data()), plan.release.parent), 'Firestore release parent changed');
+      const next = { owner, epoch, barrier: reserveBarrier(barrier, plan.firestore.barrier, owner), finished: false, head: null };
+      tx.set(ref, next.barrier);
+      tx.create(journalRef, next);
+      return next;
+    });
+  };
+
+  function proofMatches(row, step, values) {
+    uncertain(row.exists && same(sourceValue(row.data()), { step, owner, sha256: digest(values) }), 'Missing or invalid Firestore proof');
+  }
+
+  async function record(step, writes) {
+    const proofRef = db.doc(proofPath(approvedSha, step));
+    const refs = writes.map(({ path }) => db.doc(path));
+    window = await run(async (tx) => {
+      const { ref, barrier } = await readReleaseBarrier(tx, db);
+      const [journalRow, proof, ...rows] = await stored(tx, [journalRef, proofRef, ...refs]);
+      const journal = sourceValue(journalRow.data());
+      const values = Object.fromEntries(writes.map(({ path, value }) => [path, value]));
+      assertReleaseOwner(barrier, window.barrier);
+      uncertain(same(journal, window), 'Firestore journal changed');
+      if (proof.exists) {
+        proofMatches(proof, step, values);
+        writes.forEach(({ value }, index) => exactObserved(rows[index], value, proof));
+        return journal;
+      }
+      writes.forEach(({ previous, path, value, mask }, index) => {
+        const row = rows[index];
+        uncertain(row.exists && row.updateTime.isEqual(stamp(previous.updateTime)) && same(sourceValue(row.data()), previous.data),
+          'Firestore field or updateTime precondition changed');
+        const condition = { lastUpdateTime: row.updateTime };
+        tx.update(db.doc(path), mask ? Object.fromEntries(mask.map((field) => [field, value[field]])) : value, condition);
+      });
+      const next = { ...journal, barrier: advanceOwnedBarrier(barrier, journal.barrier) };
+      tx.create(proofRef, { step, owner, sha256: digest(values) });
+      tx.set(ref, next.barrier);
+      tx.set(journalRef, next);
+      return next;
+    });
+  }
+
+  const operationWrites = plan.operations.map(({ path, fieldMask }) => [{
+    path, mask: fieldMask, previous: plan.firestore.baseline.documents[path], value: expected.documents.get(path),
+  }]);
+  const manifestWrites = expected.manifest.map(([path, value]) => ({ path, previous: plan.firestore.baseline.controls[path], value }));
+  const groups = [...operationWrites.map((writes, index) => ['op-' + index, writes]), ['manifest', manifestWrites]];
+
+  async function readback({ upTo, finalized }) {
+    const read = await readPublisherSnapshot(db, EMULATOR_FIXTURE_SHA);
+    if (!finalized) assertReleaseOwner(read.barrier, window.barrier);
+    const wanted = structuredClone(plan.firestore.baseline);
+    delete wanted.controls[BARRIER_PATH];
+    delete read.baseline.controls[BARRIER_PATH];
+    if (finalized) {
+      uncertain(same(read.baseline.controls[HEAD_PATH].data, window.head), 'Firestore head changed during readback');
+      wanted.controls[HEAD_PATH] = read.baseline.controls[HEAD_PATH];
+    }
+    for (const [step, writes] of groups.slice(0, upTo)) {
+      const proof = await db.doc(proofPath(approvedSha, step)).get();
+      proofMatches(proof, step, Object.fromEntries(writes.map(({ path, value }) => [path, value])));
+      for (const { path, value, mask } of writes) {
+        const records = mask ? wanted.documents : wanted.controls;
+        records[path] = { data: value, updateTime: sourceValue(proof.updateTime) };
+        delete records[path].updateTime.__firestoreType;
+      }
+    }
+    uncertain(same(wanted, read.baseline), 'Firestore inventory, guards or exact readback differs');
+  }
+
+  return async (step, epoch) => {
+    await bind(epoch);
+    const groupIndex = groups.findIndex(([name]) => name === step);
+    if (groupIndex !== -1) {
+      // Check the whole frozen snapshot before the first effect. A lost
+      // acknowledgement may already have durably committed this group.
+      const proof = await db.doc(proofPath(approvedSha, step)).get();
+      await readback({ upTo: groupIndex + Number(proof.exists), finalized: false });
+      await record(step, groups[groupIndex][1]);
+      return;
+    }
+    await readback({ upTo: groups.length, finalized: window.finished });
+    if (step === 'head' || window.finished) return;
+    window = await run(async (tx) => {
+      const { ref, barrier } = await readReleaseBarrier(tx, db);
+      const headRef = db.doc(HEAD_PATH);
+      const [row, headRow] = await stored(tx, [journalRef, headRef]);
+      uncertain(same(sourceValue(row.data()), window) && same(sourceValue(headRow.data()), plan.release.parent),
+        'Firestore publication changed before finalization');
+      const next = { ...window, finished: true, head: { releaseSeq: plan.release.releaseSeq, sha256: plan.artifacts.manifest.sha256 } };
+      tx.set(ref, finalizeBarrier(barrier, window.barrier));
+      tx.set(headRef, next.head);
+      tx.set(journalRef, next);
+      return next;
+    });
+  };
+}
+
+export async function applyEmulatorRelease(db, store, fixture, plan, approvedSha, options) {
+  const binding = plan.firestore;
+  conflict(binding?.method === 'firestore-read-only-transaction' && binding.fixtureSha === EMULATOR_FIXTURE_SHA
+    && same(binding.target, emulatorTarget(db)) && digest(binding.baseline) === binding.baselineSha, 'Invalid or wrong-target Firestore seal');
+  const profile = emulatorProfile(fixture, binding);
+  const expected = legacyChanges(plan);
+  const effect = transport(db, plan, approvedSha, expected);
+  return publishWithTransport({ ...store, profile }, plan, approvedSha, {
+    ...options,
+    beforeCommit: async (step, epoch) => {
+      await effect(step, epoch);
+      await options.beforeCommit?.(step, epoch);
+    },
+  });
+}
+
+export const emulatorPublicationStatus = publisherStatus;
