@@ -4,11 +4,11 @@
 
 | Что | Значение |
 | --- | --- |
-| Fixture SHA, финальный (импортировать по нему) | `e82e29ef9c5f2771c2fe2f860b046dbbea20eff4` |
-| Заменённый SHA | `b14228b850bf86f3b248aa322dcf33f598adb418`, не импортировать: длины gzip зависели от сборки zlib |
+| Fixture SHA, финальный (импортировать по нему) | `b0283478bba6d0a073f7e5b65ad3768fa8b4f6a3` |
+| Заменённые SHA | `e82e29ef9c5f2771c2fe2f860b046dbbea20eff4`, те же wire-байты, прежний builder; `b14228b850bf86f3b248aa322dcf33f598adb418`, не импортировать: длины gzip зависели от сборки zlib |
 | Fixture SHA Wave 1 | `136eac8c9fd65589bdc7c0f7f315fe9243495a86`; цепочка `synthetic-c12a` с тех пор не менялась |
 | Первый checkpoint | `788e8d95cdef0fe36dc75ab4caf9081de2872422` (только `synthetic-c12a`, те же байты) |
-| `SHA256SUMS` sha256 | финальный `7f7ce6921362cc3b76a8a241b0d9520e3515332c6b043bed0276489b9a28745d`; Wave 1 `626713398ad0bb2766ee546c95f5ae392e9d5d66a382ab78075fd954f8cfc504` |
+| `SHA256SUMS` sha256 | финальный `a4e54713bcf24839e7ef536550c85ebb205c8ffd1742baa606e0770dbdd4bf4a`; Wave 1 `626713398ad0bb2766ee546c95f5ae392e9d5d66a382ab78075fd954f8cfc504` |
 | Policy / contract / codec / schema | `c2.1-1` / `content-release-v1` / 1 / 1, `requires {minReaderVersion 1, codecVersions [1], liturgyDataVersion 1}` |
 | Профиль | A (days 6, readings 5, properTexts/prayers 4, templates/ordoNotes 3, прочие 0); B только сравнение |
 | Генератор | `scripts/content/client-fixtures/*.mjs`, SHA-256 файлов в `FIXTURE.json` |
