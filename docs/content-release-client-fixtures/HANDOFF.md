@@ -1,14 +1,14 @@
 # G1 · C3.1 — общие клиентские fixtures, lookup, контракт клиента
 
-Статус **SYNTHETIC, LOCAL ONLY**. Не FULL, не PUBLISHABLE. Ветка `architecture/content-release-v1-client-fixtures`, база #370 `architecture/content-release-v1-trusted-publisher`, builder `cb93f7b49edea7398bd1728acdd0953bce70c68d` (содержит #362 `222a6663`), влит обычным merge. Builder, publisher и остальной код C1.2b не изменены.
+Статус **SYNTHETIC, LOCAL ONLY**. Не FULL, не PUBLISHABLE. Ветка `architecture/content-release-v1-client-fixtures`, база #370 `architecture/content-release-v1-trusted-publisher`, builder `d6896e613bcf2bfd525ccb49cac8fcce4c70cb56` (содержит #362 `222a6663`), влит обычным merge. Builder, publisher и остальной код C1.2b не изменены.
 
 | Что | Значение |
 | --- | --- |
-| Fixture SHA, финальный (импортировать по нему) | `b0283478bba6d0a073f7e5b65ad3768fa8b4f6a3` |
-| Заменённые SHA | `e82e29ef9c5f2771c2fe2f860b046dbbea20eff4`, те же wire-байты, прежний builder; `b14228b850bf86f3b248aa322dcf33f598adb418`, не импортировать: длины gzip зависели от сборки zlib |
+| Fixture SHA, финальный (импортировать по нему) | `44034a2a3115b9af32d465f34f1b09ff2de2798d` |
+| Заменённые SHA | `b0283478bba6d0a073f7e5b65ad3768fa8b4f6a3`, те же wire-байты, без `positive-v1`; `e82e29ef9c5f2771c2fe2f860b046dbbea20eff4`, те же wire-байты, прежний builder; `b14228b850bf86f3b248aa322dcf33f598adb418`, не импортировать: длины gzip зависели от сборки zlib |
 | Fixture SHA Wave 1 | `136eac8c9fd65589bdc7c0f7f315fe9243495a86`; цепочка `synthetic-c12a` с тех пор не менялась |
 | Первый checkpoint | `788e8d95cdef0fe36dc75ab4caf9081de2872422` (только `synthetic-c12a`, те же байты) |
-| `SHA256SUMS` sha256 | финальный `a4e54713bcf24839e7ef536550c85ebb205c8ffd1742baa606e0770dbdd4bf4a`; Wave 1 `626713398ad0bb2766ee546c95f5ae392e9d5d66a382ab78075fd954f8cfc504` |
+| `SHA256SUMS` sha256 | финальный `baae3b1e2f116d57ead9c41d40385e3b0c53fe799ee1939c39a899f191f5ef25`; Wave 1 `626713398ad0bb2766ee546c95f5ae392e9d5d66a382ab78075fd954f8cfc504` |
 | Policy / contract / codec / schema | `c2.1-1` / `content-release-v1` / 1 / 1, `requires {minReaderVersion 1, codecVersions [1], liturgyDataVersion 1}` |
 | Профиль | A (days 6, readings 5, properTexts/prayers 4, templates/ordoNotes 3, прочие 0); B только сравнение |
 | Генератор | `scripts/content/client-fixtures/*.mjs`, SHA-256 файлов в `FIXTURE.json` |
@@ -17,7 +17,7 @@
 
 ## Wave 2
 
-- [Норма чтения](CLIENT_CONTRACT.md) и 13 новых векторов. Оба клиента пока расходятся с нормой, таблица там же.
+- [Норма чтения](CLIENT_CONTRACT.md) и 13 новых векторов. Выпуск `positive-v1` с новыми формами #370 оба клиента пока отвергают, таблица там же.
 - [Спорные формы источника](EDGE_CASES.md): golden для 4 диоцезов, решения P1–P3 по факту builder #370, остаток реестра на опубликованном bundle, отпечаток полного входа.
 
 | Потребитель | Что импортировано | Сверка |
@@ -28,7 +28,7 @@
 
 Всем трём следует закрепить финальный Fixture SHA. Таблица — сверка прежних импортов.
 
-Финальная правка: длины gzip убраны из `PROFILE_COMPARISON.json`; 35 камплет с ID приложения; записи Пальмовой нядзели перенесены на `holyweek` week 1, которую запрашивают движки. Генератор даёт те же байты на Node 22.23.5 и 24.2.0 (официальные сборки) и на Node 24.2.0 Homebrew.
+Финальная правка: длины gzip убраны из `PROFILE_COMPARISON.json`; 35 камплет с ID приложения; записи Пальмовой нядзели перенесены на `holyweek` week 1, которую запрашивают движки. Прежние файлы генератор давал одинаковыми на Node 22.23.5 и 24.2.0; выпуск с `positive-v1` проверен только на Node 24.2.0 Homebrew.
 
 ## Результаты
 
@@ -50,7 +50,7 @@
 
 ## Формы источника и реестр
 
-Builder #370 закрыл прежние пробелы `_obsolete`, `enabled:false`, readings без недели, смешанные типы days и `_fromDayFields`. Точные результаты и остаток по реестру (1262 из 4044 записей Flutter bundle) — [EDGE_CASES.md](EDGE_CASES.md). Значения `_kind` шаблонов, якоря и ранги сверяются на доверенном снимке.
+Builder #370 закрыл прежние пробелы `_obsolete`, `enabled:false`, readings без недели, смешанные типы days и `_fromDayFields`. Точные результаты и остаток по Flutter bundle (12 записей не проходят реестр, ещё 620 — политику текста C2) — [EDGE_CASES.md](EDGE_CASES.md). Значения `_kind` шаблонов, якоря и ранги сверяются на доверенном снимке.
 
 ## Профиль A vs B
 
@@ -62,7 +62,7 @@ Builder #370 закрыл прежние пробелы `_obsolete`, `enabled:fa
 
 ```bash
 node scripts/content/client-fixtures/generate.mjs --check
-node --test tests/content-release-client-fixtures.test.mjs tests/content-release-client-edge-cases.test.mjs tests/content-release-lookup-parity.test.mjs
+node --test tests/content-release-client-fixtures.test.mjs tests/content-release-client-edge-cases.test.mjs tests/content-release-client-positive.test.mjs tests/content-release-lookup-parity.test.mjs
 C3_INTEGRATION=1 node --test tests/content-publisher.test.mjs tests/content-release-builder.test.mjs tests/content-release-integration.test.mjs tests/trusted-content-writer.test.mjs docs/content-release/fixtures/verify.test.mjs
 ```
 
