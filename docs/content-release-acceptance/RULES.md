@@ -21,7 +21,7 @@
 
 Admin SDK обходит Rules всегда (кейс «Admin SDK still writes while frozen» = allow в обоих). Барьер для W13–W20 из инвентаря G4 — только CAS/fencing C1.2b и IAM.
 
-Имя документа и поля — **предложение**; окончательный путь и схему задаёт владелец C1.2b. Второй маркер рядом с его барьером не вводить. При другом выборе меняется одна функция `directEditorialWritesOpen()`.
+Путь и схему задаёт владелец C1.2b; кандидат с ними сверен в `tests/c6/release-window.emulator.test.mjs`. При другом выборе меняется одна функция `directEditorialWritesOpen()`.
 
 ## Результаты Emulator
 
