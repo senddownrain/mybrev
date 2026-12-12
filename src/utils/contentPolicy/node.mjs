@@ -35,7 +35,7 @@ function projectHtml(source, context, diagnose) {
     },
   });
   parser.inspectStartTag = token => {
-    if (!tagAllowed(token.tagName, context)) diagnose('element-disallowed', token.location);
+    if (!tagAllowed(token.tagName, context, token.attrs.length)) diagnose('element-disallowed', token.location);
   };
   parser.tokenizer.write(source, true);
   if (malformed) return undefined;
@@ -46,12 +46,15 @@ function projectHtml(source, context, diagnose) {
     parent.childNodes = parent.childNodes.filter(node => {
       const location = node.sourceCodeLocation;
       if (node.nodeName === '#text') return true;
-      if (node.namespaceURI !== HTML_NAMESPACE || !tagAllowed(node.tagName, context)) {
+      if (node.namespaceURI !== HTML_NAMESPACE || !tagAllowed(node.tagName, context, node.attrs?.length)) {
         diagnose(node.nodeName === '#comment' ? 'html-comment' : 'element-disallowed', location);
         return false;
       }
       const tag = node.tagName;
       const attrs = new Map(node.attrs.map(({ name, value }) => [name, value]));
+      const inlineSpace = context.profile === 'liturgical' && tag === 'span' && attrs.size === 2
+        && attrs.get('class') === 'liturgical-inline-space' && attrs.get('style') === 'white-space:pre'
+        && node.childNodes.length === 1 && node.childNodes[0].nodeName === '#text' && node.childNodes[0].value === ' ';
       if (tag === 'aside' && attrs.get('class') !== 'prayer-rubric') {
         diagnose('class-disallowed', location);
         return false;
@@ -64,6 +67,7 @@ function projectHtml(source, context, diagnose) {
           diagnose(code, attributeLocation);
           return false;
         }
+        if (inlineSpace && (name === 'class' || name === 'style')) return true;
         if (name === 'class') {
           const names = value.trim().split(/\s+/u);
           const allowed = names.filter(token => classAllowed(tag, token, context));

@@ -60,6 +60,32 @@ test('context, version and invalid input fail closed', () => {
   assert.equal(unavailable.checkedHtml, undefined);
 });
 
+test('only attribute-free horizontal dividers enter the Office and reading profiles', () => {
+  for (const profile of ['liturgical', 'reading']) {
+    const policy = { profile, stage: 'publish' };
+    const inspect = value => checkContent({ type: 'html', value, path: 'fixture' }, policy);
+    assert.equal(inspect('<p>А.</p><hr /><p>Б.</p>').checkedHtml, '<p>А.</p><hr><p>Б.</p>');
+    for (const attribute of ['class="rubric"', 'style="color:red"', 'onclick="run()"', 'id="content-mark"']) {
+      assert.equal(inspect(`<hr ${attribute}>`).ok, false);
+    }
+  }
+  assert.equal(checkContent({ type: 'html', value: '<hr>', path: 'fixture' }, { profile: 'source', stage: 'publish' }).ok, false);
+});
+
+test('a liturgical inline space accepts exactly one space and two fixed attributes', () => {
+  const { inlineSpace } = JSON.parse(readFileSync(new URL('./fixtures/corpus-compatibility.json', import.meta.url), 'utf8'));
+  const inspect = (value, profile = 'liturgical') => checkContent({ type: 'html', value, path: 'fixture' },
+    { profile, stage: 'publish' });
+  assert.equal(inspect(inlineSpace.html).checkedHtml, inlineSpace.html);
+  assert.equal(inspect(inlineSpace.html, 'reading').ok, false);
+  for (const value of [
+    inlineSpace.html.replace('> </span>', '>А</span>'),
+    inlineSpace.html.replace('> </span>', '>  </span>'),
+    inlineSpace.html.replace('style=', 'onclick="run()" style='),
+    inlineSpace.html.replace('white-space:pre', 'white-space:pre;position:absolute'),
+  ]) assert.equal(inspect(value).ok, false);
+});
+
 test('only Mass renderer context preserves the generated section navigation', () => {
   const input = {
     type: 'html', path: 'text',

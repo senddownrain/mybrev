@@ -171,6 +171,7 @@ import { readingHighlightDocumentKey, loadReadingHighlights, saveReadingHighligh
 import { formatResponsorialPsalmHtml } from '@/utils/responsorialPsalmHtml';
 import { PASSION_ROLES, SECTION_LABELS } from '@/utils/massReadingSets';
 import { readerHtml } from '@/utils/contentPolicy/web.mjs';
+import { formatPlainReadingHtml, isReadingHtml } from '@/utils/readingPlainHtml.mjs';
 
 const props = defineProps({
   reading: { type: Object, required: true },
@@ -292,31 +293,9 @@ function strippedText(sectionData) {
   return withoutLead !== text ? withoutLead : text;
 }
 
-function escapeHtml(value) {
-  return String(value)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
-}
-
 function formatText(text, anchorScope, italicLines = []) {
   if (!text) return '';
-  if (/<[a-z][\s\S]*>/i.test(text)) return readerHtml(text, 'reading', { anchorScope });
-  return String(text)
-    .split(/\n{2,}/)
-    .map((paragraph) => {
-      const safe = paragraph.split('\n').map((line) => {
-        const escaped = escapeHtml(line);
-        return italicLines.includes(line) ? `<em>${escaped}</em>` : escaped;
-      }).join('<br>');
-      const className = /^Гэта слова (?:Пана|Божае)\.?$/i.test(paragraph.trim())
-        ? ' class="reading-acclamation"'
-        : '';
-      return `<p${className}>${safe}</p>`;
-    })
-    .join('');
+  return isReadingHtml(text) ? readerHtml(text, 'reading', { anchorScope }) : formatPlainReadingHtml(text, italicLines);
 }
 
 function formatPsalmText(text, anchorScope) {

@@ -60,6 +60,7 @@ const eitherText = (validate) => (value, context) => (Array.isArray(value) ? lis
 const officeNames = [...DAY_EDITOR_FIELDS.filter((field) => !field.startsWith('_')
   && !['allowedAlleluia', 'officeOfReadingsTeDeum'].includes(field)), 'officeOfReadingsR', 'comment'];
 const officeText = nullable(eitherText(text('html', 'liturgical')));
+const weekdayAntiphons = fields('monday tuesday wednesday thursday friday saturday', text('html', 'liturgical'));
 const office = {
   ...Object.fromEntries(officeNames.map((field) => [field, officeText])),
   allowedAlleluia: bool, officeOfReadingsTeDeum: nullable((value, context) =>
@@ -93,6 +94,9 @@ const dayMeta = {
 const dayBookkeeping = ['updatedAt', 'importedAt', 'miniSavedAt', 'savedMini', 'checked', '_source'];
 const retiredDayBookkeeping = [...dayBookkeeping, '_obsoleteReason', '_supersededBy'];
 const daySelectionMetadata = { _obsolete: bool, _fromDayFields: list(oneOf(...officeNames)) };
+const dayKind = (value, context) => value === 'office-for-dead' && context.row.id === 'office-for-dead'
+  && context.row._date == null && context.row._feast == null && context.row._periodType == null
+  ? value : oneOf(...Object.values(LITURGICAL_DAY_KIND))(value, context);
 const readingText = text('html', 'reading');
 const readingPlain = text('plain', 'reading');
 const passionBlock = (value, context) => {
@@ -137,7 +141,7 @@ const calendarFields = {
   ...fields('firstVespers temporal enabled', bool),
   order: integer, precedence: integer, dateRule, daysRef: calendarRef,
   colorAlternatives: list(plain), templates: list(id),
-  contentStatus: shape({ hours: plain, readings: plain }),
+  contentStatus: shape({ hours: plain, readings: plain, proper: oneOf('missing') }),
   rules: shape({ concurrentObligatoryMemorials: plain }),
   readingsRef: shape({ _date: date, _feast: id, celebrationId: id }),
 };
@@ -212,7 +216,7 @@ export const accessFields = ['priestOnly', 'effectivePriestOnly', 'published', '
 const calendarDefinitions = new Set(['liturgicalCelebrations', 'liturgicalDioceseOverrides', 'liturgicalYearOverrides']);
 export const isDisabledCalendarDefinition = (collection, row) => calendarDefinitions.has(collection) && row.enabled === false;
 const schemas = {
-  days: shape({ id, ...dayMeta, ...daySelectionMetadata, ...office, _kind: oneOf(...Object.values(LITURGICAL_DAY_KIND)) },
+  days: shape({ id, ...dayMeta, ...daySelectionMetadata, ...office, ...weekdayAntiphons, _kind: dayKind },
     ['id'], retiredDayBookkeeping),
   liturgicalTemplates: shape({
     id, ...office, _kind: plain, title: plain, _schema: oneOf(1, 2), _fieldRules: dayMeta._fieldRules,
@@ -239,7 +243,7 @@ const schemas = {
     id: oneOf('current'), revision, schemaVersion: oneOf(1), notesRevision: numeric(0, Number.MAX_SAFE_INTEGER),
     properTextsRevision: revision, templatesRevision: revision, publishedAt: epochMillis,
   }, ['id', 'revision', 'schemaVersion']),
-  liturgicalCelebrations: shape({ id, ...calendarFields, scope: oneOf('universal', 'belarus') },
+  liturgicalCelebrations: shape({ id, ...calendarFields, scope: oneOf('universal', 'belarus'), validFrom: isoDate, validUntil: isoDate },
     ['id', 'scope', 'dateRule', 'title', 'rank'], ['importedAt', 'updatedAt', 'createdAt']),
   liturgicalDioceseOverrides: shape({ id, ...calendarFields, dioceseId: id, celebrationId: id,
     action: oneOf('add', 'modify', 'suppress'), fallbackDaysRefs: list(calendarRef),
@@ -268,6 +272,9 @@ export function projectRecord(collection, row, check, inspectShape) {
   requireValid(Object.hasOwn(schemas, collection) && isObject(row) && isId(row.id), 'Unregistered collection or invalid record');
   const path = `${collection}/${row.id}`;
   const projected = schemas[collection](row, { path, row, check, inspectShape });
+  if (collection === 'liturgicalCelebrations' && projected.validFrom && projected.validUntil) {
+    requireValid(projected.validFrom <= projected.validUntil, `Reversed calendar validity window at ${path}`);
+  }
   const validation = validateCollection(collection, [projected]);
   // The legacy exporter expects flat content even when the runtime resolves a
   // pointer to a structured set. The dependency check below proves the target.

@@ -2,12 +2,15 @@
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { PRAYER_TEXT_FORMAT, renderPrayerMarkdown } from '../../../src/utils/prayerMarkdown.js';
+import { formatPlainReadingHtml, isReadingHtml } from '../../../src/utils/readingPlainHtml.mjs';
 import { collectionDigest } from '../release-builder/builder.mjs';
 import { budget, COLLECTIONS, isId, positive } from '../release-builder/format.mjs';
 import { makeLookup } from '../release-builder/lookup.mjs';
 import { validateCapturedProjection } from '../release-builder/projection.mjs';
 import { canonical, digest, exactKeys, PublisherError, requireCondition } from './canonical.mjs';
 import { replayRawArchive } from './corpus-archive.mjs';
+import { normalizeCapturedOffice } from './corpus-office-html.mjs';
 import { verifyCorpusControls } from './corpus-read-plan.mjs';
 import { BARRIER_PATH } from './release-barrier.mjs';
 import { documentPolicy } from './v1-profile.mjs';
@@ -76,6 +79,22 @@ const importMetadata = {
   prayerCategories: ['addToNewPrayers', 'createdAt', 'updatedAt'],
 };
 
+// C2.2 verified the same parish and address at its new HTTPS home page.
+// Only rewrite a real Markdown link to the old home page, preserving its label.
+function parishHomePage(value, options) {
+  const legacy = /\]\((http:\/\/brest\.catholic\.by\/?)\)/gu;
+  if (typeof value !== 'string') return value;
+  const links = [...value.matchAll(legacy)];
+  if (links.length !== 1) return value;
+  const https = 'https://brestcatholic.by/';
+  const href = `href="${links[0][1]}"`;
+  const original = renderPrayerMarkdown(value, PRAYER_TEXT_FORMAT, options);
+  if (original.split(href).length !== 2) return value;
+  const updated = value.replace(legacy, `](${https})`);
+  return renderPrayerMarkdown(updated, PRAYER_TEXT_FORMAT, options) === original.replace(href, `href="${https}"`)
+    ? updated : value;
+}
+
 export function capturedSourceRow(collection, id, fields) {
   const data = stage('firestore-type', () => decodeFields(fields));
   requireCondition(isId(id) && (!Object.hasOwn(data, 'id') || data.id === id),
@@ -88,11 +107,30 @@ export function capturedSourceRow(collection, id, fields) {
   }
   if (collection === 'days' && row._feast === '') delete row._feast;
   for (const field of importMetadata[collection] ?? []) delete row[field];
+  if (collection === 'prayers' && row.textFormat === PRAYER_TEXT_FORMAT) {
+    const options = { verse: Array.isArray(row.tags) && row.tags.includes('Спевы') };
+    if (Object.hasOwn(row, 'text')) row.text = parishHomePage(row.text, options);
+    if (row.textVersions && Object.getPrototypeOf(row.textVersions) === Object.prototype) {
+      row.textVersions = Object.fromEntries(Object.entries(row.textVersions).map(([language, text]) =>
+        [language, parishHomePage(text, options)]));
+    }
+  }
   if (collection === 'liturgicalCalendarMeta') {
     delete row.counts;
     delete row.sourceSha256;
   }
   if (collection === 'readings') {
+    const gospel = row.gospel;
+    if (typeof gospel?.text === 'string' && !isReadingHtml(gospel.text) && Array.isArray(gospel.italicLines)) {
+      const { text, italicLines } = gospel;
+      const lines = text.split('\n');
+      if (italicLines.length && new Set(italicLines).size === italicLines.length
+        && italicLines.every((line) => typeof line === 'string' && line.length
+          && lines.indexOf(line) !== -1 && lines.indexOf(line) === lines.lastIndexOf(line))) {
+        row.gospel = { ...gospel, text: formatPlainReadingHtml(text, italicLines) };
+        delete row.gospel.italicLines;
+      }
+    }
     for (const field of ['psalm', 'alleluia']) {
       // Both readers treat null as no prose and keep the verses or verse.
       if (row[field]?.text !== null) continue;
@@ -110,7 +148,7 @@ export function capturedSourceRow(collection, id, fields) {
       row._calendarDate = iso;
     }
   }
-  return row;
+  return normalizeCapturedOffice(collection, row);
 }
 
 export async function validateArchivedCorpus(directory, rawSha256) {

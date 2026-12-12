@@ -92,7 +92,7 @@ test('canonical handler applies policy to complete final payload and preserves s
   const patch = { title: 'Сінтэтычная малітва', textFormat: 'mybrev-markdown', textFormatVersion: 1n, text: valid, accessSets: ['marian'] };
   const edits = [{ id: 'fixture', kind: 'prayers', action: 'create', patch }];
   const preview = await invoke({ action: 'preview', edits });
-  assert.equal(preview.policyVersion, 'c2.1-1');
+  assert.equal(preview.policyVersion, 'c2.1-2');
   const sets = new Map([['marian', { status: 'active' }]]);
   assert.equal(preview.planDigest, planCanonicalCatalog({ sets, documents: new Map(), version: 0 }, edits).planDigest);
   assert.equal(staged.length, 0);

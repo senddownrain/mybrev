@@ -1,6 +1,7 @@
 import { assertDocumentContent } from '../../../src/utils/contentPolicy/documents.mjs';
 import { checkContent, POLICY_VERSION } from '../../../src/utils/contentPolicy/node.mjs';
 import { PRAYER_TEXT_FORMAT_VERSION } from '../../../src/utils/prayerMarkdown.js';
+import { defaultTemplateOf } from '../../../src/utils/ordo/officeAssembly.js';
 import { createReleaseBuilder } from '../release-builder/builder.mjs';
 import { fixtureInput } from '../release-builder/fixture.mjs';
 import {
@@ -26,9 +27,11 @@ const limits = Object.freeze({
 
 export const documentPolicy = Object.freeze({
     checkContent, POLICY_VERSION,
-    checkDocument(collection, row) {
+    checkDocument(collection, row, records) {
       if (!documentKinds.has(collection)) return;
-      const result = assertDocumentContent(collection, row, { stage: 'publish', policyVersion: POLICY_VERSION });
+      const verifiedTemplateProper = collection === 'liturgicalProperTexts' && row._schema === 2
+        && row._contentStatus?.hours === 'common-only' && records?.liturgicalTemplates?.has(defaultTemplateOf(row));
+      const result = assertDocumentContent(collection, row, { stage: 'publish', policyVersion: POLICY_VERSION, verifiedTemplateProper });
       requireCondition(result?.ok === true && result.policyVersion === POLICY_VERSION,
         'C2 document policy rejected the public projection');
     },

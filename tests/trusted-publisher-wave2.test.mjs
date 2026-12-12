@@ -84,6 +84,32 @@ test('reader-supported nullable section metadata and needs-review transfers reta
   assert.equal(result.records.liturgicalYearOverrides.get('fixture-transfer').status, 'needs-review');
 });
 
+test('calendar bounds, weekday antiphons and reference-only Propers survive verified projection', () => {
+  const input = fixtureInput();
+  const day = input.documents[dayPath].data;
+  Object.assign(day, { monday: '<p>А.</p><p>Б.</p><p>В.</p>', laudesAnt2: null });
+  const celebration = input.documents['liturgicalCelebrations/fixture-celebration'].data;
+  Object.assign(celebration, { validFrom: '2027-12-09', validUntil: '2029-12-09', contentStatus: { proper: 'missing' } });
+  const proper = input.documents['liturgicalProperTexts/fixture-proper'].data;
+  delete proper.vesper1Ant1;
+  proper._contentStatus = { hours: 'common-only' };
+  const { records } = verified(input);
+  assert.equal(records.days.get('fixture-day').monday, day.monday);
+  assert.equal(records.days.get('fixture-day').laudesAnt2, null);
+  assert.equal(records.liturgicalCelebrations.get('fixture-celebration').validFrom, celebration.validFrom);
+  assert.equal(records.liturgicalCelebrations.get('fixture-celebration').validUntil, celebration.validUntil);
+  assert.equal(records.liturgicalCelebrations.get('fixture-celebration').contentStatus.proper, 'missing');
+  assert.equal(records.liturgicalProperTexts.get('fixture-proper')._defaultTemplate, 'fixture-common');
+  proper.vesper1Ant1 = '<script>run()</script>';
+  assert.throws(() => verified(input));
+  delete proper.vesper1Ant1;
+  proper._contentStatus.hours = 'day-fallback';
+  assert.throws(() => verified(input));
+  proper._contentStatus.hours = 'common-only';
+  proper._templates = [proper._defaultTemplate = 'missing-fixture-common'];
+  assert.throws(() => verified(input), /Missing public dependency/);
+});
+
 test('a read-only transcript binds all pages and cannot turn an incomplete snapshot into a full capture', () => {
   const { plan, planSha256 } = planCorpusReadOnly({
     target: { projectId: 'demo-read-plan', databaseId: '(default)' },

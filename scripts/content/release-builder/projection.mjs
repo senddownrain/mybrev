@@ -171,7 +171,7 @@ function projectRecords(records, guards, release, check, spend, checkDocument, s
     for (const [collection, rows] of Object.entries(records)) {
       for (const row of rows.values()) {
         spend();
-        stage('content-policy', () => checkDocument(collection, row));
+        stage('content-policy', () => checkDocument(collection, row, records));
       }
     }
   }

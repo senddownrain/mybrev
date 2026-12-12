@@ -23,7 +23,7 @@ function officeField(path) {
   return parts.length === 3 && parts[0] === '_seasonalVariants' && seasons.has(parts[1]) && officeFields.has(parts[2]);
 }
 
-export function checkDocumentContent(kind, record, { stage, policyVersion = POLICY_VERSION, fields } = {}) {
+export function checkDocumentContent(kind, record, { stage, policyVersion = POLICY_VERSION, fields, verifiedTemplateProper = false } = {}) {
   const diagnostics = [];
   const deny = (code, path) => diagnostics.push({ code, path, level: 'error' });
   let checkedFields = 0;
@@ -36,6 +36,8 @@ export function checkDocumentContent(kind, record, { stage, policyVersion = POLI
     }
   };
   const checkOffice = (path, value) => {
+    // The projected Office schema preserves explicit empty slots for inheritance.
+    if (stage === 'publish' && value === null) { checkedFields++; return; }
     if (path.startsWith('_seasonalVariants.') && (value === null || (objectValue(value)
       && Object.keys(value).length === 1 && isValidFieldRule(value.rule)))) return;
     if (Array.isArray(value)) value.forEach((text, index) => check(`${path}[${index}]`, text, 'liturgical'));
@@ -94,7 +96,9 @@ export function checkDocumentContent(kind, record, { stage, policyVersion = POLI
         else checkOffice(`_mainSection.${field}`, value);
       }
     }
-    if (!checkedFields && !diagnostics.length) deny('field-unregistered', '');
+    const referenceOnly = verifiedTemplateProper === true && stage === 'publish' && kind === 'liturgicalProperTexts'
+      && fields === undefined && record._schema === 2 && record._contentStatus?.hours === 'common-only';
+    if (!checkedFields && !diagnostics.length && !referenceOnly) deny('field-unregistered', '');
   } else if (fields !== undefined) {
     // A prayer or category must be validated as a complete final record.
     deny('context-invalid', '');

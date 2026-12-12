@@ -1,7 +1,7 @@
 import { PRAYER_SPEAKERS } from '../prayerMarkdown.js';
 import { validCatalogId } from '../accessSetsV2Policy.mjs';
 
-export const POLICY_VERSION = 'c2.1-1';
+export const POLICY_VERSION = 'c2.1-2';
 export const profiles = new Set(['liturgical', 'reading', 'prayer', 'source', 'category-comment']);
 export const tags = 'p div span br em i strong b u blockquote ul ol li h1 h2 h3 h4 h5 h6 a aside sup hr'.split(' ');
 const inlineTags = new Set(['span', 'br', 'em', 'i', 'strong', 'b', 'u', 'a', 'sup']);
@@ -12,8 +12,9 @@ const profileTags = {
   liturgical: new Set(tags.filter(tag => tag !== 'aside')),
   reading: new Set(tags.filter(tag => tag !== 'aside')),
 };
-export const tagAllowed = (tag, context) => tag === 'hr'
+export const tagAllowed = (tag, context, attributeCount = 0) => tag === 'hr'
   ? context.mass === true || (context.generatedMarkdown === true && context.profile === 'prayer')
+    || (attributeCount === 0 && (context.profile === 'liturgical' || context.profile === 'reading'))
   : profileTags[context.profile]?.has(tag);
 
 const textTags = ['p', 'div', 'span', 'em', 'i', 'strong', 'b'];

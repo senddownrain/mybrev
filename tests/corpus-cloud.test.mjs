@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
 import { digest } from '../scripts/content/publisher/canonical.mjs';
@@ -9,8 +10,10 @@ import { collectCorpusReadOnly, firestoreReadTransport, inspectRawStep } from '.
 import { planCorpusReadOnly } from '../scripts/content/publisher/corpus-read-plan.mjs';
 import { BARRIER_PATH } from '../scripts/content/publisher/release-barrier.mjs';
 import { capturedSourceRow } from '../scripts/content/publisher/corpus-local.mjs';
+import { normalizeOfficeHtml } from '../scripts/content/publisher/corpus-office-html.mjs';
 
 const implementation = 'a'.repeat(64);
+const compatibility = JSON.parse(readFileSync(new URL('./fixtures/corpus-compatibility.json', import.meta.url), 'utf8'));
 
 test('local source compatibility preserves wire data and the existing public field contract', () => {
   const day = { _id: { stringValue: 'fixture' } };
@@ -37,6 +40,36 @@ test('local source compatibility preserves wire data and the existing public fie
   assert.deepEqual(capturedSourceRow('prayerCategories', 'fixture', { createdAt: { integerValue: '42' },
     addToNewPrayers: { booleanValue: true }, prayerIds: { arrayValue: { values: [{ stringValue: 'synthetic-ref' }] } },
     effectivePriestOnly: { booleanValue: true } }), { id: 'fixture', prayerIds: ['synthetic-ref'], effectivePriestOnly: true });
+});
+
+test('offline Office normalization retains words, emphasis, rubric color and separators', () => {
+  const legacy = '<p>Ра\u001fдок<span style="font-style: italic; color: red"><br>Рубрыка.</span></p><hr />';
+  const normalized = '<p>Радок<span style="color:#ff0000"><em><br>Рубрыка.</em></span></p><hr />';
+  assert.equal(normalizeOfficeHtml(legacy), normalized);
+  assert.equal(normalizeOfficeHtml(normalized), normalized);
+  assert.equal(normalizeOfficeHtml(compatibility.inlineSpace.legacy), compatibility.inlineSpace.html);
+  assert.equal(normalizeOfficeHtml('<p style=”text-align: justify;”>А.</p>'), '<p style="text-align:justify">А.</p>');
+  assert.equal(normalizeOfficeHtml('<p><span">А.</span> Б.</p>', { repairGospelSpans: true }), '<p><span>А.</span> Б.</p>');
+  for (const source of [
+    '<span"><span>А</span>Б</span>В',
+    '<p style="text-indent:18pt">А.</p>',
+    '<span style="font-style:italic; color:url(example)">А.</span>',
+    '<span title="А\u001fБ">Радок.</span>',
+  ]) assert.equal(normalizeOfficeHtml(source), source);
+});
+
+test('offline reading and attribution migration retains the rendered heading and link label', () => {
+  const fields = (text, line) => ({ gospel: { mapValue: { fields: {
+    text: { stringValue: text }, italicLines: { arrayValue: { values: [{ stringValue: line }] } },
+  } } } });
+  const { plain, italicLines, html } = compatibility.reading;
+  assert.deepEqual(capturedSourceRow('readings', 'fixture', fields(plain, italicLines[0])).gospel, { text: html });
+  assert.deepEqual(capturedSourceRow('readings', 'fixture', fields('<em>Загаловак</em>', 'Загаловак')).gospel,
+    { text: '<em>Загаловак</em>', italicLines: ['Загаловак'] });
+  const link = '[Крыніца](http://brest.catholic.by/)';
+  const source = text => ({ textFormat: { stringValue: 'mybrev-markdown' }, text: { stringValue: text } });
+  assert.equal(capturedSourceRow('prayers', 'fixture', source(link)).text, '[Крыніца](https://brestcatholic.by/)');
+  assert.equal(capturedSourceRow('prayers', 'fixture', source('`' + link + '`')).text, '`' + link + '`');
 });
 const evidence = 'b'.repeat(64);
 const { plan, planSha256 } = cloudDiscoveryProposal(implementation);
