@@ -17,7 +17,7 @@
 
 ## Единственное изменение поведения: барьер прямых writers
 
-`contentReleaseControl/writers {directWritesFrozen}` пишет только доверенный Publisher (Admin SDK, IAM). Нет документа или `false` → поведение идентично активным Rules (доказано: 85 из 97 кейсов совпадают, остальные 12 различаются только при существующем барьере или при попытке записать сам барьер). `true` или любое некорректное значение → закрыты клиентские записи редактора в 11 V1-коллекциях (+ вложенные подколлекции), `contentManifest`, `prayers`/`prayerCategories`/`priestProtected*` (через `contentWrite()`) и bump `priestContentControl/state`. Чтения не затрагиваются. Novena не замораживается (вне V1, G4 W6/W7 — решение владельца). Документ барьера добавлен в `explicitlyRuled()`: в активных Rules его мог бы перезаписать любой admin через catch-all (кейс «editor writes barrier doc» = allow в active).
+`contentReleaseControl/writers` (путь и схема C1.2b, #370 `REVISION_BARRIER.md`; второго маркера нет) пишет только доверенный Publisher (Admin SDK, IAM). Нет документа или корректный открытый барьер (ровно 5 полей, `directWritesFrozen: false`, `owner: null`) → поведение идентично активным Rules (доказано: 85 из 103 кейсов совпадают, остальные 18 различаются только при существующем барьере или при попытке записать сам барьер). Заморозка или любой другой документ, в том числе один флаг без схемы, → закрыты клиентские записи редактора в 11 V1-коллекциях (+ вложенные подколлекции), `contentManifest`, `prayers`/`prayerCategories`/`priestProtected*` (через `contentWrite()`) и bump `priestContentControl/state`. Чтения не затрагиваются. Novena не замораживается (вне V1, G4 W6/W7 — решение владельца). Документ барьера добавлен в `explicitlyRuled()`: в активных Rules его мог бы перезаписать любой admin через catch-all (кейс «editor writes barrier doc» = allow в active).
 
 Admin SDK обходит Rules всегда (кейс «Admin SDK still writes while frozen» = allow в обоих). Барьер для W13–W20 из инвентаря G4 — только CAS/fencing C1.2b и IAM.
 
@@ -25,7 +25,7 @@ Admin SDK обходит Rules всегда (кейс «Admin SDK still writes w
 
 ## Результаты Emulator
 
-`node scripts/c6/run-rules-matrix.mjs --out docs/content-release-acceptance/RULES_RESULTS.md` (Java 21, firebase-tools 15.11.0 локально; CI использует 15.28.1). Одинаковые 97 кейсов против обоих вариантов в отдельных Emulator, проект `demo-c6-rules`, синтетические данные. Таблица: [RULES_RESULTS.md](RULES_RESULTS.md).
+`node scripts/c6/run-rules-matrix.mjs --out docs/content-release-acceptance/RULES_RESULTS.md` (Java 21, firebase-tools 15.11.0 локально; CI использует 15.28.1). Одинаковые 103 кейса против обоих вариантов в отдельных Emulator, проект `demo-c6-rules`, синтетические данные. Таблица: [RULES_RESULTS.md](RULES_RESULTS.md).
 
 Покрыто: OR-семантика пересекающихся match (вложенные приватные данные под `days`, неизвестные коллекции, protected namespaces, catch-all записи), лимиты (`days` без limit / 1 / 10000 разрешены как legacy; индекс Access Sets 25/100 allow, 101 и без limit deny), get by ID (в т. ч. отсутствующий protected doc), старые клиенты (Flutter `documentId in` ≤30, `contentManifest/*`, полные `prayers`/`prayerCategories`, `publicPrayerTags`), Access Sets V2 (разрешённый/чужой set, отозванный grant, отозванный profile, legacy priest grant и его отзыв), anonymous/anonymous-auth/signed-in/чужая роль на всех защищённых записях, direct-writer bypass (барьер, некорректное значение, снятие барьера, Admin SDK).
 
