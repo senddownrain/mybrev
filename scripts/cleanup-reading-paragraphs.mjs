@@ -1,11 +1,14 @@
 #!/usr/bin/env node
 
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openFirestoreSnapshot } from './lib/firestore-snapshot.mjs';
 import { inspectReadingText } from '../src/utils/readingTextNormalization.js';
+import {
+  applyTrustedPlan, assertApplyAllowed, describeFailure, openTrustedFirestore, planUpdate, summarizePlan,
+} from './lib/trusted-admin-write.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DEFAULT_SNAPSHOT = path.join(ROOT, 'backups', 'core-collections-migration');
@@ -24,6 +27,8 @@ function args(argv) {
     else if (item === '--report') options.report = path.resolve(argv[++i]);
     else if (item === '--service-account') options.serviceAccount = path.resolve(argv[++i]);
     else if (item === '--id') options.id = argv[++i];
+    else if (item === '--plan-digest') options.planDigest = argv[++i];
+    else if (item === '--confirm-project') options.confirmProject = argv[++i];
     else if (item === '--help' || item === '-h') options.help = true;
     else throw new Error(`Unknown option: ${item}`);
   }
@@ -70,88 +75,57 @@ export function buildReadingParagraphPlan(documents) {
   return { changes, review };
 }
 
-async function applyPlan(plan, sourceDocuments, options, projectId) {
-  const [{ default: admin }, accountText] = await Promise.all([
-    import('firebase-admin'),
-    readFile(options.serviceAccount, 'utf8'),
-  ]);
-  const account = JSON.parse(accountText);
-  if (projectId && account.project_id !== projectId) throw new Error('Snapshot and service account project IDs differ.');
-  const app = admin.initializeApp({ credential: admin.credential.cert(account), projectId: account.project_id });
+/**
+ * Planner shared by the snapshot dry-run and the live apply re-plan. Only
+ * `<section>.text` changes; the section structure and every other field must
+ * stay identical. Documents with structured `massReadings` are blocked: their
+ * legacy flat fields are a projection and must not drift from the sets.
+ */
+export function planReadingParagraphWrite(id, data, updateTime = null) {
+  if (!data) return null;
+  const patch = {};
+  for (const section of Object.keys(data).filter((key) => SECTION_PATTERN.test(key) || key === 'gospel')) {
+    const result = inspectReadingText(data[section]?.text);
+    if (result.kind === 'change') patch[`${section}.text`] = result.value;
+  }
+  const item = planUpdate({ collection: TARGET_COLLECTION, kind: 'readings', id, before: data, updateTime, patch,
+    allowedPath: (field) => /^(?:reading\d+|gospel)\.text$/u.test(field) });
+  if (item && data.massReadings !== undefined) {
+    item.blocked = [...(item.blocked ?? []), { code: 'structured-mass-readings-present', path: 'massReadings', level: 'error' }];
+  }
+  return item;
+}
+
+export function buildReadingParagraphWritePlan(entries) {
+  return summarizePlan(entries.map(({ id, data, updateTime }) => planReadingParagraphWrite(id, data, updateTime)).filter(Boolean));
+}
+
+export async function applyReadingParagraphCleanup(db, ids, expectedDigest, { backupDir = BACKUP_DIR, hooks } = {}) {
+  return applyTrustedPlan({ db, collection: TARGET_COLLECTION, ids, planLive: planReadingParagraphWrite, expectedDigest,
+    backupDir, backupLabel: 'reading-paragraphs', hooks });
+}
+
+async function applyPlan(writePlan, options, projectId) {
+  const firestore = await openTrustedFirestore({ serviceAccount: options.serviceAccount,
+    confirmProject: options.confirmProject, expectedProjectId: projectId });
   try {
-    const db = admin.firestore(app);
-    const sourceById = new Map(sourceDocuments.map((document) => [document.id, document]));
-    const ids = [...new Set(plan.changes.map((change) => change.id))];
-    const snapshots = [];
-    for (let i = 0; i < ids.length; i += 100) {
-      snapshots.push(...await db.getAll(...ids.slice(i, i + 100).map((id) => db.collection(TARGET_COLLECTION).doc(id))));
-    }
-
-    const skipped = [];
-    const alreadyApplied = [];
-    const updates = [];
-    for (const snapshot of snapshots) {
-      const candidateFields = plan.changes.filter((change) => change.id === snapshot.id);
-      if (!snapshot.exists) {
-        skipped.push({ id: snapshot.id, reason: 'Missing live document' });
-        continue;
-      }
-      const patch = {};
-      const previous = {};
-      for (const candidate of candidateFields) {
-        const source = sourceById.get(snapshot.id)?.[candidate.section]?.text;
-        const live = snapshot.get(`${candidate.section}.text`);
-        if (live === inspectReadingText(source).value) {
-          alreadyApplied.push({ id: snapshot.id, section: candidate.section });
-          continue;
-        }
-        if (live !== source || digest(live) !== candidate.beforeSha256) {
-          skipped.push({ id: snapshot.id, section: candidate.section, reason: 'Live text differs from snapshot' });
-          continue;
-        }
-        const result = inspectReadingText(live);
-        if (result.kind !== 'change') {
-          skipped.push({ id: snapshot.id, section: candidate.section, reason: 'Live text no longer matches rule' });
-          continue;
-        }
-        patch[`${candidate.section}.text`] = result.value;
-        previous[candidate.section] = live;
-      }
-      if (Object.keys(patch).length) updates.push({ snapshot, patch, previous });
-    }
-
-    // Save private rollback values before the first write.
-    await mkdir(BACKUP_DIR, { recursive: true });
-    const backupPath = path.join(BACKUP_DIR, `reading-paragraphs-${new Date().toISOString().replace(/[:.]/gu, '-')}.json`);
-    await writeFile(backupPath, `${JSON.stringify({
-      createdAt: new Date().toISOString(), collection: TARGET_COLLECTION,
-      documents: updates.map(({ snapshot, previous }) => ({
-        id: snapshot.id, updateTime: snapshot.updateTime.toDate().toISOString(), fields: previous,
-      })),
-    }, null, 2)}\n`, 'utf8');
-
-    for (let i = 0; i < updates.length; i += 400) {
-      const batch = db.batch();
-      for (const { snapshot, patch } of updates.slice(i, i + 400)) {
-        batch.update(snapshot.ref, patch, { lastUpdateTime: snapshot.updateTime });
-      }
-      await batch.commit();
-    }
-    return { candidateReads: snapshots.length, writtenDocuments: updates.length,
-      writtenFields: updates.reduce((count, item) => count + Object.keys(item.patch).length, 0),
-      alreadyApplied: alreadyApplied.length, skipped, backupPath };
+    const result = await applyReadingParagraphCleanup(firestore.db, writePlan.entries.map(({ id }) => id), options.planDigest);
+    return { candidateReads: writePlan.entries.length, target: firestore.target, ...result };
   } finally {
-    await app.delete();
+    await firestore.close();
   }
 }
 
 async function main() {
   const options = args(process.argv.slice(2));
   if (options.help) {
-    console.log('Usage: node scripts/cleanup-reading-paragraphs.mjs [--snapshot DIR] [--report FILE] [--id DOCUMENT_ID] [--apply] [--service-account FILE]');
+    console.log('Usage: node scripts/cleanup-reading-paragraphs.mjs [--snapshot DIR] [--report FILE] [--id DOCUMENT_ID] [--apply --plan-digest SHA256 [--confirm-project ID]] [--service-account FILE]');
     console.log('Default: local snapshot dry run. --apply reads only candidate IDs and writes matching fields in readings.');
+    console.log('--apply needs the reviewed dry-run planDigest; a real project also needs --confirm-project. Final readings are');
+    console.log('policy-checked, only <section>.text may change, writes use lastUpdateTime, backup + readback. release-barrier: NOT INTEGRATED.');
     return;
   }
+  assertApplyAllowed(options);
   const snapshot = await openFirestoreSnapshot(options.snapshot);
   const collection = snapshot.collectionPaths.includes(TARGET_COLLECTION) ? TARGET_COLLECTION : 'parsedData';
   const allDocuments = await snapshot.collection(collection);
@@ -159,6 +133,8 @@ async function main() {
   const documents = options.id ? allDocuments.filter((document) => document.id === options.id) : allDocuments;
   if (options.id && !documents.length) throw new Error(`Document absent from snapshot: ${options.id}`);
   const plan = buildReadingParagraphPlan(documents);
+  const entries = (await snapshot.collectionEntries(collection)).filter(({ id }) => !options.id || id === options.id);
+  const writePlan = buildReadingParagraphWritePlan(entries);
   const report = {
     mode: options.apply ? 'apply' : 'dry-run', analysisSource: snapshot.root,
     snapshotVersion: snapshot.manifest.snapshotVersion, sourceCollection: collection,
@@ -166,17 +142,23 @@ async function main() {
     candidateFields: plan.changes.length,
     candidateDocuments: new Set(plan.changes.map((item) => item.id)).size,
     reviewFields: plan.review.length, changes: plan.changes, review: plan.review,
+    policyVersion: writePlan.policyVersion, planDigest: writePlan.planDigest, writePlan: writePlan.entries,
+    policyBlocked: writePlan.blocked, releaseBarrier: 'NOT INTEGRATED',
   };
-  if (options.apply) report.apply = await applyPlan(plan, documents, options, snapshot.manifest.projectId);
+  if (options.apply) report.apply = await applyPlan(writePlan, options, snapshot.manifest.projectId);
   await mkdir(path.dirname(options.report), { recursive: true });
   await writeFile(options.report, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
   console.log(JSON.stringify({ mode: report.mode, scannedDocuments: report.scannedDocuments,
     candidateFields: report.candidateFields, candidateDocuments: report.candidateDocuments,
-    reviewFields: report.reviewFields, reportPath: options.report,
+    reviewFields: report.reviewFields, reportPath: options.report, planDigest: report.planDigest,
+    policyBlocked: report.policyBlocked.length, releaseBarrier: report.releaseBarrier,
     ...(report.apply ?? {}) }, null, 2));
   for (const change of plan.changes) console.log(`${change.id} ${change.section}: ${change.before} -> ${change.after}`);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main().catch((error) => { console.error(error.stack || error.message); process.exitCode = 1; });
+  main().catch((error) => {
+    console.error(error.code ? JSON.stringify(describeFailure(error), null, 2) : error.stack || error.message);
+    process.exitCode = 1;
+  });
 }
