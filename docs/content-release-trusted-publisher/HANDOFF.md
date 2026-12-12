@@ -2,6 +2,8 @@
 
 Дополнение по повторным транзакциям SDK, зависимостям G1/G5/G7, schema gaps, read-only бюджету и Hosting передано в [WAVE2_READINESS.md](WAVE2_READINESS.md). Таблица ниже фиксирует исходную приёмку C1.2b.
 
+Одноразовый read-only сбор, проверка квоты и порядок передачи G1/G2/G3 описаны в [DISCOVERY_READ_ONLY.md](DISCOVERY_READ_ONLY.md).
+
 Ветка `architecture/content-release-v1-trusted-publisher` основана на #362 `222a6663c4e65cbfc6fb47f16df8299971fa7570`. Merge `43b0d0c7` включает актуальный Web main `9572019d556c1ba19a5894b0e2e723db656647f5` с утверждённым A1 #357. HEAD закрытого A1 — `36cc3f5c495614ffd8fef4d9b621890bf8d13fdf`. B2 #364 уже в базе. Flutter CDN и #356 не входят в этот этап.
 
 | Вход | Проверенный SHA |

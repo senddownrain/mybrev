@@ -5,7 +5,7 @@ import { digest, requireCondition, sha256 } from './canonical.mjs';
 const isSource = (file) => /\.(?:[cm]?js|json)$/u.test(file);
 const lockPath = 'package-lock.json';
 
-export function v1Implementation(root, { emulator = false } = {}) {
+export function v1Implementation(root, { emulator = false, discovery = false } = {}) {
   const hashes = {};
   const nameOf = (file) => relative(root, file).split(sep).join('/');
   const record = (file) => {
@@ -45,6 +45,7 @@ export function v1Implementation(root, { emulator = false } = {}) {
     for (const dependency of Object.keys(pinned.dependencies ?? {})) recordPackage(dependency, path);
   }
   for (const name of ['parse5', 'markdown-it', 'turndown', 'moment']) recordPackage(name, root);
+  if (discovery) recordPackage('google-auth-library', root);
   if (emulator) {
     const pinnedPath = 'node_modules/@google-cloud/firestore';
     const pkg = JSON.parse(record(join(root, pinnedPath, 'package.json')));

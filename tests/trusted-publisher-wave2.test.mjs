@@ -88,7 +88,7 @@ test('a read-only transcript binds all pages and cannot turn an incomplete snaps
   const { plan, planSha256 } = planCorpusReadOnly({
     target: { projectId: 'demo-read-plan', databaseId: '(default)' },
     implementation: sha,
-    limits: { pageSize: 1, maxDocuments: 2, maxPages: 20, maxReadUnits: 40, maxPrivateBytes: 512, maxMilliseconds: 30000 },
+    limits: { pageSize: 1, maxDocuments: 20, maxPages: 20, maxReadUnits: 40, maxPrivateBytes: 512, maxMilliseconds: 30000 },
     estimates: { sourceDocuments: 1, guardDocuments: 1 },
   });
   assert.equal(plan.estimatedReads, 38);
