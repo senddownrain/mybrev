@@ -51,6 +51,9 @@ jobs:
       - name: Sunday first Vespers and cache release regression tests
         run: node --test tests/liturgical-vespers.test.mjs tests/content-cache.test.mjs
 
+      - name: Content Release V1 Web reader against the pinned G1 fixture (local server, offline)
+        run: node --test tests/content-release-client.test.mjs
+
       - name: Coordinated PR255 release, recovery and test-app safeguards (offline)
         run: node --test tests/reviewed-manifest.test.mjs tests/coordinated-release.test.mjs tests/flutter-baseline-reconciliation.test.mjs tests/firestore-release-recovery.test.mjs
 

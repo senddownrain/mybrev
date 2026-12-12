@@ -1,0 +1,36 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Content Release V1 harness (LOCAL ONLY)</title>
+<script type="module">
+  import { createContentCacheStorage } from '/src/utils/contentCacheStorage.js';
+  import { createContentReleaseClient } from '/src/utils/contentRelease/client.mjs';
+  import { createTransport } from '/src/utils/contentRelease/transport.mjs';
+  import { daysByDate } from '/src/utils/contentRelease/selectors.mjs';
+  import { prayerCatalogFromGeneration } from '/src/utils/contentRelease/prayerCatalog.mjs';
+
+  const events = [];
+  const broadcasts = [];
+  const make = () => createContentReleaseClient({
+    transport: createTransport({ origin: location.origin }),
+    storage: createContentCacheStorage('mybrev-content-release-v1-harness'),
+    now: () => new Date(2026, 11, 10, 12),
+    onEvent: (event) => events.push(event),
+  });
+  const client = make();
+  client.subscribe((message) => broadcasts.push(message));
+  window.harness = {
+    events, broadcasts,
+    update: () => make().update().catch((error) => ({ status: 'error', code: error.code, message: error.message })),
+    async read() {
+      const generation = await make().open();
+      const [day] = await generation.query(daysByDate('09.12'));
+      const catalog = await prayerCatalogFromGeneration(generation);
+      return { releaseSeq: generation.releaseSeq, antiphon: day.laudesAnt1, prayers: catalog.prayers.length };
+    },
+    async readError() {
+      try { await this.read(); return null; } catch (error) { return error.code; }
+    },
+    async active() { return make().active(); },
+  };
+  window.harnessReady = true;
+</script>
