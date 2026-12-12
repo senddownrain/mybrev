@@ -1,61 +1,12 @@
 import { performance } from 'node:perf_hooks';
 import { TextDecoder } from 'node:util';
-import { isId } from '../release-builder/format.mjs';
-import { canonical, digest, exactKeys, PublisherError, requireCondition } from './canonical.mjs';
+import { digest, exactKeys, PublisherError, requireCondition, sha256 } from './canonical.mjs';
 import { BARRIER_PATH } from './release-barrier.mjs';
 import {
-  compareDocumentIds, isCorpusTarget, isFirestoreReadTime, planCorpusReadOnly, sameFirestoreReadTime, verifyCorpusControls, verifyPrivateCorpusPayload,
+  compareDocumentIds, isCorpusTarget, isFirestoreReadTime, planCorpusReadOnly, sameFirestoreReadTime, writtenByReadTime,
 } from './corpus-read-plan.mjs';
 
 const utf8 = new TextDecoder('utf-8', { fatal: true });
-const opaque = (kind, value) => ({ __firestoreType: kind, value });
-
-function decodeValue(entry, depth) {
-  requireCondition(depth <= 20 && entry && Object.keys(entry).length === 1, 'Invalid Firestore value');
-  const [[type, value]] = Object.entries(entry);
-  if (type === 'nullValue' && (value === null || value === 'NULL_VALUE')) return null;
-  if (type === 'booleanValue' && typeof value === 'boolean') return value;
-  if (type === 'stringValue' && typeof value === 'string' && value.isWellFormed()) return value;
-  if (type === 'integerValue' && typeof value === 'string' && /^-?(?:0|[1-9]\d{0,18})$/u.test(value)) {
-    const number = BigInt(value);
-    requireCondition(number >= -(2n ** 63n) && number < 2n ** 63n, 'Invalid Firestore integer');
-    return Number.isSafeInteger(Number(number)) ? Number(number) : opaque('integer', value);
-  }
-  if (type === 'doubleValue') {
-    if (typeof value === 'number' && Number.isFinite(value)) {
-      return Object.is(value, -0) ? opaque('double', '-0')
-        : Number.isInteger(value) && !Number.isSafeInteger(value) ? opaque('double', String(value)) : value;
-    }
-    if (['NaN', 'Infinity', '-Infinity', '-0'].includes(value)) return opaque('double', value);
-  }
-  if (type === 'timestampValue' && typeof value === 'string') {
-    const parts = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d{1,9}))?Z$/u.exec(value);
-    if (parts) {
-      const seconds = Date.parse(parts[1] + 'Z') / 1000;
-      if (Number.isSafeInteger(seconds) && new Date(seconds * 1000).toISOString().slice(0, 19) === parts[1]) {
-        return { __firestoreType: 'timestamp', seconds, nanoseconds: Number((parts[2] ?? '').padEnd(9, '0')) };
-      }
-    }
-  }
-  if (type === 'arrayValue' && value && (exactKeys(value, []) || exactKeys(value, ['values']))
-    && Array.isArray(value.values ?? [])) return (value.values ?? []).map((item) => decodeValue(item, depth + 1));
-  if (type === 'mapValue' && value && (exactKeys(value, []) || exactKeys(value, ['fields']))) return decodeFields(value.fields, depth + 1);
-  if (['bytesValue', 'referenceValue'].includes(type) && typeof value === 'string' && value.isWellFormed()) {
-    return opaque(type === 'bytesValue' ? 'bytes' : 'reference', value);
-  }
-  if (type === 'geoPointValue' && exactKeys(value, ['latitude', 'longitude']) && Number.isFinite(value.latitude)
-    && Number.isFinite(value.longitude) && Math.abs(value.latitude) <= 90 && Math.abs(value.longitude) <= 180) {
-    return opaque('geopoint', value);
-  }
-  throw new PublisherError('unsupported-firestore-value', 'Unsupported Firestore data shape');
-}
-
-function decodeFields(fields = {}, depth = 0) {
-  requireCondition(fields && Object.getPrototypeOf(fields) === Object.prototype && !Object.hasOwn(fields, '__firestoreType'),
-    'Ambiguous Firestore fields');
-  return Object.fromEntries(Object.entries(fields).map(([field, value]) => [field, decodeValue(value, depth)]));
-}
-
 async function jsonStream(response, accountBytes) {
   const reader = response.body?.getReader();
   requireCondition(reader, 'Firestore returned no response body');
@@ -69,9 +20,7 @@ async function jsonStream(response, accountBytes) {
       accountBytes(value.byteLength, total);
       chunks.push(Buffer.from(value));
     }
-    const decoded = JSON.parse(utf8.decode(Buffer.concat(chunks, total)));
-    requireCondition(Array.isArray(decoded) && decoded.length > 0, 'Firestore response does not prove a read result');
-    return decoded;
+    return Buffer.concat(chunks, total);
   } finally {
     await reader.cancel().catch(() => {});
     reader.releaseLock();
@@ -91,14 +40,6 @@ export function firestoreReadTransport({ target, origin, bearer, maxResponseByte
   const url = `${origin}/v1/${resource}`;
   const headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (local ? 'owner' : bearer) };
   const name = (path) => resource + '/' + path;
-  const pathOf = (value) => {
-    requireCondition(typeof value === 'string' && value.startsWith(resource + '/'), 'Firestore response returned another database');
-    return value.slice(resource.length + 1);
-  };
-  const snapshot = (entry) => {
-    requireCondition(isFirestoreReadTime(entry?.updateTime), 'Firestore response is missing document updateTime');
-    return { path: pathOf(entry.name), updateTime: entry.updateTime, data: decodeFields(entry.fields) };
-  };
   let responseBytes = 0;
   async function send(method, body, { timeoutMs, maxBytes }) {
     requireCondition(responseBytes < maxResponseBytes, 'Discovery response byte budget exhausted', 'budget');
@@ -119,131 +60,158 @@ export function firestoreReadTransport({ target, origin, bearer, maxResponseByte
       throw new PublisherError('unknown-read-result', 'Firestore read result is unknown. The attempt will not be retried.');
     }
   }
-  const tickOf = (messages, required) => {
-    const readTime = required ?? messages.find((message) => message?.readTime)?.readTime;
-    requireCondition(isFirestoreReadTime(readTime) && messages.every((message) => sameFirestoreReadTime(message?.readTime, readTime)),
-      'Firestore did not prove the same readTime', 'snapshot-unproven');
-    return readTime;
-  };
   return Object.freeze({
     target,
-    async readControls(paths, readTime, budget) {
-      const result = await send('batchGet', { documents: paths.map(name), ...(readTime && { readTime }) }, budget);
-      const tick = tickOf(result, readTime);
-      const controls = result.map(({ found, missing }) => {
-        requireCondition(Boolean(found) !== Boolean(missing), 'Unknown point read result', 'unknown-read-result');
-        return found ? { ...snapshot(found), exists: true } : { path: pathOf(missing), exists: false };
-      });
-      requireCondition(controls.length === paths.length && exactKeys(Object.fromEntries(controls.map((row) => [row.path, true])), paths),
-        'Point reads omitted, duplicated or returned unexpected documents', 'unknown-read-result');
-      return { readTime: tick, controls };
+    readControls(paths, readTime, budget) {
+      return send('batchGet', { documents: paths.map(name), ...(readTime && { readTime }) }, budget);
     },
-    async readPage(query, cursor, readTime, limit, budget) {
+    readPage(query, cursor, readTime, limit, budget) {
       const select = query.select === null ? {} : { select: { fields: ['__name__', ...query.select].map((fieldPath) => ({ fieldPath })) } };
-      const result = await send('runQuery', { readTime, structuredQuery: {
+      return send('runQuery', { readTime, structuredQuery: {
         from: [{ collectionId: query.collection }], orderBy: [{ field: { fieldPath: '__name__' }, direction: 'ASCENDING' }], limit,
         ...select,
         ...(cursor && { startAt: { values: [{ referenceValue: name(query.collection + '/' + cursor) }], before: false } }),
       } }, budget);
-      const tick = tickOf(result, readTime);
-      const rows = result.flatMap((message) => {
-        requireCondition(!message.skippedResults && !message.transaction && !message.error, 'Unexpected query result', 'unknown-read-result');
-        return message.document ? [snapshot(message.document)] : [];
-      });
-      return { readTime: tick, rows };
     },
   });
 }
 
-export async function collectCorpusReadOnly(plan, approvedSha, transport, { now = () => performance.now(), started = now() } = {}) {
+export const rawPaths = (plan, step) => step.kind === 'anchor' ? [BARRIER_PATH] : plan.controls.filter((path) => path !== BARRIER_PATH);
+
+export function inspectRawStep(plan, step, bytes, expectedTime) {
+  let messages;
+  try {
+    requireCondition(Buffer.isBuffer(bytes), 'Expected original Firestore response bytes');
+    messages = JSON.parse(utf8.decode(bytes));
+  } catch {
+    throw new PublisherError('unknown-read-result', 'Invalid Firestore response framing');
+  }
+  requireCondition(Array.isArray(messages) && messages.length > 0
+    && messages.every((entry) => entry && typeof entry === 'object' && !Array.isArray(entry) && !entry.error),
+  'Unproven Firestore read response', 'unknown-read-result');
+  const readTime = expectedTime ?? messages[0].readTime;
+  requireCondition(isFirestoreReadTime(readTime) && messages.every((entry) => sameFirestoreReadTime(entry.readTime, readTime)),
+    'Firestore did not prove the same readTime', 'snapshot-unproven');
+
+  const { projectId, databaseId } = plan.target;
+  const prefix = 'projects/' + projectId + '/databases/' + databaseId + '/documents/';
+  const pathOf = (name) => {
+    requireCondition(typeof name === 'string' && name.startsWith(prefix), 'Firestore response returned another database', 'snapshot-target');
+    return name.slice(prefix.length);
+  };
+  const doc = (entry) => {
+    requireCondition(entry && Object.keys(entry).every((key) => ['name', 'fields', 'createTime', 'updateTime'].includes(key))
+      && writtenByReadTime(entry, readTime), 'Unproven document metadata', 'snapshot-unproven');
+    const fields = entry.fields ?? {};
+    requireCondition(Object.getPrototypeOf(fields) === Object.prototype, 'Invalid wire document fields', 'unknown-read-result');
+    return { path: pathOf(entry.name), updateTime: entry.updateTime, fields, exists: true };
+  };
+  if (step.kind !== 'page') {
+    const paths = rawPaths(plan, step);
+    const rows = messages.map((message) => {
+      requireCondition(exactKeys(message, ['readTime', 'found']) || exactKeys(message, ['readTime', 'missing']),
+        'Unknown point read result', 'unknown-read-result');
+      return Object.hasOwn(message, 'found') ? doc(message.found) : { path: pathOf(message.missing), exists: false };
+    });
+    requireCondition(rows.length === paths.length && exactKeys(Object.fromEntries(rows.map(({ path }) => [path, true])), paths),
+      'Point reads omitted, duplicated or returned unexpected documents', 'unknown-read-result');
+    return { readTime, rows };
+  }
+
+  const query = plan.queries.find(({ collection }) => collection === step.collection);
+  const rows = messages.flatMap((message, index) => {
+    requireCondition((message.skippedResults === undefined || message.skippedResults === 0)
+      && (message.done === undefined || (typeof message.done === 'boolean' && (!message.done || index === messages.length - 1)))
+      && Object.keys(message).every((key) => ['readTime', 'document', 'done', 'skippedResults'].includes(key)),
+      'Unexpected query result', 'unknown-read-result');
+    return Object.hasOwn(message, 'document') ? [doc(message.document)] : [];
+  });
+  requireCondition(rows.length <= step.limit, 'Query exceeded the requested page size', 'snapshot-pagination');
+  let cursor = step.cursor;
+  for (const row of rows) {
+    const id = row.path.slice(query.collection.length + 1);
+    requireCondition(row.path.startsWith(query.collection + '/') && id.length > 0 && id.isWellFormed()
+      && !id.includes('/') && Buffer.byteLength(id) <= 1500 && (cursor === null || compareDocumentIds(cursor, id) < 0),
+    'Query returned unordered or unexpected document names', 'snapshot-pagination');
+    requireCondition(query.select === null || Object.keys(row.fields).every((key) => query.select.includes(key)),
+      'Guard response exceeded the approved field mask', 'guard-field-mask');
+    cursor = id;
+  }
+  return { readTime, rows, cursor };
+}
+
+export const archiveHeadroom = (plan) => Math.min(64 * 1024, Math.floor(plan.limits.maxPrivateBytes / 16));
+
+export async function collectCorpusReadOnly(plan, approvedSha, transport, { save, now = () => performance.now(), started = now() } = {}) {
   const { planSha256 } = planCorpusReadOnly(plan);
-  requireCondition(digest(plan) === approvedSha && approvedSha === planSha256 && digest(transport.target) === digest(plan.target),
-    'Read-only plan or transport target does not agree with approval');
-  const limits = plan.limits;
-  const capture = { target: plan.target, readTime: null, controlReads: {}, pages: [], elapsedMs: 0, storedPrivateBytes: 0 };
-  const payload = { controls: {}, records: {} };
+  requireCondition(digest(plan) === approvedSha && approvedSha === planSha256 && digest(transport.target) === digest(plan.target)
+    && typeof save === 'function', 'Read-only plan, transport or archive does not agree with approval');
+  const { limits } = plan;
+  const steps = [];
+  let readTime = null;
   let charged = 0;
   let reserved = 0;
   let documents = 0;
-  let storedBytes = Buffer.byteLength(canonical(payload));
+  let pages = 0;
+  let storedPrivateBytes = 0;
   let phase = 'controls';
   const elapsed = () => Math.ceil(now() - started);
   const budget = (units) => {
     const timeoutMs = limits.maxMilliseconds - elapsed();
-    const maxBytes = limits.maxPrivateBytes - storedBytes;
+    const maxBytes = limits.maxPrivateBytes - archiveHeadroom(plan) - storedPrivateBytes;
     requireCondition(units > 0 && charged + units <= limits.maxReadUnits && timeoutMs > 0 && maxBytes > 0,
       'Discovery budget exhausted before the next request', 'budget');
     reserved = units;
     return { timeoutMs: Math.min(timeoutMs, 60000), maxBytes };
   };
-  const spend = (units) => {
+  function accept(step, bytes, byteLimit, units) {
     charged += units;
     reserved = 0;
-  };
-  function remember(map, path, data) {
-    storedBytes += Buffer.byteLength(canonical({ [path]: data })) - 1;
-    requireCondition(storedBytes <= limits.maxPrivateBytes, 'Private discovery payload exceeds its byte budget', 'budget');
-    map[path] = data;
+    const receipt = { ...step, bytes: bytes.length, sha256: sha256(bytes) };
+    requireCondition(bytes.length <= byteLimit && elapsed() <= limits.maxMilliseconds, 'Raw capture budget exceeded', 'budget');
+    save(steps.length, bytes);
+    steps.push(receipt);
+    storedPrivateBytes += bytes.length;
   }
-  async function controls(paths, tick) {
+  async function controls(kind) {
+    const step = { kind };
+    const paths = rawPaths(plan, step);
     requireCondition(documents + paths.length <= limits.maxDocuments, 'Insufficient document budget for required point reads', 'budget');
-    const result = await transport.readControls(paths, tick, budget(paths.length));
-    requireCondition(isFirestoreReadTime(result.readTime) && (!tick || sameFirestoreReadTime(result.readTime, tick))
-      && result.controls.length === paths.length && exactKeys(Object.fromEntries(result.controls.map((row) => [row.path, true])), paths),
-    'Unproven control read result', 'snapshot-unproven');
-    spend(paths.length);
-    for (const { path, exists, data, updateTime } of result.controls) {
-      if (exists) {
-        remember(payload.controls, path, data);
-        documents++;
-      }
-      capture.controlReads[path] = { readTime: result.readTime, exists, ...(exists && { updateTime, sha256: digest(data) }),
-        ...(exists && (path === BARRIER_PATH || path === 'contentManifest/current') && { data }) };
-    }
-    return result.readTime;
+    const request = budget(paths.length);
+    const bytes = await transport.readControls(paths, readTime, request);
+    const inspected = inspectRawStep(plan, step, bytes, readTime);
+    readTime = inspected.readTime;
+    documents += inspected.rows.filter(({ exists }) => exists).length;
+    accept(step, bytes, request.maxBytes, paths.length);
   }
   try {
-    capture.readTime = await controls([BARRIER_PATH], null);
-    await controls(plan.controls.filter((path) => path !== BARRIER_PATH), capture.readTime);
-    verifyCorpusControls(plan, capture.readTime, capture.controlReads);
+    await controls('anchor');
+    await controls('controls');
     phase = 'pages';
     for (const query of plan.queries) {
       let cursor = null;
       for (;;) {
-        requireCondition(capture.pages.length < limits.maxPages && documents < limits.maxDocuments,
+        requireCondition(pages < limits.maxPages && documents < limits.maxDocuments,
           'Page or document budget exhausted before proving completion', 'budget');
         const limit = Math.min(query.pageSize, limits.maxDocuments - documents, limits.maxReadUnits - charged);
-        const result = await transport.readPage(query, cursor, capture.readTime, limit, budget(limit));
-        requireCondition(sameFirestoreReadTime(result.readTime, capture.readTime) && result.rows.length <= limit,
-          'Unproven query result', 'snapshot-unproven');
-        spend(Math.max(1, result.rows.length));
-        documents += result.rows.length;
-        const page = { collection: query.collection, cursor, readTime: result.readTime, limit, rows: [] };
-        for (const { path, data, updateTime } of result.rows) {
-          const id = path.slice(query.collection.length + 1);
-          requireCondition(path.startsWith(query.collection + '/') && isId(id)
-            && (cursor === null || compareDocumentIds(cursor, id) < 0)
-            && (query.select === null || Object.keys(data).every((field) => query.select.includes(field))),
-          'Query returned unordered or unexpected document data', 'snapshot-unproven');
-          remember(payload.records, path, data);
-          page.rows.push({ id, updateTime, sha256: digest(data) });
-          cursor = id;
-        }
-        capture.pages.push(page);
-        if (result.rows.length < limit) break;
+        const step = { kind: 'page', collection: query.collection, cursor, limit };
+        const request = budget(limit);
+        const bytes = await transport.readPage(query, cursor, readTime, limit, request);
+        const inspected = inspectRawStep(plan, step, bytes, readTime);
+        documents += inspected.rows.length;
+        accept(step, bytes, request.maxBytes, Math.max(1, inspected.rows.length));
+        pages++;
+        if (inspected.rows.length < limit) break;
+        cursor = inspected.cursor;
       }
     }
-    phase = 'verification';
-    capture.elapsedMs = elapsed();
-    capture.storedPrivateBytes = Buffer.byteLength(canonical(payload));
-    const report = verifyPrivateCorpusPayload(plan, approvedSha, capture, payload);
-    const result = { capture, payload, report };
-    requireCondition(Buffer.byteLength(canonical(result)) <= limits.maxPrivateBytes, 'Complete private artifact exceeds byte budget', 'budget');
-    return result;
+    const elapsedMs = elapsed();
+    requireCondition(elapsedMs <= limits.maxMilliseconds, 'Raw capture deadline exceeded', 'budget');
+    return { readTime, reads: charged, documents, pages, storedPrivateBytes, elapsedMs, steps };
   } catch (error) {
-    const failure = new PublisherError(error instanceof PublisherError ? error.code : 'unknown-read-result',
-      'Discovery stopped without a complete capture');
-    failure.evidence = { phase, charged, worstCaseUnconfirmed: reserved, documents, pages: capture.pages.length, elapsedMs: elapsed() };
+    const failure = new PublisherError(error instanceof PublisherError ? error.code : 'archive-or-transport-error',
+      'Discovery stopped without a complete raw capture');
+    failure.evidence = { phase, charged, worstCaseUnconfirmed: reserved, documents, pages, storedPrivateBytes, elapsedMs: elapsed(), files: steps.length };
     throw failure;
   }
 }

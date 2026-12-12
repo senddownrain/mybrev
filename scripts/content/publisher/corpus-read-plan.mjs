@@ -15,7 +15,7 @@ export const isFirestoreReadTime = (value) => typeof value === 'string' && /^\d{
   && new Date(Date.parse(value)).toISOString().slice(0, 19) === value.slice(0, 19)
   && /^0*$/u.test(value.slice(26, -1));
 const normalizedTime = (value) => value.slice(0, 19) + '.' + (value.slice(19, -1).replace('.', '') + '000000').slice(0, 6);
-const writtenByReadTime = (entry, tick) => isFirestoreReadTime(entry.updateTime) && normalizedTime(entry.updateTime) <= normalizedTime(tick);
+export const writtenByReadTime = (entry, tick) => isFirestoreReadTime(entry.updateTime) && normalizedTime(entry.updateTime) <= normalizedTime(tick);
 export const sameFirestoreReadTime = (a, b) => isFirestoreReadTime(a) && isFirestoreReadTime(b)
   && normalizedTime(a) === normalizedTime(b);
 export const compareDocumentIds = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));

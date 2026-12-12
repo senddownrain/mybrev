@@ -5,7 +5,7 @@ import { digest } from '../scripts/content/publisher/canonical.mjs';
 import {
   checkPrivateDirectory, cloudDiscoveryProposal, cloudEstimatedMaxUsdMicros, validateCloudApproval,
 } from '../scripts/content/publisher/corpus-cloud.mjs';
-import { collectCorpusReadOnly, firestoreReadTransport } from '../scripts/content/publisher/corpus-discovery.mjs';
+import { collectCorpusReadOnly, firestoreReadTransport, inspectRawStep } from '../scripts/content/publisher/corpus-discovery.mjs';
 import { planCorpusReadOnly } from '../scripts/content/publisher/corpus-read-plan.mjs';
 import { BARRIER_PATH } from '../scripts/content/publisher/release-barrier.mjs';
 
@@ -77,40 +77,30 @@ test('Firestore transport caps cumulative response bytes across requests', async
   const port = firestoreReadTransport({ target, origin: 'http://127.0.0.1:8894', maxResponseBytes: Buffer.byteLength(body) * 2 - 1,
     request: async () => { requests++; return new globalThis.Response(body); } });
   const budget = { timeoutMs: 1000, maxBytes: Buffer.byteLength(body) };
-  assert.equal((await port.readControls([path], null, budget)).readTime, readTime);
+  assert.deepEqual(await port.readControls([path], null, budget), Buffer.from(body));
   await assert.rejects(port.readControls([path], readTime, budget), { code: 'budget' });
   await assert.rejects(port.readControls([path], readTime, budget), { code: 'budget' });
   assert.equal(requests, 2);
 });
 
-test('discovery rejects unproven controls before scanning any source collection', async () => {
+test('raw discovery preserves missing controls and completes pagination', async () => {
   const { plan: syntheticPlan, planSha256: syntheticSha } = planCorpusReadOnly({ ...plan,
     target: { projectId: 'demo-c12b-controls', databaseId: '(default)' } });
   const readTime = '2026-01-01T10:00:00.000000Z';
   const requiredPath = 'priestContentControl/legacyPrayerTags';
-  for (const [invalidPath, code, invalidRow] of [
-    ['contentManifest/current', 'control-inventory', { exists: true, updateTime: readTime, data: {} }],
-    [requiredPath, 'control-missing', { exists: false }],
-    [BARRIER_PATH, 'barrier-proof', { exists: true, updateTime: readTime, data: {} }],
-  ]) {
-    const observed = {
-      target: syntheticPlan.target,
-      async readControls(paths) {
-        return { readTime, controls: paths.map((path) => {
-          if (path === invalidPath) return { path, ...invalidRow };
-          if (path === BARRIER_PATH) return { path, exists: false };
-          return { path, exists: true, updateTime: readTime, data: path === 'contentManifest/current' ? { collections: {} } : {} };
-        }) };
-      },
-      async readPage() { assert.fail('control verification must precede source scans'); },
-    };
-    await assert.rejects(collectCorpusReadOnly(syntheticPlan, syntheticSha, observed), (error) => {
-      assert.equal(error.code, code);
-      assert.equal(error.evidence.phase, 'controls');
-      assert.equal(error.evidence.pages, 0);
-      assert.equal(error.evidence.charged, syntheticPlan.controls.length);
-      assert.doesNotMatch(JSON.stringify(error.evidence), /priestContentControl|contentManifest/u);
-      return true;
-    });
-  }
+  const documentName = (path) => 'projects/demo-c12b-controls/databases/(default)/documents/' + path;
+  const encode = (rows) => Buffer.from(JSON.stringify(rows));
+  const observed = {
+    target: syntheticPlan.target,
+    readControls: (paths) => encode(paths.map((path) => path === requiredPath || path === BARRIER_PATH
+      ? { readTime, missing: documentName(path) }
+      : { readTime, found: { name: documentName(path), updateTime: readTime, fields: {} } })),
+    readPage: () => encode([{ readTime }]),
+  };
+  const saved = [];
+  const result = await collectCorpusReadOnly(syntheticPlan, syntheticSha, observed, { save: (index, bytes) => { saved[index] = bytes; } });
+  assert.equal(result.pages, syntheticPlan.queries.length);
+  assert.equal(saved.length, result.pages + 2);
+  const { rows } = inspectRawStep(syntheticPlan, { kind: 'controls' }, saved[1], readTime);
+  assert.deepEqual(rows.find(({ path }) => path === requiredPath), { path: requiredPath, exists: false });
 });

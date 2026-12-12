@@ -1,16 +1,18 @@
 #!/usr/bin/env node
-import { execFileSync } from 'node:child_process';
-import { closeSync, existsSync, fsyncSync, lstatSync, openSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { lstatSync, readFileSync } from 'node:fs';
+import { isAbsolute, join, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { canonical, digest, exactKeys, isSha, parseCanonical, PublisherError, requireCondition, same } from './canonical.mjs';
-import { collectCorpusReadOnly, firestoreReadTransport } from './corpus-discovery.mjs';
+import { digest, exactKeys, isSha, parseCanonical, PublisherError, requireCondition, same } from './canonical.mjs';
+import { captureRawArchive } from './corpus-archive.mjs';
+import { firestoreReadTransport } from './corpus-discovery.mjs';
+import { checkPrivateDirectory, writePrivateJson } from './corpus-private.mjs';
 import { planCorpusReadOnly } from './corpus-read-plan.mjs';
 import { v1Implementation } from './identity.mjs';
 
 const repo = fileURLToPath(new URL('../../../', import.meta.url));
+export { checkPrivateDirectory } from './corpus-private.mjs';
 const target = Object.freeze({ projectId: 'ibreviaryby', databaseId: '(default)' });
 export const discoveryLimits = Object.freeze({
   pageSize: 250, maxDocuments: 6500, maxPages: 96, maxReadUnits: 7000,
@@ -71,60 +73,6 @@ export function validateCloudApproval(envelope, approvedSha, { implementation, n
   return envelope;
 }
 
-function assertWindowsAcl(directory) {
-  const script = [
-    "$ErrorActionPreference = 'Stop'",
-    "$target = [System.IO.DirectoryInfo]::new($env:C12B_PRIVATE_ACL_PATH)",
-    "$root = $target.Root.FullName",
-    "if ($root.StartsWith('\\\\') -or [System.IO.DriveInfo]::new($root).DriveType -ne [System.IO.DriveType]::Fixed) { exit 1 }",
-    '$acl = $target.GetAccessControl()',
-    "$sid = [System.Security.Principal.SecurityIdentifier]",
-    "$me = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value",
-    "$allowed = @($me, 'S-1-5-18', 'S-1-5-32-544')",
-    "if (($allowed -notcontains $acl.GetOwner($sid).Value) -or ($acl.GetAccessRules($true, $true, $sid) | Where-Object { $_.AccessControlType -eq 'Allow' -and $allowed -notcontains $_.IdentityReference.Value })) { exit 1 }",
-  ].join('\n');
-  try {
-    execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script],
-      { env: { ...process.env, C12B_PRIVATE_ACL_PATH: directory }, stdio: 'ignore', timeout: 10000 });
-  } catch {
-    throw new PublisherError('unsafe-output', 'The private output ACL could not be verified');
-  }
-}
-
-export function checkPrivateDirectory(path, { repository = repo } = {}) {
-  const directory = realpathSync(path);
-  const inside = (parent, child) => {
-    const sub = relative(parent, child);
-    return sub === '' || (!isAbsolute(sub) && sub !== '..' && !sub.startsWith('..' + sep));
-  };
-  requireCondition(relative(resolve(path), directory) === '' && lstatSync(path).isDirectory()
-    && !inside(realpathSync(repository), directory), 'Output must be an existing private directory outside the repository');
-  // Detect nested repos and gitfile-backed worktrees without relying on an
-  // inherited GIT_DIR or printing external paths.
-  for (let ancestor = directory;;) {
-    requireCondition(!existsSync(join(ancestor, '.git')), 'The private output cannot be in a Git worktree');
-    const parent = resolve(ancestor, '..');
-    if (parent === ancestor) break;
-    ancestor = parent;
-  }
-  if (process.platform === 'win32') assertWindowsAcl(directory);
-  else {
-    const stat = lstatSync(directory);
-    requireCondition(stat.uid === process.geteuid() && (stat.mode & 0o077) === 0, 'Private output requires owner-only directory permissions');
-  }
-  return directory;
-}
-
-function writePrivate(path, value) {
-  const fd = openSync(path, 'wx', 0o600);
-  try {
-    writeFileSync(fd, canonical(value));
-    fsyncSync(fd);
-  } finally {
-    closeSync(fd);
-  }
-}
-
 async function impersonate(serviceAccount) {
   // The resulting access token is minted for the sealed service account,
   // even when a different, existing ADC principal is authorized to impersonate it.
@@ -157,24 +105,16 @@ export async function executeCloudDiscovery(envelope, approvedSha) {
   const started = performance.now();
   // The permanent attempt file precedes authentication and all RPCs. An
   // ambiguous request or process crash cannot become an automatic rerun.
-  writePrivate(basename + '.attempt.json', { approvedSha, startedAt: new Date().toISOString(), target, principal: envelope.principal.serviceAccount });
+  writePrivateJson(basename + '.attempt.json', { approvedSha, startedAt: new Date().toISOString(), target, principal: envelope.principal.serviceAccount });
   try {
     const bearer = await beforeTimeout(impersonate(envelope.principal.serviceAccount), 60000);
     validateCloudApproval(envelope, approvedSha, { implementation });
     const port = firestoreReadTransport({ target, origin: 'https://firestore.googleapis.com', bearer, maxResponseBytes: cloudPricing.maxResponseBytes });
-    const result = await collectCorpusReadOnly(envelope.plan, envelope.planSha256, port, { started });
-    const packet = { approvedSha, implementation, ...result };
-    requireCondition(Buffer.byteLength(canonical(packet)) <= discoveryLimits.maxPrivateBytes, 'Private capture exceeds the approved storage cap', 'budget');
-    writePrivate(basename + '.private.json', packet);
-    requireCondition(performance.now() - started <= discoveryLimits.maxMilliseconds, 'Private capture exceeded the approved time limit', 'budget');
-    const receipt = { ...result.report, status: 'complete-discovery', verification: result.report.status,
-      approvedSha, planSha256: envelope.planSha256, privateArtifactSha256: digest(packet) };
-    writePrivate(basename + '.complete.json', receipt);
-    return receipt;
+    return await captureRawArchive(basename + '.raw', envelope.plan, envelope.planSha256, approvedSha, port, { started });
   } catch (error) {
     const code = error instanceof PublisherError ? error.code : 'discovery-stopped';
     const failure = { status: 'incomplete', approvedSha, code, ...(error.evidence && { evidence: error.evidence }) };
-    writePrivate(basename + '.incomplete.json', failure);
+    writePrivateJson(basename + '.incomplete.json', failure);
     return failure;
   }
 }
@@ -189,7 +129,7 @@ async function main() {
   requireCondition(stat.isFile() && stat.size <= 64 * 1024, 'Approval file is invalid or too large');
   const result = await executeCloudDiscovery(parseCanonical(readFileSync(file)), values['approved-sha'][0]);
   console.log(JSON.stringify(result));
-  if (result.status !== 'complete-discovery') process.exitCode = 1;
+  if (result.status !== 'raw-capture-complete') process.exitCode = 1;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
