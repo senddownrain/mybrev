@@ -6,19 +6,21 @@ Web main `9572019d556c1ba19a5894b0e2e723db656647f5`: A1 #357 смержен. П�
 
 | # | PR | SHA в RC | Конфликт |
 | --- | --- | --- | --- |
-| 1 | #345 B7 | `98867f25b1ea35b72c49216d6f356cce2aa55c47` | нет |
-| 2 | #369 G5 | `8880dde73385313e5ea55d5959b6a337b5a1e4ed` | нет |
+| 1 | #345 B7 | `adca9d740d9ebe6f2e85333fadbd28caaf52269b` | нет |
+| 2 | #369 G5 | `b9ea108d89c5ca4d2dfd7d4cf413b4b3ec61e92d` | нет |
 | 3 | #368 G2 | `0cc2765672f94eebd4b1f2221451d79ed4e9c350` | нет |
 | 4 | #362 C1.2a (несёт #359/#360/#361) | `222a6663c4e65cbfc6fb47f16df8299971fa7570` | нет |
 | 5 | #363 G4 | `fa3b7067279ce8bc704998f545c753feabce7970` | нет |
 | 6 | #367 G1 | `bac7d164eee1536e4cf0b051d9b5a9faf0b96f6d` | 4 файла fixture с #368, взяты байты G1 |
-| 7 | #366 G7 | `595263c2e4dd1598f6c1aa5bd351dbd7d6b23a36` | нет |
+| 7 | #366 G7 | head этого PR | нет |
 
-RC `315c9a7436a6ba88be0165341241182962d46787`, ветка `integration/content-release-v1-rc`, CI-only Draft [#371](https://github.com/senddownrain/mybrev/pull/371): не мержить. Flutter #191 `788f9f4f9a6cf513fa03cd413372d5296d262275` — отдельный репозиторий. C1.2b отсутствует. Общий diff к main меняет из конфигурации только `ci.yml`; Rules, `firebase.json` и release workflows не затронуты.
+Полный прогон сделан на RC `315c9a7436a6ba88be0165341241182962d46787` (#345 `98867f25`, #369 `8880dde7`, #366 `595263c2`); более новые heads #345 и #369 меняют только документы. Текущий RC — head ветки `integration/content-release-v1-rc`, CI-only Draft [#371](https://github.com/senddownrain/mybrev/pull/371): не мержить. Flutter #191 `788f9f4f9a6cf513fa03cd413372d5296d262275` — отдельный репозиторий. C1.2b отсутствует. Общий diff к main меняет из конфигурации только `ci.yml`; Rules, `firebase.json` и release workflows не затронуты.
 
 **Fixture:** финальный `136eac8c` и head `bac7d164` различаются только `.gitattributes`; SHA256SUMS `62671339…` проверен пофайлово. #368 несёт точную копию старого checkpoint `788e8d95`; финальный набор — его надмножество (+245 файлов, 4 изменены, wire-байты `synthetic-c12a` те же).
 
-**Остаётся красным до push владельцев:** (1) #368 закрепляет старый SHA256SUMS; исправление есть локально у G2, `f2fe0d93`; (2) inventory #363 не знает `scripts/backup-recovery/restore-drill.mjs` из #369 — G4 добавить в `writers.json` как `emulator-only`.
+**RC красный.** Локально, Node 24: 1934 теста, 1886 pass, 1 fail, 47 skip — причина (2). С локальным head G2 и G4 результат тот же. CI, Node 22: 3 fail — причины (1), (2), (3). Lint (0 ошибок) и build отдельно прошли локально; в CI до них не дошло из-за (1).
+
+Причины: (1) #368 закрепляет старый SHA256SUMS; исправление есть локально у G2, `f2fe0d93`; (2) inventory #363 не знает `scripts/backup-recovery/restore-drill.mjs` из #369 — G4 добавить в `writers.json` как `emulator-only`; (3) `PROFILE_COMPARISON.json` из #367 хранит длины gzip, и в CI генератор даёт другой файл (и, следом, SHA256SUMS). Вероятная причина — другая сборка zlib, под Node 22 локально не воспроизводилось. Остальные файлы fixture, включая wire-байты, совпали. G1: убрать длины gzip из сверяемых байтов; после этого SHA256SUMS изменится и G2/G3 перезакрепят его.
 
 **Рекомендуемый порядок merge:** #345 отдельно → #369 → #362 → #363 → #367 → #368 (перезакрепить fixture и взять её из #367) → #366 → C1.2b и единый RC. #359/#360/#361 отдельно не мержить.
 
