@@ -73,12 +73,12 @@
 **Проверки.** На Firestore Emulator v1.22.0 с Java 21 и текущими Rules: 65/65 (семь файлов, шаг добавлен в CI `draft-publication-emulator`). Также `test:prayer-normalization` 54/54, `test:novena` 20/20, `test:ordo` 236/236 и staged `--direct-writer`, который импортирует 8 callable. HTTP через Functions Emulator, настоящая аттестация, миграция клиентов, старые клиенты на новых маршрутах, Rules cutover, apply на реальных данных и batch больше 400 документов — **NOT TESTED**.
 
 **Пробелы.**
-- Структурные наборы чтений (`massReadings`, связи, циклы, добавление и удаление) отклоняются с `reading-structure-unsupported`.
+- `saveParsedReading` отклоняет структурные наборы: для них есть `saveReadingSets`.
 - Копия дня с полями вне `DAY_EDITOR_FIELDS` отклоняется.
 - У коллекций Ordo нет реестра политики C2.
-- `cleanup-psalm-cadence-breaks` пишет в legacy `fixedDays`.
+- `cleanup-psalm-cadence-breaks --apply` закрыт: потребителей `fixedDays` в Web, действующих Rules и Flutter не найдено.
 - `import-mass-english` теперь завершается ошибкой, если документ уже существует.
-- 39 unguarded Admin SDK, REST и workflow writers не исправлялись. Их список и окно закрытия — в матрице.
+- 32 пути со статусом `blocked` и причиной каждого — в матрице.
 
 ### C6 transition map
 
@@ -86,11 +86,29 @@
 | --- | --- | --- | --- |
 | DayEditor | client batch, Rules admin | `saveOfficeBatch`, `patchOfficeText` | CAS C1.2b, адаптер за выключенным флагом, Rules deny для `days`, `liturgicalProperTexts`, `invitatoriums`, `completoriums` |
 | ParsedReadingEditor flat | client setDoc | `saveParsedReading` | то же для `readings` |
-| ParsedReadingEditor sets | client, не атомарно | только `patchReadingSetText` (текст) | **NO-GO**, нужен структурный маршрут |
-| YearOverrides | client set, update, delete | `writeYearOverride` | CAS для группы Ordo (`liturgicalCalendarMeta/current.revision`?) и Rules deny |
+| ParsedReadingEditor sets | client, не атомарно | `saveReadingSets`, `patchReadingSetText` | то же для `readings`; источник и проекции в одной транзакции |
+| YearOverrides | client set, update, delete | `writeYearOverride` (`action: 'save'` + `operation`) | Rules deny; барьер уже в транзакции |
 | Novena | client transaction | `saveNovenaDraft`, `publishNovena`, `unpublishNovena` | вне V1; адаптер передаёт digest |
 | Legacy prayers, drafts, canonical | `priestContentControl/state` | уже барьер | окно через `lockUid` или `legacyWritesFrozen` |
-| Admin SDK guarded | preconditions без барьера | `checkReleaseBarrier()` | подключить барьер C1.2b, иначе NO-GO |
-| Admin SDK, REST и workflows unguarded | operator, production environment | — | **NO-GO**: барьер или проверяемое закрытие через IAM и environment на окно (G5) |
+| Admin SDK `transaction` | барьер в каждой транзакции записи | `writeWithReleaseBarrier()` | создан документ `contentReleaseControl/writers` |
+| Admin SDK, REST и workflows `blocked` | operator, production environment | — | **NO-GO**: барьер или проверяемое закрытие на окно (G5) |
 
 Trusted Publisher apply остаётся **BLOCKED**, пока каждый NO-GO путь из матрицы не участвует в барьере или не закрыт проверяемо.
+
+## C2.3d · Общий барьер, упаковка и HTTP
+
+Чтения и записи в production — 0/0. Deploy не выполнялся.
+
+**Барьер.** [`release-barrier.mjs`](../../../scripts/lib/release-barrier.mjs) реализует сторону writer по контракту C1.2b из [#370](https://github.com/senddownrain/mybrev/pull/370) (`c4a6c6f6`, `REVISION_BARRIER.md`). Тот же документ `contentReleaseControl/writers` и та же схема 1, второго маркера нет. Отсутствующий, некорректный или замороженный барьер отклоняет запись. Успешная транзакция увеличивает `revision` ровно на один, no-op его не меняет. Подключены шесть V1-кандидатов и операторские скрипты `days`, `readings`, `prayers` со статусом `transaction`.
+
+**Последствие для операторов.** Пока документ барьера не создан на live, `--apply` этих скриптов отказывает с `release-barrier-invalid`. Это требование контракта. Создаёт документ владелец C1.2b, не writer.
+
+**Закрыто.** 12 разовых миграций отклоняют `--apply` до чтения credentials. Dry-run сохранён.
+
+**Упаковка.** `stage-canonical-catalog-function.mjs` собирает два отдельных продукта. Штатный `canonicalCatalog` не изменён. `--direct-writer` пишет в `reports/direct-writer/callable-source`, не содержит `index.mjs` и отказывает вне `demo-*` с локальными эмуляторами. [`firebase.direct-writer.json`](../../../firebase.direct-writer.json) при deploy завершается ошибкой.
+
+**HTTP.** Девять маршрутов проверены через Functions, Auth и Firestore Emulator: без токена, без App Check, не администратор, отозванная сессия, конфликт и успешная запись. Проверка обнаружила, что авторизация отклоняла `setEnabled` и `delete` в `writeYearOverride`. Теперь вид операции передаётся в `operation`.
+
+**Проверки.** Firestore Emulator 88/88. HTTP 16/16. Полный `npm test` 1683 pass, 43 skip (тесты эмулятора и браузера), 0 fail. ESLint без ошибок.
+
+**NOT TESTED.** Настоящая аттестация App Check. Изменённые apply-ветки `cleanup-reading-structures`, `autofix-prayer-markdown`, `repair-temporal-days` и `migrate-readings-sets` не запускались: они открывают Firestore только по service account, проверена лишь их общая обёртка транзакции. Также не проверены корпус на соответствие политике, Rules и IAM на live.

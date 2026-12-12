@@ -25,6 +25,8 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { documentHash, storedDocument } from '../../content/lib/app-content.mjs';
 import { stableJson } from './snapshot-docs.mjs';
+import { writeWithReleaseBarrier } from '../../lib/release-barrier.mjs';
+import { assertDocumentContent } from '../../../src/utils/contentPolicy/documents.mjs';
 
 export const COLLECTION = 'readings';
 /** Bookkeeping that the manifest hash ignores; never part of a «changed field». */
@@ -175,7 +177,8 @@ export async function applyWave({ firestore, admin, changes, backupDir, resume =
     if (!Object.keys(set).length && !remove.length) { log(backupDir, { event: 'noop', id: change.id }); continue; }
     const payload = { ...set, ...Object.fromEntries(remove.map((key) => [key, admin.firestore.FieldValue.delete()])), updatedAt: admin.firestore.FieldValue.serverTimestamp() };
     try {
-      await firestore.collection(COLLECTION).doc(change.id).update(payload, { lastUpdateTime: snapshot.updateTime });
+      assertDocumentContent(COLLECTION, Object.fromEntries(Object.entries({ ...snapshot.data(), ...set }).filter(([key]) => !remove.includes(key))), { stage: 'write' });
+      await writeWithReleaseBarrier(firestore, (tx) => tx.update(firestore.collection(COLLECTION).doc(change.id), payload, { lastUpdateTime: snapshot.updateTime }));
     } catch (error) {
       log(backupDir, { event: 'error', id: change.id, message: String(error.message || error) });
       throw new Error(`Write of ${change.id} failed (${error.message || error}); the wave is STOPPED after ${written.length} written document(s). Analyse before resuming (--resume ${backupDir}).`, { cause: error });
@@ -224,7 +227,7 @@ export async function rollbackWave({ firestore, admin, backupDir, apply = false 
   if (!apply) return { dryRun: true, ...summary };
   for (const row of plan.filter((item) => item.state === 'restore')) {
     const ref = firestore.collection(COLLECTION).doc(row.entry.id);
-    await firestore.runTransaction(async (tx) => {
+    await writeWithReleaseBarrier(firestore, async (tx) => {
       const fresh = await tx.get(ref);
       if (!fresh.updateTime.isEqual(row.snapshot.updateTime)) throw new Error(`${row.entry.id} changed during the restore`);
       tx.set(ref, decodeValue(row.entry.data, { Timestamp }));

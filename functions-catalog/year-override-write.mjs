@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import { advanceReleaseBarrier, checkReleaseBarrier } from '../scripts/lib/release-barrier.mjs';
 import { CatalogError, validCatalogId } from '../src/utils/accessSetsV2Policy.mjs';
 import { resolveAdminRole } from '../src/utils/adminAccess.js';
 import { POLICY_VERSION } from '../src/utils/contentPolicy/documents.mjs';
@@ -86,9 +87,11 @@ export function createYearOverrideWrite({ db, authorize, serverTimestamp }) {
     await db.runTransaction(async (transaction) => {
       const [admin, current] = await transaction.getAll(adminRef, ref);
       if (!resolveAdminRole(request.auth.uid, admin.data())) fail('permission-denied');
+      const ticket = await checkReleaseBarrier(transaction, db);
       if (input.creating) {
         if (current.exists) fail('content-edit-conflict');
         transaction.create(ref, { ...body, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+        advanceReleaseBarrier(transaction, ticket);
         return;
       }
       if (!current.exists || !sameTime(current.updateTime, input.expectedUpdateTime)) fail('content-edit-conflict');
@@ -102,6 +105,7 @@ export function createYearOverrideWrite({ db, authorize, serverTimestamp }) {
         const createdAt = current.get('createdAt');
         transaction.set(ref, { ...body, ...(createdAt !== undefined && { createdAt }), updatedAt: serverTimestamp() });
       }
+      advanceReleaseBarrier(transaction, ticket);
     });
 
     diagnostic.mark('save', 'readback');

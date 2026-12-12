@@ -11,18 +11,19 @@
 //      `create()` (create-if-absent), after a private backup;
 //   6. read back and compare the whole document.
 //
-// The shared release revision/fencing barrier belongs to the C1.2b owner and
-// is not defined yet. `checkReleaseBarrier()` is the single hook point; it does
-// not invent a lock or a revision marker and always reports NOT INTEGRATED.
+// Every write transaction also takes part in the C1.2b release barrier
+// (release-barrier.mjs): a missing barrier document or an open release window
+// refuses the apply, and each committed chunk advances the revision once.
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { CatalogError } from '../../src/utils/accessSetsV2Policy.mjs';
+import { advanceReleaseBarrier, checkReleaseBarrier } from './release-barrier.mjs';
 import { checkDocumentContent, POLICY_VERSION } from '../../src/utils/contentPolicy/documents.mjs';
 
 export { POLICY_VERSION };
-export const RELEASE_BARRIER_STATUS = 'NOT INTEGRATED';
+export const RELEASE_BARRIER_STATUS = 'REQUIRED IN EVERY WRITE TRANSACTION';
 export const DELETE_FIELD = Symbol('trusted-admin-write.delete');
 const LOCAL_EMULATOR = /^(?:127\.0\.0\.1|localhost|\[::1\]):[1-9][0-9]{0,4}$/u;
 const READ_CHUNK = 100;
@@ -32,11 +33,6 @@ export function trustedWriteError(code, details) {
   const error = new CatalogError(code);
   if (details !== undefined) error.details = details;
   return error;
-}
-
-/** TODO(C1.2b): call the shared release revision/fencing barrier here once its owner defines it. */
-export function checkReleaseBarrier() {
-  return RELEASE_BARRIER_STATUS;
 }
 
 const isTimestamp = (value) => value && typeof value === 'object' && typeof value.toDate === 'function'
@@ -253,7 +249,7 @@ const stripMetadata = (record, fields) => withoutPaths(record, fields);
  */
 export async function applyTrustedPlan({ db, collection, ids, planLive, expectedDigest, backupDir, backupLabel,
   metadataValue = () => ({}), deleteValue, hooks = {} }) {
-  const releaseBarrier = checkReleaseBarrier();
+  const releaseBarrier = RELEASE_BARRIER_STATUS;
   const uniqueIds = [...new Set(ids)].sort();
   const live = await readAll(db, collection, uniqueIds);
   const items = uniqueIds.map((id) => {
@@ -282,22 +278,20 @@ export async function applyTrustedPlan({ db, collection, ids, planLive, expected
   await hooks.beforeCommit?.();
   let committedDocuments = 0;
   for (let index = 0; index < items.length; index += WRITE_CHUNK) {
-    const batch = db.batch();
-    for (const item of items.slice(index, index + WRITE_CHUNK)) {
-      const ref = db.collection(collection).doc(item.entry.id);
-      const metadata = metadataValue(item);
-      if (item.entry.op === 'create') {
-        batch.create(ref, { ...item.document, ...metadata });
-      } else {
-        const update = Object.fromEntries(Object.entries(item.patch).map(([field, value]) => {
-          if (value === DELETE_FIELD && deleteValue === undefined) throw trustedWriteError('trusted-write-delete-unsupported', field);
-          return [field, value === DELETE_FIELD ? deleteValue : value];
-        }));
-        batch.update(ref, { ...update, ...metadata }, { lastUpdateTime: live.get(item.entry.id).updateTime });
-      }
-    }
+    const chunk = items.slice(index, index + WRITE_CHUNK).map((item) => ({ ...item, metadata: metadataValue(item),
+      update: item.entry.op === 'create' ? null : Object.fromEntries(Object.entries(item.patch)
+        .map(([field, value]) => [field, value === DELETE_FIELD ? deleteValue : value])) }));
     try {
-      await batch.commit();
+      // The exact preconditions stay on the writes, so a retried callback cannot apply a stale plan.
+      await db.runTransaction(async (transaction) => {
+        const ticket = await checkReleaseBarrier(transaction, db);
+        for (const { entry, document, update, metadata } of chunk) {
+          const ref = db.collection(collection).doc(entry.id);
+          if (update) transaction.update(ref, { ...update, ...metadata }, { lastUpdateTime: live.get(entry.id).updateTime });
+          else transaction.create(ref, { ...document, ...metadata });
+        }
+        advanceReleaseBarrier(transaction, ticket);
+      });
     } catch (error) {
       error.trustedWrite = { committedDocuments, backupPath, releaseBarrier };
       throw error;

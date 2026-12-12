@@ -20,6 +20,9 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MASS_V4_COLLECTION, renderMassMigrationReport, runMassMigration } from './lib/mass-content-v4.mjs';
+import { refuseClosedApply } from './lib/closed-apply.mjs';
+
+refuseClosedApply(import.meta.url);
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 

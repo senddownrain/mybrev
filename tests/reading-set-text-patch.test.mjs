@@ -9,6 +9,7 @@ import { createReadingSetTextPatch } from '../functions-catalog/reading-set-text
 import { POLICY_VERSION } from '../src/utils/contentPolicy/documents.mjs';
 import { projectSetToLegacy } from '../src/utils/massReadingSets.js';
 import { rejectedPublisherField } from './fixtures/trusted-publisher-content.mjs';
+import { seedReleaseBarrier } from './helpers/release-barrier-seed.mjs';
 
 const diagnostic = { mark() {} };
 const newText = '<p>Зменены сінтэтычны тэкст.</p>\n\n';
@@ -31,6 +32,7 @@ test('reading set candidate on the Firestore Emulator', { skip: !localEmulator }
   const app = initializeApp({ projectId: 'demo-direct-writer' }, 'reading-set-candidate');
   const db = getFirestore(app);
   t.after(() => deleteApp(app));
+  await seedReleaseBarrier(db);
   await db.doc('admins/editor').set({ role: 'admin' });
   const patch = createReadingSetTextPatch({ db, authorize: async () => {}, serverTimestamp: FieldValue.serverTimestamp });
 

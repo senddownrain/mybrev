@@ -14,6 +14,8 @@ import {
 import { openFirestoreSnapshot } from './lib/firestore-snapshot.mjs';
 import { auditPrayerFormatting, safePrayerFormatting } from './lib/prayer-format-audit.mjs';
 import { validatePrayerMarkdown } from '../src/utils/prayerMarkdown.js';
+import { writeWithReleaseBarrier } from './lib/release-barrier.mjs';
+import { assertDocumentContent } from '../src/utils/contentPolicy/documents.mjs';
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(SCRIPT_DIR, '..');
@@ -200,14 +202,14 @@ async function applyPlan(changes, options) {
     }, null, 2)}\n`, 'utf8');
 
     for (const group of chunks(changes, WRITE_CHUNK_SIZE)) {
-      const batch = db.batch();
-      group.forEach((change) => {
+      await writeWithReleaseBarrier(db, (tx) => group.forEach((change) => {
         const patch = Object.fromEntries(change.updates.map((update) => [update.field, update.after]));
         patch.updatedAt = admin.firestore.FieldValue.serverTimestamp();
         const current = currentSnapshots.find((snapshot) => snapshot.id === change.id);
-        batch.update(db.collection(COLLECTION).doc(change.id), patch, { lastUpdateTime: current.updateTime });
-      });
-      await batch.commit();
+        const { updatedAt: _updatedAt, ...fields } = patch;
+        assertDocumentContent(COLLECTION, { ...current.data(), ...fields }, { stage: 'write' });
+        tx.update(db.collection(COLLECTION).doc(change.id), patch, { lastUpdateTime: current.updateTime });
+      }));
     }
 
     const afterSnapshots = await getSnapshots(db, ids);

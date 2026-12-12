@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 // C2.3 writer inventory gate: every code path that writes V1 content collections or
 // their guards must be classified in docs/security/direct-writer-hardening/writers.json.
 // Static analysis only; no Firestore access.
@@ -59,7 +60,7 @@ test('every detected Firestore writer of V1 content or guards is classified', ()
 });
 
 test('registry entries are complete and refer to existing files', () => {
-  const required = ['path', 'kind', 'collections', 'ops', 'role', 'revision', 'guard', 'test', 'compat', 'trusted', 'status', 'window', 'gate', 'c6'];
+  const required = ['disposition', 'reason', 'path', 'kind', 'collections', 'ops', 'role', 'revision', 'guard', 'test', 'compat', 'trusted', 'status', 'window', 'gate', 'c6'];
   assert.equal(byPath.size, registry.writers.length, 'duplicate registry paths');
   for (const item of registry.writers) {
     for (const key of required) assert.ok(Object.hasOwn(item, key), `${item.path}: missing ${key}`);
@@ -82,7 +83,7 @@ test('declared npm and workflow wiring matches the repository', () => {
     const npm = Object.entries(scripts).filter(([, command]) => command.includes(item.path)).map(([name]) => `npm:${name}`);
     const wf = workflows.filter(([, text]) => text.includes(item.path) || text.includes(basename(item.path))).map(([name]) => `workflow:${name}`);
     assert.deepEqual([...(item.invokedBy ?? [])].sort(), [...npm, ...wf].sort(), `${item.path}: invokedBy`);
-    if (wf.length) assert.equal(item.window, 'iam:production-environment', `${item.path}: workflow writers use the production environment`);
+    if (wf.length && item.status !== 'local-planner') assert.equal(item.window, 'iam:production-environment', `${item.path}: workflow writers use the production environment`);
   }
 });
 
@@ -101,8 +102,34 @@ test('emulator-only and candidate claims are backed by code', () => {
       assert.ok(!regularIndex.includes(module), `${item.path}: candidate must stay out of the regular package`);
       assert.match(text, /assertDocumentContent|POLICY_VERSION/u, `${item.path}: policy`);
     }
-    if (item.status === 'closed') assert.match(text, /no-go/iu, `${item.path}: fail-closed apply`);
+    if (item.status === 'closed') assert.match(text, /no-go|apply-closed|refuseClosedApply\(import\.meta\.url\)/iu, `${item.path}: fail-closed apply`);
     if (item.status === 'barrier') assert.ok(/CONTENT_CONTROL|priestContentControl|prayerContentWriter|access-sets-v2-writer|prayerDraftActions|writer\.mutate/u.test(text), `${item.path}: barrier`);
+  }
+});
+
+test('each path has exactly one disposition, backed by its code', () => {
+  for (const item of registry.writers) {
+    const text = read(item.path);
+    assert.ok(Object.hasOwn(registry.dispositions, item.disposition), `${item.path}: disposition`);
+    assert.ok(item.reason.length > 10, `${item.path}: reason`);
+    assert.equal(item.gate.startsWith('NO-GO'), item.disposition === 'blocked', `${item.path}: gate and disposition differ`);
+    if (item.disposition === 'transaction') {
+      assert.match(text, /release-barrier\.mjs|trusted-admin-write\.mjs|apply-wave\.mjs|prayer-normalization-apply\.mjs/u, `${item.path}: no release barrier`);
+      // Nothing may commit around the barrier.
+      assert.doesNotMatch(text, /\b(?:db|firestore)\.batch\(|bulkWriter\(|:commit['"`]/u, `${item.path}: write outside the barrier transaction`);
+    }
+    if (item.status === 'local-planner') assert.doesNotMatch(text, /firebase-admin|fetch\(|runTransaction|\.batch\(|:commit/u, `${item.path}: local files only`);
+    if (item.disposition === 'closed') assert.equal(item.status, 'closed', `${item.path}: closure`);
+  }
+});
+
+test('closed one-time migrations refuse --apply before credentials or input are read', () => {
+  const migrations = registry.writers.filter((item) => item.status === 'closed' && /refuseClosedApply\(/u.test(read(item.path)));
+  assert.equal(migrations.length, 12);
+  for (const { path } of migrations) {
+    const result = spawnSync(process.execPath, [path, '--apply', '--service-account', '/nonexistent'], { cwd: root, encoding: 'utf8', env: { PATH: process.env.PATH } });
+    assert.equal(result.status, 1, path);
+    assert.match(result.stderr, /^closed-migration-apply/u, path);
   }
 });
 

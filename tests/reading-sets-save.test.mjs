@@ -7,6 +7,7 @@ import { createReadingSetsSave } from '../functions-catalog/reading-sets-save.mj
 import { POLICY_VERSION } from '../src/utils/contentPolicy/documents.mjs';
 import { projectSetToLegacy } from '../src/utils/massReadingSets.js';
 import { buildSetsPayload, linkedProjectionUpdates } from '../src/utils/massReadingSetsEditor.js';
+import { seedReleaseBarrier } from './helpers/release-barrier-seed.mjs';
 
 const diagnostic = { mark() {} };
 const time = { seconds: 1, nanoseconds: 0 };
@@ -46,6 +47,7 @@ test('structured reading sets candidate on the Firestore Emulator', { skip: !loc
   const app = initializeApp({ projectId: 'demo-direct-writer' }, `reading-sets-${randomUUID()}`);
   const db = getFirestore(app);
   t.after(() => deleteApp(app));
+  await seedReleaseBarrier(db);
   await db.doc('admins/editor').set({ role: 'admin' });
   const save = createReadingSetsSave({ db, authorize: async () => {}, serverTimestamp: FieldValue.serverTimestamp });
 

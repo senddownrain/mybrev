@@ -9,6 +9,7 @@ import { assertReadingCleanup } from '../scripts/cleanup-reading-structures.mjs'
 import { planXiSundayPatch, XI_FIELDS } from '../scripts/liturgy/patch-xi-sunday-first-vespers.mjs';
 import { POLICY_VERSION } from '../src/utils/contentPolicy/documents.mjs';
 import { publisherDay, rejectedPublisherField } from './fixtures/trusted-publisher-content.mjs';
+import { seedReleaseBarrier } from './helpers/release-barrier-seed.mjs';
 
 const id = 'synthetic-novena';
 const block = { type: 'inline', kind: 'text', text: '**Сінтэтычны тэкст** ✠\n\nДругі абзац.' };
@@ -136,6 +137,7 @@ test('Firestore Emulator commits both novena records and serializes Office text 
   const diagnostic = { mark() {} };
   const options = { db, authorize: async () => {}, serverTimestamp: FieldValue.serverTimestamp };
   try {
+    await seedReleaseBarrier(db);
     await doc('admins/editor').set({ role: 'admin' });
     await doc(`prayers/${id}`).set({ text: 'Сінтэтычны зыходны тэкст.' });
     const publish = createNovenaPublication(options);

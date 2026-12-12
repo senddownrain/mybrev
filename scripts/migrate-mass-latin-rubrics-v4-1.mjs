@@ -9,6 +9,9 @@ import {
   LATIN_MASS_FIELDS, LATIN_MASS_ID, LATIN_MASS_SERVICE_REPLACEMENTS,
   planLatinMassV41,
 } from './lib/mass-content-v4-1.mjs';
+import { refuseClosedApply } from './lib/closed-apply.mjs';
+
+refuseClosedApply(import.meta.url);
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 

@@ -9,6 +9,7 @@ import { CatalogError } from '../src/utils/accessSetsV2Policy.mjs';
 import { assertDocumentContent, POLICY_VERSION } from '../src/utils/contentPolicy/documents.mjs';
 import { openFirestoreSnapshot } from './lib/firestore-snapshot.mjs';
 import { STRUCTURAL_READING_IDS, proseReadingPatch, reviewedReadingPatch, structuralReadingPatch } from './lib/reading-structural-cleanup.mjs';
+import { writeWithReleaseBarrier } from './lib/release-barrier.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DEFAULT_SNAPSHOT = path.join(ROOT, 'backups', 'core-collections-migration');
@@ -91,10 +92,10 @@ async function applyPlan(plan, options, projectId) {
     await writeFile(backupPath, `${JSON.stringify({ createdAt: new Date().toISOString(), collection: 'readings',
       documents: updates.map(({ snapshot, previous }) => ({ id: snapshot.id,
         updateTime: snapshot.updateTime.toDate().toISOString(), fields: previous })) }, null, 2)}\n`);
-    const batch = db.batch();
-    for (const { snapshot, patch } of updates) batch.update(snapshot.ref, patch, { lastUpdateTime: snapshot.updateTime });
     if (updates.length) {
-      await batch.commit();
+      await writeWithReleaseBarrier(db, (tx) => {
+        for (const { snapshot, patch } of updates) tx.update(snapshot.ref, patch, { lastUpdateTime: snapshot.updateTime });
+      });
       const byId = new Map(updates.map(({ snapshot, patch }) => [snapshot.id, patch]));
       const readback = await db.getAll(...updates.map(({ snapshot }) => snapshot.ref));
       if (readback.some((snapshot) => !snapshot.exists || Object.entries(byId.get(snapshot.id))

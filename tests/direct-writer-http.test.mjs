@@ -14,6 +14,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { POLICY_VERSION } from '../src/utils/contentPolicy/documents.mjs';
 import { buildSetsPayload } from '../src/utils/massReadingSetsEditor.js';
 import { createParsedReadingDraft } from '../src/utils/parsedReadingEditor.js';
+import { seedReleaseBarrier } from './helpers/release-barrier-seed.mjs';
 
 const projectId = 'demo-direct-writer';
 const local = /^(127\.0\.0\.1|localhost):[1-9][0-9]{0,4}$/u;
@@ -30,6 +31,7 @@ test('candidate routes over the Functions HTTP emulator', { skip: !enabled }, as
   const app = initializeApp({ projectId }, 'direct-writer-http');
   const db = getFirestore(app);
   const auth = getAuth(app);
+  await seedReleaseBarrier(db);
   t.after(() => deleteApp(app));
 
   async function signIn(uid, role) {

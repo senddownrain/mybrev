@@ -12,14 +12,15 @@ import { sourceForSave } from '../src/utils/prayerSource.mjs';
 // mirror (priestProtectedPrayers / protectedPrayers), then reads back.
 // Public-catalog membership, the canonical writer and Access Sets V2
 // consistency for this document are an OWNER DECISION and are not settled here.
-// release-barrier: NOT INTEGRATED (C1.2b).
+// Apply requires an open release barrier (contentReleaseControl/writers).
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  assertApplyAllowed, canonicalJson, checkReleaseBarrier, describeFailure, openTrustedFirestore, planCreate,
+  assertApplyAllowed, canonicalJson, describeFailure, openTrustedFirestore, RELEASE_BARRIER_STATUS, planCreate,
   portable, summarizePlan, trustedWriteError,
 } from './lib/trusted-admin-write.mjs';
+import { advanceReleaseBarrier, checkReleaseBarrier } from './lib/release-barrier.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const PROTECTED_PRAYER_MIRRORS = Object.freeze(['priestProtectedPrayers', 'protectedPrayers']);
@@ -68,7 +69,7 @@ export function planMassEnglishCreate(id, document) {
 
 /** Create-if-absent in one transaction; fails closed on any existing target or protected mirror. */
 export async function applyMassEnglishCreate(db, item, expectedDigest, { serverTimestamp } = {}) {
-  const releaseBarrier = checkReleaseBarrier();
+  const releaseBarrier = RELEASE_BARRIER_STATUS;
   const summary = summarizePlan([item]);
   if (summary.planDigest !== expectedDigest) {
     throw trustedWriteError('trusted-write-plan-digest-mismatch', { liveDigest: summary.planDigest, expectedDigest, releaseBarrier });
@@ -80,6 +81,7 @@ export async function applyMassEnglishCreate(db, item, expectedDigest, { serverT
   }
   const ref = db.collection('prayers').doc(item.entry.id);
   await db.runTransaction(async (transaction) => {
+    const ticket = await checkReleaseBarrier(transaction, db);
     const [target, ...mirrors] = await transaction.getAll(ref,
       ...PROTECTED_PRAYER_MIRRORS.map((collection) => db.collection(collection).doc(item.entry.id)));
     if (target.exists) throw trustedWriteError('trusted-write-create-target-exists', { path: ref.path, releaseBarrier });
@@ -87,6 +89,7 @@ export async function applyMassEnglishCreate(db, item, expectedDigest, { serverT
     if (present.length) throw trustedWriteError('trusted-write-protected-mirror-exists', { paths: present, releaseBarrier });
     const now = serverTimestamp();
     transaction.create(ref, { ...item.document, createdAt: now, updatedAt: now });
+    advanceReleaseBarrier(transaction, ticket);
   });
   const readback = await ref.get();
   const stored = readback.exists ? portable(readback.data()) : null;
@@ -108,11 +111,11 @@ async function main() {
   const plan = { collection: 'prayers', documentId: id, policy: 'create-only-never-overwrite', document,
     policyVersion: summary.policyVersion, planDigest: summary.planDigest, policyBlocked: summary.blocked,
     protectedMirrorsMustBeAbsent: PROTECTED_PRAYER_MIRRORS, ownerDecision: MASS_ENGLISH_OWNER_DECISION,
-    releaseBarrier: 'NOT INTEGRATED' };
+    releaseBarrier: RELEASE_BARRIER_STATUS };
   await mkdir(path.dirname(options.output), { recursive: true });
   await writeFile(options.output, JSON.stringify(plan, null, 2) + '\n');
   console.log(JSON.stringify({ documentId: id, characters: document.text.length, output: options.output, apply: options.apply,
-    planDigest: summary.planDigest, policyBlocked: summary.blocked.length, releaseBarrier: 'NOT INTEGRATED' }));
+    planDigest: summary.planDigest, policyBlocked: summary.blocked.length, releaseBarrier: RELEASE_BARRIER_STATUS }));
   // Policy is checked on the final document before any credential is read.
   if (item.blocked) throw Object.assign(trustedWriteError('content-policy-rejected'), { diagnostics: item.blocked });
   if (!options.apply) { console.log('Dry run only. No Firestore reads or writes.'); return; }

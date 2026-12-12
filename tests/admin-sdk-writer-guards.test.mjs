@@ -26,15 +26,18 @@ import {
 import {
   applyMassEnglishCreate, buildMassEnglishDocument, planMassEnglishCreate,
 } from '../scripts/import-mass-english.mjs';
+import { seedReleaseBarrier } from './helpers/release-barrier-seed.mjs';
 
 const projectId = 'demo-direct-writer';
 const localEmulator = /^(127\.0\.0\.1|localhost):[1-9][0-9]{0,4}$/u.test(process.env.FIRESTORE_EMULATOR_HOST ?? '');
 const invalidHtml = '<p>Сінтэтычны тэкст <img src="x" onerror="alert(1)"></p>';
 const tempDir = () => mkdtemp(path.join(os.tmpdir(), 'g4b-trusted-write-'));
 
-function emulatorDb(name) {
+async function emulatorDb(name) {
   const app = initializeApp({ projectId }, `${name}-${Date.now()}-${Math.random()}`);
-  return { app, db: getFirestore(app), close: () => deleteApp(app) };
+  const db = getFirestore(app);
+  await seedReleaseBarrier(db);
+  return { app, db, close: () => deleteApp(app) };
 }
 
 // ---------- shared helper (pure) ----------
@@ -125,7 +128,7 @@ test('psalm write plan validates the final day and blocks invalid retained HTML'
 
 test('Firestore Emulator: psalm cleanup writes with preconditions, refuses stale/invalid plans and detects readback drift',
   { skip: !localEmulator }, async () => {
-    const { db, close } = emulatorDb('psalm');
+    const { db, close } = await emulatorDb('psalm');
     const backupDir = await tempDir();
     const col = db.collection('fixedDays');
     try {
@@ -153,7 +156,7 @@ test('Firestore Emulator: psalm cleanup writes with preconditions, refuses stale
       await col.doc('psalm-good').set(good);
 
       const result = await applyPsalmCadenceCleanup(db, ['psalm-good'], plan.planDigest, { backupDir });
-      assert.equal(result.releaseBarrier, 'NOT INTEGRATED');
+      assert.equal(result.releaseBarrier, 'REQUIRED IN EVERY WRITE TRANSACTION');
       assert.equal(result.writtenDocuments, 1);
       assert.deepEqual((await col.doc('psalm-good').get()).data(), { ...good, laudesPs1: '<p>Хвала Пану † усе народы</p>' });
       const backup = JSON.parse(await readFile(result.backupPath, 'utf8'));
@@ -178,6 +181,13 @@ test('Firestore Emulator: psalm cleanup writes with preconditions, refuses stale
     }
   });
 
+test('psalm cleanup --apply is closed for every target: fixedDays has no proven V1 consumer', () => {
+  const result = spawnSync(process.execPath, ['scripts/cleanup-psalm-cadence-breaks.mjs', '--apply', '--plan-digest', 'a'.repeat(64),
+    '--confirm-project', projectId], { encoding: 'utf8', env: { PATH: process.env.PATH, GCLOUD_PROJECT: projectId, FIRESTORE_EMULATOR_HOST: '127.0.0.1:9' } });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /psalm-cleanup-apply-closed/u);
+});
+
 // ---------- 2. fixed-day intercessions ----------
 
 const intercession = '<p style="text-align: justify;"><span style="color: #ff0000;">Просьбы</span><br />Уступ</p>\n<p>Прашэнне.</p>\n<p>Ойча наш.</p>';
@@ -201,7 +211,7 @@ test('intercession write plan masks only *Inter fields, records updatedAt metada
 
 test('Firestore Emulator: intercession cleanup keeps unrelated fields and refuses stale or invalid writes',
   { skip: !localEmulator }, async () => {
-    const { db, close } = emulatorDb('intercessions');
+    const { db, close } = await emulatorDb('intercessions');
     const backupDir = await tempDir();
     const col = db.collection('days');
     const serverTimestamp = () => FieldValue.serverTimestamp();
@@ -218,7 +228,7 @@ test('Firestore Emulator: intercession cleanup keeps unrelated fields and refuse
       const { updatedAt, ...stored } = (await col.doc('inter-good').get()).data();
       assert.ok(updatedAt);
       assert.deepEqual(stored, { ...day, laudesInter: '<p style="text-align: justify;">Уступ</p>\n<p>Прашэнне.</p>' });
-      assert.equal(result.releaseBarrier, 'NOT INTEGRATED');
+      assert.equal(result.releaseBarrier, 'REQUIRED IN EVERY WRITE TRANSACTION');
 
       const bad = { vesperInter: intercession, vesperAnt1: invalidHtml };
       await col.doc('inter-bad').set(bad);
@@ -256,7 +266,7 @@ test('reading paragraph plan keeps section structure and blocks structured massR
 
 test('Firestore Emulator: reading paragraph cleanup merges section.text only and refuses stale or invalid writes',
   { skip: !localEmulator }, async () => {
-    const { db, close } = emulatorDb('readings');
+    const { db, close } = await emulatorDb('readings');
     const backupDir = await tempDir();
     const col = db.collection('readings');
     try {
@@ -309,7 +319,7 @@ test('English Mass final document passes policy before credentials and the CLI r
 
 test('Firestore Emulator: English Mass create refuses existing ids, protected mirrors and invalid HTML',
   { skip: !localEmulator }, async () => {
-    const { db, close } = emulatorDb('mass');
+    const { db, close } = await emulatorDb('mass');
     const serverTimestamp = () => FieldValue.serverTimestamp();
     try {
       const document = { title: 'Synthetic Mass', text: 'Сінтэтычны **тэкст**.', textFormat: 'mybrev-markdown',
@@ -318,7 +328,7 @@ test('Firestore Emulator: English Mass create refuses existing ids, protected mi
       await assert.rejects(applyMassEnglishCreate(db, fresh.item, 'f'.repeat(64), { serverTimestamp }),
         { code: 'trusted-write-plan-digest-mismatch' });
       const result = await applyMassEnglishCreate(db, fresh.item, fresh.summary.planDigest, { serverTimestamp });
-      assert.equal(result.releaseBarrier, 'NOT INTEGRATED');
+      assert.equal(result.releaseBarrier, 'REQUIRED IN EVERY WRITE TRANSACTION');
       const { createdAt, updatedAt, ...stored } = (await db.doc('prayers/mass-fresh').get()).data();
       assert.ok(createdAt && updatedAt);
       assert.deepEqual(stored, document);
@@ -366,7 +376,7 @@ test('prayer normalization refuses policy-rejected final fields and restore payl
 
 test('Firestore Emulator: prayer normalization applies with lastUpdateTime and restore refuses a policy-rejected payload',
   { skip: !localEmulator }, async () => {
-    const { db, close } = emulatorDb('prayers');
+    const { db, close } = await emulatorDb('prayers');
     const adapter = firestorePrayerAdapter(db, { firestore: { FieldPath, FieldValue } });
     try {
       const good = { title: 'Сінтэтычная малітва', text: 'С.: Пане, пачуй нас.', textFormat: 'mybrev-markdown', textFormatVersion: 1, priestOnly: true };

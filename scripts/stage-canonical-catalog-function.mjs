@@ -59,6 +59,7 @@ if (directWriter) inputs.push(
   'functions-catalog/reading-set-text-patch.mjs',
   'functions-catalog/reading-sets-save.mjs',
   'functions-catalog/year-override-write.mjs',
+  'scripts/lib/release-barrier.mjs',
   'src/constants/officeFields.js',
   'src/constants/liturgicalEditor.js',
   'src/utils/liturgicalEditorSources.js',

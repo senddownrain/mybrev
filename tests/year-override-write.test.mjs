@@ -6,6 +6,7 @@ import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { checkYearOverrideBody, createYearOverrideWrite, YEAR_OVERRIDES } from '../functions-catalog/year-override-write.mjs';
 import { POLICY_VERSION } from '../src/utils/contentPolicy/documents.mjs';
 import { yearOverrideDocument } from '../src/utils/ordo/yearOverrideDocument.mjs';
+import { seedReleaseBarrier } from './helpers/release-barrier-seed.mjs';
 
 const diagnostic = { mark() {} };
 const reason = 'Сінтэтычная прычына: перанос з-за нядзелі Посту.';
@@ -54,6 +55,7 @@ test('year override candidate on the Firestore Emulator', { skip: !localEmulator
   const app = initializeApp({ projectId: 'demo-direct-writer' }, `year-override-${randomUUID()}`);
   const db = getFirestore(app);
   t.after(() => deleteApp(app));
+  await seedReleaseBarrier(db);
   await db.doc('admins/editor').set({ role: 'admin' });
   const write = createYearOverrideWrite({ db, authorize: async () => {}, serverTimestamp: FieldValue.serverTimestamp });
   const ref = (id) => db.collection(YEAR_OVERRIDES).doc(id);

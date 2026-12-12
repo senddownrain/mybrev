@@ -25,6 +25,7 @@ import { buildReadingsSetsMigration } from './lib/readings-sets-plan.mjs';
 import { canonicalJson } from '../content/lib/app-content.mjs';
 import { assertDocumentContent, POLICY_VERSION } from '../../src/utils/contentPolicy/documents.mjs';
 import { validateMassReadings } from '../../src/utils/massReadingSets.js';
+import { writeWithReleaseBarrier } from '../lib/release-barrier.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const FIXTURES = path.join(ROOT, 'tests', 'fixtures', 'catholicby');
@@ -102,15 +103,13 @@ async function applyPlan(plan, options) {
     }
     for (const { change, snapshot } of live) {
       const data = { ...change.after, updatedAt: admin.firestore.FieldValue.serverTimestamp() };
-      if (snapshot.exists) await collection.doc(change.id).set(data, { lastUpdateTime: snapshot.updateTime }).catch(async () => {
-        // `set` has no precondition option in every SDK version: fall back to a transaction.
-        await admin.firestore(app).runTransaction(async (tx) => {
-          const fresh = await tx.get(collection.doc(change.id));
-          if (!fresh.updateTime.isEqual(snapshot.updateTime)) throw new Error(`${change.id} changed during the apply`);
-          tx.set(collection.doc(change.id), data);
-        });
+      await writeWithReleaseBarrier(admin.firestore(app), async (tx) => {
+        const ref = collection.doc(change.id);
+        if (!snapshot.exists) { tx.create(ref, data); return; }
+        const fresh = await tx.get(ref);
+        if (!fresh.exists || !fresh.updateTime.isEqual(snapshot.updateTime)) throw new Error(`${change.id} changed during the apply`);
+        tx.set(ref, data);
       });
-      else await collection.doc(change.id).create(data);
       console.log(`written ${change.id}`);
     }
   } finally {

@@ -7,6 +7,7 @@ import { createParsedReadingSave, readingMask, trustedReadingDraft, validReading
 import { POLICY_VERSION } from '../src/utils/contentPolicy/documents.mjs';
 import { buildParsedReadingPayload, createParsedReadingDraft } from '../src/utils/parsedReadingEditor.js';
 import { rejectedPublisherField } from './fixtures/trusted-publisher-content.mjs';
+import { seedReleaseBarrier } from './helpers/release-barrier-seed.mjs';
 
 const diagnostic = { mark() {} };
 const request = (data, uid = 'editor') => ({ data: { action: 'save', policyVersion: POLICY_VERSION, ...data }, auth: { uid } });
@@ -69,6 +70,7 @@ test('parsed reading candidate on the Firestore Emulator', { skip: !localEmulato
   const app = initializeApp({ projectId: 'demo-direct-writer' }, 'parsed-reading-candidate');
   const db = getFirestore(app);
   t.after(() => deleteApp(app));
+  await seedReleaseBarrier(db);
   await db.doc('admins/editor').set({ role: 'admin' });
   const save = createParsedReadingSave({ db, authorize: async () => {}, serverTimestamp: FieldValue.serverTimestamp,
     deleteField: FieldValue.delete });
