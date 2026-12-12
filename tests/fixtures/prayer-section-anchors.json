@@ -1,0 +1,9 @@
+{
+  "format": "mybrev-markdown",
+  "legacy": "[Раніца](#1)\n\n[Вечар](#2)\n\n**Раніца:**\n\nТэкст раніцы.\n\nВечар.\n\nТэкст вечара.",
+  "source": "[Раніца](#content-section-1)\n\n[Вечар](#content-section-2)\n\n{#content-section-1}\n\n**Раніца:**\n\nТэкст раніцы.\n\n{#content-section-2}\n\nВечар.\n\nТэкст вечара.",
+  "targets": [
+    { "id": "content-section-1", "label": "Раніца", "tag": "p", "html": "<strong>Раніца:</strong>" },
+    { "id": "content-section-2", "label": "Вечар", "tag": "p", "html": "Вечар." }
+  ]
+}

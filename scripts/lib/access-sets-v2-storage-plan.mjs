@@ -7,6 +7,7 @@ import { isPublishedPrayerContent, normalizePrayerCategoryComment, validPrayerCa
 import { PRAYER_STORAGE, MAX_ATOMIC_CONTENT_WRITES } from '../../src/utils/prayerStoragePlan.mjs';
 import { ACCESS_V2 } from '../../src/utils/accessSetsV2Paths.mjs';
 import { catalogContentHash, catalogPayload, catalogValueJson, digestCatalogValue } from './access-sets-v2-content-values.mjs';
+import { POLICY_VERSION } from '../../src/utils/contentPolicy/node.mjs';
 
 import { prayerAccessPolicy } from '../../src/utils/priestPolicy.mjs';
 import { LEGACY_PRAYER_TAG_REVISION, PRAYER_TAG_REGISTRY, PUBLIC_PRAYER_TAG_REVISION, protectedPrayerTagRevision } from '../../src/utils/prayerTags.mjs';
@@ -256,7 +257,7 @@ function makePlan(version, before, after) {
   if (operations.length + 1 > MAX_ATOMIC_CONTENT_WRITES || bytes > 7_000_000) fail('content-transaction-too-large');
   const beforeDigest = catalogDigest(before);
   const afterDigest = catalogDigest(after);
-  const planDigest = digestCatalogValue({ version, beforeDigest, afterDigest });
+  const planDigest = digestCatalogValue({ version, beforeDigest, afterDigest, policyVersion: POLICY_VERSION });
   return { version, beforeDigest, afterDigest, planDigest, operations };
 }
 

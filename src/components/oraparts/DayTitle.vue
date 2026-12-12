@@ -83,7 +83,8 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue';
+import { computed, ref, useId, watch } from 'vue';
+import { readerHtml } from '@/utils/contentPolicy/web.mjs';
 import { useRoute } from 'vue-router';
 import moment from '@/utils/moment-be';
 import {
@@ -108,8 +109,10 @@ const resolvedDay = computed(() => props.dayData || routeDay?.day.value || null)
 const loading = computed(() => props.dayData ? false : routeDay?.pending.value);
 const isHero = computed(() => props.variant === 'hero');
 const commentExpanded = ref(false);
-const dayComment = computed(() => (
-  resolvedDay.value?.feastComment || resolvedDay.value?.comment || ''
+const anchorScope = `c21-${useId()}`;
+const dayComment = computed(() => readerHtml(
+  resolvedDay.value?.feastComment || resolvedDay.value?.comment,
+  'liturgical', { anchorScope },
 ));
 
 watch(

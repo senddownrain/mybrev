@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { publicPrayerRows } from '../../src/utils/publicPrayerCatalog.mjs';
 import { NOVENA_COLLECTION, NOVENA_DRAFTS_COLLECTION, pickDefinition, publicationErrors } from '../../src/utils/novena/document.mjs';
 import { bulkCandidates, publicationDocument, publishInTurn, stableJson } from '../../src/utils/novena/drafts.mjs';
+import { assertDocumentContent, checkDocumentContent } from '../../src/utils/contentPolicy/documents.mjs';
 
 const referenced = (draft) => [draft.sourcePrayerId,
   ...[...draft.template, ...draft.days.flatMap((day) => day.blocks)].map((block) => block.prayerId).filter(Boolean)];
@@ -24,6 +25,8 @@ const referenced = (draft) => [draft.sourcePrayerId,
 export function publicationRows(drafts, published, prayers) {
   return [...drafts].map(([id, stored]) => {
     const problems = [...(stored.blockers || []), ...publicationErrors(pickDefinition(stored), prayers)];
+    const markup = checkDocumentContent(NOVENA_COLLECTION, pickDefinition(stored), { stage: 'publish' });
+    problems.push(...markup.diagnostics.map(({ code, path }) => `${code}: ${path}`));
     return { id, title: stored.title, stored, record: stored, published: published.get(id) || null, check: problems.length ? 'blocked' : 'ready', problems };
   });
 }
@@ -38,6 +41,7 @@ export async function publishDraft(db, draft, loaded, { now = () => new Date() }
     if (!stored.exists || comparable(stored.data()) !== comparable(loaded)) throw new Error('the draft changed meanwhile');
     if (current.exists) throw new Error('already published');
     const next = publicationDocument(draft, null);
+    assertDocumentContent(NOVENA_COLLECTION, next, { stage: 'publish' });
     transaction.set(publishedRef, next);
     transaction.set(draftRef, {
       ...stored.data(), trackerEnabled: next.trackerEnabled, contentVersion: next.contentVersion,
