@@ -17,7 +17,7 @@ Firebase CLI 15.11.0, 2026-12-11T14:20–14:21Z, записано в `evening-v3
 | VERIFIED | Backups | `firestore:backups:list` возвращает пусто. Управляемой резервной копии нет. |
 | VERIFIED | Hosting | Один сайт `ibreviaryby` (DEFAULT_SITE). Preview channels отсутствуют. Канал `live`: `retainedReleaseCount 2147483647`, текущая version `8a0574b29aa4fb61`, 319 файлов, 5 256 891 B. История releases хранится, поэтому откат Hosting на прошлую version возможен. |
 | VERIFIED | GitHub | Environment `production`: `protection_rules: []`, `deployment_branch_policy: null`. `FIREBASE_SERVICE_ACCOUNT_IBREVIARYBY` объявлен как **repository** secret (updated 2026-10-19), а не environment secret. Environment secrets у `production` нет. Rulesets пустые. Тело ключа не читалось. |
-| UNKNOWN | Тарифный план / billing account / бюджет / alerts | `freeTier: true` и правило команды «Spark, 50k reads/day» указывают на Spark. У агента нет gcloud-учётки и прав Billing. **Владелец:** Firebase Console → Usage and billing → Details & settings. Запишите план и наличие billing account и budget alerts. |
+| UNKNOWN | Тарифный план / billing account / бюджет / alerts | `freeTier: true` тариф не доказывает. Развёрнутая функция `canonicalCatalog` означает, что billing был включён при deploy; текущее состояние неизвестно. У агента нет gcloud-учётки и прав Billing. **Владелец:** Firebase Console → Usage and billing → Details & settings. Запишите план и наличие billing account и budget alerts. |
 | UNKNOWN | IAM / 2FA владельцев, ключи SA | Нет прав gcloud. **Владелец:** Google Cloud Console → IAM & Admin → IAM (список principals с Owner/Editor/datastore.*), Service Accounts → Keys (key ID, дата создания, без скачивания). Google Account → Security → 2-Step Verification у каждого Owner. |
 | UNKNOWN | Webhooks репозитория | Без scope `admin:repo_hook` API возвращает 404. **Владелец:** GitHub → Settings → Webhooks и GitHub Apps. |
 | UNKNOWN | Branch protection `main` | Без admin API возвращает 404. Rulesets пустые. B4 (#365) видел `protected: false`. |
@@ -33,7 +33,7 @@ Firebase CLI 15.11.0, 2026-12-11T14:20–14:21Z, записано в `evening-v3
 - Стоимость: export = 1 read на документ, import = 1 write на документ, плюс хранение в GCS. Backup и PITR тарифицируются за GiB-month, restore — по размеру backup. Цены для `nam5` со страницы прайса получить не удалось. **Владелец:** сверьте их в [Firestore pricing](https://cloud.google.com/firestore/pricing) перед решением.
 - IAM: `roles/datastore.backupSchedulesAdmin`, `roles/datastore.restoreAdmin` или `roles/datastore.owner`. Для export/import нужен `roles/datastore.importExportAdmin` плюс `roles/storage.admin` на bucket.
 
-**Следствие для 21.12.** Проверенное восстановление в изолированном облачном target на Spark невозможно. Нужно решение владельца о переходе на Blaze с budget alert и о бюджете, см. §5. До этого trusted live запись в Firestore (C1.2b Publisher apply, C2.2 правки, C6 cutover) остаётся **NO-GO**.
+**Следствие для 21.12.** Проверенное восстановление в изолированном облачном target требует включённого billing; текущий тариф UNKNOWN. Нужны проверка тарифа и решение владельца о расходах, см. §5. До этого trusted live запись в Firestore (C1.2b Publisher apply, C2.2 правки, C6 cutover) остаётся **NO-GO**.
 
 ## 3. Локальная воспроизводимая тренировка (Firestore Emulator)
 
@@ -78,10 +78,6 @@ npm run test:backup-drill      # Emulator: полный drill, JSON отчёт, 
 ### 4.3 Stop conditions
 Любое из следующего означает stop всех дальнейших публикаций и эскалацию владельцу: отклонён CAS или precondition, digest readback не совпал, reads выше бюджета операции, 5xx или 403 на публичных путях, протечка canary или закрытого текста.
 
-## 5. Действия владельца (B6)
+## 5. Действия владельца
 
-1. **Решение о Blaze** с budget alert, например 5 USD/мес с уведомлениями 50/90/100 %: Firebase Console → Usage and billing. Без этого нет ни backup, ни PITR, ни export.
-2. После Blaze: Firestore → Disaster recovery → включите **PITR** (7 дней) и **daily backup schedule** с retention 14 дней (`firebase firestore:backups:schedules:create --recurrence DAILY --retention 14d --database "(default)"`). Это отдельное явное решение. Агент его не выполняет.
-3. Restore drill в облаке: `firebase firestore:databases:restore --backup <backup-name> --database restore-drill-YYYYMMDD` в тот же проект и новую базу. Затем read-only сверка counts/digest скриптом из `scripts/backup-recovery/`. Расширение guard для облачного target — отдельный review. После этого удалите drill-базу. Учтите, что вторая база выходит за free tier.
-4. Включите delete protection на `(default)`: `gcloud firestore databases update --database="(default)" --delete-protection`.
-5. Заполните UNKNOWN из §1: план/billing, IAM/2FA, ключи SA, webhooks.
+Список, оценка стоимости и точные параметры облачного restore: [OWNER_ACTIONS.md](OWNER_ACTIONS.md).

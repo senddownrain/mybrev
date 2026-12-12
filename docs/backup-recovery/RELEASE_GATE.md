@@ -1,6 +1,6 @@
 # Release gate — публичная бета `malitounik.by` / Firebase `ibreviaryby`
 
-Единый релизный координатор — G5. Состояние на 2026-12-11. Источник фактов: [RUNBOOK.md](RUNBOOK.md) §1, `evening-v3/LIVE_READS.md`, handoffs G1/G4/G6/G7. Разрешение тестировать не является разрешением deploy, merge или cloud apply. Каждую конкретную release-операцию утверждает владелец.
+Единый релизный координатор — G5. Состояние на 2026-12-12. Источник фактов: [RUNBOOK.md](RUNBOOK.md) §1, `evening-v3/LIVE_READS.md`, handoffs G1/G4/G6/G7. Разрешение тестировать не является разрешением deploy, merge или cloud apply. Каждую конкретную release-операцию утверждает владелец.
 
 ## 1. Текущий механизм выпуска (B4 не повторяется, используется матрица #365)
 
@@ -18,14 +18,14 @@
 
 | # | Ворота | A | B | Доказательство / владелец |
 | --- | --- | --- | --- | --- |
-| 1 | Точный approved SHA = tip `main`, CI зелёный на нём | OPEN | BLOCKED | #345 HEAD `57c662d5` зелёный, но не в `main`. У B нет кандидата (C1.2b у владельца, G2/G3 без PR). |
+| 1 | Точный approved SHA = tip `main`, CI зелёный на нём | OPEN | BLOCKED | #345 HEAD `98867f25` зелёный, но не в `main`. Tip `main` `9572019d` (#357, только docs) влит с `[skip ci]`, своего CI у него нет. У B нет принятого кандидата. |
 | 2 | Merge не публикует, выпуск только ручным reviewed workflow | VERIFIED | VERIFIED | §1 |
 | 3 | Независимое одобрение выпуска (environment reviewers) | OWNER ACTION | OWNER ACTION | §1 |
 | 4 | Ноль Firestore writes, reads по бюджету | VERIFIED (по коду, при `published_catalog_sha256`) | BLOCKED | Объём B не оценён без sealed plan. |
 | 5 | Известный откат Hosting | VERIFIED | VERIFIED | Version `8a0574b29aa4fb61` (`8d7e08f8`), release history хранится. |
 | 6 | Code-only deploy сохраняет immutable URL/bytes, pointer monotonic, alias | N/A (V1 на live нет) | OPEN | Проверка `verifyDeployPreserves` есть и покрыта тестами, но не подключена к workflow. Подключить к release job вместе с C4. |
 | 7 | Headers / 404 | VERIFIED для текущей беты | OPEN | §3 |
-| 8 | Backup + проверенный restore в изолированном target | не требуется (0 writes) | **BLOCKED** | PITR off, 0 backups, Spark. RUNBOOK §2/§5. |
+| 8 | Backup + проверенный restore в изолированном target | не требуется (0 writes) | **BLOCKED** | PITR off, 0 backups, тариф UNKNOWN. OWNER_ACTIONS §1. |
 | 9 | Inventory writers + проверяемый барьер | не требуется | BLOCKED | G4 W1–W20. Барьер для клиентов (G7 candidate rules) не применён. Admin SDK без CAS/epoch. |
 | 10 | Совместимость старых клиентов | OPEN (B2 изменения в main не выпущены) | NOT TESTED | G7 |
 | 11 | Нет protected leak | VERIFIED (alias проверен гейтом, код не меняет каталог) | VERIFIED только на синтетике | Drill + G1 canaries; реальный корпус NOT TESTED. |
@@ -44,7 +44,7 @@
 - Rewrites не должны захватывать `/content-release/**`: отсутствующий object обязан давать 404, а не `index.html`. Сейчас это выполняется. Клиенты C4/C5 должны отклонять HTML 404.
 - Alias `/public-prayers-v1.json` и его headers сохраняются.
 
-## 4. GO / NO-GO на 2026-12-11
+## 4. GO / NO-GO на 2026-12-12
 
 | Решение | Статус | Почему |
 | --- | --- | --- |
@@ -53,15 +53,44 @@
 | LIVE APPLY (любая запись в Firestore, Publisher, C2.2, C6, Rules) | **NO-GO** | Ворота 8 и 9 BLOCKED, у B нет кандидата. |
 | MOBILE RELEASE | вне G5 | G6 B10 checklist NOT TESTED. |
 
-## 5. Предложение release-операции
+## 5. Предложение владельцу: code-only выпуск #345
 
-Ворота не пройдены, поэтому **предложение владельцу не подаётся**. Ниже заготовка для ближайшего допустимого выпуска. Она станет предложением только когда ворота 1 и 3 закрыты:
+**Статус: подготовлено, НЕ запускать.** Открыты ворота 1 и 3: нужен merge #345 с зелёным CI и независимое одобрение ([OWNER_ACTIONS.md](OWNER_ACTIONS.md) §2). Итоговый SHA появится только после merge, его нужно одобрить отдельно.
 
-- **Scope:** code-only Hosting. `main` после merge #345 включает B2 #364 и #358, которые ещё не на live.
-- **Target:** `ibreviaryby` Hosting `live`, workflow `Deploy Web to Firebase Hosting`, `target=hosting`.
-- **SHA:** tip `main` на момент одобрения (полный SHA). CI зелёный на этом SHA.
-- **Catalog:** `published_catalog_sha256=661b266fe42678922cd1ff9dd779e56818521b76324c118c346bc9cdefe5bc0b`.
-- **Ожидаемый объём:** Firestore reads/writes самим выпуском = 0. Hosting: 1 новая version. Читатели после выпуска делают обычные reads. Их изменение из-за B2 #364 на live не измерено, поэтому проверяется одним smoke.
-- **Rollback:** Console → Hosting → Rollback на `8a0574b29aa4fb61`.
-- **Stop conditions:** red step в run; `/` не 200; sha256 alias ≠ pin; 5xx; рост ошибок первого текста в одном smoke. При срабатывании — rollback и стоп.
-- **Smoke после выпуска (один):** тот же curl-набор + один guest Chrome open (G6 сценарий §5), запись в `LIVE_READS.md`.
+| Поле | Значение |
+| --- | --- |
+| Цель | Firebase `ibreviaryby`, Hosting `live`, workflow `Deploy Web to Firebase Hosting`, ветка `main` |
+| Кандидат | #345 `98867f25b1ea35b72c49216d6f356cce2aa55c47` поверх `main` `9572019d556c1ba19a5894b0e2e723db656647f5`. Пробное слияние без конфликтов |
+| `target` | `hosting` |
+| `approved_sha` | Полный SHA tip `main` после merge, если кроме #345 ничего не добавилось |
+| `published_catalog_sha256` | `661b266fe42678922cd1ff9dd779e56818521b76324c118c346bc9cdefe5bc0b` |
+| Войдёт в выпуск | #345 (2 runtime-файла), #364 (чтение Firestore), #358 (доступность UI), #357 (только docs) |
+| Не войдёт | Rules, индексы, записи manifest, export каталога, V1 pointer, CDN, writers |
+| Firestore от workflow | 0 reads, 0 writes. Шаг export пропускается, только если SHA каталога указан |
+| Firestore от smoke | Только обычное чтение приложения в одном гостевом Chrome. Точное число документов из браузера не видно |
+| Откат | Firebase Console → Hosting → Release history → version `8a0574b29aa4fb61` (код `8d7e08f851ace10585733369c2b6afc285ffdf8c`) |
+
+### Порядок
+1. Владелец вливает #345 **без `[skip ci]`** в заголовке и описании коммита. Дождаться зелёного CI на новом tip.
+2. G5 сверяет, что к `main` добавился только #345, и повторяет сверку SHA каталога. Если изменилось что-либо, предложение готовится заново.
+3. Владелец одобряет точный SHA. Один участник запускает, другой одобряет среду.
+4. В логе: `Export public prayers` и `Deploy Firestore Rules only` — skipped, `Reuse the published public prayer catalog` и `Deploy Hosting only` — success.
+5. G5 проверяет HTTP: `/` 200, SHA каталога равен pin, неизвестный путь 404, headers прежние.
+6. G6 проводит один холодный заход и одно повторное открытие по сценарию `G6-postdeploy-smoke.md`.
+
+### Stop и откат
+- **До публикации:** другой tip, красный шаг, каталог ≠ pin, пропуск reuse. Остановиться, ничего не повторять.
+- **После публикации:** `/` не 200, 5xx, каталог ≠ pin, нет текста или экран ошибки при холодном открытии, больше одного обмена App Check, новые ошибки в консоли. Остановить выпуски и предложить владельцу откат. Откат — отдельное подтверждение.
+- **403 App Check** сам по себе не основание для отката, если текст открывается. Причина не установлена, обходить его нельзя.
+- После отката: `/` 200, прежний `index.html` ETag `0f1a50943b3812cce5ab7b425f2a06cc23ac038a89251adc7b3109b6e17e1d63`, SHA каталога равен pin.
+
+## 6. Проверка сохранности и отката
+
+Локально собраны `8d7e08f8` и #345 `98867f25` с одинаковыми demo-настройками:
+- **Постоянные URL:** список файлов вне `/assets/` одинаков, ни один путь не пропадает. Каталог и policy добавляются вне `vite build` и проверяются workflow.
+- **Конфигурация:** `firebase.json`, deploy workflow, проверка каталога, `vite.config.js`, lock-файл и `public/` не менялись.
+- **Старые `/assets/*` не сохраняются:** 138 из 287 хэшированных файлов меняют имя. Вкладка, открытая до выпуска, может получить 404 на ещё не загруженный chunk. Для ошибок перехода в обеих версиях есть перезагрузка страницы (`routeError`). Для других ленивых загрузок это не доказано.
+- **Кэш при откате:** #364 добавляет ключи `static-completorium`. Прежняя сборка их не использует и пропускает при обновлении. Новая сборка читает старый общий ключ камплеты.
+- **V1:** на live нет `/content-release/`, терять нечего. После появления V1 обычный deploy удалит его файлы, если их нет в `dist`. До подключения `verifyDeployPreserves` к workflow такие выпуски запрещены.
+
+NOT TESTED: сам откат в Console, переход реального service worker между версиями и обратно.
