@@ -26,20 +26,33 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
-    name: Build and publish web
-    if: github.event_name == 'workflow_dispatch' && github.repository == 'senddownrain/mybrev' && github.ref == 'refs/heads/main' && inputs.approved_sha == github.sha
+  validate:
+    name: Validate release request
     runs-on: ubuntu-latest
-    environment: production
-    timeout-minutes: 25
+    timeout-minutes: 5
     steps:
+      - name: Checkout the approved SHA
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
       - name: Verify the exact production ref and approved SHA
         env:
           APPROVED_SHA: ${{ inputs.approved_sha }}
-        run: |
-          [[ "$GITHUB_REF" == refs/heads/main && "$APPROVED_SHA" == "$GITHUB_SHA" ]]
+          RELEASE_TARGET: ${{ inputs.target }}
+          PUBLISHED_CATALOG_SHA256: ${{ inputs.published_catalog_sha256 }}
+        run: bash .github/scripts/verify-firebase-release.sh dispatch
 
-      - name: Checkout main
+  build:
+    name: Build Web without cloud authentication
+    needs: validate
+    if: inputs.target == 'hosting'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 15
+    steps:
+      - name: Checkout the approved SHA
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.sha }}
@@ -51,12 +64,9 @@ jobs:
           node-version: '22'
           cache: npm
 
-      - name: Install dependencies
-        if: inputs.target == 'hosting'
-        run: npm ci
+      - run: npm ci
 
       - name: Build web
-        if: inputs.target == 'hosting'
         env:
           VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
           VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
@@ -78,14 +88,10 @@ jobs:
           VITE_ANALYTICS_STAGING: ${{ vars.MYBREV_WEB_ANALYTICS_ENABLED == 'true' && 'true' || 'false' }}
           VITE_ANALYTICS_STAGING_URL: https://mybrev-analytics-staging.slovo-app.workers.dev
         run: |
-          if [ "$VITE_FIREBASE_PROJECT_ID" != "ibreviaryby" ]; then
-            echo "::error::VITE_FIREBASE_PROJECT_ID must match the Hosting target ibreviaryby."
-            exit 1
-          fi
+          bash .github/scripts/verify-firebase-release.sh hosting-build
           npm run build
 
       - name: Verify build output
-        if: inputs.target == 'hosting'
         run: |
           test -s dist/prayer-source-policy.json
           node --input-type=module -e "import fs from 'node:fs'; import {PRAYER_SOURCE_POLICY_VERSION} from './src/utils/prayerSource.mjs'; const p=JSON.parse(fs.readFileSync('dist/prayer-source-policy.json')); if(p.version!==PRAYER_SOURCE_POLICY_VERSION)process.exit(1)"
@@ -93,50 +99,174 @@ jobs:
           test -s dist/privacy.html
           grep -q "Палітыка прыватнасці" dist/privacy.html
 
-      - name: Authenticate to Firebase
-        env:
-          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_IBREVIARYBY }}
-        run: |
-          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
-            echo "::error::Set FIREBASE_SERVICE_ACCOUNT_IBREVIARYBY in GitHub Actions secrets."
-            exit 1
-          fi
-          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-service-account.json"
-          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/firebase-service-account.json" >> "$GITHUB_ENV"
+      - name: Pass the verified Web build to Hosting
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: firebase-hosting-build
+          path: dist/
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
 
-      # Generate only the allowlisted public catalog from the source of truth.
-      # This reads three collections ONCE per deployment, not per visitor;
-      # a quota error fails the release before any Hosting changes.
-      - name: Export public prayers to Hosting
-        if: inputs.target == 'hosting' && inputs.published_catalog_sha256 == ''
+  catalog:
+    name: Export public prayer catalog
+    needs: build
+    if: inputs.published_catalog_sha256 == ''
+    runs-on: ubuntu-latest
+    environment: production-hosting-catalog
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout the approved SHA
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Verify the configured project and provider
+        run: bash .github/scripts/verify-firebase-release.sh wif
+        env:
+          FIREBASE_RELEASE_PROJECT_ID: ${{ vars.FIREBASE_RELEASE_PROJECT_ID }}
+          FIREBASE_RELEASE_WIF_PROVIDER: ${{ vars.FIREBASE_RELEASE_WIF_PROVIDER }}
+
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - run: npm ci
+
+      - name: Authenticate with Workload Identity Federation
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.FIREBASE_RELEASE_WIF_PROVIDER }}
+          service_account: mybrev-ci-catalog@ibreviaryby.iam.gserviceaccount.com
+          project_id: ibreviaryby
+
+      - name: Export and verify the public prayer catalog
         run: |
           node scripts/export-public-prayers-hosting.mjs --live --project ibreviaryby --out dist/public-prayers-v1.json
           node scripts/verify-public-prayers-hosting.mjs dist/public-prayers-v1.json
 
-      # A code-only release may carry forward the exact public catalog already on Hosting.
+      - name: Pass the verified public catalog to Hosting
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: firebase-public-prayer-catalog
+          path: dist/public-prayers-v1.json
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  hosting:
+    name: Publish Hosting
+    needs: [build, catalog]
+    if: >-
+      ${{ !cancelled() && needs.build.result == 'success' && inputs.target == 'hosting' &&
+      (needs.catalog.result == 'success' || (needs.catalog.result == 'skipped' && inputs.published_catalog_sha256 != '')) }}
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout the approved SHA
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Verify the configured project and provider
+        run: bash .github/scripts/verify-firebase-release.sh wif
+        env:
+          FIREBASE_RELEASE_PROJECT_ID: ${{ vars.FIREBASE_RELEASE_PROJECT_ID }}
+          FIREBASE_RELEASE_WIF_PROVIDER: ${{ vars.FIREBASE_RELEASE_WIF_PROVIDER }}
+
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+
+      - name: Download the verified Web build from this run
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: firebase-hosting-build
+          path: dist
+
+      - name: Recover the verified catalog from this run
+        if: needs.catalog.result == 'success'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: firebase-public-prayer-catalog
+          path: dist
+
+      - name: Verify the recovered catalog before authentication
+        if: needs.catalog.result == 'success'
+        run: node scripts/verify-public-prayers-hosting.mjs dist/public-prayers-v1.json
+
       - name: Reuse the published public prayer catalog
-        if: inputs.target == 'hosting' && inputs.published_catalog_sha256 != ''
+        if: inputs.published_catalog_sha256 != ''
         env:
           HOSTING_PUBLISHED_CATALOG_SHA256: ${{ inputs.published_catalog_sha256 }}
         run: |
-          set -euo pipefail
-          if [[ ! "$HOSTING_PUBLISHED_CATALOG_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
-            echo '::error::Provide the reviewed lowercase SHA-256 of the published catalog.'
-            exit 1
-          fi
           curl --fail --silent --show-error --max-time 30 \
             https://ibreviaryby.web.app/public-prayers-v1.json --output dist/public-prayers-v1.json
           node scripts/verify-public-prayers-hosting.mjs dist/public-prayers-v1.json
           printf 'HOSTING_PUBLISHED_CATALOG_SHA256=%s\n' "$HOSTING_PUBLISHED_CATALOG_SHA256" >> "$GITHUB_ENV"
 
-      - name: Deploy Firestore Rules only
-        if: inputs.target == 'firestore-rules'
-        run: npx --yes firebase-tools@15.28.1 deploy --only firestore:rules --project ibreviaryby --non-interactive
+      - name: Install pinned Firebase CLI
+        run: npm install --prefix "$RUNNER_TEMP/firebase-cli" --no-audit --no-fund firebase-tools@15.28.1
+
+      - name: Authenticate with Workload Identity Federation
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.FIREBASE_RELEASE_WIF_PROVIDER }}
+          service_account: mybrev-ci-hosting@ibreviaryby.iam.gserviceaccount.com
+          project_id: ibreviaryby
 
       - name: Deploy Hosting only
-        if: inputs.target == 'hosting'
-        run: npx --yes firebase-tools@15.28.1 deploy --only hosting --project ibreviaryby --non-interactive
+        run: '"$RUNNER_TEMP/firebase-cli/node_modules/.bin/firebase" deploy --only hosting --project ibreviaryby --non-interactive'
 
-      - name: Clean up credentials
-        if: always()
-        run: rm -f "$RUNNER_TEMP/firebase-service-account.json"
+  firestore-rules:
+    name: Publish Firestore Rules
+    needs: validate
+    if: inputs.target == 'firestore-rules'
+    runs-on: ubuntu-latest
+    environment: production-firestore-rules
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout the approved SHA
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Verify the configured project and provider
+        run: bash .github/scripts/verify-firebase-release.sh wif
+        env:
+          FIREBASE_RELEASE_PROJECT_ID: ${{ vars.FIREBASE_RELEASE_PROJECT_ID }}
+          FIREBASE_RELEASE_WIF_PROVIDER: ${{ vars.FIREBASE_RELEASE_WIF_PROVIDER }}
+
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+
+      - name: Install pinned Firebase CLI
+        run: npm install --prefix "$RUNNER_TEMP/firebase-cli" --no-audit --no-fund firebase-tools@15.28.1
+
+      - name: Authenticate with Workload Identity Federation
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.FIREBASE_RELEASE_WIF_PROVIDER }}
+          service_account: mybrev-ci-rules@ibreviaryby.iam.gserviceaccount.com
+          project_id: ibreviaryby
+
+      - name: Deploy Firestore Rules only
+        run: '"$RUNNER_TEMP/firebase-cli/node_modules/.bin/firebase" deploy --only firestore:rules --project ibreviaryby --non-interactive'

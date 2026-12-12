@@ -1,0 +1,7 @@
+assertion.repository_id == '596520022' &&
+assertion.repository_owner_id == '8506065' &&
+assertion.event_name == 'workflow_dispatch' &&
+assertion.ref_type == 'branch' &&
+assertion.ref == 'refs/heads/main' &&
+assertion.workflow_ref == 'senddownrain/mybrev/.github/workflows/deploy-firebase-hosting.yml@refs/heads/main' &&
+assertion.environment in ['production', 'production-firestore-rules', 'production-hosting-catalog']
