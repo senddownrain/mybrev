@@ -50,7 +50,7 @@ G7 уже использует `contentReleaseControl/writers.directWritesFrozen
 Проверяемый локальный вывод предложения из checkout фиксирует SHA реализации. Команда не выполняет запросы.
 
 ```powershell
-node --input-type=module -e "import { execFileSync } from 'node:child_process'; import { planCorpusReadOnly } from './scripts/content/publisher/corpus-read-plan.mjs'; const implementation = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(); console.log(JSON.stringify(planCorpusReadOnly({ target: { projectId: 'ibreviaryby', databaseId: '(default)' }, implementation, limits: { pageSize: 250, maxDocuments: 6500, maxPages: 96, maxReadUnits: 7000, maxPrivateBytes: 134217728, maxMilliseconds: 1200000 }, estimates: { sourceDocuments: 4044, guardDocuments: 1000 } }), null, 2));"
+node --input-type=module -e "import { v1Implementation } from './scripts/content/publisher/identity.mjs'; import { planCorpusReadOnly } from './scripts/content/publisher/corpus-read-plan.mjs'; const implementation = v1Implementation(process.cwd(), { emulator: true }); console.log(JSON.stringify(planCorpusReadOnly({ target: { projectId: 'ibreviaryby', databaseId: '(default)' }, implementation, limits: { pageSize: 250, maxDocuments: 6500, maxPages: 96, maxReadUnits: 7000, maxPrivateBytes: 134217728, maxMilliseconds: 1200000 }, estimates: { sourceDocuments: 4044, guardDocuments: 1000 } }), null, 2));"
 ```
 
 ## Hosting
