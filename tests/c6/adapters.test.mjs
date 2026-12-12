@@ -5,8 +5,8 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
-import { ALIAS, COVERAGE, ROOT, canonicalApi, coverageTree, deployTree, runSyntheticChain } from '../../scripts/c6/e2e/chain.mjs';
+import { existsSync, readFileSync } from 'node:fs';
+import { ALIAS, COVERAGE, POSITIVE, ROOT, canonicalApi, coverageTree, deployTree, fixtureTree, runSyntheticChain } from '../../scripts/c6/e2e/chain.mjs';
 import { startHostingPort } from '../../scripts/c6/e2e/hosting-port.mjs';
 import { createReferenceClient } from '../../scripts/c6/e2e/reference-client.mjs';
 
@@ -112,6 +112,94 @@ test('C4 Web client and the reference reader decode identical G1 coverage record
     for (const [name, records] of Object.entries(reader.active.records)) {
       const expected = [...records.keys()].sort().map((id) => canonicalApi.canonical(records.get(id)));
       assert.deepEqual((await generation.all(name)).map((row) => canonicalApi.canonical(row)), expected, `${seq} ${name}`);
+    }
+  }
+});
+
+test('G1 positive-v1 over the port: both readers activate it and never select a retired record', {
+  skip: need('#367/#368', WEB, POSITIVE),
+}, async (t) => {
+  const host = await startHostingPort(fixtureTree(POSITIVE, 1));
+  t.after(() => host.close());
+  const expected = JSON.parse(readFileSync(new URL(`${POSITIVE}expected/1.json`, repo), 'utf8'));
+  const { client, state } = await webClient(host);
+  assert.equal((await client.update()).status, 'activated');
+  assert.deepEqual(host.log.filter((path) => !path.startsWith(ROOT)), [], 'no request outside the release');
+  const reader = createReferenceClient(host.base);
+  assert.deepEqual(await reader.sync(), { outcome: 'activated', seq: 1 });
+
+  // The client installs a date window; reading every record online stores the other shards.
+  let generation = await client.open();
+  for (const [name, records] of Object.entries(reader.active.records)) {
+    const rows = [...records.keys()].sort().map((id) => canonicalApi.canonical(records.get(id)));
+    assert.deepEqual((await generation.all(name)).map((row) => canonicalApi.canonical(row)), rows, name);
+  }
+  state.online = false;
+  generation = await client.open();
+  const from = host.log.length;
+  const selected = new Set();
+  // Every selector of the release plus the queries with an empty expected answer.
+  for (const [selector, ids] of [...expected.lookupEntries, ...expected.lookupQueries.map((q) => [q.selector, q.ids])]) {
+    const rows = await generation.query([selector]);
+    assert.deepEqual(rows.map((row) => row.id), ids, canonicalApi.canonical(selector));
+    for (const row of rows) selected.add(`${selector[0]}/${row.id}`);
+  }
+  assert.ok(expected.retired.length > 0 && expected.absent.length > 0 && selected.size > 0);
+  for (const path of expected.retired) {
+    assert.equal((await generation.get(...path.split('/')))._obsolete, true, path);
+    assert.ok(!selected.has(path), path);
+  }
+  for (const path of expected.absent) assert.equal(await generation.get(...path.split('/')), null, path);
+  assert.equal(host.log.length, from, 'offline: no request');
+});
+
+const FORGE = 'tests/helpers/content-release-forge.mjs';
+test('a disabled calendar definition in a public shard keeps the previous release in both readers', {
+  skip: need('#367/#368/#370', WEB, COVERAGE, FORGE, 'scripts/content/publisher/corpus-local.mjs'),
+}, async (t) => {
+  const { buildRelease, coverageRecords } = await load(FORGE);
+  const { buildPublicPrayerCatalog } = await load('src/utils/publicPrayerCatalog.mjs');
+  const treeOf = (release, records) => {
+    const { publishedAt, catalogTagRevision, releaseSeq } = JSON.parse(release.manifest);
+    const list = (name) => Object.keys(records[name]).sort().map((id) => records[name][id]);
+    const alias = buildPublicPrayerCatalog({ prayers: list('prayers'), categories: list('prayerCategories'),
+      tagRevision: catalogTagRevision }, publishedAt);
+    return Object.fromEntries([
+      ...[...release.objects].map(([sha, bytes]) => [`${ROOT}objects/${sha}.json`, bytes]),
+      [`${ROOT}releases/${releaseSeq}-${release.manifestSha}.json`, release.manifest],
+      [ROOT + 'current.json', release.pointer], [ALIAS, Buffer.from(`${canonicalApi.canonical(alias)}\n`)],
+    ]);
+  };
+  const base = coverageRecords();
+  const first = await buildRelease(base);
+  const parent = { releaseSeq: 1, sha256: first.manifestSha };
+  for (const name of ['liturgicalCelebrations', 'liturgicalDioceseOverrides', 'liturgicalYearOverrides']) {
+    // The releases are sealed and differ only in this flag, so the control proves what is rejected.
+    for (const enabled of [true, false]) {
+      await t.test(`${name} enabled: ${enabled}`, async (s) => {
+        const records = structuredClone(base);
+        const id = Object.keys(records[name]).sort()[0];
+        records[name][id].enabled = enabled;
+        const next = treeOf(await buildRelease(records, { releaseSeq: 2, parent }), records);
+        const host = await startHostingPort(treeOf(first, base));
+        s.after(() => host.close());
+        const { client } = await webClient(host);
+        const reader = createReferenceClient(host.base);
+        assert.equal((await client.update()).releaseSeq, 1);
+        assert.deepEqual(await reader.sync(), { outcome: 'activated', seq: 1 });
+        host.deploy({ ...treeOf(first, base), ...next });
+        if (enabled) {
+          assert.equal((await client.update()).releaseSeq, 2);
+          assert.deepEqual(await reader.sync(), { outcome: 'activated', seq: 2 });
+          return;
+        }
+        await assert.rejects(client.update(), /Disabled calendar definition/u);
+        assert.equal((await client.active()).releaseSeq, 1);
+        const result = await reader.sync();
+        assert.equal(result.outcome, 'rejected');
+        assert.match(result.reason, /Disabled definition in public shard/u);
+        assert.equal(result.seq, 1);
+      });
     }
   }
 });

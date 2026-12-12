@@ -72,13 +72,18 @@ export { canonicalApi };
 const repo = new URL('../../../', import.meta.url);
 export const COVERAGE = 'tests/fixtures/content-release-v1/coverage-v1/profile-a/';
 
-/** G1 coverage chain (#367, all 13 collections). Its hosting/ directory is already the retention union of all states. */
-export function coverageTree(seq) {
+export const POSITIVE = 'tests/fixtures/content-release-v1/positive-v1/';
+
+/** A G1 fixture release (#367). Its hosting/ directory is already the retention union of all states. */
+export function fixtureTree(base, seq) {
   const tree = {};
   for (const kind of ['releases', 'objects']) {
-    const dir = `${COVERAGE}hosting/${ROOT}${kind}/`;
+    const dir = `${base}hosting/${ROOT}${kind}/`;
     for (const name of readdirSync(new URL(dir, repo))) tree[`${ROOT}${kind}/${name}`] = readFileSync(new URL(dir + name, repo));
   }
-  for (const path of [ROOT + 'current.json', ALIAS]) tree[path] = readFileSync(new URL(`${COVERAGE}states/${seq}/${path}`, repo));
+  for (const path of [ROOT + 'current.json', ALIAS]) tree[path] = readFileSync(new URL(`${base}states/${seq}/${path}`, repo));
   return tree;
 }
+
+/** G1 coverage chain, all 13 collections. */
+export const coverageTree = (seq) => fixtureTree(COVERAGE, seq);
