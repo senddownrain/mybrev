@@ -87,13 +87,15 @@
 | 85 | access-v2 | revoked grant get protectedPrayers | deny | deny |  |
 | 86 | access-v2 | revoked grant list index | deny | deny |  |
 | 87 | access-v2 | revoked profile get protectedPrayers | deny | deny |  |
-| 88 | access-v2 | active grant whose code was later disabled (observed: still reads) | allow | allow |  |
-| 89 | access-v2 | anonymous-auth without grant get protectedPrayers | deny | deny |  |
-| 90 | access-v2 | legacy priest grant reads priest set | allow | allow |  |
-| 91 | access-v2 | revoked legacy priest grant reads priest set | deny | deny |  |
-| 92 | access-v2 | admin lists protectedPrayers | allow | allow |  |
-| 93 | access-v2 | priestProtected* legacy list survives canonical mode (until D9) | allow | allow |  |
-| 94 | access-v2 | legacy catalog writes closed in canonical mode | deny | deny |  |
-| 95 | access-v2 | legacy public reads unaffected in canonical mode | allow | allow |  |
+| 88 | access-v2 | active grant whose code was later disabled keeps access (contract) | allow | allow |  |
+| 89 | access-v2 | disabled profile closes reads of its existing grants | deny | deny |  |
+| 90 | access-v2 | disabled profile closes its index list | deny | deny |  |
+| 91 | access-v2 | anonymous-auth without grant get protectedPrayers | deny | deny |  |
+| 92 | access-v2 | legacy priest grant reads priest set | allow | allow |  |
+| 93 | access-v2 | revoked legacy priest grant reads priest set | deny | deny |  |
+| 94 | access-v2 | admin lists protectedPrayers | allow | allow |  |
+| 95 | access-v2 | priestProtected* legacy list survives canonical mode (until D9) | allow | allow |  |
+| 96 | access-v2 | legacy catalog writes closed in canonical mode | deny | deny |  |
+| 97 | access-v2 | legacy public reads unaffected in canonical mode | allow | allow |  |
 
-95 cases per variant, 12 differ (all expected). Firestore Emulator, project demo-c6-rules, synthetic data.
+97 cases per variant, 12 differ (all expected). Firestore Emulator, project demo-c6-rules, synthetic data.

@@ -27,6 +27,7 @@ const loopback = /^(127\.0\.0\.1|localhost):[0-9]+$/u;
 const CODE_OK = 'ABCDEFGHJKLMNPQR';
 const CODE_CLOSED_PROFILE = 'BCDEFGHJKLMNPQRS';
 const CODE_DISABLED = 'CDEFGHJKLMNPQRST';
+const CODE_PAUSED_PROFILE = 'DEFGHJKLMNPQRSTU';
 
 test(`C6 Rules matrix (${variant})`, { skip: !host || !variant }, async (t) => {
   assert.match(host, loopback, 'Local Firestore Emulator required; live tests forbidden');
@@ -63,6 +64,7 @@ test(`C6 Rules matrix (${variant})`, { skip: !host || !variant }, async (t) => {
   const v2revoked = client('v2-revoked', 'anonymous');
   const v2closed = client('v2-closed', 'anonymous');
   const v2disabled = client('v2-disabled', 'anonymous');
+  const v2paused = client('v2-paused', 'anonymous');
 
   const now = new Date('2026-12-11T00:00:00Z');
   const docs = {
@@ -95,12 +97,15 @@ test(`C6 Rules matrix (${variant})`, { skip: !host || !variant }, async (t) => {
     [`accessCodesV2/${CODE_OK}`]: { profileId: 'parish', status: 'active' },
     [`accessCodesV2/${CODE_CLOSED_PROFILE}`]: { profileId: 'closed', status: 'active' },
     [`accessCodesV2/${CODE_DISABLED}`]: { profileId: 'parish', status: 'disabled' },
+    [`accessCodesV2/${CODE_PAUSED_PROFILE}`]: { profileId: 'paused', status: 'active' },
     'accessProfilesV2/parish': { status: 'active', allowedSets: ['set-a'], revision: 1 },
     'accessProfilesV2/closed': { status: 'revoked', allowedSets: ['set-a'], revision: 2 },
+    'accessProfilesV2/paused': { status: 'disabled', allowedSets: ['set-a'], revision: 2 },
     'accessDeviceGrantsV2/v2-ok': { uid: 'v2-ok', status: 'active', codeId: CODE_OK },
     'accessDeviceGrantsV2/v2-revoked': { uid: 'v2-revoked', status: 'revoked', codeId: CODE_OK },
     'accessDeviceGrantsV2/v2-closed': { uid: 'v2-closed', status: 'active', codeId: CODE_CLOSED_PROFILE },
     'accessDeviceGrantsV2/v2-disabled': { uid: 'v2-disabled', status: 'active', codeId: CODE_DISABLED },
+    'accessDeviceGrantsV2/v2-paused': { uid: 'v2-paused', status: 'active', codeId: CODE_PAUSED_PROFILE },
   };
   await Promise.all(Object.entries(docs).map(([path, data]) => seed.doc(path).set(data)));
 
@@ -245,9 +250,11 @@ test(`C6 Rules matrix (${variant})`, { skip: !host || !variant }, async (t) => {
     await check('access-v2', 'revoked grant get protectedPrayers', () => getDoc(doc(v2revoked, 'protectedPrayers/pa')), both(false));
     await check('access-v2', 'revoked grant list index', () => getDocs(query(collection(v2revoked, 'accessSetsV2/set-a/prayers'), limit(25))), both(false));
     await check('access-v2', 'revoked profile get protectedPrayers', () => getDoc(doc(v2closed, 'protectedPrayers/pa')), both(false));
-    // Observed, not a candidate change: disabling a code stops new activations; devices
-    // already activated keep access until their grant or profile is revoked.
-    await check('access-v2', 'active grant whose code was later disabled (observed: still reads)', () => getDoc(doc(v2disabled, 'protectedPrayers/pa')), both(true));
+    // By contract (docs/access-sets-contract.md, CodesPanel.vue): disabling a code stops only NEW
+    // activations; existing access ends by revoking the grant or disabling/revoking the profile.
+    await check('access-v2', 'active grant whose code was later disabled keeps access (contract)', () => getDoc(doc(v2disabled, 'protectedPrayers/pa')), both(true));
+    await check('access-v2', 'disabled profile closes reads of its existing grants', () => getDoc(doc(v2paused, 'protectedPrayers/pa')), both(false));
+    await check('access-v2', 'disabled profile closes its index list', () => getDocs(query(collection(v2paused, 'accessSetsV2/set-a/prayers'), limit(25))), both(false));
     await check('access-v2', 'anonymous-auth without grant get protectedPrayers', () => getDoc(doc(anonUser, 'protectedPrayers/pa')), both(false));
     await check('access-v2', 'legacy priest grant reads priest set', () => getDoc(doc(priestOk, 'protectedPrayers/ppriest')), both(true));
     await check('access-v2', 'revoked legacy priest grant reads priest set', () => getDoc(doc(priestRevoked, 'protectedPrayers/ppriest')), both(false));

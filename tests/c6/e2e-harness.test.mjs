@@ -1,7 +1,7 @@
 // C6 end-to-end acceptance harness on the pinned synthetic #362 chain.
 // Publisher (SQLite) → exact CDN bytes → local Hosting port → reference reader.
-// Real C1.2b, C4 Web and C5 Flutter adapters are slots below and are reported
-// as NOT TESTED until their handoffs land.
+// Delivered upstream adapters run in adapters.test.mjs; open slots are listed
+// below as NOT TESTED.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -146,15 +146,15 @@ test('retention: code-only redeploy keeps every immutable URL of N..N+2 byte-ide
   assert.ok(lost.every((p) => p.startsWith(ROOT + 'releases/') || p.startsWith(ROOT + 'objects/')));
 });
 
-// ---- Adapter slots ------------------------------------------------------------
+// ---- Open slots ---------------------------------------------------------------
+// G1 coverage, the C4 Web client and the G5 retention gate run in
+// adapters.test.mjs when their PRs are present (integration RC).
 const slots = [
   ['C1.2b trusted Firestore loader / seal / readTime / revision barrier (owner)', 'C1.2b not handed over'],
-  ['Real Firestore CAS / fencing / per-write preconditions on Emulator (owner C1.2b)', 'C1.2b not handed over'],
-  ['G4 trusted writers + revision interface against the C6 barrier', 'G4 handoff missing'],
-  ['G1 full fixture (4 dioceses, transfers, cycles, alternatives) instead of v1-local-synthetic', 'G1 fixture SHA not published'],
-  ['C4 Web reader (G2) against this Hosting port: 9-day window, SW, offline', 'G2 handoff missing'],
-  ['C5 Flutter ContentStore (G3) VM/Chrome: bundle/overlay, durable READY, atomic activation', 'G3 handoff missing'],
+  ['Real Firestore CAS / fencing / per-write preconditions of the Publisher on Emulator (owner C1.2b)', 'C1.2b not handed over'],
+  ['Trusted writers frozen by the shared barrier during a publication window', 'needs the C1.2b barrier API; see KNOWN GAP in adapters.test.mjs'],
   ['Legacy SAFE CONTENT PATCH indexes/current readback on Firestore Emulator', 'needs C1.2b adapter'],
-  ['Real Firebase Hosting headers / 404 / retention on a preview channel', 'G5 release gate; no deploy from G7'],
+  ['C5 Flutter reader over this HTTP port', 'Flutter repository; its VM suite uses the same G1 fixture (#191)'],
+  ['Real Firebase Hosting headers / 404 / retention', 'G5 release gate; no deploy from G7'],
 ];
 for (const [name, reason] of slots) test(`NOT TESTED: ${name}`, { skip: reason }, () => {});
