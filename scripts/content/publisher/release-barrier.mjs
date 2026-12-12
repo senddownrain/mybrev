@@ -34,12 +34,14 @@ export async function readReleaseBarrier(tx, db) {
 export async function checkReleaseBarrier(tx, db) {
   // The SDK may reuse the transaction object for a new attempt. The ticket
   // from that attempt supersedes any unread ticket from an aborted callback.
-  currentTickets.delete(tx);
+  const ticket = Object.freeze({});
+  const pending = { ticket };
+  currentTickets.set(tx, pending);
   const { ref, barrier } = await readReleaseBarrier(tx, db);
+  requireCondition(currentTickets.get(tx) === pending, 'Release barrier check was superseded');
   conflict(barrier.owner === null, 'Editorial writes are frozen');
-  const ticket = {};
   currentTickets.set(tx, { ticket, ref, revision: barrier.revision });
-  return Object.freeze(ticket);
+  return ticket;
 }
 
 export function advanceReleaseBarrier(tx, ticket) {

@@ -29,6 +29,33 @@ const owner = Object.freeze({ approvedSha: 'a'.repeat(64), releaseSeq: 2 });
 const dayPath = 'days/advent-w2-d4';
 const failure = (code) => (error) => error.code === code;
 
+test('Firestore SDK retries the same transaction wrapper with a fresh barrier ticket', async (t) => {
+  const db = await seed(t);
+  const day = db.doc(dayPath);
+  let firstTx;
+  let interruptedTicket;
+  let attempts = 0;
+  await db.runTransaction(async (tx) => {
+    attempts++;
+    const ticket = await checkReleaseBarrier(tx, db);
+    if (attempts === 1) {
+      firstTx = tx;
+      interruptedTicket = ticket;
+      tx.update(day, { laudesPs1: 'aborted attempt' });
+      throw Object.assign(new Error('synthetic SDK ABORTED'), { code: 10 });
+    }
+    assert.equal(tx, firstTx);
+    assert.throws(() => advanceReleaseBarrier(tx, interruptedTicket), /ticket/u);
+    tx.update(day, { laudesAnt1: '<p>Committed retry.</p>' });
+    advanceReleaseBarrier(tx, ticket);
+  }, { maxAttempts: 2 });
+  assert.equal(attempts, 2);
+  const after = await readPublisherSnapshot(db, fixtureSha);
+  assert.equal(after.barrier.revision, initialBarrier.revision + 1);
+  assert.equal(after.baseline.documents[dayPath].data.laudesAnt1, '<p>Committed retry.</p>');
+  assert.equal(after.baseline.documents[dayPath].data.laudesPs1, fixture.documents[dayPath].data.laudesPs1);
+});
+
 async function seed(t) {
   const db = openPublisherEmulator('demo-c12b-' + randomBytes(5).toString('hex'));
   t.after(() => db.terminate());
