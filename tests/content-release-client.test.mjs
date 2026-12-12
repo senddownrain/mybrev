@@ -31,8 +31,8 @@ const manifestOf = (seq) => {
 const expectedOf = (seq) => JSON.parse(read(`expected/${seq}.json`));
 const recordsOf = (seq) => JSON.parse(read(`expected/${seq}.records.json`));
 // Pinned G1 final fixture: evening-v3/handoff/G1.md (synthetic-c12a identical to checkpoint 788e8d95).
-const G1_COMMIT = 'e82e29ef9c5f2771c2fe2f860b046dbbea20eff4';
-const G1_SHA256SUMS = '7f7ce6921362cc3b76a8a241b0d9520e3515332c6b043bed0276489b9a28745d';
+const G1_COMMIT = 'b0283478bba6d0a073f7e5b65ad3768fa8b4f6a3';
+const G1_SHA256SUMS = 'a4e54713bcf24839e7ef536550c85ebb205c8ffd1742baa606e0770dbdd4bf4a';
 // Window 09.12–17.12.2026 covers the fixture date 09.12.
 const NOW = () => new Date(2026, 11, 10, 12);
 
@@ -102,7 +102,7 @@ describe('pinned G1 fixture', () => {
     const sums = readFileSync(path.join(FIXTURE, '..', 'SHA256SUMS'));
     assert.equal(sha(sums), G1_SHA256SUMS);
     const fixture = JSON.parse(readFileSync(path.join(FIXTURE, '..', 'FIXTURE.json')));
-    assert.equal(fixture.base.sha, '222a6663c4e65cbfc6fb47f16df8299971fa7570');
+    assert.equal(fixture.base.sha, 'cb93f7b49edea7398bd1728acdd0953bce70c68d');
     const lines = sums.toString('utf8').trim().split('\n');
     assert.ok(lines.length > 30);
     for (const line of lines) {

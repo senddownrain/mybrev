@@ -1,6 +1,6 @@
 # Content Release V1 — общие клиентские fixtures (G1 · C3.1)
 
-**Статус: SYNTHETIC.** Не FULL и не PUBLISHABLE. Байты собраны из синтетического источника `v1-local-synthetic` (C3 #361 / C1.2a #362). Не загружать в Hosting, не считать production-корпусом. Профиль разбиения A предварительный.
+**Статус: SYNTHETIC.** Не FULL и не PUBLISHABLE. Байты собраны из синтетического источника `v1-local-synthetic` (C3 и C1.2a из builder #370 `cb93f7b4`). Не загружать в Hosting, не считать production-корпусом. Профиль разбиения A предварительный.
 
 Импортировать только по закреплённому SHA коммита (см. `docs/content-release-client-fixtures/HANDOFF.md`). Не пересчитывать вручную: все хеши, размеры и ожидаемые результаты лежат рядом с байтами.
 
@@ -8,7 +8,7 @@
 
 | Путь | Что это |
 | --- | --- |
-| `FIXTURE.json` | Метаданные: base #362 SHA, contract `content-release-v1`, schema 1, codec 1, `requires`, policy `c2.1-1`, профиль A и биты, лимиты, цепочка seq/manifest/contentVersion, SHA-256 файлов генератора. |
+| `FIXTURE.json` | Метаданные: base #370 SHA (builder), contract `content-release-v1`, schema 1, codec 1, `requires`, policy `c2.1-1`, профиль A и биты, лимиты, цепочка seq/manifest/contentVersion, SHA-256 файлов генератора. |
 | `SHA256SUMS` | `sha256  path` для каждого файла кроме README, `.gitattributes` и самого себя. |
 | `synthetic-c12a/hosting/content-release/v1/{releases,objects}/` | Immutable manifest и объекты всех трёх выпусков (объединение, как на Hosting). Точные JCS UTF-8 байты без BOM и финального LF. |
 | `synthetic-c12a/states/<seq>/content-release/v1/current.json` | Pointer в состоянии seq (изменяемый адрес). |
