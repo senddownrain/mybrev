@@ -12,6 +12,9 @@ import {
   extractEmbeddedSource,
   SOURCES,
 } from './import-prayer-markdown-collection.mjs';
+import { refuseClosedApply } from './lib/closed-apply.mjs';
+
+refuseClosedApply(import.meta.url);
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DOWNLOADS = path.join(os.homedir(), 'Downloads');
