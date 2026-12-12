@@ -8,6 +8,9 @@ import { createSourceRest, decodeSourceRestValue } from './lib/prayer-source-res
 import { stableJson } from './prayer-import/lib/corpus.mjs';
 import { validatePublicPrayerCatalog } from '../src/utils/publicPrayerCatalog.mjs';
 import { contentKeys, prepareFourDevotions } from './validate-four-devotions.mjs';
+import { refuseClosedApply } from './lib/closed-apply.mjs';
+
+refuseClosedApply(import.meta.url);
 
 const PROCESSION = 'Fd9rN0S9NU1mAmqb2isZ';
 const CATEGORY = 'prayerCategories/devotions';

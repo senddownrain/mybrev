@@ -99,12 +99,12 @@ test('concurrent commit rejection propagates; unexpected post-write changes are 
   }), /Post-write/);
 });
 
-test('CLI refuses an unreviewed apply before credentials or network are accessed', () => {
+test('CLI refuses any apply of the finished repair before credentials or network are accessed', () => {
   const result = spawnSync(process.execPath, ['scripts/liturgy/fix-ordinary-friday-vespers.mjs', '--apply'], {
     encoding: 'utf8', env: { ...process.env, FIREBASE_SERVICE_ACCOUNT_B64: '' },
   });
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /requires --live and a reviewed --plan/);
+  assert.match(result.stderr, /^closed-migration-apply/);
 });
 
 // Real service-shaped dayOptions, including the corrupted field being present

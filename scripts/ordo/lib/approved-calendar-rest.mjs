@@ -33,6 +33,7 @@ export function decodedDocument(d) {
 }
 
 export function createApprovedRest({ projectId = RELEASE_PROJECT, allowCommit = false, releasePhase = 'sealed-71' } = {}) {
+  if (allowCommit) throw Error('apply-closed: both sealed calendar releases are published; this transport only reads');
   if (!['sealed-71','december-3'].includes(releasePhase)) throw Error('Unknown calendar release phase');
   if (projectId !== RELEASE_PROJECT || process.env.VITE_FIREBASE_PROJECT_ID !== RELEASE_PROJECT) throw Error('Project mismatch');
   let credential;

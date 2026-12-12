@@ -43,12 +43,17 @@ function fakeFirestore(initial, { failOn = null, tamperBeforeUpdate = null } = {
       writes.push(id);
     },
   });
+  // Open release barrier; every committed write transaction advances it once.
+  const barrier = { schemaVersion: 1, revision: 0, fence: 0, directWritesFrozen: false, owner: null };
+  const barrierRef = { get: async () => ({ data: () => ({ ...barrier }) }), update: (value) => Object.assign(barrier, value) };
   return {
-    docs, writes,
+    docs, writes, barrier,
+    doc: () => barrierRef,
     collection: () => ({ doc: ref }),
     async runTransaction(fn) {
       return fn({
         get: (docRef) => docRef.get(),
+        update: (docRef, ...args) => docRef.update(...args),
         set: (docRef, data) => { docs.get(docRef.id).data = structuredCloneWithTimestamps(data); docs.get(docRef.id).updateTime = new FakeTimestamp(clock += 1); writes.push(`tx:${docRef.id}`); },
       });
     },
@@ -85,6 +90,7 @@ test('apply: backup first, only planned fields written, every document read back
   const result = await applyWave({ firestore: store, admin, changes, backupDir: dir, meta: { wave: 1 } });
   assert.equal(result.written, 4);
   assert.deepEqual(store.writes, ['doc-1', 'doc-2', 'doc-3', 'doc-4']);
+  assert.equal(store.barrier.revision, 4);
   const live = store.docs.get('doc-2').data;
   assert.equal(live.reading1.text, 'NEW 2');
   assert.equal(live.title, 'Reading 2');
@@ -159,7 +165,7 @@ function cleanRef(source, id) {
 test('resume: finishes only the remaining documents, against the verified backup of the first run', async () => {
   const { store, changes, dir } = setup(5, { failOn: 'doc-4' });
   await assert.rejects(applyWave({ firestore: store, admin, changes, backupDir: dir }), /STOPPED after 3/);
-  const resumed = { collection: () => ({ doc: (id) => cleanRef(store, id) }) };
+  const resumed = { doc: store.doc, runTransaction: store.runTransaction, collection: () => ({ doc: (id) => cleanRef(store, id) }) };
   store.writes = [];
   await assert.rejects(applyWave({ firestore: resumed, admin, changes, backupDir: path.join(tmp(), 'other') }), /interrupted run/);
   const result = await applyWave({ firestore: resumed, admin, changes, backupDir: dir, resume: true });
@@ -205,4 +211,15 @@ test('rollback: restores the exact original documents (Timestamps, removed field
   // a second rollback has nothing to do
   const again = await rollbackWave({ firestore: store, admin, backupDir: dir, apply: true });
   assert.equal(again.toRestore, 0);
+});
+
+test('apply: a frozen release window or markup outside the policy stops the wave with nothing written', async () => {
+  const frozen = setup(1);
+  Object.assign(frozen.store.barrier, { directWritesFrozen: true, owner: { approvedSha: 'a'.repeat(64), releaseSeq: 1 } });
+  await assert.rejects(applyWave({ firestore: frozen.store, admin, changes: frozen.changes, backupDir: frozen.dir, meta: {} }), /release-writes-frozen/u);
+  const unsafe = setup(1);
+  unsafe.changes[0].after.reading1.text = '<p onclick="x()">Не.</p>';
+  unsafe.changes[0].afterHash = documentHash(storedDocument('doc-1', unsafe.changes[0].after));
+  await assert.rejects(applyWave({ firestore: unsafe.store, admin, changes: unsafe.changes, backupDir: unsafe.dir, meta: {} }), /content-policy-rejected/u);
+  for (const { store } of [frozen, unsafe]) assert.deepEqual(store.writes, []);
 });
