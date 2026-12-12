@@ -4,10 +4,11 @@
 
 | Что | Значение |
 | --- | --- |
-| Fixture SHA Wave 2 (импортировать по нему) | `b14228b850bf86f3b248aa322dcf33f598adb418` |
-| Fixture SHA Wave 1 | `136eac8c9fd65589bdc7c0f7f315fe9243495a86`, все wire-байты сохранены |
+| Fixture SHA, финальный (импортировать по нему) | `e82e29ef9c5f2771c2fe2f860b046dbbea20eff4` |
+| Заменённый SHA | `b14228b850bf86f3b248aa322dcf33f598adb418`, не импортировать: длины gzip зависели от сборки zlib |
+| Fixture SHA Wave 1 | `136eac8c9fd65589bdc7c0f7f315fe9243495a86`; цепочка `synthetic-c12a` с тех пор не менялась |
 | Первый checkpoint | `788e8d95cdef0fe36dc75ab4caf9081de2872422` (только `synthetic-c12a`, те же байты) |
-| `SHA256SUMS` sha256 | Wave 2 `83e50c495d42ff3ff756a61e405d59d7a956c4459dabe940f544743248b2bf89`; Wave 1 `626713398ad0bb2766ee546c95f5ae392e9d5d66a382ab78075fd954f8cfc504` |
+| `SHA256SUMS` sha256 | финальный `7f7ce6921362cc3b76a8a241b0d9520e3515332c6b043bed0276489b9a28745d`; Wave 1 `626713398ad0bb2766ee546c95f5ae392e9d5d66a382ab78075fd954f8cfc504` |
 | Policy / contract / codec / schema | `c2.1-1` / `content-release-v1` / 1 / 1, `requires {minReaderVersion 1, codecVersions [1], liturgyDataVersion 1}` |
 | Профиль | A (days 6, readings 5, properTexts/prayers 4, templates/ordoNotes 3, прочие 0); B только сравнение |
 | Генератор | `scripts/content/client-fixtures/*.mjs`, SHA-256 файлов в `FIXTURE.json` |
@@ -25,7 +26,9 @@
 | G3 #191 `788f9f4f` | 280 файлов | равны `136eac8c` 280/280; три `source-synthetic-input` намеренно опущены |
 | G7 #366 `ca845c64` | байты G1 не импортированы | собственный прогон цепочки, закреплённые SHA manifest совпадают |
 
-Всем трём следует закрепить Fixture SHA Wave 2.
+Всем трём следует закрепить финальный Fixture SHA. Таблица — сверка прежних импортов.
+
+Финальная правка: длины gzip убраны из `PROFILE_COMPARISON.json`; 35 камплет с ID приложения; записи Пальмовой нядзели перенесены на `holyweek` week 1, которую запрашивают движки. Генератор даёт те же байты на Node 22.23.5 и 24.2.0 (официальные сборки) и на Node 24.2.0 Homebrew.
 
 ## Результаты
 
