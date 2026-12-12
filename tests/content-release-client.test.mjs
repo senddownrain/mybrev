@@ -4,6 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import { startFixtureServer, DEFAULT_FIXTURE } from '../scripts/content-release/fixture-server.mjs';
+import { createContentCacheStorage } from '../src/utils/contentCacheStorage.js';
 import { createContentReleaseClient, objectKey, ACTIVE_KEY } from '../src/utils/contentRelease/client.mjs';
 import { decodeShard, encodeShard } from '../src/utils/contentRelease/codec.mjs';
 import { ERR } from '../src/utils/contentRelease/format.mjs';
@@ -556,4 +557,34 @@ describe('poisoned immutable HTTP cache', () => {
     await assert.rejects(client.update(), { code: ERR.transport });
     assert.equal(calls, 1);
   });
+});
+
+test('release reads survive a slow IndexedDB open; an ordinary cache read still gives up early', async () => {
+  const slowDatabase = {
+    databases: async () => [],
+    open() {
+      const request = {};
+      setTimeout(() => {
+        const rows = new Map([['active', JSON.stringify({ releaseSeq: 7 })]]);
+        request.result = {
+          close() {},
+          transaction() {
+            const transaction = { abort() {}, objectStore: () => ({ get(key) {
+              const get = {};
+              setTimeout(() => { get.result = rows.get(key); get.onsuccess?.(); transaction.oncomplete?.(); });
+              return get;
+            } }) };
+            return transaction;
+          },
+        };
+        request.onsuccess();
+      }, 900);
+      return request;
+    },
+  };
+  const client = createContentReleaseClient({
+    transport: {}, storage: createContentCacheStorage('slow', slowDatabase), locks: null, channel: null,
+  });
+  assert.deepEqual(await client.active(), { releaseSeq: 7 });
+  await assert.rejects(createContentCacheStorage('slow', slowDatabase).getMany(['active']), /open timed out/u);
 });

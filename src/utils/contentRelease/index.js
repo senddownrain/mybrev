@@ -51,7 +51,15 @@ let pinned = null;
 export async function openContentRelease() {
   const current = getContentReleaseClient();
   if (!current) throw Object.assign(new Error('Content release V1 is disabled'), { code: 'disabled' });
-  const active = await current.active().catch(() => null);
+  let active;
+  try {
+    active = await current.active();
+  } catch (error) {
+    // Unreadable storage is not an empty device: keep what this page pinned;
+    // otherwise the published release can still be read while online.
+    if (pinned) return pinned.promise;
+    if (globalThis.navigator?.onLine === false) throw error;
+  }
   const key = active?.manifestSha ?? 'published';
   if (pinned?.key !== key) {
     const entry = { key, promise: active ? current.open() : current.openPublished() };

@@ -14,7 +14,11 @@ export const manifestKey = (sha) => `manifest:${sha}`;
 export const LOCK_NAME = 'mybrev-content-release-v1';
 export const CHANNEL_NAME = 'mybrev-content-release-v1';
 const SEQ_HISTORY = 32;
-const WRITE_TIMEOUT_MS = 10_000;
+// This store is the only offline copy, not an optional cache: a slow first
+// IndexedDB open after a cold start must not look like an empty device.
+const OPEN_TIMEOUT_MS = 4_000;
+const READ_OPTIONS = { openTimeoutMs: OPEN_TIMEOUT_MS, timeoutMs: 4_000 };
+const WRITE_OPTIONS = { openTimeoutMs: OPEN_TIMEOUT_MS, timeoutMs: 10_000 };
 
 /**
  * Immutable file → verified value. Hosting sends `immutable` on a 404 as well, so
@@ -62,7 +66,7 @@ class Generation {
   async #stored(ref) {
     let text;
     try {
-      text = (await this.storage.getMany([objectKey(ref.sha256)]))[objectKey(ref.sha256)];
+      text = (await this.storage.getMany([objectKey(ref.sha256)], READ_OPTIONS))[objectKey(ref.sha256)];
     } catch (error) {
       this.onEvent({ type: 'storage-error', message: error.message });
     }
@@ -82,14 +86,14 @@ class Generation {
           } catch (error) {
             // Local corruption: drop the content-addressed entry and fetch it again.
             this.onEvent({ type: 'local-corruption', sha256: ref.sha256, code: error.code });
-            await this.storage.deleteMany([objectKey(ref.sha256)]).catch(() => {});
+            await this.storage.deleteMany([objectKey(ref.sha256)], WRITE_OPTIONS).catch(() => {});
           }
         }
         check(this.allowNetwork(), ERR.missing, 'Object not installed and network unavailable', { sha256: ref.sha256 });
         const { bytes, value } = await fetchImmutable(this.transport, objectPath(ref.sha256), ref.bytes, verify);
         this.onEvent({ type: 'object-fetch', sha256: ref.sha256, bytes: bytes.byteLength });
         const save = this.storage.setMany([[objectKey(ref.sha256), new globalThis.TextDecoder().decode(bytes)]],
-          { timeoutMs: WRITE_TIMEOUT_MS });
+          WRITE_OPTIONS);
         // Staging needs the stored copy; a single verified read does not.
         await (this.record ? save : save.catch((error) => this.onEvent({ type: 'storage-error', message: error.message })));
         this.record?.add(ref.sha256);
@@ -258,10 +262,10 @@ export function createContentReleaseClient({
     };
   }
 
-  const readActive = async () => (await storage.getMany([ACTIVE_KEY]))[ACTIVE_KEY] ?? null;
+  const readActive = async () => (await storage.getMany([ACTIVE_KEY], READ_OPTIONS))[ACTIVE_KEY] ?? null;
 
   async function openManifest(active) {
-    const text = (await storage.getMany([manifestKey(active.manifestSha)]))[manifestKey(active.manifestSha)];
+    const text = (await storage.getMany([manifestKey(active.manifestSha)], READ_OPTIONS))[manifestKey(active.manifestSha)];
     check(typeof text === 'string', ERR.noGeneration, 'Active manifest is missing locally');
     const pointer = { releaseSeq: active.releaseSeq, manifest: { sha256: active.manifestSha, bytes: active.manifestBytes } };
     return (await verifyManifest(utf8(text), pointer, { profile })).manifest;
@@ -294,7 +298,7 @@ export function createContentReleaseClient({
     const next = { ...active, objects: [...record].sort(), window: windowOf(dates) };
     const ok = await storage.commitIf(ACTIVE_KEY,
       (current) => current?.manifestSha === active.manifestSha && current.releaseSeq === active.releaseSeq,
-      [[ACTIVE_KEY, next]], { timeoutMs: WRITE_TIMEOUT_MS });
+      [[ACTIVE_KEY, next]], WRITE_OPTIONS);
     return { status: ok ? 'window-extended' : 'superseded', releaseSeq: active.releaseSeq };
   }
 
@@ -313,7 +317,7 @@ export function createContentReleaseClient({
     }
     const stale = (await storage.keys()).filter((key) => typeof key === 'string' && !keep.has(key)
       && (key.startsWith('object:') || key.startsWith('manifest:')));
-    if (stale.length) await storage.deleteMany(stale, { timeoutMs: WRITE_TIMEOUT_MS });
+    if (stale.length) await storage.deleteMany(stale, WRITE_OPTIONS);
     return stale.length;
   }
 
@@ -356,7 +360,7 @@ export function createContentReleaseClient({
     // Atomic activation: the manifest and the active pointer are written in ONE
     // transaction, and only if no other tab activated an equal or newer seq.
     const ok = await storage.commitIf(ACTIVE_KEY, (current) => !current || current.releaseSeq < seq,
-      [[manifestKey(sha), text], [ACTIVE_KEY, next]], { timeoutMs: WRITE_TIMEOUT_MS });
+      [[manifestKey(sha), text], [ACTIVE_KEY, next]], WRITE_OPTIONS);
     if (!ok) return { status: 'superseded', releaseSeq: seq };
     onEvent({ type: 'activated', releaseSeq: seq, manifestSha: sha });
     channel?.postMessage({ type: 'activated', releaseSeq: seq, manifestSha: sha });
