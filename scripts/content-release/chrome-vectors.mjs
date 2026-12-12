@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import {
-  assertOutcome, isAlias, needsColdClient, caseOf, NEGATIVE, VECTORS,
+  assertOutcome, caseOf, expectedIn, isAlias, NEGATIVE, statesOf, VECTORS,
 } from '../../tests/helpers/content-release-vectors.mjs';
 import { startFixtureServer } from './fixture-server.mjs';
 
@@ -37,34 +37,44 @@ async function inNewPage(id, run) {
 const update = () => window.harness.update();
 const state = async () => ({ active: await window.harness.active(), read: await window.harness.snapshot() });
 
-for (const item of VECTORS) {
-  const row = { id: item.id, client: item.client, reason: item.reason };
+const runs = VECTORS.flatMap((vector) => statesOf(vector).map((start) => ({ item: expectedIn(vector, start), start })));
+for (const { item, start } of runs) {
+  const row = { id: item.id, start, client: item.client, reason: item.reason };
+  const db = `${item.id}-${start}`;
   report.vectors.push(row);
   try {
-    const cold = needsColdClient(item);
     let previous = { active: null, read: null };
     server.clearFaults();
-    if (!cold) {
+    if (start !== 'empty') {
       server.setSeq(caseOf(item).head.releaseSeq);
-      assert.equal((await inNewPage(item.id, update)).status, 'activated');
-      previous = await inNewPage(item.id, state);
+      assert.equal((await inNewPage(db, update)).status, 'activated');
+      previous = await inNewPage(db, state);
       assert.equal(previous.active.manifestSha, caseOf(item).head.sha256);
     }
+    if (start === 'cleared') await inNewPage(db, () => window.harness.clearObjects());
     await server.setOverlay(path.join(NEGATIVE, item.id));
     const mark = server.requests.length;
-    const result = await inNewPage(item.id, update);
+    const result = await inNewPage(db, update);
     row.outcome = result.code ?? result.status;
-    row.objectGets = server.requests.slice(mark).filter((request) => request.path.includes('/objects/')).length;
+    const objects = server.requests.slice(mark).map((request) => request.path).filter((file) => file.includes('/objects/'));
+    row.objectGets = objects.length;
     assertOutcome(item, row);
     server.fault('*', { type: 'reset' });
-    const later = await inNewPage(item.id, state);
+    if (start !== 'installed') {
+      assert.deepEqual(await inNewPage(db, () => window.harness.active()), previous.active, 'nothing new is activated');
+      row.generation = previous.active ? 'previous kept' : 'none';
+      continue;
+    }
+    const later = await inNewPage(db, state);
     if (item.client === 'accept' || isAlias(item)) {
       assert.notEqual(later.active.manifestSha, previous.active.manifestSha);
       assert.ok(later.read.days.length, 'the new generation is readable offline');
+      const removed = caseOf(item).removed.map((file) => `/${file}`);
+      assert.ok(!objects.some((file) => removed.includes(file)), 'a removed stored object is not requested');
       row.generation = 'new';
     } else {
       assert.deepEqual(later, previous, 'the previous generation is unchanged and readable offline');
-      row.generation = cold ? 'none' : 'previous kept';
+      row.generation = 'previous kept';
     }
   } catch (error) {
     row.error = error.message.slice(0, 400);

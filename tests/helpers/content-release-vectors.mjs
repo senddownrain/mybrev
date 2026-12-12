@@ -21,12 +21,22 @@ const REASONS = {
   'non-public-field': ['non-public-field'], 'unknown-field': ['non-public-field'], lookup: ['lookup', 'dangling-ref'],
   'collection-inventory': ['schema'], schema: ['schema'], oversized: ['oversize'],
   'alias-bytes': ['alias', 'jcs'], 'alias-projection': ['alias'],
-  'audit-only': ['activated'], 'compatible-metadata': ['activated'],
+  'audit-only': ['activated'], 'compatible-metadata': ['activated'], 'stored-objects': ['activated'],
 };
 
 export const isAlias = (item) => item.id.startsWith('alias-');
-/** A client holding the same lookup SHA never requests it, so this vector needs an empty device. */
-export const needsColdClient = (item) => item.id === 'lookup-missing';
+/**
+ * Starting states of a vector. `installed` = release N with its objects. A vector with
+ * `byStoredObjects` (lookup-missing) depends on the stored objects, not on the active
+ * release: `empty` device, N active but its objects `cleared`, and `installed`.
+ */
+export const statesOf = (item) => (item.byStoredObjects ? ['empty', 'cleared', 'installed'] : ['installed']);
+/** The vector with the expectation of one starting state. */
+export function expectedIn(item, state) {
+  if (!item.byStoredObjects) return item;
+  const client = item.byStoredObjects[state === 'installed' ? 'release-1' : 'none'];
+  return { ...item, client, reason: client === 'accept' ? 'stored-objects' : item.reason };
+}
 
 /** `outcome` is the update status or the error code; `objectGets` counts requests under objects/. */
 export function assertOutcome(item, { outcome, objectGets }) {

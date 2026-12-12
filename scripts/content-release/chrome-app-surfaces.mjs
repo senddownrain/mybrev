@@ -15,16 +15,15 @@ const fixture = fileURLToPath(new URL('../../tests/fixtures/content-release-v1/c
 const server = await startFixtureServer({ fixture, seq: 1, app: process.env.APP_DIST });
 const browser = await chromium.launch({ executablePath, headless: true });
 const NOW = new Date('2026-12-09T09:00:00');
-// `expect` is synthetic text that exists only in the coverage corpus. Ordo notes and
-// the picker render from the engine; `comp-*` fixture IDs do not match the app's
-// `<period>-d<day>` Compline IDs, so that screen can only show its clear error.
+// `expect` is synthetic text that exists only in the coverage corpus. Ordo and the
+// picker render from the engine.
 const HOURS = '/day/2026-12-09/ora/advent-w2-d4';
 const ROUTES = [
   { surface: 'hours-list', path: '/day/2026-12-09' },
   { surface: 'laudes', path: `${HOURS}/laudes`, expect: 'Сінтэтычны антыфон Адвэнту, версія N.' },
   { surface: 'vesper', path: `${HOURS}/vesper`, expect: 'Гімн Нешпараў Адвэнту' },
   { surface: 'invitatorium', path: `${HOURS}/invitatorium`, expect: 'Пс 100' },
-  { surface: 'compline', path: `${HOURS}/completorium` },
+  { surface: 'compline', path: `${HOURS}/completorium`, expect: 'Камплета advent-d4: Гімн' },
   { surface: 'readings', path: '/readings/2026-12-09', expect: 'Чытанне' },
   { surface: 'readings-fixed-date', path: '/readings/2026-12-08', expect: 'Беззаганнае Зачацце' },
   { surface: 'ordo-month', path: '/ordo', expect: 'II тыдзень Адвэнту' },

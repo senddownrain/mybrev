@@ -31,8 +31,8 @@ const manifestOf = (seq) => {
 const expectedOf = (seq) => JSON.parse(read(`expected/${seq}.json`));
 const recordsOf = (seq) => JSON.parse(read(`expected/${seq}.records.json`));
 // Pinned G1 final fixture: evening-v3/handoff/G1.md (synthetic-c12a identical to checkpoint 788e8d95).
-const G1_COMMIT = 'b14228b850bf86f3b248aa322dcf33f598adb418';
-const G1_SHA256SUMS = '83e50c495d42ff3ff756a61e405d59d7a956c4459dabe940f544743248b2bf89';
+const G1_COMMIT = 'e82e29ef9c5f2771c2fe2f860b046dbbea20eff4';
+const G1_SHA256SUMS = '7f7ce6921362cc3b76a8a241b0d9520e3515332c6b043bed0276489b9a28745d';
 // Window 09.12–17.12.2026 covers the fixture date 09.12.
 const NOW = () => new Date(2026, 11, 10, 12);
 

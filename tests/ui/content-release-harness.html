@@ -27,6 +27,11 @@
       const catalog = await prayerCatalogFromGeneration(generation);
       return { releaseSeq: generation.releaseSeq, antiphon: day.laudesAnt1, prayers: catalog.prayers.length };
     },
+    /** The active record survives, its objects do not (partly evicted or cleared cache). */
+    async clearObjects() {
+      const storage = createContentCacheStorage(`mybrev-content-release-v1-harness${new URLSearchParams(location.search).get('db') ?? ''}`);
+      await storage.deleteMany((await storage.keys()).filter((key) => key.startsWith('object:')));
+    },
     /** Everything a reader of the window sees; null if nothing is installed. */
     async snapshot() {
       if (!await make().active()) return null;
