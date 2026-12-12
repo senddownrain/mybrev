@@ -1,0 +1,1 @@
+{"codecVersion":1,"collection":"liturgicalOrdoNotes","docs":{"fixture-note":{"id":"fixture-note","scope":{"dioceseId":"pinsk","level":"diocese"},"selector":{"selectors":[{"celebrationId":"fixture-celebration","type":"celebration"},{"date":"2026-12-11","type":"exact-date"}],"type":"all"},"text":"Read the *rubric*.","title":"Fixture note"}},"partition":"01","strings":[]}

@@ -4,6 +4,7 @@ import { db } from '@/plugins/firebase';
 import { LITURGICAL_DAYS_COLLECTION, LITURGICAL_PROPER_TEXTS_COLLECTION } from '@/constants/days';
 import { isSparseDayDocument } from '@/constants/officeFields';
 import { getDocOfflineAware, getDocsOfflineAware } from '@/utils/firestoreRead';
+import { daysByDate, daysByFeast, daysByPeriod, properTextsByDate } from '@/utils/contentRelease/selectors.mjs';
 import { logger } from '@/utils/logger';
 import { createReadSession } from '@/utils/contentCache';
 import { publicContentCache, publicContentKey } from '@/utils/publicContentCache';
@@ -53,8 +54,10 @@ export function getProperTextsByDateQuery(dateStr) {
 async function fetchProperTexts(dates, session) {
   if (!dates.length) return [];
   try {
-    return (await queryAll(dates.map(getProperTextsByDateQuery), session)).filter(isSparseDayDocument);
+    return (await matching(dates.flatMap(properTextsByDate), session,
+      () => queryAll(dates.map(getProperTextsByDateQuery), session))).filter(isSparseDayDocument);
   } catch (error) {
+    if (session?.release) throw error; // A verified release is complete: never hide a failed object.
     logger.error('[liturgicalDayService] liturgicalProperTexts unavailable:', error);
     return [];
   }
@@ -83,15 +86,29 @@ async function queryAll(queries, session) {
   return [...merged.values()];
 }
 
+/**
+ * The two content sources, decided once per operation by its session: a pinned
+ * Content Release V1 reader, or the legacy Firestore queries. Never both.
+ */
+async function matching(selectors, session, queryFirestore) {
+  return session?.release ? withoutObsoleteDocuments(await session.release.query(selectors)) : queryFirestore();
+}
+
+async function readDay(id, session) {
+  if (session?.release) return session.release.get(LITURGICAL_DAYS_COLLECTION, id);
+  const snapshot = await getDocOfflineAware(doc(getDaysCollection(), id), session);
+  return snapshot.exists() ? dayDocument(snapshot) : null;
+}
+
 async function withPeriodPsalterFallback(day, periodType, periodWeekNumber, dayOfWeek, session) {
   const resolved = resolveDayAgainstPeriod(day, null);
   const fallbackId = periodPsalterFallbackId(resolved, periodType, periodWeekNumber, dayOfWeek);
   if (!fallbackId) return resolved;
   try {
-    const snapshot = await getDocOfflineAware(doc(getDaysCollection(), fallbackId), session);
-    if (!snapshot.exists()) return resolved;
-    return applyPeriodPsalterFallback(resolved, dayDocument(snapshot), periodType);
+    const fallback = await readDay(fallbackId, session);
+    return fallback ? applyPeriodPsalterFallback(resolved, fallback, periodType) : resolved;
   } catch (error) {
+    if (session?.release) throw error;
     logger.error(`[liturgicalDayService] psalter fallback failed (${fallbackId}):`, error);
     return resolved;
   }
@@ -108,14 +125,14 @@ async function findPeriodDay(periodType, periodWeekNumber, dayOfWeek, session) {
   let canonicalDay = null;
   if (canonicalId) {
     try {
-      const snapshot = await getDocOfflineAware(doc(getDaysCollection(), canonicalId), session);
-      if (snapshot.exists()) {
-        canonicalDay = dayDocument(snapshot);
+      canonicalDay = await readDay(canonicalId, session);
+      if (canonicalDay) {
         return withPeriodPsalterFallback(
           canonicalDay, periodType, periodWeekNumber, dayOfWeek, session,
         );
       }
     } catch (error) {
+      if (session?.release) throw error;
       canonicalError = error;
     }
   }
@@ -123,7 +140,7 @@ async function findPeriodDay(periodType, periodWeekNumber, dayOfWeek, session) {
   let variants = [];
   let queryError = null;
   try {
-    variants = await queryAll([
+    variants = await matching(daysByPeriod(periodType, periodWeekNumber, dayOfWeek), session, () => queryAll([
       getDaysByPeriodQuery(periodType, dayOfWeek, periodWeekNumber),
       query(
         getDaysCollection(),
@@ -131,7 +148,7 @@ async function findPeriodDay(periodType, periodWeekNumber, dayOfWeek, session) {
         where('_dayOfWeek', '==', Number(dayOfWeek)),
         where('_periodWeekNumber', '==', Number(periodWeekNumber)),
       ),
-    ], session);
+    ], session));
   } catch (error) {
     queryError = error;
   }
@@ -155,11 +172,11 @@ async function getSeasonalException(mDate, periodType, session) {
   // (`assembleDaysResult` decides whether it is the Office or the octave day).
   const id = getSeasonalDateExceptionId(mDate, periodType) || getSeasonalDateDocumentId(mDate);
   if (!id) return null;
-  const snapshot = await getDocOfflineAware(doc(db, LITURGICAL_DAYS_COLLECTION, id), session);
-  return snapshot.exists() ? dayDocument(snapshot) : null;
+  return readDay(id, session);
 }
 
 async function getOfficeForDead(session) {
+  if (session?.release) return readDay(OFFICE_FOR_DEAD_ID, session);
   const entry = await publicContentCache.read(publicContentKey('office-for-dead'), async () => {
     const documentSession = createReadSession(session?.deadline);
     const snapshot = await getDocOfflineAware(doc(db, LITURGICAL_DAYS_COLLECTION, OFFICE_FOR_DEAD_ID), documentSession);
@@ -199,21 +216,24 @@ export async function fetchDaysForDate(mDate, context, dynamicFeastCodes = [], s
   const fixedDateVariants = fixedDateVariantsOf(mDate);
   const fixedPromise = exclusiveFeastCode
     ? Promise.resolve([])
-    : queryAll(fixedDateVariants.map(getDaysByFixedDateQuery), session);
+    : matching(fixedDateVariants.flatMap(daysByDate), session,
+      () => queryAll(fixedDateVariants.map(getDaysByFixedDateQuery), session));
   const seasonalPromise = exclusiveFeastCode
     ? Promise.resolve(null)
     : (context.periodType === 'advent' || context.periodType === 'christmas'
       ? getSeasonalException(mDate, context.periodType, session)
       : Promise.resolve(null));
   const extraFixedPromise = extraFixedDates.length
-    ? queryAll(extraFixedDates.map(getDaysByFixedDateQuery), session)
+    ? matching(extraFixedDates.flatMap(daysByDate), session,
+      () => queryAll(extraFixedDates.map(getDaysByFixedDateQuery), session))
     : Promise.resolve([]);
   const officeForDeadPromise = getOfficeForDead(session);
   const properPromise = exclusiveFeastCode
     ? Promise.resolve([])
     : fetchProperTexts([...new Set([...fixedDateVariants, ...extraFixedDates])], session);
   const dynamicPromises = dynamicFeastCodes.map(async (code) => {
-    const docs = await queryAll(dynamicFeastVariants(code).map(getDaysByFeastQuery), session);
+    const docs = await matching(daysByFeast(code), session,
+      () => queryAll(dynamicFeastVariants(code).map(getDaysByFeastQuery), session));
     return [code, docs];
   });
 
