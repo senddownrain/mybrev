@@ -17,6 +17,15 @@ export const discoveryLimits = Object.freeze({
   maxPrivateBytes: 128 * 1024 * 1024, maxMilliseconds: 20 * 60 * 1000,
 });
 const quotaFreshnessMs = 15 * 60 * 1000;
+const usdMicros = 1_000_000;
+const gib = 1024 ** 3;
+// Published nam5 read price and highest published internet egress price.
+// Include one in-flight page conservatively when the client stops reading.
+export const cloudPricing = Object.freeze({ maxResponseBytes: 128 * 1024 ** 2, inFlightResponseBytes: 3 * gib,
+  readsPerPriceUnit: 100_000, readPriceUsdMicros: 60_000, egressPriceUsdMicrosPerGiB: 230_000 });
+export const cloudEstimatedMaxUsdMicros = Math.ceil(discoveryLimits.maxReadUnits * cloudPricing.readPriceUsdMicros
+  / cloudPricing.readsPerPriceUnit) + Math.ceil((cloudPricing.maxResponseBytes + cloudPricing.inFlightResponseBytes)
+  * cloudPricing.egressPriceUsdMicrosPerGiB / gib);
 const timestamp = (value) => typeof value === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/u.test(value)
   && Number.isFinite(Date.parse(value)) && new Date(Date.parse(value)).toISOString() === value;
 
@@ -33,16 +42,31 @@ export function validateCloudApproval(envelope, approvedSha, { implementation, n
   requireCondition(same(envelope.plan, proposal.plan) && envelope.planSha256 === proposal.planSha256
     && isSha(envelope.targetEvidenceSha256), 'Cloud discovery target, budget or implementation differs');
   const { principal, quota, privateDirectory } = envelope;
-  requireCondition(exactKeys(principal, ['serviceAccount', 'permissionEvidenceSha256'])
+  const paid = quota?.mode === 'blaze-paid';
+  const principalKeys = ['serviceAccount', 'permissionEvidenceSha256'];
+  requireCondition(exactKeys(principal, paid ? [...principalKeys, 'expiresAt'] : principalKeys)
     && typeof principal.serviceAccount === 'string'
     && /^[a-z][a-z0-9-]{4,29}@[a-z][a-z0-9-]{4,29}\.iam\.gserviceaccount\.com$/u.test(principal.serviceAccount)
     && isSha(principal.permissionEvidenceSha256), 'A reviewed read-only service account is required');
-  requireCondition(exactKeys(quota, ['availableReadUnits', 'observedAt', 'validUntil', 'evidenceSha256'])
+  const quotaKeys = ['availableReadUnits', 'observedAt', 'validUntil', 'evidenceSha256'];
+  const paidKeys = ['mode', 'billingEnabled', 'billingEvidenceSha256', 'freeReadUnitsRemaining', 'maxSpendUsdMicros', 'estimatedMaxUsdMicros'];
+  requireCondition(exactKeys(quota, paid ? [...quotaKeys, ...paidKeys] : quotaKeys)
     && isSha(quota.evidenceSha256) && Number.isSafeInteger(quota.availableReadUnits)
     && quota.availableReadUnits >= discoveryLimits.maxReadUnits && timestamp(quota.observedAt) && timestamp(quota.validUntil)
     && Date.parse(quota.observedAt) <= now && now < Date.parse(quota.validUntil)
     && Date.parse(quota.validUntil) - Date.parse(quota.observedAt) <= quotaFreshnessMs,
   'Available quota has not been verified recently or cannot cover the approved single pass');
+  if (paid) {
+    requireCondition(quota.billingEnabled === true && isSha(quota.billingEvidenceSha256)
+      && Number.isSafeInteger(quota.freeReadUnitsRemaining) && quota.freeReadUnitsRemaining >= 0
+      && quota.availableReadUnits === discoveryLimits.maxReadUnits
+      && quota.estimatedMaxUsdMicros === cloudEstimatedMaxUsdMicros && Number.isSafeInteger(quota.maxSpendUsdMicros)
+      && quota.maxSpendUsdMicros >= quota.estimatedMaxUsdMicros && quota.maxSpendUsdMicros <= usdMicros,
+    'Paid discovery requires active billing and an approved all-in budget');
+    requireCondition(timestamp(principal.expiresAt)
+      && Date.parse(principal.expiresAt) >= Date.parse(quota.validUntil) + discoveryLimits.maxMilliseconds,
+    'The temporary reader must cover the whole approved pass');
+  }
   requireCondition(typeof privateDirectory === 'string' && isAbsolute(privateDirectory), 'A sealed absolute private directory is required');
   return envelope;
 }
@@ -137,7 +161,7 @@ export async function executeCloudDiscovery(envelope, approvedSha) {
   try {
     const bearer = await beforeTimeout(impersonate(envelope.principal.serviceAccount), 60000);
     validateCloudApproval(envelope, approvedSha, { implementation });
-    const port = firestoreReadTransport({ target, origin: 'https://firestore.googleapis.com', bearer });
+    const port = firestoreReadTransport({ target, origin: 'https://firestore.googleapis.com', bearer, maxResponseBytes: cloudPricing.maxResponseBytes });
     const result = await collectCorpusReadOnly(envelope.plan, envelope.planSha256, port, { started });
     const packet = { approvedSha, implementation, ...result };
     requireCondition(Buffer.byteLength(canonical(packet)) <= discoveryLimits.maxPrivateBytes, 'Private capture exceeds the approved storage cap', 'budget');

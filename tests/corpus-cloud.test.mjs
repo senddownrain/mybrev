@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import test from 'node:test';
 import { digest } from '../scripts/content/publisher/canonical.mjs';
-import { checkPrivateDirectory, cloudDiscoveryProposal, validateCloudApproval } from '../scripts/content/publisher/corpus-cloud.mjs';
+import {
+  checkPrivateDirectory, cloudDiscoveryProposal, cloudEstimatedMaxUsdMicros, validateCloudApproval,
+} from '../scripts/content/publisher/corpus-cloud.mjs';
+import { firestoreReadTransport } from '../scripts/content/publisher/corpus-discovery.mjs';
 
 const implementation = 'a'.repeat(64);
 const evidence = 'b'.repeat(64);
@@ -45,4 +48,35 @@ test('approval cannot override the bound cloud target, code, budget or quota fre
 
 test('cloud discovery rejects private artifact output in the worktree', () => {
   assert.throws(() => checkPrivateDirectory(process.cwd()), /outside the repository/u);
+});
+
+test('active Blaze billing covers an exhausted free tier within the approved cost ceiling', () => {
+  const paid = { ...approved, principal: { ...approved.principal, expiresAt: '2026-01-01T10:30:00.000Z' }, quota: {
+    ...approved.quota, mode: 'blaze-paid', billingEnabled: true, billingEvidenceSha256: evidence, freeReadUnitsRemaining: 0,
+    maxSpendUsdMicros: 1_000_000, estimatedMaxUsdMicros: cloudEstimatedMaxUsdMicros,
+  } };
+  const validate = (envelope) => validateCloudApproval(envelope, digest(envelope), { implementation, now });
+  assert.equal(cloudEstimatedMaxUsdMicros, 722950);
+  assert.equal(validate(paid), paid);
+  for (const change of [
+    { billingEnabled: false }, { billingEvidenceSha256: null }, { availableReadUnits: 7001 },
+    { estimatedMaxUsdMicros: 0 }, { maxSpendUsdMicros: 722949 }, { maxSpendUsdMicros: 1_000_001 },
+  ]) assert.throws(() => validate({ ...paid, quota: { ...paid.quota, ...change } }), /quota|billing/u);
+  assert.throws(() => validate({ ...paid, principal: { ...paid.principal, expiresAt: '2026-01-01T10:29:59.999Z' } }),
+    /whole approved pass/u);
+});
+
+test('Firestore transport caps cumulative response bytes across requests', async () => {
+  const target = { projectId: 'demo-c12b-test', databaseId: '(default)' };
+  const readTime = '2026-01-01T10:00:00.000Z';
+  const path = 'contentReleaseControl/writers';
+  const body = JSON.stringify([{ readTime, missing: 'projects/demo-c12b-test/databases/(default)/documents/' + path }]);
+  let requests = 0;
+  const port = firestoreReadTransport({ target, origin: 'http://127.0.0.1:8894', maxResponseBytes: Buffer.byteLength(body) * 2 - 1,
+    request: async () => { requests++; return new globalThis.Response(body); } });
+  const budget = { timeoutMs: 1000, maxBytes: Buffer.byteLength(body) };
+  assert.equal((await port.readControls([path], null, budget)).readTime, readTime);
+  await assert.rejects(port.readControls([path], readTime, budget), { code: 'budget' });
+  await assert.rejects(port.readControls([path], readTime, budget), { code: 'budget' });
+  assert.equal(requests, 2);
 });

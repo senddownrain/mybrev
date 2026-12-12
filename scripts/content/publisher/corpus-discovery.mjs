@@ -56,7 +56,7 @@ function decodeFields(fields = {}, depth = 0) {
   return Object.fromEntries(Object.entries(fields).map(([field, value]) => [field, decodeValue(value, depth)]));
 }
 
-async function jsonStream(response, maxBytes) {
+async function jsonStream(response, accountBytes) {
   const reader = response.body?.getReader();
   requireCondition(reader, 'Firestore returned no response body');
   const chunks = [];
@@ -66,7 +66,7 @@ async function jsonStream(response, maxBytes) {
       const { value, done } = await reader.read();
       if (done) break;
       total += value.byteLength;
-      requireCondition(total <= maxBytes, 'Firestore response exceeded the remaining byte budget', 'budget');
+      accountBytes(value.byteLength, total);
       chunks.push(Buffer.from(value));
     }
     const decoded = JSON.parse(utf8.decode(Buffer.concat(chunks, total)));
@@ -81,7 +81,7 @@ async function jsonStream(response, maxBytes) {
 const cloudOrigin = 'https://firestore.googleapis.com';
 const emulator = /^http:\/\/127\.0\.0\.1:([1-9]\d{0,4})$/u;
 
-export function firestoreReadTransport({ target, origin, bearer, request = globalThis.fetch }) {
+export function firestoreReadTransport({ target, origin, bearer, maxResponseBytes = Infinity, request = globalThis.fetch }) {
   const local = emulator.exec(origin ?? '');
   // The host can never be redirected or supplied by the approved plan.
   requireCondition(isCorpusTarget(target) && ((origin === cloudOrigin && typeof bearer === 'string' && /^[A-Za-z0-9._~+/-]+=*$/u.test(bearer))
@@ -99,7 +99,9 @@ export function firestoreReadTransport({ target, origin, bearer, request = globa
     requireCondition(isFirestoreReadTime(entry?.updateTime), 'Firestore response is missing document updateTime');
     return { path: pathOf(entry.name), updateTime: entry.updateTime, data: decodeFields(entry.fields) };
   };
+  let responseBytes = 0;
   async function send(method, body, { timeoutMs, maxBytes }) {
+    requireCondition(responseBytes < maxResponseBytes, 'Discovery response byte budget exhausted', 'budget');
     try {
       const response = await request(url + ':' + method, { method: 'POST', headers, body: JSON.stringify(body),
         signal: globalThis.AbortSignal.timeout(timeoutMs), redirect: 'error' });
@@ -108,7 +110,10 @@ export function firestoreReadTransport({ target, origin, bearer, request = globa
         throw new PublisherError('read-refused', 'Firestore refused the read request');
       }
       requireCondition(response?.status === 200 && !response.redirected, 'Firestore read result is unknown');
-      return await jsonStream(response, maxBytes);
+      return await jsonStream(response, (bytes, total) => {
+        responseBytes += bytes;
+        requireCondition(total <= maxBytes && responseBytes <= maxResponseBytes, 'Firestore response exceeded the remaining byte budget', 'budget');
+      });
     } catch (error) {
       if (error.code === 'read-refused' || error.code === 'budget') throw error;
       throw new PublisherError('unknown-read-result', 'Firestore read result is unknown. The attempt will not be retried.');
