@@ -1,2 +1,3 @@
-# Exact wire bytes: never convert line endings (alias keeps exactly one LF).
-* -text
+# Exact wire bytes: never convert line endings (alias keeps exactly one LF;
+# negative/alias-crlf is CRLF on purpose).
+* -text -whitespace

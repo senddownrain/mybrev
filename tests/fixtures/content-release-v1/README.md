@@ -35,11 +35,24 @@
 2. Reader: pointer → manifest (SHA/bytes) → объекты (SHA/bytes) → Codec 1 → `recordHash`/`digest`/`contentVersion` → lookup. Сравнить с `expected/<seq>.json` и `expected/<seq>.records.json`.
 3. Переход 1→2→3 проверять как обновление поверх уже проверенного набора (delta, повторное использование по SHA).
 
+## Расширенный набор (после checkpoint)
+
+| Путь | Что это |
+| --- | --- |
+| `coverage-v1/profile-{a,b}/hosting/…`, `states/<seq>/…` | Цепочка покрытия V1 через неизменённый C3 builder + реальный C2 `c2.1-1`: N (seq 1), N+1 (правка `days/advent-w2-d4` + удаление `readings/r-delete-me`), N+2 компенсация (`restoresReleaseSeq: 1`, тот же contentVersion и все SHA объектов N). Профиль A — кандидат, B — только для сравнения. |
+| `coverage-v1/profile-*/expected/<seq>.json`, `.records.json` | Ожидаемые дескрипторы, `lookupEntries` целиком, декодированные записи. |
+| `coverage-v1/COVERAGE.json` | Карта «признак → записи»: 4 диоцеза, temporal/sanctoral/Proper/Commons, переносы, циклы A/B/C и годы I/II, альтернативы и наборы, `_date/_feast/_dayId/_dayIds`, строковые и числовые week/day, week 0/null, I/II Нешпары, holyweek→lent (камплета), sparse Proper, notes, молитвы/категории/наследование, tag refs/comments, удаление. |
+| `coverage-v1/PROFILE_COMPARISON.json` | Размеры/GET/delta A vs B на синтетике (не репрезентативно). |
+| `coverage-v1/source-synthetic-input/<seq>.json` | Синтетический вход builder. **Содержит protected canaries намеренно**; не публичные байты, не монтировать. |
+| `negative/<case>/` + `negative/INDEX.json` | 38 непубликуемых overlay-векторов поверх `synthetic-c12a/states/<n>`: `case.json` (head клиента, заменённые/удалённые файлы, `expect.client` ∈ reject/keep-previous/ignore/accept, `expect.reason`, `expect.c3` — regex ожидаемой ошибки C3). Re-sealed случаи пересчитывают SHA вверх по цепочке, чтобы срабатывала ровно названная проверка. |
+
+Применение overlay: взять `hosting/` и `states/<n>` базы, удалить `removed`, наложить `negative/<id>/hosting/…`, при `pointerOverride`/`aliasOverride` заменить pointer/alias. Клиент с заданным `head` должен дать `expect.client`.
+
 ## Перегенерация и проверка (Node 22.13+)
 
 ```bash
 node scripts/content/client-fixtures/generate.mjs --check
-node --test tests/content-release-client-fixtures.test.mjs
+node --test tests/content-release-client-fixtures.test.mjs tests/content-release-lookup-parity.test.mjs
 ```
 
 `--check` заново прогоняет неизменённый C1.2a Publisher (SQLite во временном каталоге) и сравнивает каждый байт. Перезапись — без `--check`, только в ветке G1.
