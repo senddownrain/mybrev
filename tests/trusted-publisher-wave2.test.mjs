@@ -104,6 +104,9 @@ test('a read-only transcript binds all pages and cannot turn an incomplete snaps
   ] : [{ collection, cursor: null, readTime, rows: [] }]);
   const capture = { readTime, target: plan.target, elapsedMs: 200, storedPrivateBytes: 350, controlReads, pages };
   assert.equal(verifyCorpusReadTranscript(plan, planSha256, capture).documentCount, 1);
+  const legacy = structuredClone(capture);
+  legacy.controlReads['priestContentControl/accessSetsV2'] = { readTime, exists: false };
+  assert.equal(verifyCorpusReadTranscript(plan, planSha256, legacy).controlDocumentCount, plan.controls.length - 1);
   assert.throws(() => verifyCorpusReadTranscript(plan, sha, capture), /approval/iu);
   for (const mutate of [
     (copy) => copy.pages.splice(copy.pages.findIndex(({ cursor }) => cursor === 'one'), 1),

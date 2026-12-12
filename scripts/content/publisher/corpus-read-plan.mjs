@@ -46,7 +46,9 @@ export function planCorpusReadOnly({ target, limits, estimates, implementation }
   return { plan, planSha256: digest(plan) };
 }
 
-const requiredControls = new Set(['priestContentControl/state', 'priestContentControl/accessSetsV2',
+// Access Sets V2 treats a missing rollout control as legacy. Keep its explicit
+// read result in the transcript even when no document exists.
+const requiredControls = new Set(['priestContentControl/state',
   'priestContentControl/publicPrayerTags', 'priestContentControl/legacyPrayerTags', 'contentManifest/current']);
 
 export function verifyCorpusControls(plan, tick, controlReads) {
