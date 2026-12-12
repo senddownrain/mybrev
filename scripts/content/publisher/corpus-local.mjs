@@ -54,7 +54,7 @@ function decodeValue(entry, depth) {
   throw new PublisherError('unsupported-firestore-value', 'Unsupported Firestore data shape');
 }
 
-function decodeFields(fields = {}, depth = 0) {
+export function decodeFields(fields = {}, depth = 0) {
   requireCondition(fields && Object.getPrototypeOf(fields) === Object.prototype && !Object.hasOwn(fields, '__firestoreType'),
     'Ambiguous Firestore fields');
   return Object.fromEntries(Object.entries(fields).map(([field, value]) => [field, decodeValue(value, depth)]));
@@ -67,6 +67,32 @@ function stage(code, action) {
     if (error instanceof PublisherError && error.code !== 'validation') throw error;
     throw new PublisherError(code, 'Local corpus validation failed');
   }
+}
+
+export function capturedSourceRow(collection, id, fields) {
+  const data = stage('firestore-type', () => decodeFields(fields));
+  requireCondition(isId(id) && (!Object.hasOwn(data, 'id') || data.id === id),
+    'The source ID does not meet the application contract', 'source-id');
+  stage('firestore-type', () => canonical(data));
+  const row = { ...data, id };
+  if (collection === 'days' && Object.hasOwn(row, '_id')) {
+    requireCondition(row._id === id, 'Conflicting legacy day ID', 'legacy-day-id');
+    delete row._id;
+  }
+  if (collection === 'liturgicalCalendarMeta') {
+    delete row.counts;
+    delete row.sourceSha256;
+  }
+  if (collection === 'readings' && typeof row._calendarDate === 'string') {
+    const legacy = /^(\d\d)\.(\d\d)\.(\d{4})$/u.exec(row._calendarDate);
+    if (legacy) {
+      const iso = [legacy[3], legacy[2], legacy[1]].join('-');
+      requireCondition(Number.isFinite(Date.parse(iso)) && new Date(iso).toISOString().slice(0, 10) === iso,
+        'Invalid legacy reading calendar date', 'legacy-reading-date');
+      row._calendarDate = iso;
+    }
+  }
+  return row;
 }
 
 export async function validateArchivedCorpus(directory, rawSha256) {
@@ -85,13 +111,7 @@ export async function validateArchivedCorpus(directory, rawSha256) {
     const guards = isSource ? null : exclusions[step.collection] ??= [];
     for (const { path, fields } of rows) {
       const id = path.slice(step.collection.length + 1);
-      const data = stage('firestore-type', () => decodeFields(fields));
-      requireCondition(isId(id) && (!Object.hasOwn(data, 'id') || data.id === id),
-        'The source ID does not meet the application contract', 'source-id');
-      const row = stage('firestore-type', () => {
-        canonical(data);
-        return { ...data, id };
-      });
+      const row = capturedSourceRow(step.collection, id, fields);
       if (isSource) records[step.collection].set(id, row);
       else guards.push(row);
     }
@@ -103,7 +123,7 @@ export async function validateArchivedCorpus(directory, rawSha256) {
   const publicTags = get('priestContentControl/publicPrayerTags');
   const legacyTags = get('priestContentControl/legacyPrayerTags');
   requireCondition(positive(access?.version) && access.lockUid === '' && (!rollout || ['canonical', 'legacy', 'suspended'].includes(rollout.mode))
-    && positive(publicTags?.revision) && positive(legacyTags?.revision) && get('contentManifest/current')?.schemaVersion === 1,
+    && positive(publicTags?.revision) && (!legacyTags || positive(legacyTags.revision)) && get('contentManifest/current')?.schemaVersion === 1,
   'Invalid grouped control document', 'control-schema');
   requireCondition(!get(BARRIER_PATH)?.directWritesFrozen, 'Source barrier is frozen', 'barrier-frozen');
 
@@ -123,7 +143,7 @@ export async function validateArchivedCorpus(directory, rawSha256) {
   return { status: 'verified-corpus', publishable: false, rawSha256, approvedSha: manifest.approvedSha,
     readTime: manifest.raw.readTime, policyVersion: POLICY_VERSION, inputInventory, ...controls,
     guardInventory: Object.fromEntries(Object.entries(exclusions).map(([collection, rows]) => [collection, rows.length])),
-    projection, lookupSha256 };
+    projection, lookupSha256, legacyTagMarkerPresent: Boolean(legacyTags) };
 }
 
 async function main() {

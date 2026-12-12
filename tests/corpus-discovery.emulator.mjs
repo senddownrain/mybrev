@@ -37,6 +37,7 @@ async function setup(t, overrides = {}) {
 test('Firestore REST returns every page using one readTime and reads only projected guard fields', async (t) => {
   const { db, sealed, port } = await setup(t);
   await db.doc('priestContentControl/accessSetsV2').delete();
+  await db.doc('priestContentControl/legacyPrayerTags').delete();
   await db.doc('contentReleaseControl/writers').delete();
   const bodies = [];
   const observed = port((url, options) => {
@@ -46,7 +47,7 @@ test('Firestore REST returns every page using one readTime and reads only projec
   const archive = archivePath();
   const result = await captureRawArchive(archive, sealed.plan, sealed.planSha256, approvedSha, observed);
   assert.equal(result.status, 'raw-capture-complete');
-  assert.equal(result.documents, 82);
+  assert.equal(result.documents, 81);
   assert.ok(bodies.every(({ url, redirect }) => /:(?:batchGet|runQuery)$/u.test(url) && redirect === 'error'));
   assert.ok(bodies.slice(1).every(({ body }) => sameFirestoreReadTime(body.readTime, result.readTime)));
   assert.ok(bodies.some(({ body }) => body.structuredQuery?.select?.fields
@@ -62,8 +63,9 @@ test('Firestore REST returns every page using one readTime and reads only projec
   assert.equal(verified.status, 'verified-corpus');
   assert.equal(verified.publishable, false);
   assert.equal(verified.inputInventory.days, 12);
-  assert.equal(verified.controlDocumentCount, 6);
+  assert.equal(verified.controlDocumentCount, 5);
   assert.equal(verified.barrierPresent, false);
+  assert.equal(verified.legacyTagMarkerPresent, false);
   assert.deepEqual(await validateArchivedCorpus(archive, result.rawSha256), verified);
 });
 
@@ -163,9 +165,9 @@ test('raw capture retains Firestore wire types and survives repeated local schem
   assert.equal(existsSync(join(archive, 'INCOMPLETE.json')), false);
 });
 
-test('a missing required legacy control is a local failure after a complete capture', async (t) => {
+test('a missing public tag control is a local failure after a complete capture', async (t) => {
   const { db, sealed, port } = await setup(t);
-  await db.doc('priestContentControl/legacyPrayerTags').delete();
+  await db.doc('priestContentControl/publicPrayerTags').delete();
   const archive = archivePath();
   const result = await captureRawArchive(archive, sealed.plan, sealed.planSha256, approvedSha, port());
   assert.equal(result.status, 'raw-capture-complete');

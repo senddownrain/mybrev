@@ -46,6 +46,7 @@ const sortedSet = (validate) => (value, context) => [...new Set(list(validate)(v
 const fields = (names, validate) => Object.fromEntries(names.split(' ').map((name) => [name, validate]));
 function shape(schema, required = [], omitted = []) {
   return (value, context) => {
+    context.inspectShape?.(value, required, [...Object.keys(schema), ...omitted], context.path);
     requireValid(keys(value, required, [...Object.keys(schema), ...omitted]), `Unregistered fields or missing required fields at ${context.path}`);
     return Object.fromEntries(Object.keys(schema).filter((key) => Object.hasOwn(value, key))
       .map((key) => [key, schema[key](value[key], child(context, key))]));
@@ -263,10 +264,10 @@ const schemas = {
   prayerCategories: shape({ id, ...categoryFields }, ['id', 'name'], accessFields),
 };
 
-export function projectRecord(collection, row, check) {
+export function projectRecord(collection, row, check, inspectShape) {
   requireValid(Object.hasOwn(schemas, collection) && isObject(row) && isId(row.id), 'Unregistered collection or invalid record');
   const path = `${collection}/${row.id}`;
-  const projected = schemas[collection](row, { path, row, check });
+  const projected = schemas[collection](row, { path, row, check, inspectShape });
   const validation = validateCollection(collection, [projected]);
   // The legacy exporter expects flat content even when the runtime resolves a
   // pointer to a structured set. The dependency check below proves the target.

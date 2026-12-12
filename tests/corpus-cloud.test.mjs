@@ -8,8 +8,22 @@ import {
 import { collectCorpusReadOnly, firestoreReadTransport, inspectRawStep } from '../scripts/content/publisher/corpus-discovery.mjs';
 import { planCorpusReadOnly } from '../scripts/content/publisher/corpus-read-plan.mjs';
 import { BARRIER_PATH } from '../scripts/content/publisher/release-barrier.mjs';
+import { capturedSourceRow } from '../scripts/content/publisher/corpus-local.mjs';
 
 const implementation = 'a'.repeat(64);
+
+test('local source compatibility preserves wire data and the existing public field contract', () => {
+  const day = { _id: { stringValue: 'fixture' } };
+  assert.deepEqual(capturedSourceRow('days', 'fixture', day), { id: 'fixture' });
+  assert.deepEqual(day, { _id: { stringValue: 'fixture' } });
+  assert.throws(() => capturedSourceRow('days', 'different', day), { code: 'legacy-day-id' });
+  const readings = { _calendarDate: { stringValue: '29.02.2024' } };
+  assert.deepEqual(capturedSourceRow('readings', 'fixture', readings), { id: 'fixture', _calendarDate: '2024-02-29' });
+  assert.throws(() => capturedSourceRow('readings', 'fixture', { _calendarDate: { stringValue: '29.02.2025' } }),
+    { code: 'legacy-reading-date' });
+  assert.deepEqual(capturedSourceRow('liturgicalCalendarMeta', 'current', { counts: { mapValue: {} },
+    sourceSha256: { stringValue: 'fixture' }, revision: { integerValue: '5' } }), { id: 'current', revision: 5 });
+});
 const evidence = 'b'.repeat(64);
 const { plan, planSha256 } = cloudDiscoveryProposal(implementation);
 const now = Date.parse('2026-01-01T10:00:00.000Z');
@@ -87,7 +101,7 @@ test('raw discovery preserves missing controls and completes pagination', async 
   const { plan: syntheticPlan, planSha256: syntheticSha } = planCorpusReadOnly({ ...plan,
     target: { projectId: 'demo-c12b-controls', databaseId: '(default)' } });
   const readTime = '2026-01-01T10:00:00.000000Z';
-  const requiredPath = 'priestContentControl/legacyPrayerTags';
+  const requiredPath = 'priestContentControl/publicPrayerTags';
   const documentName = (path) => 'projects/demo-c12b-controls/databases/(default)/documents/' + path;
   const encode = (rows) => Buffer.from(JSON.stringify(rows));
   const observed = {

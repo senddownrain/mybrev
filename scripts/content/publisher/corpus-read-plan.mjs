@@ -48,8 +48,10 @@ export function planCorpusReadOnly({ target, limits, estimates, implementation }
 
 // Access Sets V2 treats a missing rollout control as legacy. Keep its explicit
 // read result in the transcript even when no document exists.
+// The legacy tag writer starts at revision zero when its marker is absent.
+// Public tags still require their own observed revision.
 const requiredControls = new Set(['priestContentControl/state',
-  'priestContentControl/publicPrayerTags', 'priestContentControl/legacyPrayerTags', 'contentManifest/current']);
+  'priestContentControl/publicPrayerTags', 'contentManifest/current']);
 
 export function verifyCorpusControls(plan, tick, controlReads) {
   requireCondition(isFirestoreReadTime(tick) && exactKeys(controlReads, plan.controls),
