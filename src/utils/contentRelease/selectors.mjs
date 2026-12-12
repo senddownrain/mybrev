@@ -56,13 +56,17 @@ export function windowDateSelectors(dates) {
   ]));
 }
 
+/** Retired `days` / `liturgicalProperTexts` record. The builder never publishes retired readings. */
+export const isRetired = (collection, row) => collection !== 'readings' && row._obsolete === true;
+
 /**
  * Selectors a public record must be listed under (C3 lookup.mjs `selectorsFor`,
- * #362 222a6663). Values are kept exactly as stored.
+ * #370 d6896e61). Values are kept exactly as stored. A retired day or Proper has
+ * none: it stays readable by ID, but no date, feast or period finds it.
  */
 export function recordSelectors(collection, row) {
   const selectors = [];
-  if (!['days', 'liturgicalProperTexts', 'readings'].includes(collection)) return selectors;
+  if (!['days', 'liturgicalProperTexts', 'readings'].includes(collection) || isRetired(collection, row)) return selectors;
   if (row._date != null) selectors.push([collection, 'date', row._date]);
   if (collection === 'liturgicalProperTexts') return selectors;
   if (row._feast != null) selectors.push([collection, 'feast', row._feast]);
@@ -80,5 +84,5 @@ export function recordSelectors(collection, row) {
   return selectors;
 }
 
-/** The only V1 record that legitimately has no lookup selector (C3 strict lookup). */
+/** The only current V1 record that legitimately has no lookup selector (C3 strict lookup). */
 export const SELECTORLESS_IDS = Object.freeze({ days: Object.freeze(['office-for-dead']) });

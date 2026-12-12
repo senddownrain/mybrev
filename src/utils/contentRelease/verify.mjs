@@ -100,6 +100,8 @@ export async function verifyManifest(bytes, pointer, { profile = PROFILE_A } = {
   return { manifest, text };
 }
 
+const CALENDAR_DEFINITIONS = ['liturgicalCelebrations', 'liturgicalDioceseOverrides', 'liturgicalYearOverrides'];
+
 /** Verify one collection object from its manifest descriptor; returns decoded rows by ID. */
 export async function verifyCollectionObject(bytes, ref, collection, { profile = PROFILE_A } = {}) {
   check(bytes.byteLength <= LIMITS.object, ERR.oversize, 'Object exceeds 2 MiB');
@@ -113,6 +115,10 @@ export async function verifyCollectionObject(bytes, ref, collection, { profile =
     for (const key of Object.keys(rows[id])) {
       check(allowed.has(key), ERR.nonPublicField, 'Field outside the public V1 allowlist', { collection, id, field: key });
     }
+    // Two states the builder refuses to publish: old and new readers would show them differently.
+    check(collection !== 'readings' || rows[id]._obsolete !== true, ERR.schema, 'Retired reading in a public object', { id });
+    check(!CALENDAR_DEFINITIONS.includes(collection) || rows[id].enabled !== false, ERR.schema,
+      'Disabled calendar definition in a public object', { collection, id });
   }
   return rows;
 }

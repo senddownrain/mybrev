@@ -3,12 +3,15 @@
 //   v1     = G1's wire bytes over HTTP; ANY Firestore call is counted and throws.
 // Synthetic corpus, LOCAL ONLY.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { after, before, test } from 'node:test';
 import { createPinia } from 'pinia';
 import { createServer } from 'vite';
 import { startFixtureServer } from '../scripts/content-release/fixture-server.mjs';
+import {
+  buildRelease, FROM_DAY_FIELD, recordsWithRetired, RETIRED_TEXT, writeRelease,
+} from './helpers/content-release-forge.mjs';
 import { createMemoryStorage } from './helpers/content-release-memory-storage.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -300,4 +303,58 @@ test('editor reads stay on Firestore in V1 mode', async () => {
   await assert.rejects(v1.statics.getLiturgicalTemplates({ editor: true, revalidate: true }));
   assert.ok(state.firestore.length > 0);
   state.firestore.length = 0;
+});
+
+/** Fresh legacy and V1 apps over the same records; Firestore rows also carry the private retirement notes. */
+async function withRecords(records, run) {
+  const directory = writeRelease(await buildRelease(records));
+  const own = await startFixtureServer({ fixture: directory, seq: 1 });
+  const before = { records: state.records, storages: state.storages };
+  state.records = structuredClone(records);
+  for (const row of Object.values(state.records.days)) if (row._obsolete) row._obsoleteReason = 'duplicate';
+  state.storages = new Map();
+  globalThis.location = { origin: own.origin, pathname: '/' };
+  const apps = [await load('legacy'), await load('v1')];
+  try {
+    const { updateContentRelease } = await apps[1].m('/src/utils/contentRelease/index.js');
+    assert.equal((await updateContentRelease()).status, 'activated');
+    await run(...apps);
+    assert.deepEqual(state.firestore, []);
+  } finally {
+    await Promise.all(apps.map((app) => app.server.close()));
+    await own.close();
+    rmSync(directory, { recursive: true });
+    Object.assign(state, before);
+    globalThis.location = { origin: wire.origin, pathname: '/' };
+  }
+}
+// `_obsoleteReason` is never public; nothing displays it.
+const withoutNotes = (value) => JSON.parse(JSON.stringify(value, (key, item) => (key === '_obsoleteReason' ? undefined : item)));
+
+test('retired records are never offered and _fromDayFields resolves as from Firestore', async () => {
+  await withRecords(recordsWithRetired(), async (oldApp, newApp) => {
+    for (const iso of ['2026-11-22', '2026-12-03', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11']) {
+      for (const diocese of DIOCESES) {
+        const [expected, actual] = [await surfaces(oldApp, iso, diocese), await surfaces(newApp, iso, diocese)];
+        assert.deepEqual(actual, expected, `${iso} ${diocese}`);
+        assert.ok(!JSON.stringify(actual).includes(RETIRED_TEXT), `${iso} ${diocese}: retired text`);
+      }
+    }
+    const { content } = await surfaces(newApp, '2026-12-09', 'grodno');
+    const fixed = content.itemsDays.find((day) => day.id === '09-12-from-day');
+    assert.ok(fixed, 'the current fixed day is offered');
+    assert.equal(fixed[FROM_DAY_FIELD], recordsWithRetired().days['advent-w2-d4'][FROM_DAY_FIELD]);
+    assert.deepEqual(fixed._fromDayFields, [FROM_DAY_FIELD]);
+  });
+});
+
+test('a retired record under a canonical day ID is read by ID exactly as from Firestore', async () => {
+  const records = recordsWithRetired();
+  records.days['advent-w2-d4']._obsolete = true;
+  await withRecords(records, async (oldApp, newApp) => {
+    const [expected, actual] = [await surfaces(oldApp, '2026-12-09', 'grodno'), await surfaces(newApp, '2026-12-09', 'grodno')];
+    assert.deepEqual(actual, withoutNotes(expected));
+// Existing Web rule, unchanged: only queries skip retired documents, a canonical-ID read does not.
+    assert.equal(actual.content.itemsDays.find((day) => day.id === 'advent-w2-d4')?._obsolete, true);
+  });
 });
