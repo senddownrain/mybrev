@@ -69,6 +69,13 @@ function stage(code, action) {
   }
 }
 
+// These fields are absent from the existing public catalog allowlists. Keep
+// access flags, membership, tags, attribution and prayer timestamps intact.
+const importMetadata = {
+  prayers: ['importKey', 'sourceDraftId', 'sourceKind', 'sourceSha256', 'sourceUrl', 'translationGroupId'],
+  prayerCategories: ['addToNewPrayers', 'createdAt', 'updatedAt'],
+};
+
 export function capturedSourceRow(collection, id, fields) {
   const data = stage('firestore-type', () => decodeFields(fields));
   requireCondition(isId(id) && (!Object.hasOwn(data, 'id') || data.id === id),
@@ -79,9 +86,20 @@ export function capturedSourceRow(collection, id, fields) {
     requireCondition(row._id === id, 'Conflicting legacy day ID', 'legacy-day-id');
     delete row._id;
   }
+  if (collection === 'days' && row._feast === '') delete row._feast;
+  for (const field of importMetadata[collection] ?? []) delete row[field];
   if (collection === 'liturgicalCalendarMeta') {
     delete row.counts;
     delete row.sourceSha256;
+  }
+  if (collection === 'readings') {
+    for (const field of ['psalm', 'alleluia']) {
+      // Both readers treat null as no prose and keep the verses or verse.
+      if (row[field]?.text !== null) continue;
+      const section = { ...row[field] };
+      delete section.text;
+      row[field] = section;
+    }
   }
   if (collection === 'readings' && typeof row._calendarDate === 'string') {
     const legacy = /^(\d\d)\.(\d\d)\.(\d{4})$/u.exec(row._calendarDate);
