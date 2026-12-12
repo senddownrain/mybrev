@@ -322,6 +322,7 @@
   border-top: 1px solid var(--reader-border);
 }
 
+.prayer-text [id^="content-"],
 .prayer-reading-surface--mass .prayer-text :deep([data-mass-section]) {
   scroll-margin-top: 76px;
 }

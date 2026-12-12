@@ -1,7 +1,9 @@
 import { PRAYER_SPEAKERS } from '../prayerMarkdown.js';
 import { validCatalogId } from '../accessSetsV2Policy.mjs';
+import { anchorPattern } from '../prayerSectionAnchors.mjs';
 
-export const POLICY_VERSION = 'c2.1-4';
+export { anchorPattern };
+export const POLICY_VERSION = 'c2.1-5';
 export const profiles = new Set(['liturgical', 'reading', 'prayer', 'source', 'category-comment']);
 export const tags = 'p div span br em i strong b u blockquote ul ol li h1 h2 h3 h4 h5 h6 a aside sup hr'.split(' ');
 const inlineTags = new Set(['span', 'br', 'em', 'i', 'strong', 'b', 'u', 'a', 'sup']);
@@ -56,7 +58,6 @@ const markers = {
 };
 const officeBlockMarkers = new Set([...markers.p].filter(name => name !== 'data-psalm-strophe'));
 const roles = new Set(Object.values(PRAYER_SPEAKERS));
-export const anchorPattern = /^content-[a-zA-Z0-9][a-zA-Z0-9_-]{0,119}$/u;
 
 function hasControls(value) {
   for (const char of value) {

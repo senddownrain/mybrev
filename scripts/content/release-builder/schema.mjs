@@ -2,7 +2,7 @@ import { DAY_EDITOR_FIELDS, LITURGICAL_DAY_KIND } from '../../../src/constants/d
 import { COMPLEMENTARY_PSALMODY_TEMPLATE, SUNDAY_WEEK_1_TEMPLATE } from '../../../src/constants/officeFields.js';
 import { COMMON_SEASON_KEYS } from '../../../src/utils/ordo/commonSeasons.js';
 import { fieldRuleKind } from '../../../src/utils/ordo/fieldRules.js';
-import { NOTE_CELEBRATION_ALIASES } from '../../../src/utils/ordo/notes.js';
+import { NOTE_CELEBRATION_ALIASES, NOTE_DATE_ANCHORS } from '../../../src/utils/ordo/notes.js';
 import { PERIOD_PHASES } from '../../../src/utils/ordo/season.js';
 import { YEAR_OVERRIDE_STATUSES } from '../../../src/utils/ordo/yearOverrides.js';
 import { PRAYER_TEXT_FORMAT, PRAYER_TEXT_FORMAT_VERSION } from '../../../src/utils/prayerMarkdown.js';
@@ -288,14 +288,37 @@ export function validateDependencies(collections) {
   const has = (name, id) => collections[name]?.has(id);
   const need = (name, id) => requireValid(has(name, id), `Missing public dependency in ${name}`);
   const templates = (ids) => ids.filter(Boolean).forEach((id) => need('liturgicalTemplates', id));
+  const hasDay = (id) => has('days', id) || has('liturgicalProperTexts', id);
+  const diocesan = new Map();
+  for (const row of collections.liturgicalDioceseOverrides?.values() ?? []) {
+    if (row.action !== 'add' || row.enabled === false) continue;
+    const scopes = diocesan.get(row.celebrationId) ?? new Set();
+    scopes.add(row.dioceseId);
+    diocesan.set(row.celebrationId, scopes);
+  }
+  const feastCodes = new Map();
+  for (const row of collections.liturgicalCelebrations?.values() ?? []) {
+    if (!row.feastCode) continue;
+    for (const code of new Set([row.feastCode, row.feastCode.replace(/^feast-/u, '')])) {
+      feastCodes.set(code, (feastCodes.get(code) ?? 0) + 1);
+    }
+  }
   const dayRef = (ref) => {
-    ref?.dayIds?.forEach((id) => requireValid(has('days', id) || has('liturgicalProperTexts', id), 'Missing public day dependency'));
+    ref?.dayIds?.forEach((id) => requireValid(hasDay(id), 'Missing public day dependency'));
     templates([ref?.template]);
   };
-  const noteRef = (selector) => {
-    if (selector.celebrationId) need('liturgicalCelebrations', NOTE_CELEBRATION_ALIASES[selector.celebrationId] ?? selector.celebrationId);
-    selector.selectors?.forEach(noteRef);
-    if (selector.selector) noteRef(selector.selector);
+  const noteRef = (selector, scope) => {
+    if (selector.celebrationId) {
+      const { celebrationId, type } = selector;
+      const id = Object.hasOwn(NOTE_CELEBRATION_ALIASES, celebrationId) ? NOTE_CELEBRATION_ALIASES[celebrationId] : celebrationId;
+      const relative = type === 'relative' || type === 'relative-to-celebration';
+      const noteDioceses = [scope.dioceseId, ...(scope.dioceseIds ?? [])].filter(Boolean);
+      const diocesanTarget = noteDioceses.length && noteDioceses.every(diocese => diocesan.get(id)?.has(diocese));
+      requireValid(has('liturgicalCelebrations', id) || (relative && Object.hasOwn(NOTE_DATE_ANCHORS, id))
+        || feastCodes.get(id) === 1 || diocesanTarget, 'Missing public dependency in liturgicalCelebrations');
+    }
+    selector.selectors?.forEach((child) => noteRef(child, scope));
+    if (selector.selector) noteRef(selector.selector, scope);
   };
   for (const [collection, rows] of Object.entries(collections)) for (const row of rows.values()) {
     templates([...(row._templates ?? row.templates ?? []), row._defaultTemplate ?? row.defaultTemplate]);
@@ -308,7 +331,12 @@ export function validateDependencies(collections) {
     };
     Object.values(row._fieldRules ?? {}).forEach(checkRule);
     Object.values(row._seasonalVariants ?? {}).forEach((fields) => Object.values(fields).forEach((field) => checkRule(field?.rule)));
-    if (row._celebrationId) need('liturgicalCelebrations', row._celebrationId);
+    if (row._celebrationId) {
+      const id = row._celebrationId;
+      const alias = Object.hasOwn(NOTE_CELEBRATION_ALIASES, id) ? NOTE_CELEBRATION_ALIASES[id] : undefined;
+      const cited = alias && collections.liturgicalCelebrations?.get(alias)?.daysRef?.dayIds?.includes(row.id);
+      requireValid(has('liturgicalCelebrations', id) || diocesan.has(id) || cited, 'Missing public dependency in liturgicalCelebrations');
+    }
     if (row.celebrationId && row.action !== 'add') need('liturgicalCelebrations', row.celebrationId);
     if (row.targetCelebrationId) need('liturgicalCelebrations', row.targetCelebrationId);
     if (row.readingsRef?.celebrationId) need('liturgicalCelebrations', row.readingsRef.celebrationId);
@@ -317,9 +345,9 @@ export function validateDependencies(collections) {
       dayRef(row.celebration.daysRef);
     }
     [row.daysRef, ...(row.fallbackDaysRefs ?? [])].forEach(dayRef);
-    if (collection === 'liturgicalOrdoNotes') noteRef(row.selector);
+    if (collection === 'liturgicalOrdoNotes') noteRef(row.selector, row.scope);
     if (collection === 'readings') {
-      [row._dayId, ...(row._dayIds ?? [])].filter(Boolean).forEach((id) => need('days', id));
+      [row._dayId, ...(row._dayIds ?? [])].filter(Boolean).forEach((id) => requireValid(hasDay(id), 'Missing public day dependency'));
       if (row._massReadingsRef) {
         const { doc, set, cycle } = row._massReadingsRef;
         const target = collections.readings.get(doc);

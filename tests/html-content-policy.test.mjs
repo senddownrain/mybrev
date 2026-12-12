@@ -4,6 +4,9 @@ import test from 'node:test';
 import { checkContent, POLICY_VERSION } from '../src/utils/contentPolicy/node.mjs';
 import { cases } from './fixtures/html-content-policy.mjs';
 import { checkContent as checkWithoutBrowser } from '../src/utils/contentPolicy/web.mjs';
+import { scrollPrayerSection } from '../src/utils/prayerSectionAnchors.mjs';
+import { prayerMarkdownToPlainText } from '../src/utils/prayerMarkdown.js';
+import { normalizeLegacyPrayerAnchors } from '../scripts/content/publisher/corpus-prayer-anchors.mjs';
 
 for (const fixture of cases) {
   test(fixture.name, () => {
@@ -114,6 +117,46 @@ test('Office retains imported antiphon and psalm blocks without allowing arbitra
   assert.equal(check(value, { stage: 'write' }).ok, false);
   assert.equal(check(value, { profile: 'prayer' }).ok, false);
   assert.equal(check(value.replace('ora-ant', 'ora-ant modal')).ok, false);
+});
+
+test('prayer anchors preserve existing blocks and fail closed for absent or duplicate targets', () => {
+  const { legacy, format, source, targets } = JSON.parse(readFileSync(new URL('./fixtures/prayer-section-anchors.json', import.meta.url), 'utf8'));
+  const inspect = (value, more = {}) => checkContent({ type: 'markdown', value, path: 'text' },
+    { profile: 'prayer', stage: 'publish', markdownFormat: format, ...more });
+  assert.equal(normalizeLegacyPrayerAnchors(legacy), source);
+  assert.equal(normalizeLegacyPrayerAnchors(source), source);
+  assert.equal(normalizeLegacyPrayerAnchors(legacy + '\n\nРаніца.'), legacy + '\n\nРаніца.');
+  assert.equal(prayerMarkdownToPlainText(source, format), prayerMarkdownToPlainText(legacy, format));
+  const out = inspect(source, { anchorScope: 'c21-fixture' });
+  assert.equal(out.ok, true);
+  for (const { id, label, tag, html } of targets) {
+    const scoped = id.replace('content-', 'content-c21-fixture-');
+    assert.ok(out.checkedHtml.includes(`<a href="#${scoped}">${label}</a>`));
+    assert.ok(out.checkedHtml.includes(`<${tag} id="${scoped}">${html}</${tag}>`));
+  }
+  for (const [invalid, code] of [
+    [source.replace('{#content-section-1}', '{#content-section-3}'), 'anchor-missing'],
+    [source.replace('{#content-section-2}', '{#content-section-1}'), 'anchor-duplicate'],
+    [source + '\n\n{#content-section-3}', 'anchor-invalid'],
+    [source.replace('{#content-section-1}', '<p id="content-section-1"></p>'), 'markdown-raw-html'],
+  ]) {
+    const rejected = inspect(invalid);
+    assert.equal(rejected.ok, false);
+    assert.equal(rejected.checkedHtml, undefined);
+    assert.ok(rejected.diagnostics.some(d => d.code === code));
+  }
+});
+
+test('a fragment click scrolls and focuses a section only inside its current prayer body', () => {
+  const effects = [];
+  const link = { getAttribute: () => '#content-section-1' };
+  const target = { scrollIntoView: () => effects.push('scroll'), focus: () => effects.push('focus') };
+  const root = { contains: node => node === link, querySelector: sel => sel === '[id="content-section-1"]' ? target : null };
+  const event = { preventDefault: () => effects.push('prevent') };
+  assert.equal(scrollPrayerSection(event, root, { getAttribute: () => '#content-section-1' }), false);
+  assert.equal(scrollPrayerSection(event, root, link), true);
+  assert.deepEqual(effects, ['prevent', 'scroll', 'focus']);
+  assert.equal(target.tabIndex, -1);
 });
 
 test('only Mass renderer context preserves the generated section navigation', () => {

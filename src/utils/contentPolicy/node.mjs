@@ -2,6 +2,7 @@ import { Parser, serialize, defaultTreeAdapter } from 'parse5';
 import {
   inspectPrayerMarkdown, isPrayerLegacyHtml, renderPrayerMarkdown, PRAYER_TEXT_FORMAT,
 } from '../prayerMarkdown.js';
+import { anchorScopePattern } from '../prayerSectionAnchors.mjs';
 import {
   anchorPattern, boundedText, classAllowed, dataAllowed, officePresentationMarker, officePresentationStyleAllowed, POLICY_VERSION, profiles,
   styleAllowed, tagAllowed, uiAttributeAllowed, urlProblem,
@@ -148,7 +149,7 @@ function projectHtml(source, context, diagnose) {
   return serialize(tree);
 }
 
-function inspectMarkdown(source, diagnose) {
+function inspectMarkdown(source, diagnose, sectionAnchors) {
   const visit = (tokens, parentLine) => {
     for (const token of tokens) {
       const startLine = token.map ? token.map[0] + 1 : parentLine;
@@ -161,7 +162,7 @@ function inspectMarkdown(source, diagnose) {
       if (token.children) visit(token.children, startLine);
     }
   };
-  visit(inspectPrayerMarkdown(source));
+  visit(inspectPrayerMarkdown(source, sectionAnchors ? diagnose : undefined));
 }
 
 // Node and Web use the same inert parser and decisions. The browser adapter
@@ -186,7 +187,7 @@ export function checkContent(input, context) {
     || (context.psalmody && (context.stage !== 'render' || context.profile !== 'liturgical'))
     || (context.mass && (input.type !== 'html' || context.stage !== 'render' || context.profile !== 'prayer'))
     || context.generatedMarkdown !== undefined
-    || (context.anchorScope !== undefined && !/^c21-[a-zA-Z0-9-]{1,30}$/u.test(context.anchorScope))) {
+    || (context.anchorScope !== undefined && !anchorScopePattern.test(context.anchorScope))) {
     diagnose('context-invalid');
   } else {
     try {
@@ -197,8 +198,9 @@ export function checkContent(input, context) {
         const legacyHtml = isPrayerLegacyHtml(input.value, format);
         const source = legacyHtml ? projectHtml(input.value, { ...context, anchorScope: undefined }, diagnose) : input.value;
         if (source !== undefined) {
-          if (!legacyHtml) inspectMarkdown(source, diagnose);
-          checkedHtml = projectHtml(renderPrayerMarkdown(source, format, context.markdownOptions),
+          if (!legacyHtml) inspectMarkdown(source, diagnose, format === PRAYER_TEXT_FORMAT && context.profile === 'prayer');
+          const options = { ...context.markdownOptions, sectionAnchors: context.profile === 'prayer' };
+          checkedHtml = projectHtml(renderPrayerMarkdown(source, format, options),
             { ...context, generatedMarkdown: true }, diagnose);
         }
       }

@@ -75,6 +75,7 @@ import { prayerFeedbackLink } from '@/utils/feedbackContext';
 import '@/styles/prayer-reading.css';
 import { ref, shallowRef, computed, watch, nextTick, onUnmounted, onMounted, useId } from 'vue';
 import { legacyPrayerInput, prayerHtml as checkedPrayerHtml, readerHtml } from '@/utils/contentPolicy/web.mjs';
+import { scrollPrayerSection } from '@/utils/prayerSectionAnchors.mjs';
 import { useRoute, useRouter } from 'vue-router';
 import { usePrayers } from '@/composables/usePrayers';
 import { useNotifier } from '@/composables/useNotifier';
@@ -287,6 +288,7 @@ function navigatePrayerLink(event) {
   if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
   const link = event.target.closest?.('a[href]');
   if (!link || link.hasAttribute('download') || (link.target && link.target !== '_self')) return;
+  if (scrollPrayerSection(event, prayerTextElement.value, link, anchorScope)) return;
   const url = new URL(link.href, window.location.href);
   if (url.origin !== window.location.origin) return;
   const destination = router.resolve(`${url.pathname}${url.search}${url.hash}`);

@@ -1,6 +1,7 @@
 import MarkdownIt from 'markdown-it';
 import TurndownService from 'turndown';
 import { collectLegacyPrayerSpeakers, collectQuotedPrayerSpeakers, projectLegacyPrayerSpeakers, normalizePrayerLegacyMarkdown, prayerLegacyStructure } from './prayerLegacyFormatting.js';
+import { attachPrayerSectionAnchors } from './prayerSectionAnchors.mjs';
 
 export const PRAYER_TEXT_FORMAT = 'mybrev-markdown';
 export const PRAYER_TEXT_FORMAT_VERSION = 1;
@@ -81,7 +82,10 @@ const markdown = new MarkdownIt(markdownOptions).use(rubricPlugin);
 // publication check can diagnose them before the normal renderer escapes them.
 const policyMarkdown = new MarkdownIt({ ...markdownOptions, html: true }).use(rubricPlugin);
 policyMarkdown.validateLink = () => true;
-export const inspectPrayerMarkdown = source => policyMarkdown.parse(source, {});
+export function inspectPrayerMarkdown(source, diagnoseAnchors) {
+  const tokens = policyMarkdown.parse(source, {});
+  return diagnoseAnchors ? attachPrayerSectionAnchors(tokens, diagnoseAnchors) : tokens;
+}
 
 function createTurndown({ emphasisAsRubric = false } = {}) {
   const turndown = new TurndownService({
@@ -534,12 +538,13 @@ function markPrayerTextRoles(token, before, after, verse, hasSpeaker) {
   if (verse && lines.length > 1 && !hasSpeaker && !hasRole) before.attrJoin('class', 'prayer-strophe');
 }
 
-export function renderPrayerMarkdown(value = '', format = '', { normalizeLegacy = true, verse = false } = {}) {
+export function renderPrayerMarkdown(value = '', format = '', { normalizeLegacy = true, verse = false, sectionAnchors = true } = {}) {
   const markdownSource = toPrayerMarkdown(value, format);
-  if (!normalizeLegacy) return markdown.render(markdownSource);
+  const parse = (source) => parsePrayerTokens(source, format === PRAYER_TEXT_FORMAT && sectionAnchors);
+  if (!normalizeLegacy) return markdown.renderer.render(parse(markdownSource), markdown.options, {});
   const source = projectLegacyPrayerSpeakers(markdownSource);
   const eligible = new Map(prayerSpeakerRanges(source).map((range) => [range.line, range]));
-  const tokens = markdown.parse(source, {});
+  const tokens = parse(source);
   const sourceLines = source.split('\n');
   for (const [index, token] of tokens.entries()) {
     if (token.type !== 'inline') continue;
@@ -575,9 +580,14 @@ export function renderPrayerMarkdown(value = '', format = '', { normalizeLegacy 
   return markdown.renderer.render(tokens, markdown.options, {});
 }
 
+function parsePrayerTokens(source, sectionAnchors) {
+  const tokens = markdown.parse(source, {});
+  return sectionAnchors ? attachPrayerSectionAnchors(tokens) : tokens;
+}
+
 /** Block tokens of a prayer text, for readers that map blocks to semantics. */
 export function parsePrayerMarkdown(value = '', format = '', options = {}) {
-  return markdown.parse(toPrayerMarkdown(value, format, options), {});
+  return parsePrayerTokens(toPrayerMarkdown(value, format, options), format === PRAYER_TEXT_FORMAT);
 }
 
 /** Renders one inline Markdown fragment (no paragraph wrapper). */
@@ -591,7 +601,7 @@ export function prayerMarkdownToPlainText(value = '', format = '') {
     if (token.type === 'image') return inlineText(token.children || []);
     return token.nesting === 0 ? token.content : '';
   }).join('');
-  return markdown.parse(toPrayerMarkdown(value, format), {})
+  return parsePrayerMarkdown(value, format)
     .filter((token) => ['inline', 'fence', 'code_block'].includes(token.type))
     .map((token) => token.type === 'inline' ? inlineText(token.children || []) : token.content.trimEnd())
     .join('\n\n').trim();

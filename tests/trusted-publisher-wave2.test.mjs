@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as canonicalApi from '../scripts/content/publisher/canonical.mjs';
+import { compareCorpusProfiles } from '../scripts/content/publisher/corpus-comparison.mjs';
 import { planCorpusReadOnly, verifyCorpusReadTranscript, verifyPrivateCorpusPayload } from '../scripts/content/publisher/corpus-read-plan.mjs';
 import {
   planHostingVersion, prepareHostingVersion, readBackHostingVersion,
@@ -24,6 +25,35 @@ function verified(input) {
     read: (path) => Buffer.from(path === bundle.descriptors.manifest.path ? bundle.manifest : bundle.objects[path]),
     canonicalApi, partitionProfile: 'A' });
 }
+
+test('A/B comparison reads back identical projection and client lookup from both partitions', () => {
+  const input = fixtureInput();
+  const checked = verified(input);
+  const alias = JSON.parse(checked.aliasBytes.toString('utf8'));
+  const result = compareCorpusProfiles({ records: checked.records, alias }, {
+    publishedAt: checked.manifest.publishedAt, catalogTagRevision: checked.manifest.catalogTagRevision,
+  });
+  assert.equal(result.lookupParity.sha256, checked.manifest.lookup.sha256);
+  assert.equal(result.comparison.A.contentVersion, result.comparison.B.contentVersion);
+  assert.ok(result.lookupParity.periodSlots > 0);
+});
+
+test('calendar dependencies resolve reader-supported notes and exact Proper reading links', () => {
+  const input = fixtureInput();
+  const celebration = input.documents['liturgicalCelebrations/fixture-celebration'].data;
+  const note = input.documents['liturgicalOrdoNotes/fixture-note'].data;
+  celebration.feastCode = 'feast-fixture-code';
+  note.selector = { type: 'celebration', celebrationId: 'fixture-code' };
+  input.documents[readingPath].data._dayIds.push('fixture-proper');
+  assert.ok(verified(input));
+  note.selector = { type: 'relative', celebrationId: 'holythursday', offsetDays: 0 };
+  assert.ok(verified(input));
+  note.selector = { type: 'celebration', celebrationId: 'holythursday' };
+  assert.throws(() => verified(input), /Missing public dependency in liturgicalCelebrations/u);
+  note.selector = { type: 'relative', celebrationId: 'holythursday', offsetDays: 0 };
+  input.documents[readingPath].data._dayIds.push('missing-proper');
+  assert.throws(() => verified(input), /Missing public day dependency/u);
+});
 
 test('Wave 2 keeps obsolete day and Proper by ID only and keeps its non-editorial field choices', () => {
   const input = fixtureInput();

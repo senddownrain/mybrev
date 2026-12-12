@@ -36,9 +36,8 @@ export function shardGroups(collection, records, profile, sha256) {
   return [...groups.keys()].sort().map((partition) => [partition, groups.get(partition)]);
 }
 
-// Internal format stage: only the projection below can turn this into a
-// candidate. The benchmark uses shardGroups/encodeShard without writing files.
-function pack(records, release, profile, api, spend) {
+// Encoding only. Callers must validate the public projection first.
+export function packProjection(records, release, profile, api, spend) {
   const { canonical, sha256, digest } = api;
   const objects = {};
   const warnings = [];
@@ -94,7 +93,7 @@ export function createReleaseBuilder({ canonicalApi, policy, partitionProfile } 
         `C2 policy rejected content at ${input.path}`);
     };
     const { records, alias } = projectSnapshot({ documents, snapshot, release: normalized }, check, spend, policy.checkDocument);
-    const { manifest, pointer, manifestPath, objects, warnings } = pack(records, normalized, PROFILES[partitionProfile], canonicalApi, spend);
+    const { manifest, pointer, manifestPath, objects, warnings } = packProjection(records, normalized, PROFILES[partitionProfile], canonicalApi, spend);
     const aliasPath = 'public-prayers-v1.json';
     const aliasText = canonical(alias) + '\n';
     requireValid(byteLength(aliasText) <= LIMITS.alias, 'Public prayer alias byte limit exceeded');

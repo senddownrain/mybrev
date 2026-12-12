@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { resolve } from 'node:path';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { PRAYER_TEXT_FORMAT, renderPrayerMarkdown } from '../../../src/utils/prayerMarkdown.js';
@@ -10,7 +10,10 @@ import { makeLookup } from '../release-builder/lookup.mjs';
 import { validateCapturedProjection } from '../release-builder/projection.mjs';
 import { canonical, digest, exactKeys, PublisherError, requireCondition } from './canonical.mjs';
 import { replayRawArchive } from './corpus-archive.mjs';
+import { compareCorpusProfiles } from './corpus-comparison.mjs';
 import { normalizeCapturedOffice } from './corpus-office-html.mjs';
+import { normalizeLegacyPrayerAnchors } from './corpus-prayer-anchors.mjs';
+import { checkPrivateDirectory, writePrivateJson } from './corpus-private.mjs';
 import { verifyCorpusControls } from './corpus-read-plan.mjs';
 import { BARRIER_PATH } from './release-barrier.mjs';
 import { documentPolicy } from './v1-profile.mjs';
@@ -109,10 +112,11 @@ export function capturedSourceRow(collection, id, fields) {
   for (const field of importMetadata[collection] ?? []) delete row[field];
   if (collection === 'prayers' && row.textFormat === PRAYER_TEXT_FORMAT) {
     const options = { verse: Array.isArray(row.tags) && row.tags.includes('Спевы') };
-    if (Object.hasOwn(row, 'text')) row.text = parishHomePage(row.text, options);
+    const normalize = (text) => normalizeLegacyPrayerAnchors(parishHomePage(text, options), options);
+    if (Object.hasOwn(row, 'text')) row.text = normalize(row.text);
     if (row.textVersions && Object.getPrototypeOf(row.textVersions) === Object.prototype) {
       row.textVersions = Object.fromEntries(Object.entries(row.textVersions).map(([language, text]) =>
-        [language, parishHomePage(text, options)]));
+        [language, normalize(text)]));
     }
   }
   if (collection === 'liturgicalCalendarMeta') {
@@ -151,7 +155,13 @@ export function capturedSourceRow(collection, id, fields) {
   return normalizeCapturedOffice(collection, row);
 }
 
-export async function validateArchivedCorpus(directory, rawSha256) {
+export async function validateArchivedCorpus(directory, rawSha256, { outputDirectory } = {}) {
+  const output = outputDirectory === undefined ? undefined : checkPrivateDirectory(outputDirectory);
+  if (output) {
+    const subpath = relative(resolve(directory), output);
+    requireCondition(isAbsolute(subpath) || subpath === '..' || subpath.startsWith(`..${sep}`),
+      'Output must be outside the immutable archive', 'private-output');
+  }
   const controlReads = {};
   const records = Object.fromEntries(COLLECTIONS.map((collection) => [collection, new Map()]));
   const exclusions = {};
@@ -185,7 +195,8 @@ export async function validateArchivedCorpus(directory, rawSha256) {
 
   const inputInventory = Object.fromEntries(COLLECTIONS.map((collection) => [collection, records[collection].size]));
   const { POLICY_VERSION, checkContent, checkDocument } = documentPolicy;
-  const spend = budget();
+  const projectionBudget = budget();
+  const spend = () => stage('projection-budget', projectionBudget);
   const check = (input, profile, options) => stage('content-policy', () => {
     spend();
     const result = checkContent(input, { ...options, profile, stage: 'publish', policyVersion: POLICY_VERSION });
@@ -196,16 +207,26 @@ export async function validateArchivedCorpus(directory, rawSha256) {
   const lookupSha256 = stage('lookup-compatibility', () => digest(makeLookup(projected.records, canonical)));
   const projection = Object.fromEntries(Object.entries(projected.records).map(([collection, rows]) =>
     [collection, { documents: rows.size, sha256: stage('projection-hash', () => collectionDigest(rows, digest)) }]));
-  return { status: 'verified-corpus', publishable: false, rawSha256, approvedSha: manifest.approvedSha,
+  const receipt = { status: 'verified-corpus', publishable: false, rawSha256, approvedSha: manifest.approvedSha,
     readTime: manifest.raw.readTime, policyVersion: POLICY_VERSION, inputInventory, ...controls,
     guardInventory: Object.fromEntries(Object.entries(exclusions).map(([collection, rows]) => [collection, rows.length])),
     projection, lookupSha256, legacyTagMarkerPresent: Boolean(legacyTags) };
+  if (!output) return receipt;
+  const comparison = stage('profile-comparison', () => compareCorpusProfiles(projected, release));
+  const publicProjection = { schemaVersion: 1, policyVersion: POLICY_VERSION, publishedAt: release.publishedAt,
+    collections: Object.fromEntries(Object.entries(projected.records).map(([collection, rows]) => [collection, Object.fromEntries(rows)])) };
+  const report = { ...receipt, ...comparison, publicProjectionSha256: stage('projection-hash', () => digest(publicProjection)) };
+  stage('private-output', () => {
+    writePrivateJson(join(output, 'verified-public-projection.json'), publicProjection);
+    writePrivateJson(join(output, 'corpus-comparison.json'), report);
+  });
+  return report;
 }
 
 async function main() {
-  const { values } = parseArgs({ options: { archive: { type: 'string' }, 'raw-sha': { type: 'string' } } });
+  const { values } = parseArgs({ options: { archive: { type: 'string' }, 'raw-sha': { type: 'string' }, 'output-directory': { type: 'string' } } });
   requireCondition(values.archive && values['raw-sha'], 'Supply an archive and its exact SHA', 'local-arguments');
-  console.log(JSON.stringify(await validateArchivedCorpus(values.archive, values['raw-sha'])));
+  console.log(JSON.stringify(await validateArchivedCorpus(values.archive, values['raw-sha'], { outputDirectory: values['output-directory'] })));
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
