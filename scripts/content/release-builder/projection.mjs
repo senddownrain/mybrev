@@ -5,7 +5,7 @@ import { MAX_CATEGORY_DEPTH } from '../../../src/utils/prayerCategoryMembership.
 import { prayerTagNameKey } from '../../../src/utils/prayerTags.mjs';
 import { PRAYER_EXPORT_GUARDS } from '../lib/app-content.mjs';
 import { boundJson, COLLECTIONS, FIXTURE_PROFILE, isId, isObject, isTimestamp, keys, LIMITS, positive, requireValid } from './format.mjs';
-import { accessFields, projectRecord, validateDependencies } from './schema.mjs';
+import { accessFields, isDisabledCalendarDefinition, projectRecord, validateDependencies } from './schema.mjs';
 
 const knownStatus = new Set(['', 'published', 'draft', 'pending', 'review', 'rejected', 'archived']);
 const byId = (rows) => new Map(rows.map((row) => [row.id, row]));
@@ -135,6 +135,10 @@ export function projectSnapshot({ documents, snapshot, release }, check, spend, 
     for (const [id, row] of records[collection]) {
       const withAccess = [...accessFields, ...V2_CONTENT_FIELDS]
         .some((field) => !(collection === 'liturgicalYearOverrides' && field === 'status') && Object.hasOwn(row, field));
+      if (isDisabledCalendarDefinition(collection, row)) {
+        records[collection].delete(id);
+        continue;
+      }
       requireValid(!withAccess && isPublishedPrayerContent(row) && row.enabled !== false,
         'Liturgical record is unpublished or has unexpected access metadata');
       records[collection].set(id, projectRecord(collection, row, check));

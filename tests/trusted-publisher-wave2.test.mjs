@@ -1,0 +1,187 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import * as canonicalApi from '../scripts/content/publisher/canonical.mjs';
+import { planCorpusReadOnly, verifyCorpusReadTranscript, verifyPrivateCorpusPayload } from '../scripts/content/publisher/corpus-read-plan.mjs';
+import {
+  planHostingVersion, prepareHostingVersion, readBackHostingVersion,
+} from '../scripts/content/publisher/hosting-version.mjs';
+import { preparePlan } from '../scripts/content/publisher/plan.mjs';
+import { BARRIER_PATH } from '../scripts/content/publisher/release-barrier.mjs';
+import { documentPolicy, V1 } from '../scripts/content/publisher/v1-profile.mjs';
+import { createReleaseBuilder } from '../scripts/content/release-builder/builder.mjs';
+import { fixtureInput } from '../scripts/content/release-builder/fixture.mjs';
+import { verifyCandidateSync } from '../scripts/content/release-builder/verify.mjs';
+
+const { digest } = canonicalApi;
+const sha = 'a'.repeat(64);
+const dayPath = 'days/fixture-day';
+const readingPath = 'readings/fixture-readings';
+const builder = createReleaseBuilder({ canonicalApi, policy: documentPolicy, partitionProfile: 'A' });
+
+function verified(input) {
+  const bundle = builder.buildArtifacts(input);
+  return verifyCandidateSync({ pointerBytes: Buffer.from(bundle.pointer), aliasBytes: Buffer.from(bundle.alias),
+    read: (path) => Buffer.from(path === bundle.descriptors.manifest.path ? bundle.manifest : bundle.objects[path]),
+    canonicalApi, partitionProfile: 'A' });
+}
+
+test('Wave 2 keeps obsolete day and Proper by ID only and keeps its non-editorial field choices', () => {
+  const input = fixtureInput();
+  for (const [path, from] of [[dayPath, 'laudesAnt1'], ['liturgicalProperTexts/fixture-proper', 'vesper1Ant1']]) {
+    Object.assign(input.documents[path].data, { _obsolete: true, _obsoleteReason: 'private fixture note', _fromDayFields: [from] });
+  }
+  const result = verified(input);
+  for (const [collection, id] of [['days', 'fixture-day'], ['liturgicalProperTexts', 'fixture-proper']]) {
+    const row = result.records[collection].get(id);
+    assert.equal(row._obsolete, true);
+    assert.equal(Object.hasOwn(row, '_obsoleteReason'), false);
+    assert.equal(row._fromDayFields.length, 1);
+    assert.equal(result.manifest.collections[collection].count, input.snapshot.inventory[collection]);
+  }
+  const lookup = JSON.parse(builder.buildArtifacts(input).objects[
+    'objects/' + result.manifest.lookup.sha256 + '.json']);
+  assert.ok(!lookup.entries.some(([selector, ids]) => ['days', 'liturgicalProperTexts'].includes(selector[0])
+    && ids.some((id) => ['fixture-day', 'fixture-proper'].includes(id))));
+});
+
+test('disabled calendar entries are omitted and missing reading weeks preserve other selectors', () => {
+  const input = fixtureInput();
+  input.documents['liturgicalDioceseOverrides/fixture-diocese'].data.enabled = false;
+  input.documents['liturgicalYearOverrides/fixture-transfer'].data.enabled = false;
+  delete input.documents[readingPath].data._periodWeekNumber;
+  const result = verified(input);
+  for (const name of ['liturgicalDioceseOverrides', 'liturgicalYearOverrides']) {
+    assert.equal(result.manifest.collections[name].count, 0);
+    assert.equal(input.snapshot.inventory[name], 1);
+  }
+  const lookup = JSON.parse(builder.buildArtifacts(input).objects['objects/' + result.manifest.lookup.sha256 + '.json']);
+  assert.ok(lookup.entries.some(([selector, ids]) => selector[0] === 'readings' && selector[1] === 'date'
+    && ids.includes('fixture-readings')));
+  assert.ok(!lookup.entries.some(([selector, ids]) => selector[0] === 'readings' && selector[1] === 'period'
+    && ids.includes('fixture-readings')));
+});
+
+test('Wave 2 blocks reader-divergent source shapes even when a day has a valid date', () => {
+  for (const [path, patch, error] of [
+    [readingPath, { _obsolete: true }, /obsolete readings/iu],
+    [dayPath, { _periodType: 'advent', _periodWeekNumber: '2', _dayOfWeek: 3 }, /mixed day period/iu],
+    [dayPath, { _periodType: 'advent', _periodWeekNumber: 2, _dayOfWeek: 3, _feast: 'fixture' }, /feast and period/iu],
+  ]) {
+    const input = fixtureInput();
+    Object.assign(input.documents[path].data, patch);
+    assert.throws(() => builder.buildArtifacts(input), error);
+  }
+});
+
+test('reader-supported nullable section metadata and needs-review transfers retain their source values', () => {
+  const input = fixtureInput();
+  input.documents[readingPath].data.alleluia = { bible: null, verse: '<p>Fixture verse.</p>' };
+  const transfer = input.documents['liturgicalYearOverrides/fixture-transfer'].data;
+  transfer.source = 'auto-transfer';
+  transfer.status = 'needs-review';
+  const result = verified(input);
+  assert.equal(result.records.readings.get('fixture-readings').alleluia.bible, null);
+  assert.equal(result.records.liturgicalYearOverrides.get('fixture-transfer').status, 'needs-review');
+});
+
+test('a read-only transcript binds all pages and cannot turn an incomplete snapshot into a full capture', () => {
+  const { plan, planSha256 } = planCorpusReadOnly({
+    target: { projectId: 'demo-read-plan', databaseId: '(default)' },
+    implementation: sha,
+    limits: { pageSize: 1, maxDocuments: 2, maxPages: 20, maxReadUnits: 40, maxPrivateBytes: 512, maxMilliseconds: 30000 },
+    estimates: { sourceDocuments: 1, guardDocuments: 1 },
+  });
+  assert.equal(plan.estimatedReads, 38);
+  const readTime = '2026-12-10T00:00:00.000123Z';
+  const observed = { readTime, updateTime: readTime, exists: true, sha256: sha };
+  const controlReads = Object.fromEntries(plan.controls.map((path) => [path, { ...observed }]));
+  controlReads[BARRIER_PATH].data = { schemaVersion: 1, revision: 3, fence: 5, owner: null, directWritesFrozen: false };
+  controlReads[BARRIER_PATH].sha256 = digest(controlReads[BARRIER_PATH].data);
+  controlReads['contentManifest/current'].data = { collections: { days: {} } };
+  const pages = plan.queries.flatMap(({ collection }) => collection === 'days' ? [
+    { collection, cursor: null, readTime, rows: [{ id: 'one', updateTime: readTime, sha256: sha }] },
+    { collection, cursor: 'one', readTime, rows: [] },
+  ] : [{ collection, cursor: null, readTime, rows: [] }]);
+  const capture = { readTime, target: plan.target, elapsedMs: 200, storedPrivateBytes: 350, controlReads, pages };
+  assert.equal(verifyCorpusReadTranscript(plan, planSha256, capture).documentCount, 1);
+  assert.throws(() => verifyCorpusReadTranscript(plan, sha, capture), /approval/iu);
+  for (const mutate of [
+    (copy) => copy.pages.splice(copy.pages.findIndex(({ cursor }) => cursor === 'one'), 1),
+    (copy) => { copy.pages[0].readTime = '2026-12-10T00:00:00.000124Z'; },
+    (copy) => { copy.storedPrivateBytes = 513; },
+    (copy) => { copy.controlReads['contentManifest/days'].exists = false; },
+  ]) {
+    const copy = structuredClone(capture);
+    mutate(copy);
+    assert.throws(() => verifyCorpusReadTranscript(plan, planSha256, copy));
+  }
+  const payload = {
+    controls: Object.fromEntries(plan.controls.map((path) => [path, controlReads[path].data ?? {}])),
+    records: { 'days/one': { laudesAnt1: '<p>Fixture.</p>' } },
+  };
+  capture.storedPrivateBytes = Buffer.byteLength(canonicalApi.canonical(payload));
+  assert.ok(capture.storedPrivateBytes > 0);
+  const payloadLimits = { ...plan.limits, maxPrivateBytes: capture.storedPrivateBytes };
+  const approved = planCorpusReadOnly({ ...plan, limits: payloadLimits });
+  pages.find(({ collection }) => collection === 'days').rows[0].sha256 = digest(payload.records['days/one']);
+  for (const [path, data] of Object.entries(payload.controls)) controlReads[path].sha256 = digest(data);
+  assert.equal(verifyPrivateCorpusPayload(approved.plan, approved.planSha256, capture, payload).status,
+    'bytes-verified-owner-gate-pending');
+  payload.records['days/one'].laudesAnt1 = '<p>Changed.</p>';
+  assert.throws(() => verifyPrivateCorpusPayload(approved.plan, approved.planSha256, capture, payload), /source digest/iu);
+});
+
+const asBuffers = (cdn) => Object.fromEntries(Object.entries(cdn.files).map(([path, text]) => [path, Buffer.from(text)]));
+function hostingExample() {
+  const snapshot = V1.bootstrap('v1-hosting');
+  const task = { schemaVersion: 1, edits: [
+    { kind: 'set', path: dayPath, field: 'laudesAnt1', value: '<p>Hosting fixture.</p>' },
+  ] };
+  const sealed = preparePlan(snapshot, task, sha, undefined, null, V1);
+  const input = {
+    target: { siteId: 'demo-hosting', channel: 'preview' }, baselineVersion: 'version1',
+    baselineFiles: asBuffers(snapshot.cdn), candidateFiles: asBuffers(sealed.candidate.cdn),
+    publisherPlan: sealed.plan, publisherSha: sealed.approvedSha, partitionProfile: 'A',
+  };
+  const approval = planHostingVersion(input);
+  return { input, approval, tree: prepareHostingVersion(approval.manifest, approval.planSha256,
+    input.baselineFiles, input.candidateFiles, input.publisherPlan) };
+}
+
+test('Hosting preparation preserves the previous immutable version and requires both exact approvals', () => {
+  const { input, approval, tree } = hostingExample();
+  for (const [path, bytes] of Object.entries(input.baselineFiles)) {
+    if (path.includes('/objects/') || path.includes('/releases/')) assert.ok(tree[path].equals(bytes));
+  }
+  assert.throws(() => prepareHostingVersion(approval.manifest, sha,
+    input.baselineFiles, input.candidateFiles, input.publisherPlan), /approval/iu);
+  assert.throws(() => planHostingVersion({ ...input, publisherPlan: { ...input.publisherPlan, stateId: 'v1-other' } }),
+    /reviewed version/iu);
+  const alias = 'public-prayers-v1.json';
+  const corrupted = { ...input.candidateFiles, [alias]: Buffer.concat([input.candidateFiles[alias], Buffer.from('\n')]) };
+  assert.throws(() => planHostingVersion({ ...input, candidateFiles: corrupted }));
+});
+
+test('Hosting readback refuses truncation, redirects, unexpected paths and version drift', async () => {
+  const { approval, tree } = hostingExample();
+  const { manifest, planSha256 } = approval;
+  const current = { ...manifest.target, versionId: 'version2', contentPaths: Object.keys(tree) };
+  const transport = {
+    versionId: 'version2', observeVersion: async () => current,
+    readBytes: async (_target, path, { maxBytes }) => {
+      assert.equal(tree[path].length, maxBytes);
+      return { status: 200, path, bytes: tree[path], redirected: false };
+    },
+  };
+  assert.equal((await readBackHostingVersion(manifest, planSha256, transport)).status, 'bytes-verified');
+  const read = async (fn) => readBackHostingVersion(manifest, planSha256, { ...transport, ...fn });
+  await assert.rejects(read({ observeVersion: async () => ({ ...current, contentPaths: [...current.contentPaths, 'unexpected'] }) }),
+    /namespace/iu);
+  await assert.rejects(read({ readBytes: async (_target, path) => ({ status: 200, path, bytes: tree[path].subarray(1), redirected: false }) }),
+    /exact approved bytes/iu);
+  await assert.rejects(read({ readBytes: async (_target, path) => ({ status: 200, path, bytes: tree[path], redirected: true }) }),
+    /exact approved bytes/iu);
+  let versionReads = 0;
+  await assert.rejects(read({ observeVersion: async () => (++versionReads === 1 ? current : { ...current, versionId: 'other' }) }),
+    /version/iu);
+});

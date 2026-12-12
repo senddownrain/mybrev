@@ -4,6 +4,7 @@ import { COMMON_SEASON_KEYS } from '../../../src/utils/ordo/commonSeasons.js';
 import { fieldRuleKind } from '../../../src/utils/ordo/fieldRules.js';
 import { NOTE_CELEBRATION_ALIASES } from '../../../src/utils/ordo/notes.js';
 import { PERIOD_PHASES } from '../../../src/utils/ordo/season.js';
+import { YEAR_OVERRIDE_STATUSES } from '../../../src/utils/ordo/yearOverrides.js';
 import { PRAYER_TEXT_FORMAT, PRAYER_TEXT_FORMAT_VERSION } from '../../../src/utils/prayerMarkdown.js';
 import { PASSION_ROLES, SET_CONTEXTS } from '../../../src/utils/massReadingSets.js';
 import { validateCollection } from '../lib/app-content.mjs';
@@ -89,6 +90,8 @@ const dayMeta = {
   _commonBase: dictionary(isId, id),
 };
 const dayBookkeeping = ['updatedAt', 'importedAt', 'miniSavedAt', 'savedMini', 'checked', '_source'];
+const retiredDayBookkeeping = [...dayBookkeeping, '_obsoleteReason', '_supersededBy'];
+const daySelectionMetadata = { _obsolete: bool, _fromDayFields: list(oneOf(...officeNames)) };
 const readingText = text('html', 'reading');
 const readingPlain = text('plain', 'reading');
 const passionBlock = (value, context) => {
@@ -100,7 +103,8 @@ const passionBlock = (value, context) => {
   return shape({ type: oneOf('rubric', 'heading', 'acclamation'), text: readingText }, ['type', 'text'])(value, context);
 };
 const section = (value, context) => shape({
-  ...fields('title bible comment role', readingPlain),
+  ...fields('title bible comment', nullable(readingPlain)),
+  role: readingPlain,
   ...fields('text chorus altChorus verse acclamation conclusion', nullable(readingText)),
   kind: oneOf('reading', 'psalm', 'acclamation', 'sequence', 'gospel', 'rubric'), cycle: oneOf('A', 'B', 'C'),
   legend: bool, rubrics: list(readingPlain),
@@ -204,23 +208,26 @@ const categoryFields = {
   })),
 };
 export const accessFields = ['priestOnly', 'effectivePriestOnly', 'published', 'status'];
+const calendarDefinitions = new Set(['liturgicalCelebrations', 'liturgicalDioceseOverrides', 'liturgicalYearOverrides']);
+export const isDisabledCalendarDefinition = (collection, row) => calendarDefinitions.has(collection) && row.enabled === false;
 const schemas = {
-  days: shape({ id, ...dayMeta, ...office, _kind: oneOf(...Object.values(LITURGICAL_DAY_KIND)) }, ['id'], dayBookkeeping),
+  days: shape({ id, ...dayMeta, ...daySelectionMetadata, ...office, _kind: oneOf(...Object.values(LITURGICAL_DAY_KIND)) },
+    ['id'], retiredDayBookkeeping),
   liturgicalTemplates: shape({
     id, ...office, _kind: plain, title: plain, _schema: oneOf(1, 2), _fieldRules: dayMeta._fieldRules,
     _mainSection: shape(office), _seasonalVariants: dictionary((key) => COMMON_SEASON_KEYS.includes(key), seasonal),
   }, ['id', '_kind', 'title'], dayBookkeeping),
   liturgicalProperTexts: shape({
-    id, ...dayMeta, ...office, _schema: oneOf(2), _celebrationId: id, _legacyIds: sortedSet(id),
+    id, ...dayMeta, ...daySelectionMetadata, ...office, _schema: oneOf(2), _celebrationId: id, _legacyIds: sortedSet(id),
     _contentStatus: calendarFields.contentStatus,
-  }, ['id', '_schema', '_celebrationId', '_date'], dayBookkeeping),
+  }, ['id', '_schema', '_celebrationId', '_date'], retiredDayBookkeeping),
   invitatoriums: shape({ id, ...Object.fromEntries(officeNames.filter((key) => key.startsWith('invitatorium'))
     .map((key) => [key, officeText])) }, ['id'], dayBookkeeping),
   completoriums: shape({ id, _periodType: (value, context) => value === 'any' ? value : period(value, context), _dayOfWeek: numeric(1, 7, true),
     ...Object.fromEntries(officeNames.filter((key) => key.startsWith('comp')).map((key) => [key, officeText])),
   }, ['id', '_periodType'], dayBookkeeping),
   readings: shape({
-    id, _date: nullable(date), _feast: nullable(id), _periodType: nullable(period), _periodWeekNumber: nullable(numeric(0, 34)),
+    id, _obsolete: bool, _date: nullable(date), _feast: nullable(id), _periodType: nullable(period), _periodWeekNumber: nullable(numeric(0, 34)),
     _dayOfWeek: nullable(numeric(1, 7)), _dayId: id, _dayIds: sortedSet(id), _calendarDate: nullable(isoDate),
     _calendarDayOfWeek: numeric(1, 7), _place: eitherText(plain), _rank: plain, _variant: id, title: plain, year: nullable(plain),
     ...fields('reading1 reading2 reading3 reading4 reading5 reading6 reading7 psalm psalm1 psalm2 psalm3 psalm4 psalm5 psalm6 psalm7 epistle alleluia gospel sequence', section),
@@ -239,7 +246,7 @@ const schemas = {
   liturgicalYearOverrides: shape({
     id, year: numeric(1, 9999), scope: oneOf('universal', 'belarus', 'diocese'), dioceseId: id, targetCelebrationId: id,
     action: oneOf('move', 'suppress', 'add', 'replace', 'changeRank', 'changeColor', 'changeRule'),
-    source: oneOf('manual', 'auto-transfer'), status: oneOf('confirmed'), enabled: bool,
+    source: oneOf('manual', 'auto-transfer'), status: oneOf(...YEAR_OVERRIDE_STATUSES), enabled: bool,
     ...fields('originalDate effectiveDate computedDate from', isoDate),
     to: plain, rank: plain, color: plain, transferRule: plain, transferCase: plain, dateRule,
     celebration: shape({ id, ...calendarFields }),

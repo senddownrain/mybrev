@@ -15,7 +15,8 @@ import { emulatorProfile } from '../scripts/content/publisher/emulator-profile.m
 import { applyEmulatorRelease, planEmulatorRelease } from '../scripts/content/publisher/emulator-publication.mjs';
 import { openLocalStore, readSnapshot } from '../scripts/content/publisher/local-store.mjs';
 import {
-  advanceReleaseBarrier, assertReleaseOwner, checkReleaseBarrier, readReleaseBarrier, refenceBarrier, reserveBarrier,
+  advanceReleaseBarrier, assertReleaseOwner, BARRIER_PATH, checkReleaseBarrier, finalizeBarrier,
+  readReleaseBarrier, refenceBarrier, reserveBarrier,
 } from '../scripts/content/publisher/release-barrier.mjs';
 
 const root = new URL('../outputs/c12b/', import.meta.url);
@@ -54,6 +55,44 @@ test('Firestore SDK retries the same transaction wrapper with a fresh barrier ti
   assert.equal(after.barrier.revision, initialBarrier.revision + 1);
   assert.equal(after.baseline.documents[dayPath].data.laudesAnt1, '<p>Committed retry.</p>');
   assert.equal(after.baseline.documents[dayPath].data.laudesPs1, fixture.documents[dayPath].data.laudesPs1);
+});
+
+test('pinned G4 writer and C1 Publisher interoperate on the same global and grouped revisions', async (t) => {
+  const bytes = readFileSync(new URL('g4-release-barrier.mjs', root));
+  assert.equal(sha256(bytes), 'bbcaa53abefd3f956f3f05f0a5a77f5607f5efdde00a4f9f6512e1f8d3a8949a');
+  // Resolve the original G4 dependency from this checkout; exercise the
+  // verified G4 module without installing a duplicate production writer.
+  const policyPath = new URL('../src/utils/accessSetsV2Policy.mjs', import.meta.url).href;
+  const moduleSource = bytes.toString('utf8').replace('../../src/utils/accessSetsV2Policy.mjs', policyPath);
+  const g4 = await import('data:text/javascript;base64,' + Buffer.from(moduleSource).toString('base64'));
+  assert.equal(g4.RELEASE_BARRIER_PATH, BARRIER_PATH);
+  const db = await seed(t);
+  const group = db.doc('priestContentControl/publicPrayerTags');
+  const edit = () => g4.writeWithReleaseBarrier(db, async (tx) => {
+    const revision = (await tx.get(group)).get('revision');
+    tx.update(group, { revision: revision + 1n });
+  });
+  const baseline = (await readPublisherSnapshot(db, fixtureSha)).barrier;
+  await edit();
+  const freeze = (expected) => db.runTransaction(async (tx) => {
+    const { barrier, ref } = await readReleaseBarrier(tx, db);
+    const reserved = reserveBarrier(barrier, expected, owner);
+    tx.set(ref, reserved);
+    return reserved;
+  });
+  await assert.rejects(freeze(baseline), failure('conflict'));
+  const written = await readPublisherSnapshot(db, fixtureSha);
+  const reserved = await freeze(written.barrier);
+  await assert.rejects(edit(), failure('release-writes-frozen'));
+  assert.equal((await group.get()).get('revision'), 2n);
+  assert.equal((await readPublisherSnapshot(db, fixtureSha)).barrier.revision, baseline.revision + 1);
+  await db.runTransaction(async (tx) => {
+    const { barrier, ref } = await readReleaseBarrier(tx, db);
+    tx.set(ref, finalizeBarrier(barrier, reserved));
+  });
+  await edit();
+  assert.equal((await group.get()).get('revision'), 3n);
+  assert.equal((await readPublisherSnapshot(db, fixtureSha)).barrier.revision, baseline.revision + 2);
 });
 
 async function seed(t) {

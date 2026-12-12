@@ -12,9 +12,13 @@ const ROOT = new URL('../../../', import.meta.url);
 const OUT = new URL('outputs/c12b/', ROOT);
 const PINS = [
   ['source-synthetic-input-1.json', EMULATOR_FIXTURE_SHA,
-    'bac7d164eee1536e4cf0b051d9b5a9faf0b96f6d:tests/fixtures/content-release-v1/coverage-v1/source-synthetic-input/1.json'],
+    'b14228b850bf86f3b248aa322dcf33f598adb418:tests/fixtures/content-release-v1/coverage-v1/source-synthetic-input/1.json'],
+  ['fixture-SHA256SUMS', '83e50c495d42ff3ff756a61e405d59d7a956c4459dabe940f544743248b2bf89',
+    'b14228b850bf86f3b248aa322dcf33f598adb418:tests/fixtures/content-release-v1/SHA256SUMS'],
+  ['g4-release-barrier.mjs', 'bbcaa53abefd3f956f3f05f0a5a77f5607f5efdde00a4f9f6512e1f8d3a8949a',
+    'e9eab5c1dae8e827615382d27a3dcdaaeaca22f9:scripts/lib/release-barrier.mjs'],
   ['hosting-retention.mjs', 'de17a3296baa94235b35a5ee1771c51c6726d87739933a3fa538e23bf9a1c1ff',
-    '8880dde73385313e5ea55d5959b6a337b5a1e4ed:scripts/backup-recovery/hosting-retention.mjs'],
+    'b9ea108d89c5ca4d2dfd7d4cf413b4b3ec61e92d:scripts/backup-recovery/hosting-retention.mjs'],
 ];
 
 export function prepareFixtureFiles() {
