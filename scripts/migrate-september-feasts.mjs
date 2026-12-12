@@ -5,6 +5,9 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openFirestoreSnapshot } from './lib/firestore-snapshot.mjs';
+import { refuseClosedApply } from './lib/closed-apply.mjs';
+
+refuseClosedApply(import.meta.url);
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ids = ['29-09-archangels-michael-gabriel-raphael', '30-09-sv-jerome'];

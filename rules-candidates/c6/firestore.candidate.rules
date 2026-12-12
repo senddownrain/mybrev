@@ -1,0 +1,595 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // `admins/{uid}`: no `role` => admin (legacy); `role` admin|superadmin. Any other explicit
+    // role grants nothing (legacy UIDs below stay admin). Roles are written only via Console/Admin SDK.
+    function legacyAdmin() {
+      return request.auth.uid in ['64MeSP56IWVotVFG7bu8YKeLis12', '7mszX2IiXHgjWxj0ZE5vEqdkmoD2'];
+    }
+    function adminRecord() {
+      return exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.get('role', 'admin') in ['admin', 'superadmin'];
+    }
+    function isAdmin() {
+      return request.auth != null && (legacyAdmin() || adminRecord());
+    }
+    function hasGrant() {
+      return request.auth != null
+        && get(/databases/$(database)/documents/priestDeviceGrants/$(request.auth.uid)).data.status == 'active'
+        && get(/databases/$(database)/documents/priestDeviceGrants/$(request.auth.uid)).data.uid == request.auth.uid;
+    }
+    function proof(value) { return value is string && value.matches('^[a-f0-9]{64}$'); }
+    function shortText(value) { return value is string && value.size() <= 120; }
+    function own(uid) { return request.auth != null && request.auth.uid == uid; }
+    function validGrant(uid, data) {
+      return data.keys().hasOnly(['uid', 'status', 'deviceName', 'client', 'platform', 'label', 'activatedAt', 'lastActiveAt', 'revokedAt'])
+        && data.keys().hasAll(['uid', 'status', 'deviceName', 'client', 'platform', 'label', 'activatedAt', 'lastActiveAt', 'revokedAt'])
+        && data.uid == uid && data.status == 'active' && data.client in ['Web', 'Flutter']
+        && shortText(data.deviceName) && data.deviceName.size() > 0 && shortText(data.platform) && shortText(data.label)
+        && data.activatedAt == request.time && data.lastActiveAt == request.time && data.revokedAt == null;
+    }
+    function validClaim(uid, data) {
+      return data.keys().hasOnly(['uid', 'activationProof', 'createdAt'])
+        && data.keys().hasAll(['uid', 'activationProof', 'createdAt'])
+        && data.uid == uid && data.createdAt == request.time
+        && proof(data.activationProof)
+        && data.activationProof == getAfter(/databases/$(database)/documents/priestAccess/settings).data.activeCodeProof;
+    }
+    function registerGrant(uid) {
+      return own(uid)
+        && !exists(/databases/$(database)/documents/priestActivationClaims/$(uid))
+        && validGrant(uid, request.resource.data)
+        && validClaim(uid, getAfter(/databases/$(database)/documents/priestActivationClaims/$(uid)).data);
+    }
+    function registerClaim(uid) {
+      return own(uid)
+        && !exists(/databases/$(database)/documents/priestDeviceGrants/$(uid))
+        && validClaim(uid, request.resource.data)
+        && validGrant(uid, getAfter(/databases/$(database)/documents/priestDeviceGrants/$(uid)).data);
+    }
+    function contentVersion() {
+      return exists(/databases/$(database)/documents/priestContentControl/state)
+        ? get(/databases/$(database)/documents/priestContentControl/state).data.version : 0;
+    }
+    function contentWrite() {
+      return isAdmin()
+        && legacyCatalogEditing()
+        && directEditorialWritesOpen() // C6 CANDIDATE
+        && !exists(/databases/$(database)/documents/priestContentControl/prayerTags)
+        && (!exists(/databases/$(database)/documents/priestContentControl/state)
+          || get(/databases/$(database)/documents/priestContentControl/state).data.lockUid == '')
+        && getAfter(/databases/$(database)/documents/priestContentControl/state).data.version == contentVersion() + 1;
+    }
+    function legacyAccessFields() {
+      return !request.resource.data.keys().hasAny(['accessSchemaVersion', 'accessSets', 'effectiveAccessSets', 'contentHash', 'prayerTagRefs']);
+    }
+    function publicContent() {
+      return legacyAccessFields() && request.resource.data.get('priestOnly', false) == false
+        && request.resource.data.get('effectivePriestOnly', false) == false;
+    }
+    // Canonical names remain recognized by the import pipeline, while Web admins
+    // may edit attribution freely (up to 500 characters). Preserve unchanged
+    // historical longer values without opening access to non-admin writers.
+    // BEGIN GENERATED PRAYER SOURCE NAMES
+    function canonicalPrayerSource(value) {
+      return value is string && value in [
+        "",
+        "Новы Запавет",
+        "Рымскі Імшал",
+        "Літургія гадзін",
+        "Кампендый ККК",
+        "«Парадак хросту дзяцей» (Мінск, 2026)",
+        "«Парадак пакаяння» (Мінск, 2016)",
+        "«Парадак намашчэння хворых» (Мінск, 2009)",
+        "«Святая Камунія і культ эўхарыстычнай таямніцы па-за Імшой» (Мінск, 2017)",
+        "Лекцыянарый",
+        "«Літургічная агенда» (Мінск, 2010)",
+        "«Божа, мы Цябе ўслаўляем» (Мінск, 2026)",
+        "«Ойча наш» (Мінск, 2022)",
+        "«Прасіце і атрымаеце» (Мінск, 2024)",
+        "«Бог Добры» (Пінск, 2022)",
+        "«Каб пазналі Цябе» (Гродна, 2014)",
+        "Біблія (Чарняўскі)",
+        "Библия. Синодальный перевод",
+        "The Roman Missal",
+        "Catholic.by",
+        "Ave Maria",
+        "katecheta.narod.ru",
+        "kasciolhomiel.by",
+        "Святое Пісанне"
+      ];
+    }
+    // END GENERATED PRAYER SOURCE NAMES
+    function editablePrayerSource(value) {
+      return value is string && value.size() <= 500;
+    }
+    function validSourceField(field) {
+      return !(field in request.resource.data)
+        || canonicalPrayerSource(request.resource.data[field])
+        || editablePrayerSource(request.resource.data[field])
+        || (request.method == 'update' && field in resource.data
+          && request.resource.data[field] == resource.data[field]);
+    }
+    function validSourceFields() {
+      return validSourceField('source') && validSourceField('sourceBook');
+    }
+    function validPrayerSourceField(field, counterpart) {
+      return validSourceField(field)
+        || (request.method == 'create' && exists(counterpart)
+          && field in get(counterpart).data
+          && request.resource.data[field] == get(counterpart).data[field]);
+    }
+    function validPrayerSources(counterpart) {
+      return validPrayerSourceField('source', counterpart)
+        && validPrayerSourceField('sourceBook', counterpart);
+    }
+    // BEGIN C6 CANDIDATE — not deployed. One barrier for direct writes to public
+    // V1 editorial content and legacy patch indexes. Only the trusted Publisher
+    // (Admin SDK, closed by IAM) writes contentReleaseControl/writers. A missing
+    // document or a valid open C1.2b barrier keeps the current editor paths.
+    function publicationFrozenCollection(name) {
+      return name in [
+        'days', 'readings', 'liturgicalTemplates', 'liturgicalProperTexts',
+        'invitatoriums', 'completoriums', 'liturgicalCalendarMeta',
+        'liturgicalCelebrations', 'liturgicalDioceseOverrides',
+        'liturgicalYearOverrides', 'liturgicalOrdoNotes', 'contentManifest'
+      ];
+    }
+    function directEditorialWritesOpen() {
+      let barrier = get(/databases/$(database)/documents/contentReleaseControl/writers);
+      return barrier == null || (
+        barrier.data.keys().hasAll(['schemaVersion', 'revision', 'fence', 'directWritesFrozen', 'owner'])
+        && barrier.data.keys().hasOnly(['schemaVersion', 'revision', 'fence', 'directWritesFrozen', 'owner'])
+        && barrier.data.schemaVersion == 1
+        && barrier.data.revision is int && barrier.data.revision >= 0
+        && barrier.data.fence is int && barrier.data.fence >= 0
+        && barrier.data.directWritesFrozen == false && barrier.data.owner == null);
+    }
+    // END C6 CANDIDATE
+    match /admins/{uid} { allow read: if own(uid); allow write: if false; }
+    // Physical separation preserves old Flutter queries with no new filters.
+    match /prayers/{id} {
+      allow read: if true;
+      allow create, update: if contentWrite() && publicContent()
+        && validPrayerSources(/databases/$(database)/documents/priestProtectedPrayers/$(id));
+      allow delete: if contentWrite();
+    }
+    match /prayerCategories/{id} {
+      allow read: if true;
+      allow create, update: if contentWrite() && publicContent();
+      allow delete: if contentWrite();
+    }
+    match /priestProtectedPrayers/{id} {
+      allow read: if isAdmin() || hasGrant();
+      allow create, update: if contentWrite() && legacyAccessFields()
+        && validPrayerSources(/databases/$(database)/documents/prayers/$(id));
+      allow delete: if contentWrite();
+    }
+    match /priestProtectedCategories/{id} {
+      allow read: if isAdmin() || hasGrant();
+      allow create, update: if contentWrite() && legacyAccessFields();
+      allow delete: if contentWrite();
+    }
+    // Closed prayer drafts: admin-only in both directions (never a flag inside public `prayers`,
+    // which older Flutter clients read in full). `admin` and `superadmin` are equal here; a priest
+    // grant gives no access. Publishing is a single transaction that also writes the public prayer.
+    // Historical rights/import fields remain allowed for editing old documents; they are not publication gates.
+    function draftKeys() {
+      return ['draftId', 'sourceId', 'sourceBook', 'sourceEdition', 'sourceSha256', 'sourcePageSpan', 'pdfPageStart', 'pdfPageEnd',
+        'printedPageStart', 'printedPageEnd', 'originalEntryId', 'title', 'text', 'textFormat', 'source', 'tags', 'categoryIds',
+        'copyrightNotices', 'rightsStatus', 'priestOnly', 'originBatch', 'origin', 'reason', 'flagReasons', 'possibleDuplicateIds',
+        'status', 'version', 'fingerprint', 'createdBy', 'createdAt', 'updatedAt', 'reviewedBy', 'reviewedAt', 'publishedBy',
+        'publishedAt', 'targetPrayerId', 'notes', 'rightsBasis', 'rightsConfirmedBy', 'rightsConfirmedAt'];
+    }
+    function validDraftFields(data) {
+      return data.title is string && data.title.size() > 0 && data.title.size() <= 200
+        && data.text is string && data.text.size() > 0 && data.text.size() <= 200000
+        && data.textFormat == 'mybrev-markdown'
+        && data.tags is list && data.tags.size() <= 40
+        && data.status in ['draft', 'published']
+        && data.get('priestOnly', false) is bool
+        && data.version is int;
+    }
+    function validDraft(data) {
+      return data.keys().hasOnly(draftKeys()) && validDraftFields(data);
+    }
+    // Historical imported drafts can contain extra fields not written by today's editor.
+    // Keep them immutable, but do not reject an admin's edit or publish solely because
+    // a legacy field exists. New drafts still require the strict draftKeys() allowlist.
+    function validDraftEdit(data) {
+      return validDraftFields(data)
+        && data.diff(resource.data).affectedKeys().hasOnly([
+          'title', 'text', 'source', 'sourceBook', 'sourceEdition', 'tags',
+          'categoryIds', 'priestOnly', 'notes', 'status', 'version', 'updatedAt',
+          'publishedBy', 'publishedAt', 'targetPrayerId'
+        ]);
+    }
+    function draftPublishedTarget(id, data) {
+      return data.targetPrayerId is string
+        && data.publishedBy == request.auth.uid && data.publishedAt == request.time
+        && getAfter(/databases/$(database)/documents/priestContentControl/state).data.version == contentVersion() + 1
+        && ((existsAfter(/databases/$(database)/documents/prayers/$(data.targetPrayerId))
+            && getAfter(/databases/$(database)/documents/prayers/$(data.targetPrayerId)).data.get('sourceDraftId', '') == id)
+          || (existsAfter(/databases/$(database)/documents/priestProtectedPrayers/$(data.targetPrayerId))
+            && getAfter(/databases/$(database)/documents/priestProtectedPrayers/$(data.targetPrayerId)).data.get('sourceDraftId', '') == id));
+    }
+    match /prayerDrafts/{id} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() && validDraft(request.resource.data) && validSourceFields() && request.resource.data.version == 1
+        && request.resource.data.status == 'draft';
+      allow update: if isAdmin() && validDraftEdit(request.resource.data) && validSourceFields()
+        && resource.data.status != 'published'
+        && request.resource.data.version == resource.data.version + 1
+        && (request.resource.data.status != 'published' || draftPublishedTarget(id, request.resource.data));
+      allow delete: if false;
+      match /audit/{entry} {
+        allow read: if isAdmin();
+        allow create: if isAdmin() && request.resource.data.keys().hasOnly(['action', 'uid', 'at', 'fromStatus', 'toStatus', 'version', 'note', 'targetPrayerId'])
+          && request.resource.data.uid == request.auth.uid && request.resource.data.at == request.time
+          && request.resource.data.action is string && request.resource.data.action.size() <= 40;
+        allow update, delete: if false;
+      }
+    }
+    match /priestContentControl/state {
+      allow read: if isAdmin();
+      allow create, update: if isAdmin() && legacyCatalogEditing() && directEditorialWritesOpen() // C6 CANDIDATE
+        && request.resource.data.keys().hasOnly(['version', 'lockUid', 'updatedAt'])
+        && request.resource.data.version == contentVersion() + 1
+        && request.resource.data.lockUid == '' && request.resource.data.updatedAt == request.time
+        && (!exists(/databases/$(database)/documents/priestContentControl/state) || resource.data.lockUid == '');
+      allow delete: if false;
+    }
+    match /priestAccess/settings {
+      allow read: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['activeCodeProof', 'changedAt', 'helpText'])
+        && request.resource.data.helpText is string && request.resource.data.helpText.size() <= 1000
+        && ((request.resource.data.activeCodeProof == '' && request.resource.data.changedAt == null)
+          || (proof(request.resource.data.activeCodeProof)
+            && (request.resource.data.changedAt == request.time
+              || (resource != null && request.resource.data.activeCodeProof == resource.data.get('activeCodeProof', '') && request.resource.data.changedAt == resource.data.changedAt))));
+      allow delete: if false;
+    }
+    match /priestAccessPublic/help {
+      allow read: if true;
+      allow create, update: if isAdmin() && request.resource.data.keys().hasOnly(['helpText'])
+        && request.resource.data.helpText is string && request.resource.data.helpText.size() <= 1000
+        && request.resource.data.helpText == getAfter(/databases/$(database)/documents/priestAccess/settings).data.helpText;
+      allow delete: if isAdmin();
+    }
+    match /priestDeviceGrants/{uid} {
+      // Legacy grants must be scrubbed by the Admin SDK before owner reads.
+      allow get: if isAdmin() || (own(uid)
+        && (resource == null || !resource.data.keys().hasAny(['activationProof'])));
+      allow list: if isAdmin();
+      allow create: if registerGrant(uid);
+      allow update: if (own(uid) && resource.data.status == 'active'
+        && ((request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastActiveAt'])
+            && request.resource.data.lastActiveAt == request.time
+            && request.time >= resource.data.lastActiveAt + duration.value(1, 'h'))
+          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'revokedAt'])
+            && request.resource.data.status == 'revoked' && request.resource.data.revokedAt == request.time)))
+        || (isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'revokedAt', 'label'])
+          && shortText(request.resource.data.label)
+          && ((request.resource.data.status == resource.data.status && request.resource.data.revokedAt == resource.data.revokedAt)
+            || (request.resource.data.status == 'revoked' && request.resource.data.revokedAt == request.time)));
+      allow delete: if false;
+    }
+    match /priestActivationClaims/{uid} {
+      allow create: if registerClaim(uid);
+      // getAfter() is an internal Rules check, not a client read permission.
+      allow read, update, delete: if false;
+    }
+
+    // Canonical corpus and index writes require the trusted catalog writer.
+    // Only a release operator can change mode. Legacy clients retain reads.
+    function legacyCatalogEditing() {
+      let rollout = get(/databases/$(database)/documents/priestContentControl/accessSetsV2);
+      return rollout == null || (rollout.data.mode == 'legacy' && rollout.data.get('legacyWritesFrozen', false) == false);
+    }
+    function accessV2GrantPath(uid) {
+      return /databases/$(database)/documents/accessDeviceGrantsV2/$(uid);
+    }
+    function accessV2ClaimPath(uid) {
+      return /databases/$(database)/documents/accessActivationClaimsV2/$(uid);
+    }
+    function accessV2ProfilePath(profileId) {
+      return /databases/$(database)/documents/accessProfilesV2/$(profileId);
+    }
+    function accessV2EntitlementsPath(profileId) {
+      return /databases/$(database)/documents/accessProfilesV2/$(profileId)/client/entitlements;
+    }
+    function accessV2CodePath(codeId) {
+      return /databases/$(database)/documents/accessCodesV2/$(codeId);
+    }
+    function accessV2CodeProfilePath(codeId) {
+      return /databases/$(database)/documents/accessCodesV2/$(codeId)/client/profile;
+    }
+    function accessV2Live() {
+      let state = get(/databases/$(database)/documents/priestContentControl/accessSetsV2);
+      return state != null && state.data.mode == 'canonical';
+    }
+    function accessV2Id(value) {
+      return value is string && value.matches('^[a-z][a-z0-9-]{0,63}$');
+    }
+    function accessV2CodeId(value) {
+      return value is string && value.matches('^[ABCDEFGHJKLMNPQRSTUVWXYZ2-9]{16}$');
+    }
+    function accessV2SetIds(values) {
+      let encoded = values is list ? values.join('!') : '';
+      return values is list && (values.size() == 0
+        || (encoded.split('!') == values && values.toSet().size() == values.size()
+          && encoded.matches('^[a-z][a-z0-9-]{0,63}(![a-z][a-z0-9-]{0,63})*$')));
+    }
+    function validAccessV2Profile(data) {
+      return data.keys().hasOnly(['name', 'status', 'allowedSets', 'revision', 'updatedAt'])
+        && data.name is string && data.name.size() > 0 && shortText(data.name)
+        && data.status in ['active', 'disabled', 'revoked']
+        && accessV2SetIds(data.allowedSets)
+        && data.revision is int && data.revision > 0 && data.updatedAt == request.time;
+    }
+    function sameAccessV2Projection(profile, projection) {
+      return profile != null && projection != null
+        && projection.keys().hasOnly(['allowedSets', 'revision'])
+        && projection.allowedSets == profile.allowedSets && projection.revision == profile.revision;
+    }
+    function validAccessV2Set(data, setId) {
+      return accessV2Id(setId)
+        && data.keys().hasOnly(['name', 'status', 'updatedAt'])
+        && data.name is string && data.name.size() > 0 && shortText(data.name)
+        && data.status == 'active' && data.updatedAt == request.time;
+    }
+    function activeAccessV2Profile(profileId) {
+      let profile = get(accessV2ProfilePath(profileId)).data;
+      return profile != null && profile.status == 'active';
+    }
+    function validAccessV2Code(data) {
+      return data.keys().hasOnly(['profileId', 'codeProof', 'status', 'issuedAt', 'disabledAt', 'label'])
+        && accessV2Id(data.profileId) && proof(data.codeProof) && shortText(data.label)
+        && data.issuedAt is timestamp
+        && ((data.status == 'active' && data.disabledAt == null)
+          || (data.status == 'disabled' && data.disabledAt == request.time));
+    }
+    function sameAccessV2CodeProfile(code, projection) {
+      return code != null && projection != null && projection.keys().hasOnly(['profileId'])
+        && projection.profileId == code.profileId;
+    }
+    function validAccessV2Grant(uid, data) {
+      return data.keys().hasOnly([
+          'uid', 'codeId', 'status', 'deviceName', 'client', 'platform', 'label',
+          'activatedAt', 'lastActiveAt', 'revokedAt'
+        ])
+        && data.uid == uid && accessV2CodeId(data.codeId)
+        && data.deviceName is string && data.deviceName.size() > 0 && shortText(data.deviceName)
+        && data.client in ['Web', 'Flutter'] && shortText(data.platform) && shortText(data.label)
+        && data.activatedAt is timestamp && data.lastActiveAt is timestamp
+        && ((data.status == 'active' && data.revokedAt == null)
+          || (data.status == 'revoked' && data.revokedAt == request.time));
+    }
+    function validAccessV2Claim(uid, data) {
+      return data != null && data.keys().hasOnly(['uid', 'codeId', 'activationProof', 'createdAt'])
+        && data.uid == uid && accessV2CodeId(data.codeId)
+        && proof(data.activationProof) && data.createdAt == request.time;
+    }
+    function accessV2CodeAuthorizes(claim) {
+      let code = get(accessV2CodePath(claim.codeId)).data;
+      return code != null && code.status == 'active'
+        && code.codeProof == claim.activationProof && activeAccessV2Profile(code.profileId);
+    }
+    function validAccessV2Activation(uid, claim, grant) {
+      return validAccessV2Claim(uid, claim) && grant != null && validAccessV2Grant(uid, grant)
+        && grant.status == 'active' && grant.label == '' && grant.codeId == claim.codeId
+        && grant.activatedAt == request.time && grant.lastActiveAt == request.time
+        && accessV2CodeAuthorizes(claim);
+    }
+    function activatingAccessV2(uid) {
+      return own(uid) && request.auth.token.firebase.sign_in_provider == 'anonymous' && accessV2Live();
+    }
+    function activeAccessV2Grant(data, uid) {
+      return data != null && data.uid == uid && data.status == 'active' && accessV2CodeId(data.codeId);
+    }
+    function accessV2ProfilePermits(codeId, sets) {
+      let code = get(accessV2CodePath(codeId)).data;
+      let profile = code == null ? null : get(accessV2ProfilePath(code.profileId)).data;
+      return profile != null && profile.status == 'active' && profile.allowedSets.hasAny(sets);
+    }
+    function v2GrantPermits(sets) {
+      let grant = get(accessV2GrantPath(request.auth.uid)).data;
+      return activeAccessV2Grant(grant, request.auth.uid) && accessV2ProfilePermits(grant.codeId, sets);
+    }
+    function v2CodeHasProfile(codeId, profileId) {
+      let code = get(accessV2CodePath(codeId)).data;
+      return code != null && code.profileId == profileId;
+    }
+    function v2MayReadEntitlements(profileId) {
+      let grant = get(accessV2GrantPath(request.auth.uid)).data;
+      return activeAccessV2Grant(grant, request.auth.uid) && v2CodeHasProfile(grant.codeId, profileId)
+        && activeAccessV2Profile(profileId);
+    }
+    function v2MayResolveCode(codeId) {
+      let grant = get(accessV2GrantPath(request.auth.uid)).data;
+      return activeAccessV2Grant(grant, request.auth.uid) && grant.codeId == codeId;
+    }
+    function accessV2Permits(sets) {
+      return request.auth != null && accessV2Live()
+        && ((sets.hasAny(['priest']) && hasGrant()) || v2GrantPermits(sets));
+    }
+    function accessV2GrantUpdate(uid) {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      return resource.data.status == 'active' && validAccessV2Grant(uid, request.resource.data)
+        && ((own(uid) && changed.hasOnly(['lastActiveAt'])
+            && request.resource.data.lastActiveAt == request.time
+            && request.time >= resource.data.lastActiveAt + duration.value(1, 'h'))
+          || ((own(uid) || isAdmin()) && changed.hasOnly(['status', 'revokedAt'])
+            && request.resource.data.status == 'revoked'));
+    }
+
+    match /priestContentControl/prayerTags {
+      allow get: if isAdmin();
+    }
+    match /priestContentControl/legacyPrayerTags {
+      allow get: if hasGrant();
+    }
+    match /priestContentControl/publicPrayerTags {
+      allow get: if true;
+    }
+    match /priestContentControl/accessSetsV2 {
+      allow get: if request.auth != null;
+    }
+    match /accessSetsV2/{setId} {
+      allow get, list: if isAdmin();
+      allow create, update: if isAdmin() && validAccessV2Set(request.resource.data, setId);
+
+      match /catalogRevision/prayerTags {
+        allow get: if accessV2Permits([setId]);
+      }
+
+      // The index contains only IDs. Rules authorize by the set in the path
+      // and independently check each canonical read.
+      match /{kind}/{id} {
+        allow get: if kind in ['prayers', 'categories'] && accessV2Permits([setId]);
+        allow list: if kind in ['prayers', 'categories'] && request.query.limit <= 100
+          && accessV2Permits([setId]);
+      }
+    }
+    match /accessProfilesV2/{profileId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() && accessV2Id(profileId)
+        && validAccessV2Profile(request.resource.data)
+        && request.resource.data.status == 'active' && request.resource.data.revision == 1
+        && sameAccessV2Projection(request.resource.data, getAfter(accessV2EntitlementsPath(profileId)).data);
+      allow update: if isAdmin() && validAccessV2Profile(request.resource.data)
+        && resource.data.status != 'revoked' && request.resource.data.revision == resource.data.revision + 1
+        && sameAccessV2Projection(request.resource.data, getAfter(accessV2EntitlementsPath(profileId)).data);
+      match /client/entitlements {
+        allow get: if request.auth != null && accessV2Live() && v2MayReadEntitlements(profileId);
+        allow create, update: if isAdmin()
+          && sameAccessV2Projection(getAfter(accessV2ProfilePath(profileId)).data, request.resource.data);
+      }
+    }
+    match /accessCodesV2/{codeId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() && accessV2CodeId(codeId)
+        && validAccessV2Code(request.resource.data) && request.resource.data.status == 'active'
+        && request.resource.data.issuedAt == request.time && activeAccessV2Profile(request.resource.data.profileId)
+        && sameAccessV2CodeProfile(request.resource.data, getAfter(accessV2CodeProfilePath(codeId)).data);
+      allow update: if isAdmin() && resource.data.status == 'active'
+        && validAccessV2Code(request.resource.data) && request.resource.data.status == 'disabled'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'disabledAt']);
+      match /client/profile {
+        allow get: if request.auth != null && accessV2Live() && v2MayResolveCode(codeId);
+        allow create: if isAdmin()
+          && sameAccessV2CodeProfile(getAfter(accessV2CodePath(codeId)).data, request.resource.data);
+      }
+    }
+    match /accessDeviceGrantsV2/{uid} {
+      allow get: if own(uid) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if activatingAccessV2(uid) && !exists(accessV2ClaimPath(uid))
+        && validAccessV2Activation(uid, getAfter(accessV2ClaimPath(uid)).data, request.resource.data);
+      allow update: if accessV2GrantUpdate(uid);
+    }
+    match /accessActivationClaimsV2/{uid} {
+      allow create: if activatingAccessV2(uid) && !exists(accessV2GrantPath(uid))
+        && validAccessV2Activation(uid, request.resource.data, getAfter(accessV2GrantPath(uid)).data);
+    }
+    match /{protectedCollection}/{id} {
+      allow get: if protectedCollection in ['protectedPrayers', 'protectedCategories']
+        && (isAdmin() || accessV2Permits(resource.data.effectiveAccessSets));
+      allow list: if protectedCollection in ['protectedPrayers', 'protectedCategories'] && isAdmin();
+    }
+
+    // Novena Tracker: published definitions are public, drafts are admin-only.
+    // Keys mirror DEFINITION_FIELDS / DRAFT_META_FIELDS (src/utils/novena/).
+    function novenaKeys() {
+      return ['schemaVersion', 'novenaId', 'sourcePrayerId', 'title', 'contentVersion', 'durationDays', 'status',
+        'trackerEnabled', 'template', 'days', 'schedule'];
+    }
+    function validNovenaFields(data, id) {
+      return data.keys().hasAll(novenaKeys())
+        && data.schemaVersion == 1 && data.novenaId == id && data.sourcePrayerId == id
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 200
+        && data.contentVersion is int && data.contentVersion >= 1
+        && data.durationDays is int && data.durationDays >= 1 && data.durationDays <= 31
+        && data.trackerEnabled is bool && data.template is list && data.days is list
+        && data.days.size() == data.durationDays && data.schedule is map;
+    }
+    // C6 CANDIDATE: editors may see that a publication window is open.
+    match /contentReleaseControl/writers {
+      allow get: if isAdmin();
+    }
+    match /novenaDefinitions/{id} {
+      allow read: if true;
+      allow create: if isAdmin() && request.resource.data.keys().hasOnly(novenaKeys())
+        && validNovenaFields(request.resource.data, id) && request.resource.data.status == 'published'
+        && exists(/databases/$(database)/documents/prayers/$(id));
+      allow update: if isAdmin() && request.resource.data.keys().hasOnly(novenaKeys())
+        && validNovenaFields(request.resource.data, id) && request.resource.data.status == 'published'
+        && exists(/databases/$(database)/documents/prayers/$(id))
+        && (request.resource.data.contentVersion > resource.data.contentVersion
+          || request.resource.data == resource.data);
+      allow delete: if isAdmin();
+    }
+    match /novenaDrafts/{id} {
+      allow read: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(novenaKeys().concat(['blockers', 'importHash', 'everPublished', 'updatedAt', 'updatedBy']))
+        && validNovenaFields(request.resource.data, id) && request.resource.data.status == 'draft'
+        && request.resource.data.get('blockers', []) is list
+        && request.resource.data.updatedAt == request.time && request.resource.data.updatedBy == request.auth.uid;
+      allow delete: if false;
+    }
+
+    function explicitlyRuled(collection) {
+      return collection in ['admins', 'prayers', 'prayerCategories', 'priestProtectedPrayers', 'priestProtectedCategories',
+        'priestAccess', 'priestAccessPublic', 'priestDeviceGrants', 'priestActivationClaims', 'priestContentControl', 'priestContentMigrationBackups',
+        'priestInstallations', 'priestActivationAttempts', 'prayerDrafts',
+        'accessSetsV2', 'accessProfilesV2', 'accessCodesV2', 'accessDeviceGrantsV2',
+        'accessActivationClaimsV2', 'protectedPrayers', 'protectedCategories',
+        'novenaDefinitions', 'novenaDrafts',
+        'contentReleaseControl']; // C6 CANDIDATE
+    }
+    // Only published liturgical/scripture/catalogue data may be read without Auth.
+    // Adding a new collection MUST NOT make it public by default.
+    // "prayers", "prayerCategories", and "priestAccessPublic" have their
+    // own explicit rules above and are deliberately omitted from this list.
+    function publicContentCollection(name) {
+      return name in [
+        'days', 'liturgicalProperTexts', 'readings',
+        'liturgicalTemplates', 'invitatoriums', 'completoriums',
+        'songs', 'bible_bel', 'bible_ru',
+        'compendium', 'compendiumMeta',
+        'liturgicalCalendarMeta', 'liturgicalCelebrations',
+        'liturgicalDioceseOverrides', 'liturgicalYearOverrides',
+        'liturgicalOrdoNotes',
+        // Content update manifests (digests/hashes only, no user data) read by the
+        // Flutter ContentUpdater; writes stay admin-only via the catch-all below.
+        'contentManifest'
+      ];
+    }
+    function publicListAllowed(collection) {
+      // The incident configuration changes this constant without a Firestore
+      // lookup. Check it before isAdmin() so denied lists need no role read.
+      let restrictPublicLists = false;
+      return !restrictPublicLists || !(collection in [
+        'days', 'readings', 'liturgicalProperTexts', 'liturgicalOrdoNotes', 'liturgicalTemplates'
+      ]);
+    }
+    // Firestore allows are OR-composed; the catch-all must never overlap
+    // explicitly protected namespaces. Public data only at root document
+    // depth: no accidental exposure of future nested private subcollections.
+    match /{collection}/{document} {
+      allow get: if !explicitlyRuled(collection) && publicContentCollection(collection);
+      allow list: if !explicitlyRuled(collection) && publicContentCollection(collection)
+        && publicListAllowed(collection);
+    }
+    // Retain authorized editor access to existing and future non-reserved
+    // content, including subcollections; no anonymous catch-all.
+    match /{collection}/{document=**} {
+      allow get: if !explicitlyRuled(collection) && isAdmin();
+      allow write: if !explicitlyRuled(collection) && isAdmin() // C6 CANDIDATE
+        && (!publicationFrozenCollection(collection) || directEditorialWritesOpen());
+      allow list: if !explicitlyRuled(collection) && publicListAllowed(collection) && isAdmin();
+    }
+  }
+}

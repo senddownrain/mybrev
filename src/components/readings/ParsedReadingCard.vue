@@ -25,13 +25,13 @@
 
     <div v-else class="reading-sections">
       <section
-        v-for="section in sections"
+        v-for="section in renderedSections"
         :key="section.key"
         class="reading-section"
         :class="[`reading-section--${section.kind}`, { 'reading-section--rubric-only': section.kind === 'rubric' }]"
       >
         <template v-if="section.kind === 'rubric'">
-          <div class="reading-rubric reading-rubric--liturgical" v-html="formatText(section.data.text)"></div>
+          <div class="reading-rubric reading-rubric--liturgical" v-html="section.html"></div>
         </template>
 
         <template v-else>
@@ -46,7 +46,7 @@
             <div
               v-if="strippedText(section.data)"
               v-reader-prose class="section-text"
-              v-html="formatText(strippedText(section.data))"
+              v-html="section.html"
             ></div>
             <div v-for="rubric in section.data.rubrics || []" :key="rubric" class="reading-rubric reading-rubric--liturgical">{{ rubric }}</div>
             <div v-if="conclusionOf(section.data, 'Гэта слова Божае.')" class="reading-acclamation">
@@ -56,7 +56,7 @@
               <div class="reading-alternative__label">Або <span v-if="alternative.bible">{{ alternative.bible }}</span></div>
               <div v-if="alternative.comment" class="section-comment">{{ alternative.comment }}</div>
               <div v-if="alternative.title" class="reading-rubric">{{ alternative.title }}</div>
-              <div v-if="alternative.text" v-reader-prose class="section-text" v-html="formatText(strippedText(alternative))"></div>
+              <div v-if="alternative.text" v-reader-prose class="section-text" v-html="section.alternativesHtml[index]"></div>
               <div v-if="alternative.text && !hasAcclamation(alternative.text)" class="reading-acclamation">Гэта слова Божае.</div>
             </div>
           </template>
@@ -71,10 +71,10 @@
                 <span class="psalm-refrain__label">Або</span>
                 <span>{{ cleanChorus(section.data.altChorus) }}</span>
               </div>
-              <div v-for="(verse, index) in section.data.verses" :key="index" class="psalm-strophe">
+              <div v-for="(verseHtml, index) in section.versesHtml" :key="index" class="psalm-strophe">
                 <div
                   class="section-text psalm-verse-text"
-                  v-html="formatPsalmText(typeof verse === 'string' ? verse : (verse.text || ''))"
+                  v-html="verseHtml"
                 ></div>
                 <div
                   v-if="section.data.chorus && index < section.data.verses.length - 1"
@@ -96,7 +96,7 @@
             <div
               v-else-if="section.data.text"
               class="section-text psalm-verse-text"
-              v-html="formatPsalmText(section.data.text)"
+              v-html="section.html"
             ></div>
           </template>
 
@@ -108,7 +108,7 @@
             <div
               v-if="section.data.verse || section.data.text"
               class="alleluia-verse"
-              v-html="formatText(section.data.verse || section.data.text)"
+              v-html="section.html"
             ></div>
             <div class="alleluia-acclamation alleluia-acclamation--closing">
               <strong class="alleluia-acclamation__label">Акламацыя:</strong>
@@ -134,14 +134,14 @@
                 </p>
               </template>
             </div>
-            <div v-else-if="section.data.text" v-reader-prose class="section-text" v-html="formatText(section.data.text, section.data.italicLines)"></div>
+            <div v-else-if="section.data.text" v-reader-prose class="section-text" v-html="section.html"></div>
             <div v-if="conclusionOf(section.data, 'Гэта слова Пана.')" class="reading-acclamation">
               {{ conclusionOf(section.data, 'Гэта слова Пана.') }}
             </div>
           </template>
 
           <template v-else>
-            <div v-if="section.data.text" class="section-text" v-html="formatText(section.data.text)"></div>
+            <div v-if="section.data.text" class="section-text" v-html="section.html"></div>
           </template>
         </template>
       </section>
@@ -163,17 +163,19 @@
 
 <script setup>
 import { vReaderProse } from '@/directives/readerProse';
-import { computed, ref, watch } from 'vue';
+import { computed, ref, useId, watch } from 'vue';
 import { useSettingsStore } from '@/stores/settings';
 import { BIBLE_HIGHLIGHT_COLORS } from '@/constants/bible';
 import { vReadingHighlights } from '@/directives/readingHighlights';
 import { readingHighlightDocumentKey, loadReadingHighlights, saveReadingHighlights } from '@/utils/readingHighlights';
 import { formatResponsorialPsalmHtml } from '@/utils/responsorialPsalmHtml';
-import { PASSION_ROLES, SECTION_LABELS, sanitizeReadingHtml } from '@/utils/massReadingSets';
+import { PASSION_ROLES, SECTION_LABELS } from '@/utils/massReadingSets';
+import { readerHtml } from '@/utils/contentPolicy/web.mjs';
 
 const props = defineProps({
   reading: { type: Object, required: true },
 });
+const readerScope = `c21-${useId()}`;
 
 const settings = useSettingsStore();
 const documentKey = computed(() => readingHighlightDocumentKey(props.reading));
@@ -299,9 +301,9 @@ function escapeHtml(value) {
     .replace(/'/g, '&#039;');
 }
 
-function formatText(text, italicLines = []) {
+function formatText(text, anchorScope, italicLines = []) {
   if (!text) return '';
-  if (/<[a-z][\s\S]*>/i.test(text)) return sanitizeReadingHtml(text);
+  if (/<[a-z][\s\S]*>/i.test(text)) return readerHtml(text, 'reading', { anchorScope });
   return String(text)
     .split(/\n{2,}/)
     .map((paragraph) => {
@@ -317,9 +319,28 @@ function formatText(text, italicLines = []) {
     .join('');
 }
 
-function formatPsalmText(text) {
-  return formatResponsorialPsalmHtml(formatText(text));
+function formatPsalmText(text, anchorScope) {
+  return readerHtml(formatResponsorialPsalmHtml(formatText(text, anchorScope)), 'reading', { anchorScope });
 }
+
+const renderedSections = computed(() => sections.value.map((section, index) => {
+  const { kind, data } = section;
+  const scope = `${readerScope}-s${index}`;
+  if (kind === 'psalm') {
+    const verses = data.verses || [];
+    return { ...section, html: verses.length ? '' : formatPsalmText(data.text, scope),
+      versesHtml: verses.map((verse, verseIndex) => formatPsalmText(
+        typeof verse === 'string' ? verse : verse?.text, `${scope}-v${verseIndex}`,
+      )) };
+  }
+  if (kind === 'reading') {
+    return { ...section, html: formatText(strippedText(data), scope),
+      alternativesHtml: (data.alternatives || []).map((item, altIndex) =>
+        formatText(strippedText(item), `${scope}-a${altIndex}`)) };
+  }
+  const text = kind === 'acclamation' ? data.verse || data.text : data.text;
+  return { ...section, html: formatText(text, scope, kind === 'gospel' ? data.italicLines : undefined) };
+}));
 
 function hasAcclamation(text) {
   return /Гэта\s+слова\s+(?:Пана|Божае)\.?/iu.test(

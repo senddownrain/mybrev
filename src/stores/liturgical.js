@@ -9,6 +9,7 @@ import { currentOrdoDiocese } from '@/utils/ordoDiocese';
 import { createReadSession } from '@/utils/contentCache';
 import { afterContentPaint } from '@/utils/afterContentPaint';
 import { publicContentCache, publicContentKey, requestContentRefresh, legacyReaderKey } from '@/utils/publicContentCache';
+import { isContentReleaseV1 } from '@/utils/contentRelease/activeMode.js';
 import { contentKey, readingsKey, resolveReaderDay, hasCorrectedHours } from '@/utils/readerCacheKeys';
 
 const dateKey = (date) => moment(date).startOf('day').format('YYYY-MM-DD');
@@ -28,7 +29,37 @@ export const useLiturgicalStore = defineStore('liturgical', () => {
     return { context: legacyContextOf(resolved), resolved, diocese, dynamicFeastCodes: dynamicFeastCodesOf(resolved) };
   }
 
+  /**
+   * Content Release V1: pin one verified generation (and its calendar) BEFORE the
+   * date is resolved, then run the same reader on it. The release store is the
+   * offline copy, so assembled results are not cached a second time and old
+   * `publicContentCache` entries are neither read nor changed.
+   */
+  async function onRelease(read, date, options) {
+    pending += 1; isLoading.value = true; error.value = null;
+    let timer;
+    try {
+      const run = async () => {
+        const { openLiturgicalRelease } = await import('@/utils/contentRelease/liturgical.js');
+        return read(date, { ...options, release: await openLiturgicalRelease() });
+      };
+      return await Promise.race([run(), new Promise((_, reject) => {
+        timer = setTimeout(() => reject(Object.assign(new Error('Liturgical content timed out'), {
+          code: 'deadline-exceeded',
+        })), 11000);
+      })]);
+    } catch (err) {
+      error.value = err;
+      if (typeof window !== 'undefined') window.malitounikStartup?.recoverModuleError(err);
+      throw err;
+    } finally {
+      clearTimeout(timer);
+      pending -= 1; isLoading.value = pending > 0;
+    }
+  }
+
   async function readResource(key, loader, options = {}) {
+    if (options.release) return loader(Object.assign(createReadSession(), { release: options.release }));
     const legacyKey = options.cacheFirst ? legacyReaderKey(key) : undefined;
     const entry = await publicContentCache.read(key, async () => {
       const blocking = !publicContentCache.hasComplete(key, options.acceptCached)
@@ -66,6 +97,7 @@ export const useLiturgicalStore = defineStore('liturgical', () => {
   }
 
   async function fetchContentByDate(date, options = {}) {
+    if (isContentReleaseV1() && !options.release) return onRelease(fetchContentByDate, date, options);
     const mDate = moment(date).startOf('day');
     const diocese = options.diocese || currentOrdoDiocese();
     const { context, dynamicFeastCodes, resolved } = resolveContext(mDate, diocese, options.referenceOptionId, options.periodOnly);
@@ -80,6 +112,7 @@ export const useLiturgicalStore = defineStore('liturgical', () => {
   }
 
   async function fetchDaysByDate(date, options = {}) {
+    if (isContentReleaseV1() && !options.release) return onRelease(fetchDaysByDate, date, options);
     const mDate = moment(date).startOf('day');
     const diocese = options.diocese || currentOrdoDiocese();
     return readResource(publicContentKey('days', dateKey(date), diocese), async (session) => {
@@ -98,6 +131,7 @@ export const useLiturgicalStore = defineStore('liturgical', () => {
   }
 
   async function fetchReadingsByDate(date, options = {}) {
+    if (isContentReleaseV1() && !options.release) return onRelease(fetchReadingsByDate, date, options);
     const mDate = moment(date).startOf('day');
     const diocese = options.diocese || currentOrdoDiocese();
     const { context, resolved } = resolveContext(mDate, diocese, options.referenceOptionId, options.periodOnly);

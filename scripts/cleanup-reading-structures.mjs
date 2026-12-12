@@ -5,8 +5,12 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { fileURLToPath } from 'node:url';
+import { CatalogError } from '../src/utils/accessSetsV2Policy.mjs';
+import { assertDocumentContent, POLICY_VERSION } from '../src/utils/contentPolicy/documents.mjs';
 import { openFirestoreSnapshot } from './lib/firestore-snapshot.mjs';
 import { STRUCTURAL_READING_IDS, proseReadingPatch, reviewedReadingPatch, structuralReadingPatch } from './lib/reading-structural-cleanup.mjs';
+import { writeWithReleaseBarrier } from './lib/release-barrier.mjs';
+import { openOperatorFirestore } from './lib/trusted-admin-write.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DEFAULT_SNAPSHOT = path.join(ROOT, 'backups', 'core-collections-migration');
@@ -33,6 +37,13 @@ function hash(value) {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
 }
 
+export function assertReadingCleanup(source, patch) {
+  if (Object.keys(patch).some((field) => !/^(?:reading[1-7]|gospel|sequence)$/u.test(field))) {
+    throw new CatalogError('reading-cleanup-field-unregistered');
+  }
+  assertDocumentContent('readings', { ...source, ...patch }, { stage: 'write', policyVersion: POLICY_VERSION });
+}
+
 export function buildStructuralPlan(documents) {
   const byId = new Map(documents.map((document) => [document.id, document]));
   const proseIds = documents.filter((document) => proseReadingPatch(document)).map((document) => document.id);
@@ -46,16 +57,11 @@ export function buildStructuralPlan(documents) {
   });
 }
 
-async function applyPlan(plan, options, projectId) {
-  const [{ default: admin }, accountText] = await Promise.all([
-    import('firebase-admin'), readFile(options.account, 'utf8'),
-  ]);
-  const account = JSON.parse(accountText);
-  if (projectId && account.project_id !== projectId) throw new Error('Snapshot and service account project IDs differ.');
-  const app = admin.initializeApp({ credential: admin.credential.cert(account), projectId: account.project_id });
+export async function applyPlan(plan, options, snapshotProject) {
+  const { app, db, projectId } = await openOperatorFirestore(options.account);
   try {
-    const db = admin.firestore(app);
-    db.settings({ preferRest: true });
+    if (snapshotProject && projectId !== snapshotProject) throw new Error('Snapshot and service account project IDs differ.');
+    if (!process.env.FIRESTORE_EMULATOR_HOST) db.settings({ preferRest: true });
     const snapshots = await db.getAll(...plan.map(({ id }) => db.collection('readings').doc(id)));
     const updates = [];
     const skipped = [];
@@ -72,18 +78,28 @@ async function applyPlan(plan, options, projectId) {
         skipped.push({ id: snapshot.id, reason: 'reviewed source fields differ from live document' });
         continue;
       }
+      assertReadingCleanup(live, item.patch);
       updates.push({ snapshot, patch: item.patch,
         previous: Object.fromEntries(item.fields.map((field) => [field, live[field] ?? null])) });
     }
 
-    await mkdir(BACKUP_DIR, { recursive: true });
-    const backupPath = path.join(BACKUP_DIR, `reading-structures-${new Date().toISOString().replace(/[:.]/gu, '-')}.json`);
+    const backupDir = options.backupDir ?? BACKUP_DIR;
+    await mkdir(backupDir, { recursive: true });
+    const backupPath = path.join(backupDir, `reading-structures-${new Date().toISOString().replace(/[:.]/gu, '-')}.json`);
     await writeFile(backupPath, `${JSON.stringify({ createdAt: new Date().toISOString(), collection: 'readings',
       documents: updates.map(({ snapshot, previous }) => ({ id: snapshot.id,
         updateTime: snapshot.updateTime.toDate().toISOString(), fields: previous })) }, null, 2)}\n`);
-    const batch = db.batch();
-    for (const { snapshot, patch } of updates) batch.update(snapshot.ref, patch, { lastUpdateTime: snapshot.updateTime });
-    if (updates.length) await batch.commit();
+    if (updates.length) {
+      await writeWithReleaseBarrier(db, (tx) => {
+        for (const { snapshot, patch } of updates) tx.update(snapshot.ref, patch, { lastUpdateTime: snapshot.updateTime });
+      });
+      const byId = new Map(updates.map(({ snapshot, patch }) => [snapshot.id, patch]));
+      const readback = await db.getAll(...updates.map(({ snapshot }) => snapshot.ref));
+      if (readback.some((snapshot) => !snapshot.exists || Object.entries(byId.get(snapshot.id))
+        .some(([field, value]) => !isDeepStrictEqual(snapshot.get(field), value)))) {
+        throw new CatalogError('reading-cleanup-readback-unconfirmed');
+      }
+    }
     return { candidateReads: snapshots.length, writtenDocuments: updates.length,
       writtenFields: updates.reduce((sum, item) => sum + Object.keys(item.patch).length, 0),
       alreadyApplied, skipped, backupPath };
@@ -111,7 +127,8 @@ async function main() {
       return [{ id: source.id, source, patch, fields,
         beforeHash: hash(Object.fromEntries(fields.map((field) => [field, source[field] ?? null]))), afterHash: hash(patch) }];
     }) : buildStructuralPlan(documents);
-  const report = { mode: options.apply ? 'apply' : 'dry-run', analysisSource: snapshot.root,
+  for (const { source, patch } of plan) assertReadingCleanup(source, patch);
+  const report = { mode: options.apply ? 'apply' : 'dry-run', analysisSource: snapshot.root, policyVersion: POLICY_VERSION,
     reviewedSource: options.reviewedSource ?? null,
     snapshotVersion: snapshot.manifest.snapshotVersion, sourceCollection: collection,
     targetCollection: 'readings', candidates: plan.map(({ id, fields, beforeHash, afterHash }) =>

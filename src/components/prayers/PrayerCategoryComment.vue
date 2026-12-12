@@ -37,7 +37,8 @@ import { computed, nextTick, onBeforeUnmount, ref, useId } from 'vue';
 import { useRouter } from 'vue-router';
 import { PhArrowSquareOut, PhBookOpen, PhX } from '@phosphor-icons/vue';
 import { vReaderProse } from '@/directives/readerProse';
-import { PRAYER_TEXT_FORMAT, renderPrayerMarkdown } from '@/utils/prayerMarkdown';
+import { PRAYER_TEXT_FORMAT } from '@/utils/prayerMarkdown';
+import { prayerHtml } from '@/utils/contentPolicy/web.mjs';
 import { PRAYER_SOURCE_REGISTRY } from '@/utils/prayerSource.mjs';
 
 const props = defineProps({ comment: { type: Object, required: true }, categoryName: String });
@@ -48,7 +49,9 @@ const reader = ref(null);
 const trigger = ref(null);
 const isOpen = ref(false);
 const title = computed(() => props.comment.title || 'Пра гэты раздзел');
-const bodyHtml = computed(() => renderPrayerMarkdown(props.comment.content, PRAYER_TEXT_FORMAT, { normalizeLegacy: false }));
+const anchorScope = `c21-${useId()}`;
+const bodyHtml = computed(() => prayerHtml(props.comment.content, 'category-comment', PRAYER_TEXT_FORMAT,
+  { normalizeLegacy: false }, anchorScope));
 const source = computed(() => PRAYER_SOURCE_REGISTRY.find(({ id }) => id === props.comment.sourceId)?.title);
 
 async function openReader() {

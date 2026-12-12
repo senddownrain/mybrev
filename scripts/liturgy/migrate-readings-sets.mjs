@@ -23,6 +23,10 @@ import { fileURLToPath } from 'node:url';
 import { LECTIONARY_PAGES } from './lib/lectionary-pages.mjs';
 import { buildReadingsSetsMigration } from './lib/readings-sets-plan.mjs';
 import { canonicalJson } from '../content/lib/app-content.mjs';
+import { assertDocumentContent, POLICY_VERSION } from '../../src/utils/contentPolicy/documents.mjs';
+import { validateMassReadings } from '../../src/utils/massReadingSets.js';
+import { writeWithReleaseBarrier } from '../lib/release-barrier.mjs';
+import { openOperatorFirestore } from '../lib/trusted-admin-write.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const FIXTURES = path.join(ROOT, 'tests', 'fixtures', 'catholicby');
@@ -68,13 +72,22 @@ function renderPlan(plan) {
   return `${lines.join('\n')}\n`;
 }
 
-async function applyPlan(plan, options) {
-  const { default: admin } = await import('firebase-admin');
-  const serviceAccount = JSON.parse(fs.readFileSync(options.serviceAccount, 'utf8'));
-  const app = admin.initializeApp({ credential: admin.credential.cert(serviceAccount), projectId: serviceAccount.project_id }, 'readings-sets');
-  const collection = admin.firestore(app).collection('readings');
+export function assertReadingsMigrationContent(plan) {
+  if (!Array.isArray(plan.changes) || plan.policyVersion !== POLICY_VERSION) {
+    throw new Error('Content policy version mismatch. Prepare a new readings plan.');
+  }
+  for (const change of plan.changes) {
+    assertDocumentContent('readings', change.after, { stage: 'publish' });
+    if (validateMassReadings(change.after.massReadings).length) throw new Error('Unsupported massReadings shape');
+  }
+}
+
+export async function applyPlan(plan, options) {
+  assertReadingsMigrationContent(plan);
+  const { admin, app, db } = await openOperatorFirestore(options.serviceAccount);
+  const collection = db.collection('readings');
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const backupDir = path.join(ROOT, 'backups', 'readings-sets', stamp);
+  const backupDir = path.join(options.backupDir ?? path.join(ROOT, 'backups', 'readings-sets'), stamp);
   fs.mkdirSync(backupDir, { recursive: true });
   try {
     const live = [];
@@ -87,23 +100,26 @@ async function applyPlan(plan, options) {
       }
       live.push({ change, snapshot });
     }
-    for (const { change, snapshot } of live) {
-      const data = { ...change.after, updatedAt: admin.firestore.FieldValue.serverTimestamp() };
-      if (snapshot.exists) await collection.doc(change.id).set(data, { lastUpdateTime: snapshot.updateTime }).catch(async () => {
-        // `set` has no precondition option in every SDK version: fall back to a transaction.
-        await admin.firestore(app).runTransaction(async (tx) => {
-          const fresh = await tx.get(collection.doc(change.id));
-          if (!fresh.updateTime.isEqual(snapshot.updateTime)) throw new Error(`${change.id} changed during the apply`);
-          tx.set(collection.doc(change.id), data);
-        });
+    // One transaction: a release window or a concurrent edit cannot leave half of the plan applied.
+    if (live.length) await writeWithReleaseBarrier(db, async (tx) => {
+      const fresh = await tx.getAll(...live.map(({ snapshot }) => snapshot.ref));
+      live.forEach(({ change, snapshot }, index) => {
+        if (fresh[index].exists !== snapshot.exists || (snapshot.exists && !fresh[index].updateTime.isEqual(snapshot.updateTime))) {
+          throw new Error(`${change.id} changed during the apply`);
+        }
+        // The JSON plan cannot carry a Firestore timestamp: parsedAt comes from the live document.
+        const { parsedAt: _parsedAt, ...after } = change.after;
+        const parsedAt = snapshot.get('parsedAt');
+        tx.set(snapshot.ref, { ...after, ...(parsedAt === undefined ? {} : { parsedAt }),
+          updatedAt: admin.firestore.FieldValue.serverTimestamp() });
       });
-      else await collection.doc(change.id).create(data);
-      console.log(`written ${change.id}`);
-    }
+    });
+    live.forEach(({ change }) => console.log(`written ${change.id}`));
   } finally {
     await app.delete();
   }
   console.log(`Backup: ${backupDir}`);
+  return { backupDir, writtenDocuments: plan.changes.length };
 }
 
 async function main() {
@@ -120,9 +136,11 @@ async function main() {
   const plan = {
     generatedAt: new Date().toISOString(),
     source: source.label,
+    policyVersion: POLICY_VERSION,
     changes: migration.changes.map((change) => ({ ...change, beforeHash: hashOf(comparable(change.before)) })),
     warnings: migration.warnings,
   };
+  assertReadingsMigrationContent(plan);
   fs.writeFileSync(planFile, `${JSON.stringify(plan, null, 1)}\n`);
   fs.writeFileSync(path.join(REPORT_DIR, 'plan.md'), renderPlan(plan));
   fs.writeFileSync(path.join(ROOT, 'reports', 'liturgy', 'readings-parser-coverage.json'), `${JSON.stringify({ generatedAt: plan.generatedAt, pages: migration.pages, celebrations: migration.coverage }, null, 1)}\n`);

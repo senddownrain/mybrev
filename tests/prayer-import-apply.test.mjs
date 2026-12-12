@@ -12,6 +12,7 @@ import { writeReports } from '../scripts/prayer-import/canon-import.mjs';
 import { planCanonical } from '../scripts/prayer-import/lib/plan-canon.mjs';
 import { entryToMarkdown } from '../scripts/prayer-import/lib/blocks-to-markdown.mjs';
 import { corpusOf, litanyEntry, SOURCES } from './helpers/prayer-import-fixture.mjs';
+import { barrierRevision, FROZEN_BARRIER, seedReleaseBarrier } from './helpers/release-barrier-seed.mjs';
 
 const emulator = process.env.FIRESTORE_EMULATOR_HOST;
 describe('canonical import apply/rollback (emulator)', { skip: !emulator }, () => {
@@ -23,6 +24,7 @@ describe('canonical import apply/rollback (emulator)', { skip: !emulator }, () =
   const get = async (path_) => (await db.doc(path_).get());
   before(async () => {
     for (const name of ['prayers', 'priestProtectedPrayers', 'prayerDrafts', 'priestContentControl']) await db.recursiveDelete(db.collection(name));
+    await seedReleaseBarrier(db);
     const entries = [
       litanyEntry('lit-new', 'Літанія да св. Антонія', { saint: 'Антоні' }),
       litanyEntry('lit-old', 'Літанія да св. Юзафа'),
@@ -95,5 +97,20 @@ describe('canonical import apply/rollback (emulator)', { skip: !emulator }, () =
     const resumed = await apply();
     assert.equal(resumed.noop, 3);
     assert.equal((await get('priestContentControl/state')).data().lockUid, '');
+  });
+  it('an open release window refuses the apply before the lock and the rollback before any restore', async () => {
+    await db.recursiveDelete(db.collection('prayerDrafts')); await db.recursiveDelete(db.collection('prayers'));
+    await db.doc('prayers/OLD1').set({ title: 'Літанія да св. Юзафа', text: entryToMarkdown(litanyEntry('lit-old', 'Літанія да св. Юзафа')).markdown.replace('Кірые', 'Кірые (старая рэдакцыя)') });
+    const { version } = (await get('priestContentControl/state')).data();
+    await seedReleaseBarrier(db, FROZEN_BARRIER);
+    await assert.rejects(() => apply(), { code: 'release-writes-frozen' });
+    assert.equal((await get('priestContentControl/state')).data().version, version);
+    assert.equal((await db.collection('prayers').get()).size, 1);
+    await seedReleaseBarrier(db);
+    const { backupPath } = await apply();
+    assert.equal(await barrierRevision(db), 3); // lock, one chunk, unlock
+    await seedReleaseBarrier(db, FROZEN_BARRIER);
+    await assert.rejects(() => rollbackFromBackup({ db, FieldValue, backupPath, log: () => {} }), { code: 'release-writes-frozen' });
+    assert.equal((await db.collection('prayers').get()).size, 2);
   });
 });

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openFirestoreSnapshot } from './lib/firestore-snapshot.mjs';
 import { buildPrayerNormalizationPlan, checkPrayerPlan, selectPrayerNormalizationPlan, prayerPlanHash, MIGRATION_RULES } from './lib/prayer-normalization-plan.mjs';
-import { applyPrayerNormalization, firestorePrayerAdapter } from './lib/prayer-normalization-apply.mjs';
+import { applyPrayerNormalization, assertPrayerFinalPolicy, firestorePrayerAdapter } from './lib/prayer-normalization-apply.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -94,6 +94,11 @@ export async function runPrayerNormalization(argv = process.argv.slice(2)) {
       if (existingJournal.inFlight?.length) throw new Error('First resume/reconcile the interrupted apply with the same plan and selection.');
       documents = existingJournal.selection.filter(document => existingJournal.completed.includes(document.id)).map(document => {
         if (!existingJournal.writtenVersions?.[document.id]) throw new Error('Apply journal does not contain verified write versions.');
+        // Original bytes: the journal's pre-write backup must equal the approved plan's before-state.
+        const original = existingJournal.backup?.find(item => item.id === document.id);
+        if (!original || prayerPlanHash(original.data) !== prayerPlanHash(document.before)) {
+          throw Object.assign(new Error('restore-original-mismatch: apply journal backup does not match the approved original bytes.'), { code: 'restore-original-mismatch' });
+        }
         return { ...document, restoreUpdateTime: existingJournal.writtenVersions[document.id] };
       });
       effectiveHash = prayerPlanHash({ mode: 'restore', parent: plan.planHash, documents });
@@ -109,6 +114,8 @@ export async function runPrayerNormalization(argv = process.argv.slice(2)) {
       state = existingJournal;
     }
     if (!documents.length) { console.log('No selected automatic changes to write.'); return; }
+    // Content policy on the final language fields (or the restore payload) before credentials. release-barrier: NOT INTEGRATED.
+    assertPrayerFinalPolicy(documents, { restore: options.restore });
     // Import credentials/Firebase only after every local approval/selection check.
     const [{ default: admin }, text] = await Promise.all([import('firebase-admin'), fs.readFile(options.serviceAccount || path.join(ROOT, 'patchs', 'serviceAccountKey.json'), 'utf8')]);
     const credentials = JSON.parse(text);
@@ -122,7 +129,7 @@ export async function runPrayerNormalization(argv = process.argv.slice(2)) {
         persist: async journal => atomicJson(targetJournal, { ...journal, parentPlanHash: plan.planHash, selection: documents,
           selectedRules: options.restore ? existingJournal.selectedRules : options.rules, selectedIds: options.restore ? existingJournal.selectedIds : options.ids }),
       });
-      console.log(JSON.stringify({ mode: result.mode, documents: result.completed.length, verification: result.status, journal: targetJournal }));
+      console.log(JSON.stringify({ mode: result.mode, documents: result.completed.length, verification: result.status, journal: targetJournal, releaseBarrier: 'NOT INTEGRATED' }));
     } finally { await app.delete(); }
     return;
   }
@@ -152,5 +159,5 @@ export async function runPrayerNormalization(argv = process.argv.slice(2)) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  runPrayerNormalization().catch(error => { console.error(error.message); process.exitCode = 1; });
+  runPrayerNormalization().catch(error => { console.error(error.code ? JSON.stringify({ code: error.code, message: error.message, rejected: error.rejected ?? null }) : error.message); process.exitCode = 1; });
 }
