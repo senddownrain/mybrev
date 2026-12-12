@@ -55,6 +55,7 @@ import PsalmText from '@/components/oraparts/PsalmText.vue';
 import { providePsalmody } from '@/composables/usePsalmody';
 import { formatPsalmHtml, markPsalmCadenceSigns } from '@/utils/liturgicalHtml';
 import { renderPrayerInline } from '@/utils/prayerMarkdown';
+import { legacyPrayerInput, readerHtml } from '@/utils/contentPolicy/web.mjs';
 import {
   buildDevotionalOfficeDocument, devotionalAntiphon, devotionalBlockHtml,
   devotionalDeadIntentions, devotionalDeadSelection, devotionalDisplayItems,
@@ -70,7 +71,7 @@ const props = defineProps({
   documentTitle: { type: String, default: '' },
 });
 providePsalmody(useRoute());
-const document = computed(() => buildDevotionalOfficeDocument(props.text, props.format, props.profile));
+const document = computed(() => buildDevotionalOfficeDocument(legacyPrayerInput(props.text, props.format), props.format, props.profile));
 const selected = reactive({});
 const intentionIndex = ref(-1);
 const deadIntentions = computed(() => devotionalDeadIntentions(props.prayerId));
@@ -100,11 +101,11 @@ const antiphon = devotionalAntiphon;
 const psalmHeading = devotionalPsalmHeading;
 const heading = section => devotionalHeading(section, document.value.profile);
 const blockHtml = devotionalBlockHtml;
-const speakerHtml = devotionalSpeakerHtml;
-const responsoryHtml = devotionalResponsoryHtml;
-const subheadingHtml = devotionalSubheadingHtml;
+const speakerHtml = block => readerHtml(devotionalSpeakerHtml(block), 'prayer');
+const responsoryHtml = block => readerHtml(devotionalResponsoryHtml(block), 'prayer');
+const subheadingHtml = block => readerHtml(devotionalSubheadingHtml(block), 'prayer');
 const displayItems = devotionalDisplayItems;
-const antiphonText = block => markPsalmCadenceSigns(renderPrayerInline(antiphon(block)?.text || ''));
+const antiphonText = block => readerHtml(markPsalmCadenceSigns(renderPrayerInline(antiphon(block)?.text || '')), 'prayer');
 const psalmHtml = block => formatPsalmHtml(blockHtml(block));
 </script>
 

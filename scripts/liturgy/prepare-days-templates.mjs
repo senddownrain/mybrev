@@ -5,7 +5,7 @@ import zlib from 'node:zlib';
 import { pathToFileURL } from 'node:url';
 import { openFirestoreSnapshot } from '../lib/firestore-snapshot.mjs';
 import { decodeFirestoreValue } from '../ordo/lib/approved-calendar-rest.mjs';
-import { validatePublicationPlan,boundPublicationWrites } from './lib/editorial-publication.mjs';
+import { assertEditorialContent,validatePublicationPlan,boundPublicationWrites } from './lib/editorial-publication.mjs';
 import { verifyPlannedDocument,buildFirestoreWrite } from './audit-doxologies.mjs';
 import { editorialHash } from './lib/editorial-responsories.mjs';
 import { liturgicalText } from '../../src/utils/liturgicalSourceHtml.js';
@@ -45,7 +45,9 @@ export async function verifyLocalBaseline(plan,snapshotPath,adventPath){
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const a=process.argv.slice(2);if(![6,8].includes(a.length)||(a.length===8&&(a[6]!=='--coordinated-catalog'||!a[7].startsWith('backups/')))||a[0]!=='--snapshot'||a[2]!=='--advent-baseline'||a[4]!=='--out'||!a[5].startsWith('backups/'))throw Error('Usage: --snapshot <existing-local> --advent-baseline <existing-local> --out backups/<plan.gz> [--coordinated-catalog backups/<catalog.gz>]');
  const source=fs.readFileSync(root+'/full-content-plan.json.gz'),full=JSON.parse(zlib.gunzipSync(source)),published=JSON.parse(fs.readFileSync(root+'/PUBLICATION_RESULT.json'));
- const plan=selectDaysTemplates(full,published),verification=await verifyLocalBaseline(plan,a[1],a[3]);
+ const plan=selectDaysTemplates(full,published);
+ plan.policyVersion=assertEditorialContent(plan);
+ const verification=await verifyLocalBaseline(plan,a[1],a[3]);
  plan.inputs={fullPlanSha256:editorialHash(source),publishedReceiptSha256:published.receiptSha256};
  const output=zlib.gzipSync(JSON.stringify(plan)+'\n',{level:9});fs.writeFileSync(a[5],output,{mode:0o600});
  if(a.length===8){

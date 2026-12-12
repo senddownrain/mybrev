@@ -100,6 +100,7 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { checkContent } from '@/utils/contentPolicy/web.mjs';
 import { parsePrayerLink, prayerLinkMarkdown } from '@/utils/prayerLink';
 import { ensureSyntaxTree } from '@codemirror/language';
 import { basicSetup } from 'codemirror';
@@ -316,7 +317,8 @@ function insertPastedContent(event, editorView) {
   const plain = clipboard.getData('text/plain');
   if (!html && !plain) return false;
 
-  const convertedHtml = html ? htmlToPrayerMarkdown(html) : '';
+  const checked = html && checkContent({ type: 'html', value: html, path: 'clipboard' }, { profile: 'prayer', stage: 'render' });
+  const convertedHtml = checked?.checkedHtml ? htmlToPrayerMarkdown(checked.checkedHtml) : '';
   const content = convertedHtml || normalizePrayerMarkdown(plain);
   if (!content) return false;
 
