@@ -13,4 +13,4 @@
 | Публикация Rules | поведение доказано на Emulator, активация — нет | отдельный Rules release после C1.2b и G4 |
 | Нативные Android/iOS | VM и Chrome не равны устройству | чеклист B10 у владельца/тестера |
 
-**Облако не нужно** для C1.2b loader/CAS/fencing/lease, замороженного окна для Admin SDK writers, SAFE CONTENT PATCH readback и HTTP/auth пути callable: это Firestore/Auth/Functions Emulator. Их блокирует отсутствие C1.2b, а не облако.
+**Облако не нужно** для loader, CAS, fencing, замороженного окна, SAFE CONTENT PATCH readback и HTTP/auth пути callable: всё это проверено на Emulator в RC.

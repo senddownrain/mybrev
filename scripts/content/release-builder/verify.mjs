@@ -6,7 +6,7 @@ import {
   positive, PROFILES, releasePath, REQUIRES, requireValid,
 } from './format.mjs';
 import { makeLookup } from './lookup.mjs';
-import { projectRecord, validateDependencies } from './schema.mjs';
+import { isDisabledCalendarDefinition, projectRecord, validateDependencies } from './schema.mjs';
 
 function reference(value, max, extras = []) {
   requireValid(keys(value, ['sha256', 'bytes', ...extras]) && isSha(value.sha256)
@@ -90,6 +90,7 @@ function* verifyWire({
       for (const [id, row] of Object.entries(decoded)) {
         requireValid(!rows.has(id) && partitionOf(id, profile[collection], sha256) === ref.partition,
           'Duplicate ID or incorrect record partition');
+        requireValid(!isDisabledCalendarDefinition(collection, row), 'Disabled definition in public shard');
         const projected = projectRecord(collection, row, () => {});
         requireValid(canonical(projected) === canonical(row), 'Shard contains non-public projection fields');
         rows.set(id, row);

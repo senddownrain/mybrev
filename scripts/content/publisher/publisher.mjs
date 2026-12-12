@@ -160,8 +160,8 @@ function complete(tx, entry, state, profile) {
   return parseCanonical(Buffer.from(canonical(receipt)));
 }
 
-export function publish(store, plan, approvedSha, {
-  apply = false, resume = false, implementation, services = INTEGRATIONS, afterCommit, beforeCommit,
+function* publication(store, plan, approvedSha, {
+  apply = false, resume = false, implementation, services = INTEGRATIONS,
 } = {}) {
   requireCondition(apply === true, 'An explicit --apply is required');
   const { profile } = store;
@@ -191,7 +191,7 @@ export function publish(store, plan, approvedSha, {
         });
         return step;
       });
-      beforeCommit?.(step);
+      yield { hook: 'beforeCommit', step, epoch: entry.epoch };
       const receipt = update((tx, journal) => {
         checkTime();
         const state = reconcile(tx, journal, candidate, entry.epoch, profile);
@@ -206,7 +206,7 @@ export function publish(store, plan, approvedSha, {
         tx.set(proofKey(approvedSha, step), { epoch: entry.epoch, sha256: digest(result) });
         return null;
       });
-      afterCommit?.(step);
+      yield { hook: 'afterCommit', step, epoch: entry.epoch };
       if (receipt) return receipt;
     }
   } catch (error) {
@@ -222,6 +222,39 @@ export function publish(store, plan, approvedSha, {
     throw new PublisherError(issue, 'Commit result is unconfirmed. Reopen state to verify evidence.');
   }
   throw new PublisherError('budget', 'Commit step budget exhausted');
+}
+
+export function publish(store, plan, approvedSha, options = {}) {
+  const phases = publication(store, plan, approvedSha, options);
+  let action = phases.next();
+  while (!action.done) {
+    const { hook, step, epoch } = action.value;
+    try {
+      const result = options[hook]?.(step, epoch);
+      requireCondition(typeof result?.then !== 'function', 'Use the asynchronous publication transport');
+    } catch (error) {
+      action = phases.throw(error);
+      continue;
+    }
+    action = phases.next();
+  }
+  return action.value;
+}
+
+export async function publishWithTransport(store, plan, approvedSha, options = {}) {
+  const phases = publication(store, plan, approvedSha, options);
+  let action = phases.next();
+  while (!action.done) {
+    const { hook, step, epoch } = action.value;
+    try {
+      await options[hook]?.(step, epoch);
+    } catch (error) {
+      action = phases.throw(error);
+      continue;
+    }
+    action = phases.next();
+  }
+  return action.value;
 }
 
 export function publisherStatus(store, approvedSha) {
