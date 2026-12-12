@@ -231,6 +231,21 @@ export async function openTrustedFirestore({ serviceAccount, confirmProject, exp
   return { admin, app, db, target, close: () => app.delete() };
 }
 
+/**
+ * Connection for operator scripts whose project is named by the --service-account file.
+ * With FIRESTORE_EMULATOR_HOST set, only a local demo-* emulator is accepted and no credential is read.
+ */
+export async function openOperatorFirestore(serviceAccount, appName = `operator-write-${Date.now()}`) {
+  if (process.env.FIRESTORE_EMULATOR_HOST) {
+    const { app, db, admin, target } = await openTrustedFirestore({ appName });
+    return { admin, app, db, projectId: target.projectId };
+  }
+  const account = JSON.parse(await readFile(serviceAccount, 'utf8'));
+  const { default: admin } = await import('firebase-admin');
+  const app = admin.initializeApp({ credential: admin.credential.cert(account), projectId: account.project_id }, appName);
+  return { admin, app, db: admin.firestore(app), projectId: account.project_id };
+}
+
 async function readAll(db, collection, ids) {
   const result = new Map();
   for (let index = 0; index < ids.length; index += READ_CHUNK) {

@@ -15,6 +15,7 @@ import { openFirestoreSnapshot } from './lib/firestore-snapshot.mjs';
 import { auditPrayerFormatting, safePrayerFormatting } from './lib/prayer-format-audit.mjs';
 import { validatePrayerMarkdown } from '../src/utils/prayerMarkdown.js';
 import { writeWithReleaseBarrier } from './lib/release-barrier.mjs';
+import { openOperatorFirestore } from './lib/trusted-admin-write.mjs';
 import { assertDocumentContent } from '../src/utils/contentPolicy/documents.mjs';
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -166,15 +167,10 @@ async function getSnapshots(db, ids) {
   return result;
 }
 
-async function applyPlan(changes, options) {
-  const [{ default: admin }, serviceAccountText] = await Promise.all([
-    import('firebase-admin'),
-    fs.readFile(options.serviceAccount, 'utf8'),
-  ]);
-  const app = admin.initializeApp({ credential: admin.credential.cert(JSON.parse(serviceAccountText)) });
+export async function applyPlan(changes, options) {
+  const { admin, app, db } = await openOperatorFirestore(options.serviceAccount);
 
   try {
-    const db = admin.firestore();
     const ids = changes.map((change) => change.id);
     const currentSnapshots = await getSnapshots(db, ids);
     const drift = [];
@@ -193,8 +189,9 @@ async function applyPlan(changes, options) {
     });
     if (drift.length) throw new Error(`Snapshot is stale for planned fields: ${JSON.stringify(drift)}`);
 
-    await fs.mkdir(BACKUP_DIR, { recursive: true });
-    const backupPath = path.join(BACKUP_DIR, `prayer-markdown-autofix-${timestamp()}.json`);
+    const backupDir = options.backupDir ?? BACKUP_DIR;
+    await fs.mkdir(backupDir, { recursive: true });
+    const backupPath = path.join(backupDir, `prayer-markdown-autofix-${timestamp()}.json`);
     await fs.writeFile(backupPath, `${JSON.stringify({
       createdAt: new Date().toISOString(),
       collection: COLLECTION,
