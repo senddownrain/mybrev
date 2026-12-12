@@ -19,6 +19,9 @@ import {
 import { initializeApp as initAdmin, deleteApp as deleteAdmin } from 'firebase-admin/app';
 import { getFirestore as adminFirestore } from 'firebase-admin/firestore';
 
+// C1.2b schema (#370 REVISION_BARRIER.md).
+const OPEN_BARRIER = { schemaVersion: 1, revision: 3, fence: 2, directWritesFrozen: false, owner: null };
+const FROZEN_BARRIER = { ...OPEN_BARRIER, fence: 3, directWritesFrozen: true, owner: { approvedSha: 'a'.repeat(64), releaseSeq: 2 } };
 const variant = process.env.C6_RULES_VARIANT;
 const host = process.env.FIRESTORE_EMULATOR_HOST;
 const projectId = process.env.GCLOUD_PROJECT || 'demo-c6-rules';
@@ -207,14 +210,14 @@ test(`C6 Rules matrix (${variant})`, { skip: !host || !variant }, async (t) => {
     await check('direct-writer', 'editor set readings/r1 (ParsedReadingEditor)', () => setDoc(doc(editor, 'readings/r1'), { title: 'edit' }), both(true));
     await check('direct-writer', 'editor set contentManifest/days (legacy patch index)', () => setDoc(doc(editor, 'contentManifest/days'), { hashes: {} }), both(true));
     await check('direct-writer', 'editor prayer + version batch (canonicalCatalog legacy path)', catalogEdit(editor, 'p-new'), both(true));
-    await barrier({ directWritesFrozen: false });
-    await check('direct-writer', 'explicit directWritesFrozen=false keeps editor writes', () => setDoc(doc(editor, 'days/d1'), { _date: '2026-12-21', title: 'edit2' }), both(true));
+    await barrier(OPEN_BARRIER);
+    await check('direct-writer', 'valid open barrier keeps editor writes', () => setDoc(doc(editor, 'days/d1'), { _date: '2026-12-21', title: 'edit2' }), both(true));
     await barrier(null);
   });
 
   // ---- Phase 2: publication window barrier ------------------------------------
   await t.test('publication barrier closes every direct editor path (candidate only)', async () => {
-    await barrier({ directWritesFrozen: true });
+    await barrier(FROZEN_BARRIER);
     await check('barrier', 'editor set days/d1 while frozen', () => setDoc(doc(editor, 'days/d1'), { title: 'race' }), onlyActive);
     await check('barrier', 'editor creates new days doc while frozen', () => setDoc(doc(editor, 'days/new-one'), { title: 'race' }), onlyActive);
     await check('barrier', 'editor nested write under days while frozen', () => setDoc(doc(editor, 'days/d1/privateNotes/n2'), { note: 'race' }), onlyActive);
@@ -225,13 +228,23 @@ test(`C6 Rules matrix (${variant})`, { skip: !host || !variant }, async (t) => {
     await check('barrier', 'editor set contentManifest/current while frozen', () => setDoc(doc(editor, 'contentManifest/current'), { contentVersion: 9 }), onlyActive);
     await check('barrier', 'editor prayer + version batch while frozen', catalogEdit(editor, 'p-race'), onlyActive);
     await check('barrier', 'editor cannot unfreeze the barrier', () => setDoc(doc(editor, 'contentReleaseControl/writers'), { directWritesFrozen: false }), onlyActive);
-    await barrier({ directWritesFrozen: true });
+    await barrier(FROZEN_BARRIER);
     await check('barrier', 'songs outside V1 stay editable while frozen', () => setDoc(doc(editor, 'songs/s1'), { title: 'edit' }), both(true));
     await check('barrier', 'novena drafts unaffected (admin rule)', () => getDocs(collection(editor, 'novenaDrafts')), both(true));
     await check('barrier', 'public reads unaffected while frozen', () => getDoc(doc(anon, 'days/d1')), both(true));
     await check('barrier', 'Admin SDK still writes while frozen — Rules cannot stop it; IAM + revision barrier must', () => seed.doc('days/d1').set({ title: 'trusted' }), both(true));
-    await barrier({ directWritesFrozen: 'yes' });
-    await check('barrier', 'malformed barrier value fails closed', () => setDoc(doc(editor, 'days/d1'), { title: 'race' }), onlyActive);
+    for (const [label, value] of [
+      ['non-boolean flag', { ...OPEN_BARRIER, directWritesFrozen: 'yes' }],
+      ['flag only, no schema', { directWritesFrozen: false }],
+      ['empty document', {}],
+      ['open flag with an owner', { ...FROZEN_BARRIER, directWritesFrozen: false }],
+      ['unknown schemaVersion', { ...OPEN_BARRIER, schemaVersion: 2 }],
+      ['unknown field', { ...OPEN_BARRIER, extra: 1 }],
+      ['negative revision', { ...OPEN_BARRIER, revision: -1 }],
+    ]) {
+      await barrier(value);
+      await check('barrier', `malformed barrier fails closed: ${label}`, () => setDoc(doc(editor, 'days/d1'), { title: 'race' }), onlyActive);
+    }
     await barrier(null);
     await check('barrier', 'barrier removed: editor writes resume', () => setDoc(doc(editor, 'days/d1'), { title: 'after' }), both(true));
   });

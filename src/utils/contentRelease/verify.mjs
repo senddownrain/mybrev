@@ -1,4 +1,5 @@
 import { decodeShard } from './codec.mjs';
+import { PUBLIC_FIELDS } from './publicFields.mjs';
 import { partitionOf, sha256Hex } from './hash.mjs';
 import { bytesEqual, canonical, parseCanonicalBytes, utf8 } from './jcs.mjs';
 import {
@@ -56,9 +57,11 @@ export async function verifyManifest(bytes, pointer, { profile = PROFILE_A } = {
   const { value: manifest, text } = await verifyBytes(bytes, pointer.manifest);
   check(isPlainObject(manifest) && manifest.schemaVersion === SUPPORTED_SCHEMA, ERR.unsupported,
     'Unknown manifest schemaVersion');
-  check(hasKeys(manifest, ['schemaVersion', 'releaseSeq', 'parent', 'publishedAt', 'requires', 'collections', 'lookup',
-    'contentVersion'], ['catalogTagRevision', 'restoresReleaseSeq']), ERR.schema, 'Invalid manifest fields');
+  // Compatibility first: a release for a newer reader may have another shape.
   checkRequires(manifest.requires);
+  // Unknown keys are allowed here only, at the top level (G1 CLIENT_CONTRACT.md); their values are never used.
+  check(['releaseSeq', 'parent', 'publishedAt', 'collections', 'lookup', 'contentVersion']
+    .every((key) => Object.hasOwn(manifest, key)), ERR.schema, 'Missing manifest fields');
   const { releaseSeq, parent, publishedAt, catalogTagRevision, restoresReleaseSeq } = manifest;
   check(releaseSeq === pointer.releaseSeq, ERR.schema, 'Manifest sequence differs from pointer');
   check(isTimestamp(publishedAt), ERR.schema, 'Invalid publishedAt');
@@ -104,8 +107,12 @@ export async function verifyCollectionObject(bytes, ref, collection, { profile =
   const rows = decodeShard(packet, { collection, partition: ref.partition });
   const ids = Object.keys(rows);
   check(ids.length === ref.count, ERR.count, 'Object record count mismatch');
+  const allowed = PUBLIC_FIELDS[collection];
   for (const id of ids) {
     check(await partitionOf(id, profile[collection]) === ref.partition, ERR.partition, 'Record in the wrong partition');
+    for (const key of Object.keys(rows[id])) {
+      check(allowed.has(key), ERR.nonPublicField, 'Field outside the public V1 allowlist', { collection, id, field: key });
+    }
   }
   return rows;
 }
@@ -135,7 +142,7 @@ export async function verifyLookup(bytes, ref, manifest, { profile = PROFILE_A }
   check(bytes.byteLength <= LIMITS.object, ERR.oversize, 'Lookup exceeds 2 MiB');
   const { value } = await verifyBytes(bytes, ref);
   check(hasKeys(value, ['codecVersion', 'kind', 'entries']) && value.kind === 'lookup', ERR.lookup, 'Invalid lookup');
-  check(value.codecVersion === 1, ERR.unsupported, 'Unknown lookup codec');
+  check(value.codecVersion === 1, ERR.codec, 'Lookup codec differs from the release requirements');
   check(Array.isArray(value.entries), ERR.lookup, 'Invalid lookup entries');
   const index = new Map();
   const partitions = Object.fromEntries(LOOKUP_COLLECTIONS.map((name) => [name,

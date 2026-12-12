@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import { advanceReleaseBarrier, checkReleaseBarrier } from '../scripts/lib/release-barrier.mjs';
 import { CatalogError, validCatalogId } from '../src/utils/accessSetsV2Policy.mjs';
 import { resolveAdminRole } from '../src/utils/adminAccess.js';
 import { POLICY_VERSION } from '../src/utils/contentPolicy/documents.mjs';
@@ -11,7 +12,9 @@ import { YEAR_OVERRIDE_STORED_FIELDS, yearOverrideDocument, yearOverrideErrors }
 // content policy, so the body is checked against the Ordo schema and plain data
 // limits instead. The shared revision barrier is not integrated (C1.2b).
 export const YEAR_OVERRIDES = 'liturgicalYearOverrides';
-const ACTIONS = new Set(['save', 'setEnabled', 'delete']);
+// `action` stays 'save': the shared callable authorization accepts only its own
+// action names. The kind of write is a separate field.
+const OPERATIONS = new Set(['save', 'setEnabled', 'delete']);
 const MAX_STRING = 4000;
 // Schema diagnostics stay server-side (the binder forwards only C2 policy diagnostics);
 // the editor runs the same Ordo validation before calling.
@@ -54,19 +57,19 @@ export function checkYearOverrideBody(data) {
 }
 
 function parseRequest(data) {
-  if (!plainObject(data) || !ACTIONS.has(data.action) || data.policyVersion !== POLICY_VERSION) fail('year-override-invalid');
+  if (!plainObject(data) || data.action !== 'save' || !OPERATIONS.has(data.operation) || data.policyVersion !== POLICY_VERSION) fail('year-override-invalid');
   const keys = {
-    save: ['action', 'policyVersion', 'id', 'expectedUpdateTime', 'override'],
-    setEnabled: ['action', 'policyVersion', 'id', 'expectedUpdateTime', 'enabled'],
-    delete: ['action', 'policyVersion', 'id', 'expectedUpdateTime'],
-  }[data.action];
+    save: ['action', 'operation', 'policyVersion', 'id', 'expectedUpdateTime', 'override'],
+    setEnabled: ['action', 'operation', 'policyVersion', 'id', 'expectedUpdateTime', 'enabled'],
+    delete: ['action', 'operation', 'policyVersion', 'id', 'expectedUpdateTime'],
+  }[data.operation];
   if (Object.keys(data).some((key) => !keys.includes(key))) fail('year-override-invalid');
-  const creating = data.action === 'save' && data.id === null;
+  const creating = data.operation === 'save' && data.id === null;
   if (!creating && !validCatalogId(data.id)) fail('year-override-invalid');
   // A new record has no revision: `expectedUpdateTime: null` states the expected absence.
   if (creating ? data.expectedUpdateTime !== null : !validTime(data.expectedUpdateTime)) fail('year-override-invalid');
-  if (data.action === 'save' && !plainObject(data.override)) fail('year-override-invalid');
-  if (data.action === 'setEnabled' && typeof data.enabled !== 'boolean') fail('year-override-invalid');
+  if (data.operation === 'save' && !plainObject(data.override)) fail('year-override-invalid');
+  if (data.operation === 'setEnabled' && typeof data.enabled !== 'boolean') fail('year-override-invalid');
   return { ...data, creating };
 }
 
@@ -75,23 +78,25 @@ export function createYearOverrideWrite({ db, authorize, serverTimestamp }) {
     await authorize(request, diagnostic);
     const input = parseRequest(request.data);
     // Client ids, timestamps and unknown fields never reach the stored body.
-    const body = input.action === 'save' ? yearOverrideDocument({ ...input.override, id: undefined, createdAt: undefined }) : null;
+    const body = input.operation === 'save' ? yearOverrideDocument({ ...input.override, id: undefined, createdAt: undefined }) : null;
     if (body) checkYearOverrideBody(body);
     const collection = db.collection(YEAR_OVERRIDES);
     const ref = input.creating ? collection.doc() : collection.doc(input.id);
     const adminRef = db.collection('admins').doc(request.auth.uid);
-    diagnostic.mark(input.action, 'commit');
+    diagnostic.mark('save', 'commit');
     await db.runTransaction(async (transaction) => {
       const [admin, current] = await transaction.getAll(adminRef, ref);
       if (!resolveAdminRole(request.auth.uid, admin.data())) fail('permission-denied');
+      const ticket = await checkReleaseBarrier(transaction, db);
       if (input.creating) {
         if (current.exists) fail('content-edit-conflict');
         transaction.create(ref, { ...body, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+        advanceReleaseBarrier(transaction, ticket);
         return;
       }
       if (!current.exists || !sameTime(current.updateTime, input.expectedUpdateTime)) fail('content-edit-conflict');
-      if (input.action === 'delete') transaction.delete(ref);
-      else if (input.action === 'setEnabled') {
+      if (input.operation === 'delete') transaction.delete(ref);
+      else if (input.operation === 'setEnabled') {
         // The retained record must still be valid; an invalid stored record is repaired by a full save.
         checkYearOverrideBody(Object.fromEntries(Object.entries(current.data()).filter(([field]) => !['createdAt', 'updatedAt'].includes(field))));
         transaction.update(ref, { enabled: input.enabled, updatedAt: serverTimestamp() });
@@ -100,11 +105,12 @@ export function createYearOverrideWrite({ db, authorize, serverTimestamp }) {
         const createdAt = current.get('createdAt');
         transaction.set(ref, { ...body, ...(createdAt !== undefined && { createdAt }), updatedAt: serverTimestamp() });
       }
+      advanceReleaseBarrier(transaction, ticket);
     });
 
-    diagnostic.mark(input.action, 'readback');
+    diagnostic.mark('save', 'readback');
     const after = await ref.get();
-    if (input.action === 'delete') {
+    if (input.operation === 'delete') {
       if (after.exists) fail('year-override-readback-unconfirmed');
       return { id: ref.id, deleted: true };
     }

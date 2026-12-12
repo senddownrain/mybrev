@@ -35,6 +35,8 @@ const reviewed = {
   'services/liturgicalDayService.js': [
     'All liturgical matches before legacy, transfer, variant and obsolete-document resolution',
     'getDocsOfflineAware(q, session)', 'queryDocs(q, session)',
+    // Content Release V1 reader: immutable Hosting objects of one pinned manifest, not Firestore.
+    'session.release.query(selectors)',
     'queryAll(dates.map(getProperTextsByDateQuery), session)',
     'queryAll(fixedDateVariants.map(getDaysByFixedDateQuery), session)',
     'queryAll(extraFixedDates.map(getDaysByFixedDateQuery), session)',
@@ -49,6 +51,7 @@ const reviewed = {
   'services/readingsService.js': [
     'All lectionary alternatives selected and ranked by the Ordo plan',
     'getDocsOfflineAware(q, options.readSession)', 'queryDocs(q)', 'firestoreQuery(spec)',
+    'release.query(readingsBySpec(spec))', // Content Release V1 reader: Hosting objects, not Firestore.
     "query(col(), where('_feast', '==', spec.value))",
     "query(col(), where('_date', '==', spec.value))",
     "query(col(), where('_dayId', '==', spec.value))",

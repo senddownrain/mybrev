@@ -17,6 +17,7 @@ export function getContentReleaseClient() {
     transport: createTransport({ origin: globalThis.location.origin }),
     storage: createContentCacheStorage(`mybrev-content-release-v1-${import.meta.env.VITE_FIREBASE_PROJECT_ID || 'unconfigured'}`),
     enabled: isContentReleaseV1,
+    warmWindow: async (generation, dates) => (await import('./warmWindow.js')).warmLiturgicalWindow(generation, dates),
     onEvent: (event) => {
       if (event.type === 'activated' || event.type === 'local-corruption') console.info('[ContentRelease]', event);
     },
@@ -31,6 +32,11 @@ export function updateContentRelease({ attempt = 0 } = {}) {
   const current = getContentReleaseClient();
   if (!current) return Promise.resolve({ status: 'disabled' });
   updating ??= current.update().catch((error) => {
+    if (error.code === 'unsupported-version') {
+      // Not damage: the release needs a newer app. Retrying cannot help.
+      console.warn('[ContentRelease] release needs a newer reader; previous generation kept');
+      return { status: 'reader-update-required', code: error.code };
+    }
     console.warn('[ContentRelease] update failed; previous generation kept:', error.code || error.message);
     if (attempt < RETRY_MS.length && globalThis.navigator?.onLine !== false) {
       globalThis.setTimeout(() => updateContentRelease({ attempt: attempt + 1 }), RETRY_MS[attempt]);
@@ -40,17 +46,32 @@ export function updateContentRelease({ attempt = 0 } = {}) {
   return updating;
 }
 
-/** Pin the active generation; installs one first if nothing verified exists yet. */
+let pinned = null;
+/**
+ * Pin the active generation (decoded shards are shared while it stays active).
+ * A first visit reads the published, equally verified manifest directly and does
+ * not wait for the offline window; `updateContentRelease` installs that later.
+ * There is no Firestore fallback in either case.
+ */
 export async function openContentRelease() {
   const current = getContentReleaseClient();
   if (!current) throw Object.assign(new Error('Content release V1 is disabled'), { code: 'disabled' });
+  let active;
   try {
-    return await current.open();
+    active = await current.active();
   } catch (error) {
-    if (error.code !== 'no-verified-generation') throw error;
-    await updateContentRelease();
-    return current.open();
+    // Unreadable storage is not an empty device: keep what this page pinned;
+    // otherwise the published release can still be read while online.
+    if (pinned) return pinned.promise;
+    if (globalThis.navigator?.onLine === false) throw error;
   }
+  const key = active?.manifestSha ?? 'published';
+  if (pinned?.key !== key) {
+    const entry = { key, promise: active ? current.open() : current.openPublished() };
+    entry.promise.catch(() => { if (pinned === entry) pinned = null; });
+    pinned = entry;
+  }
+  return pinned.promise;
 }
 
 let catalogMemo = null;

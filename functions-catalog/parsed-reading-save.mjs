@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import { advanceReleaseBarrier, checkReleaseBarrier } from '../scripts/lib/release-barrier.mjs';
 import { CatalogError, validCatalogId } from '../src/utils/accessSetsV2Policy.mjs';
 import { resolveAdminRole } from '../src/utils/adminAccess.js';
 import { assertDocumentContent, POLICY_VERSION } from '../src/utils/contentPolicy/documents.mjs';
@@ -118,6 +119,7 @@ export function createParsedReadingSave({ db, authorize, serverTimestamp, delete
     const planned = await db.runTransaction(async (transaction) => {
       const [admin, current] = await transaction.getAll(db.collection('admins').doc(uid), target);
       if (!resolveAdminRole(uid, admin.data())) fail('permission-denied');
+      const ticket = await checkReleaseBarrier(transaction, db);
       if (creating && current.exists) fail('reading-id-exists');
       if (!creating && (!current.exists || current.updateTime.seconds !== expectedUpdateTime.seconds
         || current.updateTime.nanoseconds !== expectedUpdateTime.nanoseconds)) fail('content-edit-conflict');
@@ -135,6 +137,7 @@ export function createParsedReadingSave({ db, authorize, serverTimestamp, delete
         transaction.update(target, { ...mask.set, ...Object.fromEntries(mask.remove.map((field) => [field, deleteField()])),
           updatedAt: stamp }, { lastUpdateTime: current.updateTime });
       }
+      advanceReleaseBarrier(transaction, ticket);
       return mask;
     });
 

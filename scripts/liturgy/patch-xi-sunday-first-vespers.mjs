@@ -19,6 +19,9 @@ import { fileURLToPath } from 'node:url';
 import admin from 'firebase-admin';
 import { assertDocumentContent, POLICY_VERSION } from '../../src/utils/contentPolicy/documents.mjs';
 import { openFirestoreSnapshot } from '../lib/firestore-snapshot.mjs';
+import { refuseClosedApply } from '../lib/closed-apply.mjs';
+
+refuseClosedApply(import.meta.url);
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 export const XI_SOURCE_PATH = path.join(ROOT, 'scripts/liturgy/sources/xi-sunday-first-vespers-by.json');

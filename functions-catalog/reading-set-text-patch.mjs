@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import { advanceReleaseBarrier, checkReleaseBarrier } from '../scripts/lib/release-barrier.mjs';
 import { CatalogError, validCatalogId } from '../src/utils/accessSetsV2Policy.mjs';
 import { resolveAdminRole } from '../src/utils/adminAccess.js';
 import { assertDocumentContent, POLICY_VERSION } from '../src/utils/contentPolicy/documents.mjs';
@@ -24,7 +25,7 @@ function flatPolicySection(section) {
   return result;
 }
 
-function assertReadingPolicy(record, policyVersion) {
+export function assertReadingPolicy(record, policyVersion) {
   const policyView = { ...record };
   const options = { stage: 'write', policyVersion };
   for (const [field, section] of Object.entries(record)) {
@@ -88,6 +89,7 @@ export function createReadingSetTextPatch({ db, authorize, serverTimestamp }) {
     const writes = await db.runTransaction(async (transaction) => {
       const [role, current] = await transaction.getAll(admin, source);
       if (!resolveAdminRole(request.auth.uid, role.data())) fail('permission-denied');
+      const ticket = await checkReleaseBarrier(transaction, db);
       if (!current.exists || current.updateTime.seconds !== expectedUpdateTime.seconds
         || current.updateTime.nanoseconds !== expectedUpdateTime.nanoseconds) fail('content-edit-conflict');
       const original = current.data();
@@ -116,6 +118,7 @@ export function createReadingSetTextPatch({ db, authorize, serverTimestamp }) {
       }
       const updatedAt = serverTimestamp();
       for (const { ref, patch } of planned) transaction.update(ref, { ...patch, updatedAt });
+      advanceReleaseBarrier(transaction, ticket);
       return planned;
     });
 

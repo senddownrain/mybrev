@@ -11,7 +11,7 @@
  *   liturgicalCelebrations, liturgicalDioceseOverrides   ← src/data/ordo/calendar-definitions.json
  *   liturgicalOrdoNotes                                  ← src/data/ordo/notes.json
  *   liturgicalYearOverrides                              ← seed overrides, CREATE ONLY
- *   liturgicalCalendarMeta/current                       ← written last
+ *   liturgicalCalendarMeta/current                       ← same transaction as the content
  *
  * Safety: nothing is deleted by default (obsolete documents are only listed);
  * manual year overrides are never overwritten; every run writes a plan to
@@ -22,6 +22,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
+import { commitImport, openOperatorFirestore } from '../lib/trusted-admin-write.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PRUNE_CONFIRMATION = 'prune-ordo-calendar';
@@ -130,26 +131,12 @@ function parseArgs(argv) {
   return options;
 }
 
-async function openFirestore(serviceAccountPath) {
-  const [{ default: admin }, credentials] = await Promise.all([
-    import('firebase-admin'), fs.promises.readFile(serviceAccountPath, 'utf8'),
-  ]);
-  const serviceAccount = JSON.parse(credentials);
-  const app = admin.initializeApp({ credential: admin.credential.cert(serviceAccount), projectId: serviceAccount.project_id }, `ordo-calendar-${Date.now()}`);
-  return { admin, app, firestore: admin.firestore(app), projectId: serviceAccount.project_id };
-}
-
-async function readCollection(firestore, name) {
+async function readCollection(firestore, name, updateTimes) {
   const snapshot = await firestore.collection(name).get();
-  return snapshot.docs.map((doc) => ({ id: doc.id, data: doc.data() }));
-}
-
-async function commitInBatches(firestore, writes, size = 400) {
-  for (let index = 0; index < writes.length; index += size) {
-    const batch = firestore.batch();
-    writes.slice(index, index + size).forEach((write) => write(batch));
-    await batch.commit();
-  }
+  return snapshot.docs.map((doc) => {
+    updateTimes.set(doc.ref.path, doc.updateTime);
+    return { id: doc.id, data: doc.data() };
+  });
 }
 
 export async function main(argv = process.argv.slice(2)) {
@@ -160,20 +147,23 @@ export async function main(argv = process.argv.slice(2)) {
 
   let connection = null;
   let existing = null;
+  const updateTimes = new Map();
   if (!options.offline) {
-    if (!fs.existsSync(options.serviceAccount)) {
+    if (!process.env.FIRESTORE_EMULATOR_HOST && !fs.existsSync(options.serviceAccount)) {
       if (options.apply) throw new Error('Service-account key not found; cannot apply.');
       console.log('No service-account key: planning without reading Firestore (same as --offline).');
     } else {
-      connection = await openFirestore(options.serviceAccount);
+      const { db, ...opened } = await openOperatorFirestore(options.serviceAccount);
+      connection = { ...opened, firestore: db };
     }
   }
 
   try {
     if (connection) {
       const names = ['celebrations', 'dioceseOverrides', 'notes', 'yearOverrides'];
-      const lists = await Promise.all(names.map((key) => readCollection(connection.firestore, COLLECTIONS[key])));
+      const lists = await Promise.all(names.map((key) => readCollection(connection.firestore, COLLECTIONS[key], updateTimes)));
       const meta = await connection.firestore.collection(COLLECTIONS.meta).doc('current').get();
+      if (meta.exists) updateTimes.set(meta.ref.path, meta.updateTime);
       existing = { ...Object.fromEntries(names.map((key, index) => [key, lists[index]])), meta: meta.exists ? meta.data() : null };
       const stamp = new Date().toISOString().replace(/[:.]/g, '-');
       fs.mkdirSync(options.backupDir, { recursive: true });
@@ -212,19 +202,22 @@ export async function main(argv = process.argv.slice(2)) {
     const { firestore, admin } = connection;
     const importedAt = admin.firestore.FieldValue.serverTimestamp();
     const writes = [];
+    const push = (ref, write) => writes.push({ ref, updateTime: updateTimes.get(ref.path) ?? null, ...write });
     Object.entries(plans).forEach(([key, plan]) => {
       const byId = new Map(targets[key].map((item) => [item.id, item.data]));
       plan.operations.filter((item) => ['create', 'update', 'set'].includes(item.action)).forEach((item) => {
-        writes.push((batch) => batch.set(firestore.collection(plan.collection).doc(item.id), { ...byId.get(item.id), importedAt }));
+        push(firestore.collection(plan.collection).doc(item.id), { op: 'set', data: { ...byId.get(item.id), importedAt } });
       });
       if (options.prune) {
-        plan.obsolete.forEach((id) => writes.push((batch) => batch.delete(firestore.collection(plan.collection).doc(id))));
+        plan.obsolete.forEach((id) => push(firestore.collection(plan.collection).doc(id), { op: 'delete' }));
       }
     });
-    await commitInBatches(firestore, writes);
+    const written = writes.length;
     // merge: the other publication revisions (properTextsRevision, templatesRevision) stay.
-    await firestore.collection(COLLECTIONS.meta).doc('current').set({ ...targets.meta.data, publishedAt: importedAt }, { merge: true });
-    const result = { written: writes.length, meta: targets.meta.data };
+    push(firestore.collection(COLLECTIONS.meta).doc('current'),
+      { op: 'set', data: { ...targets.meta.data, publishedAt: importedAt }, options: { merge: true } });
+    await commitImport(firestore, writes);
+    const result = { written, meta: targets.meta.data };
     fs.writeFileSync(options.output.replace(/\.json$/, '-result.json'), `${JSON.stringify(result, null, 1)}\n`);
     console.log(JSON.stringify(result));
     return report;

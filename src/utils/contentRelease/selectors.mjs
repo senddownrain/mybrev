@@ -55,3 +55,30 @@ export function windowDateSelectors(dates) {
     ...daysByDate(key), ...properTextsByDate(key), ['readings', 'date', key],
   ]));
 }
+
+/**
+ * Selectors a public record must be listed under (C3 lookup.mjs `selectorsFor`,
+ * #362 222a6663). Values are kept exactly as stored.
+ */
+export function recordSelectors(collection, row) {
+  const selectors = [];
+  if (!['days', 'liturgicalProperTexts', 'readings'].includes(collection)) return selectors;
+  if (row._date != null) selectors.push([collection, 'date', row._date]);
+  if (collection === 'liturgicalProperTexts') return selectors;
+  if (row._feast != null) selectors.push([collection, 'feast', row._feast]);
+  if (collection === 'readings') {
+    for (const id of new Set([row._dayId, ...(row._dayIds ?? [])])) {
+      if (id !== undefined) selectors.push([collection, 'dayId', id]);
+    }
+  }
+  const week = row._periodWeekNumber;
+  const day = row._dayOfWeek;
+  if (row._periodType != null && day != null
+    && (collection === 'days' ? week != null && typeof week === typeof day : week !== undefined && typeof day === 'number')) {
+    selectors.push([collection, 'period', row._periodType, week, day]);
+  }
+  return selectors;
+}
+
+/** The only V1 record that legitimately has no lookup selector (C3 strict lookup). */
+export const SELECTORLESS_IDS = Object.freeze({ days: Object.freeze(['office-for-dead']) });

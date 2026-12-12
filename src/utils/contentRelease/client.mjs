@@ -6,7 +6,7 @@ import {
 import {
   collectionDigest, readPointer, verifyCollectionObject, verifyLookup, verifyManifest,
 } from './verify.mjs';
-import { windowDates, windowDateSelectors } from './selectors.mjs';
+import { recordSelectors, SELECTORLESS_IDS, windowDates, windowDateSelectors } from './selectors.mjs';
 
 export const ACTIVE_KEY = 'active';
 export const objectKey = (sha) => `object:${sha}`;
@@ -14,7 +14,29 @@ export const manifestKey = (sha) => `manifest:${sha}`;
 export const LOCK_NAME = 'mybrev-content-release-v1';
 export const CHANNEL_NAME = 'mybrev-content-release-v1';
 const SEQ_HISTORY = 32;
-const WRITE_TIMEOUT_MS = 10_000;
+// This store is the only offline copy, not an optional cache: a slow first
+// IndexedDB open after a cold start must not look like an empty device.
+const OPEN_TIMEOUT_MS = 4_000;
+const READ_OPTIONS = { openTimeoutMs: OPEN_TIMEOUT_MS, timeoutMs: 4_000 };
+const WRITE_OPTIONS = { openTimeoutMs: OPEN_TIMEOUT_MS, timeoutMs: 10_000 };
+
+/**
+ * Immutable file → verified value. Hosting sends `immutable` on a 404 as well, so
+ * a missing, HTML or damaged answer may come from the HTTP cache: ask the network
+ * once, then fail. A network error is not repeated here.
+ */
+async function fetchImmutable(transport, path, maxBytes, verify) {
+  const attempt = async (reload) => {
+    const bytes = await transport.fetchBytes(path, { maxBytes, reload });
+    return { bytes, value: await verify(bytes) };
+  };
+  try {
+    return await attempt(false);
+  } catch (error) {
+    if (error.code === ERR.transport || error.code === ERR.unsupported) throw error;
+    return attempt(true);
+  }
+}
 
 // Collections installed completely in every generation: the Ordo engine,
 // templates/Commons, invitatorium, Compline and the whole public prayer catalogue.
@@ -41,44 +63,39 @@ class Generation {
     this.lookupPromise = null;
   }
 
-  async #bytes(ref) {
+  async #stored(ref) {
     let text;
     try {
-      text = (await this.storage.getMany([objectKey(ref.sha256)]))[objectKey(ref.sha256)];
+      text = (await this.storage.getMany([objectKey(ref.sha256)], READ_OPTIONS))[objectKey(ref.sha256)];
     } catch (error) {
       this.onEvent({ type: 'storage-error', message: error.message });
     }
-    if (typeof text === 'string') {
-      this.onEvent({ type: 'object-hit', sha256: ref.sha256 });
-      return { bytes: utf8(text), stored: true };
-    }
-    check(this.allowNetwork(), ERR.missing, 'Object not installed and network unavailable', { sha256: ref.sha256 });
-    const bytes = await this.transport.fetchBytes(objectPath(ref.sha256), { maxBytes: ref.bytes });
-    this.onEvent({ type: 'object-fetch', sha256: ref.sha256, bytes: bytes.byteLength });
-    return { bytes, stored: false };
+    return typeof text === 'string' ? utf8(text) : null;
   }
 
   async #load(ref, verify) {
     if (!this.objects.has(ref.sha256)) {
       const promise = (async () => {
-        let { bytes, stored } = await this.#bytes(ref);
-        let value;
-        try {
-          value = await verify(bytes);
-        } catch (error) {
-          if (!stored) throw error;
-          // Local corruption: drop the content-addressed entry and fetch it once.
-          this.onEvent({ type: 'local-corruption', sha256: ref.sha256, code: error.code });
-          await this.storage.deleteMany([objectKey(ref.sha256)]).catch(() => {});
-          check(this.allowNetwork(), ERR.missing, 'Corrupt local object and network unavailable');
-          bytes = await this.transport.fetchBytes(objectPath(ref.sha256), { maxBytes: ref.bytes });
-          stored = false;
-          value = await verify(bytes);
+        const stored = await this.#stored(ref);
+        if (stored) {
+          try {
+            const value = await verify(stored);
+            this.onEvent({ type: 'object-hit', sha256: ref.sha256 });
+            this.record?.add(ref.sha256);
+            return value;
+          } catch (error) {
+            // Local corruption: drop the content-addressed entry and fetch it again.
+            this.onEvent({ type: 'local-corruption', sha256: ref.sha256, code: error.code });
+            await this.storage.deleteMany([objectKey(ref.sha256)], WRITE_OPTIONS).catch(() => {});
+          }
         }
-        if (!stored) {
-          await this.storage.setMany([[objectKey(ref.sha256), new globalThis.TextDecoder().decode(bytes)]],
-            { timeoutMs: WRITE_TIMEOUT_MS });
-        }
+        check(this.allowNetwork(), ERR.missing, 'Object not installed and network unavailable', { sha256: ref.sha256 });
+        const { bytes, value } = await fetchImmutable(this.transport, objectPath(ref.sha256), ref.bytes, verify);
+        this.onEvent({ type: 'object-fetch', sha256: ref.sha256, bytes: bytes.byteLength });
+        const save = this.storage.setMany([[objectKey(ref.sha256), new globalThis.TextDecoder().decode(bytes)]],
+          WRITE_OPTIONS);
+        // Staging needs the stored copy; a single verified read does not.
+        await (this.record ? save : save.catch((error) => this.onEvent({ type: 'storage-error', message: error.message })));
         this.record?.add(ref.sha256);
         return value;
       })();
@@ -103,6 +120,15 @@ class Generation {
 
   async #checkLookupCoverage(collection, partition, rows) {
     const index = await this.lookup();
+    for (const [id, row] of Object.entries(rows)) {
+      const selectors = recordSelectors(collection, row);
+      check(selectors.length > 0 || SELECTORLESS_IDS[collection]?.includes(id), ERR.lookup,
+        'Record has no lookup selector', { collection, id });
+      for (const selector of selectors) {
+        check(index.get(canonical(selector))?.includes(id), ERR.lookup, 'Lookup misses a record selector',
+          { collection, id, selector });
+      }
+    }
     for (const [key, ids] of index) {
       if (JSON.parse(key)[0] !== collection) continue;
       for (const id of ids) {
@@ -148,6 +174,30 @@ class Generation {
       rows.push(row);
     }
     return rows;
+  }
+
+  /**
+   * Global check without downloading every shard: each lookup-collection record
+   * has a selector (only `office-for-dead` may not), so the distinct lookup IDs
+   * must equal the manifest count. Catches duplicate or selector-less records in
+   * shards outside the installed window.
+   */
+  async checkLookupInventory() {
+    const index = await this.lookup();
+    const ids = new Map();
+    for (const [key, list] of index) {
+      const collection = JSON.parse(key)[0];
+      if (!ids.has(collection)) ids.set(collection, new Set());
+      for (const id of list) ids.get(collection).add(id);
+    }
+    for (const collection of ['days', 'liturgicalProperTexts', 'readings']) {
+      let expected = ids.get(collection)?.size ?? 0;
+      for (const id of SELECTORLESS_IDS[collection] ?? []) {
+        if (!ids.get(collection)?.has(id) && await this.get(collection, id) !== null) expected += 1;
+      }
+      check(expected === this.manifest.collections[collection].count, ERR.count,
+        'Lookup IDs differ from the collection count (duplicate, missing selector or extra record)', { collection });
+    }
   }
 
   /** Complete collection with full count and logical digest verification. */
@@ -212,10 +262,10 @@ export function createContentReleaseClient({
     };
   }
 
-  const readActive = async () => (await storage.getMany([ACTIVE_KEY]))[ACTIVE_KEY] ?? null;
+  const readActive = async () => (await storage.getMany([ACTIVE_KEY], READ_OPTIONS))[ACTIVE_KEY] ?? null;
 
   async function openManifest(active) {
-    const text = (await storage.getMany([manifestKey(active.manifestSha)]))[manifestKey(active.manifestSha)];
+    const text = (await storage.getMany([manifestKey(active.manifestSha)], READ_OPTIONS))[manifestKey(active.manifestSha)];
     check(typeof text === 'string', ERR.noGeneration, 'Active manifest is missing locally');
     const pointer = { releaseSeq: active.releaseSeq, manifest: { sha256: active.manifestSha, bytes: active.manifestBytes } };
     return (await verifyManifest(utf8(text), pointer, { profile })).manifest;
@@ -229,6 +279,7 @@ export function createContentReleaseClient({
   /** Required object set: full collections + lookup + window shards (+ engine replay). */
   async function stage(generation, dates) {
     await generation.lookup();
+    await generation.checkLookupInventory();
     for (const collection of fullCollections(profile)) await generation.all(collection);
     for (const { collection, ref } of await generation.refsForSelectors(windowDateSelectors(dates))) {
       await generation.shard(collection, ref);
@@ -247,7 +298,7 @@ export function createContentReleaseClient({
     const next = { ...active, objects: [...record].sort(), window: windowOf(dates) };
     const ok = await storage.commitIf(ACTIVE_KEY,
       (current) => current?.manifestSha === active.manifestSha && current.releaseSeq === active.releaseSeq,
-      [[ACTIVE_KEY, next]], { timeoutMs: WRITE_TIMEOUT_MS });
+      [[ACTIVE_KEY, next]], WRITE_OPTIONS);
     return { status: ok ? 'window-extended' : 'superseded', releaseSeq: active.releaseSeq };
   }
 
@@ -266,7 +317,7 @@ export function createContentReleaseClient({
     }
     const stale = (await storage.keys()).filter((key) => typeof key === 'string' && !keep.has(key)
       && (key.startsWith('object:') || key.startsWith('manifest:')));
-    if (stale.length) await storage.deleteMany(stale, { timeoutMs: WRITE_TIMEOUT_MS });
+    if (stale.length) await storage.deleteMany(stale, WRITE_OPTIONS);
     return stale.length;
   }
 
@@ -285,8 +336,8 @@ export function createContentReleaseClient({
       if (seq < active.releaseSeq) return { status: 'stale-ignored', releaseSeq: active.releaseSeq, pointerSeq: seq };
       if (seq === active.releaseSeq) return topUp(active, dates);
     }
-    const manifestBytes = await transport.fetchBytes(manifestPath(seq, sha), { maxBytes: pointer.manifest.bytes });
-    const { manifest, text } = await verifyManifest(manifestBytes, pointer, { profile });
+    const { value: { manifest, text } } = await fetchImmutable(transport, manifestPath(seq, sha), pointer.manifest.bytes,
+      (received) => verifyManifest(received, pointer, { profile }));
     const record = new Set();
     const generation = generationFor(manifest, sha, { record, allowNetwork: () => true });
     await stage(generation, dates);
@@ -309,7 +360,7 @@ export function createContentReleaseClient({
     // Atomic activation: the manifest and the active pointer are written in ONE
     // transaction, and only if no other tab activated an equal or newer seq.
     const ok = await storage.commitIf(ACTIVE_KEY, (current) => !current || current.releaseSeq < seq,
-      [[manifestKey(sha), text], [ACTIVE_KEY, next]], { timeoutMs: WRITE_TIMEOUT_MS });
+      [[manifestKey(sha), text], [ACTIVE_KEY, next]], WRITE_OPTIONS);
     if (!ok) return { status: 'superseded', releaseSeq: seq };
     onEvent({ type: 'activated', releaseSeq: seq, manifestSha: sha });
     channel?.postMessage({ type: 'activated', releaseSeq: seq, manifestSha: sha });
@@ -333,6 +384,19 @@ export function createContentReleaseClient({
       const active = await readActive();
       check(active, ERR.noGeneration, 'No verified content release is installed yet');
       return generationFor(await openManifest(active), active.manifestSha);
+    },
+    /**
+     * First visit, nothing installed: pin the published manifest after the same
+     * verification and read only the objects this operation needs. It is not
+     * activated; `update()` later reuses the stored content-addressed objects.
+     */
+    async openPublished() {
+      check(enabled(), ERR.disabled, 'Content release V1 is disabled');
+      const pointer = readPointer(await transport.fetchBytes('current.json', { maxBytes: LIMITS.pointer, revalidate: true }));
+      const { releaseSeq, manifest: { sha256, bytes } } = pointer;
+      const { value } = await fetchImmutable(transport, manifestPath(releaseSeq, sha256), bytes,
+        (received) => verifyManifest(received, pointer, { profile }));
+      return generationFor(value.manifest, sha256);
     },
     async active() {
       return readActive();

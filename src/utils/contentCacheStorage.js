@@ -58,9 +58,11 @@ export function createContentCacheStorage(name, indexedDB) {
     return state;
   }
 
-  async function open(preferExisting) {
+  async function open(preferExisting, openTimeoutMs) {
     const state = connect();
     const remaining = (budget) => state.startedAt + budget - Date.now();
+    // A store that is the only copy of its data waits longer than a cache does.
+    if (openTimeoutMs) return waitForOpen(state.promise, openTimeoutMs);
     try {
       return await waitForOpen(state.promise, remaining(OPEN_BUDGET_MS));
     } catch (error) {
@@ -88,8 +90,8 @@ export function createContentCacheStorage(name, indexedDB) {
     });
   }
   // Several reads/writes in ONE transaction: IndexedDB commits all or nothing.
-  async function batch(mode, operation, { preferExisting, timeoutMs = 500 } = {}) {
-    const db = await open(preferExisting);
+  async function batch(mode, operation, { preferExisting, openTimeoutMs, timeoutMs = 500 } = {}) {
+    const db = await open(preferExisting, openTimeoutMs);
     return new Promise((resolve, reject) => {
       const transaction = db.transaction('entries', mode);
       let result;

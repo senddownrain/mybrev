@@ -12,6 +12,7 @@ import { createNovenaPublication } from './novena-publication.mjs';
 import { createOfficeTextPatch } from './office-text-patch.mjs';
 import { createParsedReadingSave } from './parsed-reading-save.mjs';
 import { createReadingSetTextPatch } from './reading-set-text-patch.mjs';
+import { createReadingSetsSave } from './reading-sets-save.mjs';
 import { createYearOverrideWrite } from './year-override-write.mjs';
 
 const local = /^(?:127\.0\.0\.1|localhost):[1-9][0-9]{0,4}$/u;
@@ -52,3 +53,4 @@ export const patchReadingSetText = bindCandidate(createReadingSetTextPatch);
 export const writeYearOverride = bindCandidate(createYearOverrideWrite);
 export const saveParsedReading = bindCandidate(createParsedReadingSave);
 export const saveOfficeBatch = bindCandidate(createOfficeBatchSave);
+export const saveReadingSets = bindCandidate(createReadingSetsSave);

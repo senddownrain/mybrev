@@ -2,7 +2,6 @@
 // policy (same wiring as the C1.2a V1 profile): N, N+1 (one edit + one delete),
 // N+2 compensation (rollbackCandidate). Profile A is the candidate; profile B
 // is built only for the comparison in PROFILE_COMPARISON.json.
-import { gzipSync } from 'node:zlib';
 import * as canonicalApi from '../publisher/canonical.mjs';
 import { createReleaseBuilder } from '../release-builder/builder.mjs';
 import { objectPath } from '../release-builder/format.mjs';
@@ -51,18 +50,15 @@ export function runCoverageChain(partitionProfile) {
   return [[first, v1], [second, v2], [third, v3]];
 }
 
-const gz = (text) => gzipSync(Buffer.from(text), { level: 9 }).length;
-
+// Raw bytes only: compressed lengths depend on the zlib build, so they cannot be checked bytes.
 function stats(states) {
-  const [[b1, v1], [, v2], [, v3]] = states;
+  const [[, v1], [, v2], [, v3]] = states;
   const objects = [...v1.objects.entries()];
   const shards = Object.fromEntries(Object.entries(v1.manifest.collections).map(([name, spec]) => [name, spec.objects.length]));
-  const objectGzip = Object.keys(b1.objects).reduce((sum, path) => sum + gz(b1.objects[path]), 0);
   return {
     objects: objects.length, shardsPerCollection: shards,
     raw: { manifest: v1.manifestBytes.length, objects: objects.reduce((sum, [, bytes]) => sum + bytes, 0),
       alias: v1.aliasBytes.length },
-    gzip9: { manifest: gz(b1.manifest), objects: objectGzip, alias: gz(b1.alias) },
     coldGets: objects.length + 2,
     delta1to2: compareReleases(v1, v2), delta2to3: compareReleases(v2, v3, new Map([...v1.objects, ...v2.objects])),
   };

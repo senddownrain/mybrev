@@ -125,8 +125,8 @@ service cloud.firestore {
     }
     // BEGIN C6 CANDIDATE — not deployed. One barrier for direct writes to public
     // V1 editorial content and legacy patch indexes. Only the trusted Publisher
-    // (Admin SDK, closed by IAM) writes contentReleaseControl/writers. Missing
-    // document or directWritesFrozen == false keeps the current editor paths.
+    // (Admin SDK, closed by IAM) writes contentReleaseControl/writers. A missing
+    // document or a valid open C1.2b barrier keeps the current editor paths.
     function publicationFrozenCollection(name) {
       return name in [
         'days', 'readings', 'liturgicalTemplates', 'liturgicalProperTexts',
@@ -137,7 +137,13 @@ service cloud.firestore {
     }
     function directEditorialWritesOpen() {
       let barrier = get(/databases/$(database)/documents/contentReleaseControl/writers);
-      return barrier == null || barrier.data.get('directWritesFrozen', false) == false;
+      return barrier == null || (
+        barrier.data.keys().hasAll(['schemaVersion', 'revision', 'fence', 'directWritesFrozen', 'owner'])
+        && barrier.data.keys().hasOnly(['schemaVersion', 'revision', 'fence', 'directWritesFrozen', 'owner'])
+        && barrier.data.schemaVersion == 1
+        && barrier.data.revision is int && barrier.data.revision >= 0
+        && barrier.data.fence is int && barrier.data.fence >= 0
+        && barrier.data.directWritesFrozen == false && barrier.data.owner == null);
     }
     // END C6 CANDIDATE
     match /admins/{uid} { allow read: if own(uid); allow write: if false; }

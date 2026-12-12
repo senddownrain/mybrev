@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { sha256, stableJson } from './lib/corpus.mjs';
 import { draftDocument, newDocument, replacementDocument } from './lib/documents.mjs';
 import { fingerprintOf } from './lib/plan-canon.mjs';
+import { writeWithReleaseBarrier } from '../lib/release-barrier.mjs';
 
 const CONTROL = 'priestContentControl/state';
 const BATCH = 200;
@@ -88,14 +89,15 @@ export async function applyCanonPlan({ db, FieldValue, planDir, approvedSha, rig
     const serialisable = (value) => JSON.parse(JSON.stringify(value, (_k, v) => (v && typeof v.toDate === 'function' ? { __ts: v.toDate().toISOString() } : v)));
     writeFileSync(backupPath, JSON.stringify({ schemaVersion: 1, planSha256: plan.planSha256, nonce, control: serialisable(state), touched: writes.map((w) => ({ collection: w.collection, id: w.id, before: w.before ? serialisable(w.before) : null })) }), { flag: 'wx' });
     log(`Private backup of every touched document: ${backupPath}`);
-    await db.runTransaction(async (tx) => { const current = await tx.get(control); if ((current.data() || {}).lockUid) throw new Error('Concurrent lock.'); tx.set(control, { version: ((current.data() || {}).version || 0) + 1, lockUid: nonce, updatedAt: FieldValue.serverTimestamp() }); });
+    await writeWithReleaseBarrier(db, async (tx) => { const current = await tx.get(control); if ((current.data() || {}).lockUid) throw new Error('Concurrent lock.'); tx.set(control, { version: ((current.data() || {}).version || 0) + 1, lockUid: nonce, updatedAt: FieldValue.serverTimestamp() }); });
   } else log(`Resuming interrupted apply (backup ${backupPath}).`);
   try {
     let batchNo = 0;
     for (let i = 0; i < writes.length; i += BATCH) {
-      const batch = db.batch();
-      for (const w of writes.slice(i, i + BATCH)) batch.set(db.doc(`${w.collection}/${w.id}`), w.data);
-      await batch.commit(); batchNo += 1;
+      await writeUnderLock(db, control, nonce, (tx) => {
+        for (const w of writes.slice(i, i + BATCH)) tx.set(db.doc(`${w.collection}/${w.id}`), w.data);
+      });
+      batchNo += 1;
       log(`Batch ${batchNo}: ${Math.min(i + BATCH, writes.length)}/${writes.length}`);
       if (stopAfterBatch === batchNo) throw new Error('TEST interruption');
     }
@@ -103,8 +105,16 @@ export async function applyCanonPlan({ db, FieldValue, planDir, approvedSha, rig
     log(`Interrupted: ${error.message}. The content lock stays; re-run apply (idempotent) or rollback with ${backupPath}.`);
     throw error;
   }
-  await db.runTransaction(async (tx) => { const current = await tx.get(control); tx.set(control, { version: current.data().version + 1, lockUid: '', updatedAt: FieldValue.serverTimestamp() }); });
+  await writeWithReleaseBarrier(db, async (tx) => { const current = await tx.get(control); tx.set(control, { version: current.data().version + 1, lockUid: '', updatedAt: FieldValue.serverTimestamp() }); });
   return { written: writes.length, noop: noop.length, skipped, backupPath };
+}
+
+/** One chunk: the migration lock must still be ours and the release window closed. */
+function writeUnderLock(db, control, nonce, write) {
+  return writeWithReleaseBarrier(db, async (tx) => {
+    if ((await tx.get(control)).data()?.lockUid !== nonce) throw new Error('The migration lock changed; stop.');
+    write(tx);
+  });
 }
 
 function findBackup(backupDir, planSha256, lockUid) {
@@ -122,17 +132,17 @@ export async function rollbackFromBackup({ db, FieldValue, backupPath, log = con
   const control = db.doc(CONTROL);
   const state = (await control.get()).data() || {};
   if (state.lockUid && state.lockUid !== backup.nonce) throw new Error('Content is locked by a different operation.');
-  await db.runTransaction(async (tx) => { const current = await tx.get(control); tx.set(control, { version: ((current.data() || {}).version || 0) + 1, lockUid: backup.nonce, updatedAt: FieldValue.serverTimestamp() }); });
+  await writeWithReleaseBarrier(db, async (tx) => { const current = await tx.get(control); if (![undefined, '', backup.nonce].includes(current.data()?.lockUid)) throw new Error('Concurrent lock.'); tx.set(control, { version: ((current.data() || {}).version || 0) + 1, lockUid: backup.nonce, updatedAt: FieldValue.serverTimestamp() }); });
   const revive = (value) => (Array.isArray(value) ? value.map(revive) : value && typeof value === 'object' ? (value.__ts ? new Date(value.__ts) : Object.fromEntries(Object.entries(value).map(([k, v]) => [k, revive(v)]))) : value);
   for (let i = 0; i < backup.touched.length; i += BATCH) {
-    const batch = db.batch();
-    for (const item of backup.touched.slice(i, i + BATCH)) {
-      const ref = db.doc(`${item.collection}/${item.id}`);
-      if (item.before) { const { id: _id, _collection, ...data } = revive(item.before); batch.set(ref, data); } else batch.delete(ref);
-    }
-    await batch.commit();
+    await writeUnderLock(db, control, backup.nonce, (tx) => {
+      for (const item of backup.touched.slice(i, i + BATCH)) {
+        const ref = db.doc(`${item.collection}/${item.id}`);
+        if (item.before) { const { id: _id, _collection, ...data } = revive(item.before); tx.set(ref, data); } else tx.delete(ref);
+      }
+    });
   }
-  await db.runTransaction(async (tx) => { const current = await tx.get(control); tx.set(control, { version: current.data().version + 1, lockUid: '', updatedAt: FieldValue.serverTimestamp() }); });
+  await writeWithReleaseBarrier(db, async (tx) => { const current = await tx.get(control); tx.set(control, { version: current.data().version + 1, lockUid: '', updatedAt: FieldValue.serverTimestamp() }); });
   log(`Restored ${backup.touched.length} documents from ${backupPath}.`);
   return backup.touched.length;
 }

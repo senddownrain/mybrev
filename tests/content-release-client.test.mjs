@@ -4,6 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import { startFixtureServer, DEFAULT_FIXTURE } from '../scripts/content-release/fixture-server.mjs';
+import { createContentCacheStorage } from '../src/utils/contentCacheStorage.js';
 import { createContentReleaseClient, objectKey, ACTIVE_KEY } from '../src/utils/contentRelease/client.mjs';
 import { decodeShard, encodeShard } from '../src/utils/contentRelease/codec.mjs';
 import { ERR } from '../src/utils/contentRelease/format.mjs';
@@ -29,9 +30,9 @@ const manifestOf = (seq) => {
 };
 const expectedOf = (seq) => JSON.parse(read(`expected/${seq}.json`));
 const recordsOf = (seq) => JSON.parse(read(`expected/${seq}.records.json`));
-// Pinned G1 checkpoint: evening-v3/handoff/G1-fixture.md.
-const G1_COMMIT = '788e8d95cdef0fe36dc75ab4caf9081de2872422';
-const G1_SHA256SUMS = '60bf18ec6c09924efe65095c0dbffa7d9e1434a0b9470129e27ce2dc4101ddb9';
+// Pinned G1 final fixture: evening-v3/handoff/G1.md (synthetic-c12a identical to checkpoint 788e8d95).
+const G1_COMMIT = 'e82e29ef9c5f2771c2fe2f860b046dbbea20eff4';
+const G1_SHA256SUMS = '7f7ce6921362cc3b76a8a241b0d9520e3515332c6b043bed0276489b9a28745d';
 // Window 09.12–17.12.2026 covers the fixture date 09.12.
 const NOW = () => new Date(2026, 11, 10, 12);
 
@@ -191,7 +192,7 @@ describe('codec and strict JCS', () => {
     bad((copy) => { copy.docs.a.id = 'z'; }); // ID differs from key
     bad((copy) => { copy.strings[0] = 'short'; });
     assert.throws(() => decodeShard({ ...packet, codecVersion: 2 }, { collection: 'days', partition: '00' }),
-      (error) => error.code === ERR.unsupported);
+      (error) => error.code === ERR.codec);
   });
 
   test('N+2 compensation restores N content version, N+1 differs', () => {
@@ -255,8 +256,9 @@ describe('cold, warm and offline', () => {
     const june = () => new Date(2026, 5, 10, 12);
     await makeClient({ now: june }).update();
     const active = (await storage.getMany([ACTIVE_KEY]))[ACTIVE_KEY];
-    const days = manifestOf(1).collections.days.objects.map((ref) => ref.sha256);
-    assert.ok(!days.some((hash) => active.objects.includes(hash)), 'December day shards are not in a June window');
+    const partition = (Number.parseInt(sha('fixture-day').slice(0, 2), 16) >> 2).toString(16).padStart(2, '0');
+    const dayShard = manifestOf(1).collections.days.objects.find((ref) => ref.partition === partition).sha256;
+    assert.ok(!active.objects.includes(dayShard), 'the 09.12 day shard is not in a June window');
     online = false;
     await rejectsCode((await makeClient({ now: june }).open()).query(daysByDate('09.12')), ERR.missing);
     online = true;
@@ -366,7 +368,7 @@ describe('rejection keeps the previous complete generation', () => {
     ['unknown codec', ERR.unsupported, () => forge(2, (manifest) => { manifest.requires.codecVersions = [1, 2]; })],
     ['newer reader required', ERR.unsupported, () => forge(2, (manifest) => { manifest.requires.minReaderVersion = 2; })],
     ['unknown liturgyDataVersion', ERR.unsupported, () => forge(2, (manifest) => { manifest.requires.liturgyDataVersion = 2; })],
-    ['unknown manifest field', ERR.schema, () => forge(2, (manifest) => { manifest.signature = 'x'; })],
+    ['unknown field inside parent', ERR.schema, () => forge(2, (manifest) => { manifest.parent.signature = 'x'; })],
     ['collection outside the V1 allowlist', ERR.schema, () => forge(2, (manifest) => { manifest.collections.songs = manifest.collections.days; })],
     ['contentVersion mismatch', ERR.digest, () => forge(2, (manifest) => { manifest.contentVersion = '0'.repeat(64); })],
     ['collection digest mismatch', ERR.digest, () => forge(2, (manifest) => {
@@ -521,4 +523,68 @@ describe('activation, tabs and local integrity', () => {
     const { manifest } = await verifyManifest(new Uint8Array(wire(`releases/2-${pointer.manifest.sha256}.json`)), pointer);
     assert.equal(manifest.parent.releaseSeq, 1);
   });
+});
+
+describe('poisoned immutable HTTP cache', () => {
+  for (const [name, poison] of [
+    ['404', () => new globalThis.Response('Not found', { status: 404 })],
+    ['SPA HTML', () => new globalThis.Response('<!doctype html>', { status: 200, headers: { 'Content-Type': 'text/html' } })],
+    ['truncated body', () => new globalThis.Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } })],
+  ]) {
+    test(`${name}: one cache-bypassing retry per immutable file, then activation`, async () => {
+      server.setSeq(1);
+      const modes = new Map();
+      const fetchImpl = async (url, init) => {
+        const list = modes.get(url) ?? modes.set(url, []).get(url);
+        list.push(init.cache);
+        return url.endsWith('current.json') || init.cache === 'reload' ? fetch(url) : poison();
+      };
+      const client = createContentReleaseClient({
+        transport: createTransport({ origin: server.origin, fetchImpl }), storage: createMemoryStorage(),
+        locks: null, channel: null, now: () => new Date(2026, 11, 10, 12),
+      });
+      assert.equal((await client.update()).status, 'activated');
+      for (const [url, list] of modes) {
+        assert.deepEqual(list, url.endsWith('current.json') ? ['no-cache'] : ['default', 'reload'], url);
+      }
+    });
+  }
+
+  test('a network error is not repeated with the cache bypassed', async () => {
+    let calls = 0;
+    const transport = createTransport({ origin: server.origin, fetchImpl: async () => { calls += 1; throw new TypeError('offline'); } });
+    const client = createContentReleaseClient({ transport, storage: createMemoryStorage(), locks: null, channel: null });
+    await assert.rejects(client.update(), { code: ERR.transport });
+    assert.equal(calls, 1);
+  });
+});
+
+test('release reads survive a slow IndexedDB open; an ordinary cache read still gives up early', async () => {
+  const slowDatabase = {
+    databases: async () => [],
+    open() {
+      const request = {};
+      setTimeout(() => {
+        const rows = new Map([['active', JSON.stringify({ releaseSeq: 7 })]]);
+        request.result = {
+          close() {},
+          transaction() {
+            const transaction = { abort() {}, objectStore: () => ({ get(key) {
+              const get = {};
+              setTimeout(() => { get.result = rows.get(key); get.onsuccess?.(); transaction.oncomplete?.(); });
+              return get;
+            } }) };
+            return transaction;
+          },
+        };
+        request.onsuccess();
+      }, 900);
+      return request;
+    },
+  };
+  const client = createContentReleaseClient({
+    transport: {}, storage: createContentCacheStorage('slow', slowDatabase), locks: null, channel: null,
+  });
+  assert.deepEqual(await client.active(), { releaseSeq: 7 });
+  await assert.rejects(createContentCacheStorage('slow', slowDatabase).getMany(['active']), /open timed out/u);
 });

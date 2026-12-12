@@ -9,6 +9,8 @@ import { CatalogError } from '../src/utils/accessSetsV2Policy.mjs';
 import { assertDocumentContent, POLICY_VERSION } from '../src/utils/contentPolicy/documents.mjs';
 import { openFirestoreSnapshot } from './lib/firestore-snapshot.mjs';
 import { STRUCTURAL_READING_IDS, proseReadingPatch, reviewedReadingPatch, structuralReadingPatch } from './lib/reading-structural-cleanup.mjs';
+import { writeWithReleaseBarrier } from './lib/release-barrier.mjs';
+import { openOperatorFirestore } from './lib/trusted-admin-write.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DEFAULT_SNAPSHOT = path.join(ROOT, 'backups', 'core-collections-migration');
@@ -55,16 +57,11 @@ export function buildStructuralPlan(documents) {
   });
 }
 
-async function applyPlan(plan, options, projectId) {
-  const [{ default: admin }, accountText] = await Promise.all([
-    import('firebase-admin'), readFile(options.account, 'utf8'),
-  ]);
-  const account = JSON.parse(accountText);
-  if (projectId && account.project_id !== projectId) throw new Error('Snapshot and service account project IDs differ.');
-  const app = admin.initializeApp({ credential: admin.credential.cert(account), projectId: account.project_id });
+export async function applyPlan(plan, options, snapshotProject) {
+  const { app, db, projectId } = await openOperatorFirestore(options.account);
   try {
-    const db = admin.firestore(app);
-    db.settings({ preferRest: true });
+    if (snapshotProject && projectId !== snapshotProject) throw new Error('Snapshot and service account project IDs differ.');
+    if (!process.env.FIRESTORE_EMULATOR_HOST) db.settings({ preferRest: true });
     const snapshots = await db.getAll(...plan.map(({ id }) => db.collection('readings').doc(id)));
     const updates = [];
     const skipped = [];
@@ -86,15 +83,16 @@ async function applyPlan(plan, options, projectId) {
         previous: Object.fromEntries(item.fields.map((field) => [field, live[field] ?? null])) });
     }
 
-    await mkdir(BACKUP_DIR, { recursive: true });
-    const backupPath = path.join(BACKUP_DIR, `reading-structures-${new Date().toISOString().replace(/[:.]/gu, '-')}.json`);
+    const backupDir = options.backupDir ?? BACKUP_DIR;
+    await mkdir(backupDir, { recursive: true });
+    const backupPath = path.join(backupDir, `reading-structures-${new Date().toISOString().replace(/[:.]/gu, '-')}.json`);
     await writeFile(backupPath, `${JSON.stringify({ createdAt: new Date().toISOString(), collection: 'readings',
       documents: updates.map(({ snapshot, previous }) => ({ id: snapshot.id,
         updateTime: snapshot.updateTime.toDate().toISOString(), fields: previous })) }, null, 2)}\n`);
-    const batch = db.batch();
-    for (const { snapshot, patch } of updates) batch.update(snapshot.ref, patch, { lastUpdateTime: snapshot.updateTime });
     if (updates.length) {
-      await batch.commit();
+      await writeWithReleaseBarrier(db, (tx) => {
+        for (const { snapshot, patch } of updates) tx.update(snapshot.ref, patch, { lastUpdateTime: snapshot.updateTime });
+      });
       const byId = new Map(updates.map(({ snapshot, patch }) => [snapshot.id, patch]));
       const readback = await db.getAll(...updates.map(({ snapshot }) => snapshot.ref));
       if (readback.some((snapshot) => !snapshot.exists || Object.entries(byId.get(snapshot.id))

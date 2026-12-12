@@ -16,6 +16,9 @@ import { validateXiSundaySource, planXiSundayPatch, XI_FIELDS, XI_SOURCE_PATH, X
 import {
   CONTENT_SCHEMA_VERSION, collectionDigest, documentHash, storedDocument, validateCollection,
 } from './lib/app-content.mjs';
+import { refuseClosedApply } from '../lib/closed-apply.mjs';
+
+refuseClosedApply(import.meta.url);
 
 const assert = (okay, message) => { if (!okay) throw new Error(message); };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);

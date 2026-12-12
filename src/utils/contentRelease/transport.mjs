@@ -14,7 +14,7 @@ export function createTransport({ origin, fetchImpl = globalThis.fetch?.bind(glo
     'Content release origin must be HTTPS');
   const inflight = new Map();
 
-  async function read(path, { maxBytes, revalidate = false, signal } = {}) {
+  async function read(path, { maxBytes, revalidate = false, reload = false, signal } = {}) {
     check(SAFE_PATH.test(path), ERR.transport, 'Unsafe content release path');
     const url = new URL(path, base);
     let response;
@@ -26,7 +26,7 @@ export function createTransport({ origin, fetchImpl = globalThis.fetch?.bind(glo
         credentials: 'omit',
         // The pointer is revalidated (ETag/304 by the HTTP cache); immutable
         // objects use the normal HTTP cache and then IndexedDB.
-        cache: revalidate ? 'no-cache' : 'default',
+        cache: revalidate ? 'no-cache' : reload ? 'reload' : 'default',
         headers: { Accept: 'application/json' },
         signal,
       });
@@ -50,7 +50,7 @@ export function createTransport({ origin, fetchImpl = globalThis.fetch?.bind(glo
   return {
     base: base.href,
     fetchBytes(path, options) {
-      const key = `${path}\u0000${options?.revalidate ? 1 : 0}`;
+      const key = `${path}\u0000${options?.revalidate ? 1 : options?.reload ? 2 : 0}`;
       if (!inflight.has(key)) inflight.set(key, read(path, options).finally(() => inflight.delete(key)));
       return inflight.get(key);
     },

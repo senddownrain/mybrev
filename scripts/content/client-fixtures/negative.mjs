@@ -2,7 +2,9 @@
 // state: replaced/added files plus the pointer and the client head to assume.
 // "Re-sealed" cases recompute every SHA up the chain so that exactly the named
 // check fails, not an earlier hash check. NEVER publishable.
-import { canonical, sha256 } from '../publisher/canonical.mjs';
+import { canonical, digest, sha256 } from '../publisher/canonical.mjs';
+import { collectionDigest, contentVersion } from '../release-builder/builder.mjs';
+import { decodeShard, encodeShard } from '../release-builder/codec.mjs';
 
 const CDN = 'content-release/v1/';
 const ALIAS = 'public-prayers-v1.json';
@@ -80,8 +82,10 @@ export function negativeCases(states) {
   }
   add('object-missing', 'A referenced object returns 404.', 2, head1,
     { client: 'reject', reason: 'missing-object', c3: 'byte length mismatch' }, { removed: [`objects/${days.ref.sha256}.json`] });
-  add('lookup-missing', 'The lookup object returns 404.', 2, head1,
-    { client: 'reject', reason: 'missing-object', c3: 'byte length mismatch' },
+  // Releases 1 and 2 share this lookup SHA, so the outcome depends on what the client already stores.
+  add('lookup-missing', 'The lookup object returns 404. `client` is the result without stored objects.', 2, head1,
+    { client: 'reject', reason: 'missing-object', c3: 'byte length mismatch',
+      byStoredObjects: { none: 'reject', 'release-1': 'accept' } },
     { removed: [`objects/${s2.manifest.lookup.sha256}.json`] });
   resealed('invalid-utf8', 'Re-sealed object with an invalid UTF-8 sequence.', s2, head1,
     { client: 'reject', reason: 'utf8', c3: 'valid UTF-8 JSON' },
@@ -207,6 +211,54 @@ export function negativeCases(states) {
   resealed('parent-mismatch', 'Parent points to a SHA that is not the head. Client may install; publisher rejects.', s2, head1,
     { client: 'accept', reason: 'audit-only', c3: 'parent does not match' },
     { manifest: (m) => ({ ...m, parent: { releaseSeq: 1, sha256: '0'.repeat(64) } }) });
+
+  // Wave 2 (CLIENT_CONTRACT.md). Compatibility: decided from pointer and manifest alone.
+  resealed('manifest-extra-metadata', 'Unknown top-level manifest key. The reader ignores it and installs.', s2, head1,
+    { client: 'accept', reason: 'compatible-metadata', c3: 'Invalid manifest schema' },
+    { manifest: (m) => ({ ...m, g1BuildLabel: 'synthetic' }) });
+  add('pointer-unknown-schema', 'Pointer schemaVersion 2. Nothing else is requested.', 2, head1,
+    { client: 'keep-previous', reason: 'unknown-schema', c3: 'Invalid pointer schema', fetchObjects: false },
+    { pointer: enc(canonical({ ...s2.pointer, schemaVersion: 2 })) });
+  add('pointer-extra-field', 'Unknown pointer key (only top-level manifest metadata is extensible).', 2, head1,
+    { client: 'reject', reason: 'schema', c3: 'Invalid pointer schema', fetchObjects: false },
+    { pointer: enc(canonical({ ...s2.pointer, g1BuildLabel: 'synthetic' })) });
+  const everyObject = [...new Set([...Object.values(s2.manifest.collections).flatMap((spec) => spec.objects), s2.manifest.lookup]
+    .map((ref) => `objects/${ref.sha256}.json`))].sort();
+  // All objects are absent: a reader that fetches before deciding reports a missing object instead.
+  const beforeFetch = (id, description, reason, client, change, c3 = 'Invalid manifest schema') => add(id, description, 2, head1,
+    { client, reason, c3, fetchObjects: false }, { ...reseal(s2, { manifest: change }), removed: everyObject });
+  const requires = (patch) => (m) => ({ ...m, requires: { ...m.requires, ...patch } });
+  beforeFetch('before-fetch-schema', 'Manifest schemaVersion 2, no objects served.', 'unknown-schema', 'keep-previous',
+    (m) => ({ ...m, schemaVersion: 2 }));
+  beforeFetch('before-fetch-min-reader', 'minReaderVersion 2, no objects served.', 'min-reader', 'keep-previous', requires({ minReaderVersion: 2 }));
+  beforeFetch('before-fetch-codec-added', 'codecVersions [1,2], no objects served.', 'unknown-codec', 'keep-previous', requires({ codecVersions: [1, 2] }));
+  beforeFetch('before-fetch-codec-replaced', 'codecVersions [2], no objects served.', 'unknown-codec', 'keep-previous', requires({ codecVersions: [2] }));
+  beforeFetch('before-fetch-liturgy-data', 'liturgyDataVersion 2, no objects served.', 'liturgy-data-version', 'keep-previous', requires({ liturgyDataVersion: 2 }));
+  beforeFetch('requires-extra-key', 'Unknown key inside requires.', 'schema', 'reject', requires({ g1Capability: 1 }));
+  beforeFetch('requires-empty-codecs', 'codecVersions [].', 'schema', 'reject', requires({ codecVersions: [] }));
+  beforeFetch('requires-missing-key', 'requires without liturgyDataVersion.', 'schema', 'reject', (m) => {
+    const { liturgyDataVersion: _omit, ...rest } = m.requires;
+    return { ...m, requires: rest };
+  });
+  beforeFetch('descriptor-extra-key', 'Unknown key inside a collection descriptor.', 'schema', 'reject',
+    (m) => ({ ...m, collections: { ...m.collections, completoriums: { ...m.collections.completoriums, g1Hint: 1 } } }),
+    'Invalid collection descriptor');
+  {
+    // Fully re-sealed (digest and contentVersion too): only the field allowlist can catch it.
+    const rows = new Map(s2.manifest.collections.days.objects.flatMap((_, index) =>
+      Object.entries(decodeShard(objectOf(s2, 'days', index).value, canonical))));
+    const shard = decodeShard(days.value, canonical);
+    const [id] = Object.keys(shard);
+    shard[id] = { ...shard[id], g1Unregistered: 'synthetic' };
+    rows.set(id, shard[id]);
+    const packet = encodeShard('days', days.ref.partition, new Map(Object.entries(shard)), canonical);
+    resealed('unknown-public-field', 'Row with a field outside the V1 registry; every SHA, digest and contentVersion is consistent.', s2, head1,
+      { client: 'reject', reason: 'unknown-field', c3: 'Unregistered fields' },
+      { objects: { [days.ref.sha256]: enc(canonical(packet)) }, manifest: (m) => {
+        const collections = { ...m.collections, days: { ...m.collections.days, digest: collectionDigest(rows, digest) } };
+        return { ...m, collections, contentVersion: contentVersion(collections, m.catalogTagRevision, digest) };
+      } });
+  }
   return cases;
 }
 

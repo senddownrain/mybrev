@@ -7,7 +7,7 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { openFirestoreSnapshot } from './lib/firestore-snapshot.mjs';
 import {
-  applyTrustedPlan, assertApplyAllowed, describeFailure, openTrustedFirestore, planUpdate, summarizePlan,
+  applyTrustedPlan, assertApplyAllowed, describeFailure, openTrustedFirestore, RELEASE_BARRIER_STATUS, planUpdate, summarizePlan,
 } from './lib/trusted-admin-write.mjs';
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -65,7 +65,7 @@ Options:
 Final days documents are validated with the content policy; only *Inter fields
 (plus updatedAt) may change; writes use the exact lastUpdateTime of the
 verified read, after a private backup, and are read back.
-release-barrier: NOT INTEGRATED (C1.2b).`);
+Apply requires an open release barrier (contentReleaseControl/writers).`);
 }
 
 function sha256(value) {
@@ -200,7 +200,7 @@ async function main() {
     planDigest: writePlan.planDigest,
     writePlan: writePlan.entries,
     policyBlocked: writePlan.blocked,
-    releaseBarrier: 'NOT INTEGRATED',
+    releaseBarrier: RELEASE_BARRIER_STATUS,
   };
 
   if (options.apply) Object.assign(report, await applyPlan(writePlan, options));

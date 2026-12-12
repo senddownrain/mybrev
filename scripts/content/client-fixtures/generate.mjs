@@ -14,6 +14,7 @@ import { POLICY_VERSION } from '../../../src/utils/contentPolicy/node.mjs';
 import { ALIAS_PATH, CDN_PREFIX, EDIT_TASK, runSyntheticChain } from './synthetic-chain.mjs';
 import { buildNegativeCases } from './negative.mjs';
 import { buildCoverage } from './coverage.mjs';
+import { buildEdgeCases } from './edge-cases.mjs';
 
 const { canonical, sha256 } = canonicalApi;
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
@@ -21,7 +22,8 @@ export const FIXTURE_ROOT = join(ROOT, 'tests/fixtures/content-release-v1');
 export const BASE_SHA = '222a6663c4e65cbfc6fb47f16df8299971fa7570';
 export const PROTECTED_MARKERS = Object.freeze([CANARY, 'fixture-canonical', 'fixture-legacy', 'fixture-protected',
   'fixture-closed-child', 'fixture-closed-tag', 'fixture-draft', 'restricted-tag']);
-const GENERATOR_FILES = ['generate.mjs', 'synthetic-chain.mjs', 'negative.mjs', 'coverage.mjs', 'coverage-corpus.mjs'];
+const GENERATOR_FILES = ['generate.mjs', 'synthetic-chain.mjs', 'negative.mjs', 'coverage.mjs', 'coverage-corpus.mjs',
+  'edge-cases.mjs', 'edge-semantics.mjs', 'lookup-parity.mjs'];
 const json = (value) => canonical(value);
 // Human-facing metadata files are canonical JCS + LF (not wire artifacts).
 const doc = (value) => json(value) + '\n';
@@ -117,6 +119,7 @@ export function buildFixtureTree() {
   put(`${base}edit-task.json`, doc(EDIT_TASK));
   for (const [path, text] of buildNegativeCases(states)) put(path, text);
   for (const [path, text] of buildCoverage()) put(path, text);
+  for (const [path, text] of buildEdgeCases()) put(path, text);
   put('FIXTURE.json', doc({
     name: 'content-release-v1-client-fixtures', status: 'SYNTHETIC', full: false, publishable: false,
     note: 'Synthetic C1.2a/C3 inputs only. Not a production corpus; never deploy these bytes.',

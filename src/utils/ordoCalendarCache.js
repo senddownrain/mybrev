@@ -4,6 +4,7 @@
  */
 import { publicContentCache, publicContentKey } from './publicContentCache.js';
 import { getBundledCalendarDefinitions, getCalendarDefinitions, setCalendarDefinitions } from './ordo/definitions.js';
+import { isContentReleaseV1 } from './contentRelease/activeMode.js';
 import { selectCalendarSource, sameDefinitions } from './ordoCalendarSource.js';
 
 export const CALENDAR_CACHE_KEY = publicContentKey('ordo-calendar');
@@ -11,6 +12,11 @@ export const YEAR_OVERRIDES_CACHE_KEY = publicContentKey('ordo-year-overrides');
 export const NOTES_CACHE_KEY = publicContentKey('ordo-notes');
 
 export async function restoreCalendarCache(options) {
+  if (isContentReleaseV1()) {
+    // The legacy entries stay in place for a return to legacy mode, but are not read.
+    await (await import('./contentRelease/liturgical.js')).restoreReleaseCalendar();
+    return;
+  }
   await publicContentCache.prime([CALENDAR_CACHE_KEY, YEAR_OVERRIDES_CACHE_KEY], options);
   applyCachedCalendar();
 }

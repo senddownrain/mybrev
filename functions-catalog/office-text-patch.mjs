@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { OFFICE_CONTENT_FIELDS, TE_DEUM_FIELD, isSparseDayDocument } from '../src/constants/officeFields.js';
+import { advanceReleaseBarrier, checkReleaseBarrier } from '../scripts/lib/release-barrier.mjs';
 import { CatalogError, validCatalogId } from '../src/utils/accessSetsV2Policy.mjs';
 import { resolveAdminRole } from '../src/utils/adminAccess.js';
 import { assertDocumentContent, POLICY_VERSION } from '../src/utils/contentPolicy/documents.mjs';
@@ -34,6 +35,7 @@ export function createOfficeTextPatch({ db, authorize }) {
     await db.runTransaction(async (transaction) => {
       const [admin, current] = await transaction.getAll(adminRef, ref);
       if (!resolveAdminRole(request.auth.uid, admin.data())) fail('permission-denied');
+      const ticket = await checkReleaseBarrier(transaction, db);
       const original = current.data();
       if (!current.exists || (collection === 'liturgicalProperTexts' && !isSparseDayDocument(original))) fail('office-patch-invalid');
       if (fields.some(({ field, before }) => !isDeepStrictEqual(original[field] ?? null, before))) fail('content-edit-conflict');
@@ -42,6 +44,7 @@ export function createOfficeTextPatch({ db, authorize }) {
       assertDocumentContent(collection, final, { stage: 'write', policyVersion, fields: [...mask] });
       assertDocumentContent(collection, final, { stage: 'write', policyVersion });
       transaction.update(ref, update);
+      advanceReleaseBarrier(transaction, ticket);
     });
 
     diagnostic.mark('save', 'readback');

@@ -1,5 +1,6 @@
 import { prayerPlanHash, portablePrayerValue, writePrayerPlanUpdates } from './prayer-normalization-plan.mjs';
 import { checkDocumentContent, POLICY_VERSION } from '../../src/utils/contentPolicy/documents.mjs';
+import { writeWithReleaseBarrier } from './release-barrier.mjs';
 
 const LANGUAGE_CONTEXT_FIELDS = ['text', 'textVersions', 'textFormat', 'textFormatVersion', 'tags'];
 
@@ -133,17 +134,17 @@ export function firestorePrayerAdapter(db, admin) {
       return result;
     },
     async commit(patches) {
-      const batch = db.batch();
-      for (const patch of patches) {
-        const args = [];
-        for (const update of patch.updates) {
-          const fieldPath = update.locale === null || update.locale === undefined
-            ? new admin.firestore.FieldPath(update.field) : new admin.firestore.FieldPath('textVersions', update.locale);
-          args.push(fieldPath, update.remove ? admin.firestore.FieldValue.delete() : update.value);
+      await writeWithReleaseBarrier(db, (tx) => {
+        for (const patch of patches) {
+          const args = [];
+          for (const update of patch.updates) {
+            const fieldPath = update.locale === null || update.locale === undefined
+              ? new admin.firestore.FieldPath(update.field) : new admin.firestore.FieldPath('textVersions', update.locale);
+            args.push(fieldPath, update.remove ? admin.firestore.FieldValue.delete() : update.value);
+          }
+          tx.update(db.collection('prayers').doc(patch.id), ...args, { lastUpdateTime: patch.updateTime });
         }
-        batch.update(db.collection('prayers').doc(patch.id), ...args, { lastUpdateTime: patch.updateTime });
-      }
-      await batch.commit();
+      });
     },
   };
 }

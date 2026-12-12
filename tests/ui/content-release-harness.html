@@ -12,7 +12,7 @@
   const broadcasts = [];
   const make = () => createContentReleaseClient({
     transport: createTransport({ origin: location.origin }),
-    storage: createContentCacheStorage('mybrev-content-release-v1-harness'),
+    storage: createContentCacheStorage(`mybrev-content-release-v1-harness${new URLSearchParams(location.search).get('db') ?? ''}`),
     now: () => new Date(2026, 11, 10, 12),
     onEvent: (event) => events.push(event),
   });
@@ -26,6 +26,18 @@
       const [day] = await generation.query(daysByDate('09.12'));
       const catalog = await prayerCatalogFromGeneration(generation);
       return { releaseSeq: generation.releaseSeq, antiphon: day.laudesAnt1, prayers: catalog.prayers.length };
+    },
+    /** The active record survives, its objects do not (partly evicted or cleared cache). */
+    async clearObjects() {
+      const storage = createContentCacheStorage(`mybrev-content-release-v1-harness${new URLSearchParams(location.search).get('db') ?? ''}`);
+      await storage.deleteMany((await storage.keys()).filter((key) => key.startsWith('object:')));
+    },
+    /** Everything a reader of the window sees; null if nothing is installed. */
+    async snapshot() {
+      if (!await make().active()) return null;
+      const generation = await make().open();
+      return { days: await generation.query(daysByDate('09.12')), lookup: [...await generation.lookup()],
+        catalog: await prayerCatalogFromGeneration(generation) };
     },
     async readError() {
       try { await this.read(); return null; } catch (error) { return error.code; }

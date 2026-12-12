@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { DAY_EDITOR_FIELDS, LITURGICAL_DAYS_COLLECTION, LITURGICAL_PROPER_TEXTS_COLLECTION } from '../src/constants/days.js';
 import { COMPLETORIUM_EDITOR_FIELDS, INVITATORIUM_EDITOR_FIELDS } from '../src/constants/liturgicalEditor.js';
 import { OFFICE_CONTENT_FIELDS, isSparseDayDocument } from '../src/constants/officeFields.js';
+import { advanceReleaseBarrier, checkReleaseBarrier } from '../scripts/lib/release-barrier.mjs';
 import { CatalogError, validCatalogId } from '../src/utils/accessSetsV2Policy.mjs';
 import { resolveAdminRole } from '../src/utils/adminAccess.js';
 import { assertDocumentContent, POLICY_VERSION } from '../src/utils/contentPolicy/documents.mjs';
@@ -109,6 +110,7 @@ export function createOfficeBatchSave({ db, authorize, deleteField }) {
     const writes = await db.runTransaction(async (transaction) => {
       const [admin, ...snapshots] = await transaction.getAll(db.collection('admins').doc(uid), ...parts.map(({ ref }) => ref));
       if (!resolveAdminRole(uid, admin.data())) fail('permission-denied');
+      const ticket = await checkReleaseBarrier(transaction, db);
       const planned = [];
       parts.forEach((part, index) => {
         const snapshot = snapshots[index];
@@ -128,6 +130,7 @@ export function createOfficeBatchSave({ db, authorize, deleteField }) {
         else transaction.update(ref, { ...set, ...Object.fromEntries(remove.map((field) => [field, deleteField()])) },
           { lastUpdateTime: snapshot.updateTime });
       }
+      if (planned.length) advanceReleaseBarrier(transaction, ticket);
       return planned;
     });
 

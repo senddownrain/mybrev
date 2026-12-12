@@ -28,6 +28,9 @@ import { publicationDecision } from './publish-manifest.mjs';
 import {
   HIGH_PRIEST_ID, HIGH_PRIEST_FIELDS, planHighPriestTargetedRelease,
 } from './high-priest-targeted-plan.mjs';
+import { refuseClosedApply } from '../lib/closed-apply.mjs';
+
+refuseClosedApply(import.meta.url);
 
 const args = process.argv.slice(2);
 const input = args.indexOf('--service-account');

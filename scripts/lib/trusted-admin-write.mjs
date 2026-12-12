@@ -11,18 +11,19 @@
 //      `create()` (create-if-absent), after a private backup;
 //   6. read back and compare the whole document.
 //
-// The shared release revision/fencing barrier belongs to the C1.2b owner and
-// is not defined yet. `checkReleaseBarrier()` is the single hook point; it does
-// not invent a lock or a revision marker and always reports NOT INTEGRATED.
+// Every write transaction also takes part in the C1.2b release barrier
+// (release-barrier.mjs): a missing barrier document or an open release window
+// refuses the apply, and each committed chunk advances the revision once.
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { CatalogError } from '../../src/utils/accessSetsV2Policy.mjs';
+import { advanceReleaseBarrier, checkReleaseBarrier } from './release-barrier.mjs';
 import { checkDocumentContent, POLICY_VERSION } from '../../src/utils/contentPolicy/documents.mjs';
 
 export { POLICY_VERSION };
-export const RELEASE_BARRIER_STATUS = 'NOT INTEGRATED';
+export const RELEASE_BARRIER_STATUS = 'REQUIRED IN EVERY WRITE TRANSACTION';
 export const DELETE_FIELD = Symbol('trusted-admin-write.delete');
 const LOCAL_EMULATOR = /^(?:127\.0\.0\.1|localhost|\[::1\]):[1-9][0-9]{0,4}$/u;
 const READ_CHUNK = 100;
@@ -32,11 +33,6 @@ export function trustedWriteError(code, details) {
   const error = new CatalogError(code);
   if (details !== undefined) error.details = details;
   return error;
-}
-
-/** TODO(C1.2b): call the shared release revision/fencing barrier here once its owner defines it. */
-export function checkReleaseBarrier() {
-  return RELEASE_BARRIER_STATUS;
 }
 
 const isTimestamp = (value) => value && typeof value === 'object' && typeof value.toDate === 'function'
@@ -235,6 +231,48 @@ export async function openTrustedFirestore({ serviceAccount, confirmProject, exp
   return { admin, app, db, target, close: () => app.delete() };
 }
 
+/**
+ * Connection for operator scripts whose project is named by the --service-account file.
+ * With FIRESTORE_EMULATOR_HOST set, only a local demo-* emulator is accepted and no credential is read.
+ */
+export async function openOperatorFirestore(serviceAccount, appName = `operator-write-${Date.now()}`) {
+  if (process.env.FIRESTORE_EMULATOR_HOST) {
+    const { app, db, admin, target } = await openTrustedFirestore({ appName });
+    return { admin, app, db, projectId: target.projectId };
+  }
+  const account = JSON.parse(await readFile(serviceAccount, 'utf8'));
+  const { default: admin } = await import('firebase-admin');
+  const app = admin.initializeApp({ credential: admin.credential.cert(account), projectId: account.project_id }, appName);
+  return { admin, app, db: admin.firestore(app), projectId: account.project_id };
+}
+
+const MAX_IMPORT_BYTES = 8_000_000; // Firestore accepts a commit of at most 10 MiB.
+
+/**
+ * Importer writes that must land together: content and its revision in one barrier
+ * transaction. `updateTime` is the one of the planning read, or null when the document
+ * did not exist; a document changed since then aborts everything.
+ * `writes`: [{ ref, op: 'set'|'update'|'delete', data, options, updateTime }]
+ */
+export async function commitImport(db, writes) {
+  if (!writes.length) return;
+  const bytes = writes.reduce((sum, { data }) => sum + Buffer.byteLength(JSON.stringify(data ?? null)), 0);
+  if (bytes > MAX_IMPORT_BYTES) throw trustedWriteError('trusted-import-too-large', { documents: writes.length, bytes });
+  await db.runTransaction(async (tx) => {
+    const ticket = await checkReleaseBarrier(tx, db);
+    const fresh = await tx.getAll(...writes.map(({ ref }) => ref));
+    const changed = writes.filter(({ updateTime }, index) => (updateTime
+      ? !fresh[index].exists || !fresh[index].updateTime.isEqual(updateTime) : fresh[index].exists));
+    if (changed.length) throw trustedWriteError('trusted-import-source-changed', changed.map(({ ref }) => ref.path));
+    for (const { ref, op, data, options } of writes) {
+      if (op === 'delete') tx.delete(ref);
+      else if (op === 'update') tx.update(ref, data);
+      else tx.set(ref, data, options ?? {});
+    }
+    advanceReleaseBarrier(tx, ticket);
+  });
+}
+
 async function readAll(db, collection, ids) {
   const result = new Map();
   for (let index = 0; index < ids.length; index += READ_CHUNK) {
@@ -253,7 +291,7 @@ const stripMetadata = (record, fields) => withoutPaths(record, fields);
  */
 export async function applyTrustedPlan({ db, collection, ids, planLive, expectedDigest, backupDir, backupLabel,
   metadataValue = () => ({}), deleteValue, hooks = {} }) {
-  const releaseBarrier = checkReleaseBarrier();
+  const releaseBarrier = RELEASE_BARRIER_STATUS;
   const uniqueIds = [...new Set(ids)].sort();
   const live = await readAll(db, collection, uniqueIds);
   const items = uniqueIds.map((id) => {
@@ -282,22 +320,20 @@ export async function applyTrustedPlan({ db, collection, ids, planLive, expected
   await hooks.beforeCommit?.();
   let committedDocuments = 0;
   for (let index = 0; index < items.length; index += WRITE_CHUNK) {
-    const batch = db.batch();
-    for (const item of items.slice(index, index + WRITE_CHUNK)) {
-      const ref = db.collection(collection).doc(item.entry.id);
-      const metadata = metadataValue(item);
-      if (item.entry.op === 'create') {
-        batch.create(ref, { ...item.document, ...metadata });
-      } else {
-        const update = Object.fromEntries(Object.entries(item.patch).map(([field, value]) => {
-          if (value === DELETE_FIELD && deleteValue === undefined) throw trustedWriteError('trusted-write-delete-unsupported', field);
-          return [field, value === DELETE_FIELD ? deleteValue : value];
-        }));
-        batch.update(ref, { ...update, ...metadata }, { lastUpdateTime: live.get(item.entry.id).updateTime });
-      }
-    }
+    const chunk = items.slice(index, index + WRITE_CHUNK).map((item) => ({ ...item, metadata: metadataValue(item),
+      update: item.entry.op === 'create' ? null : Object.fromEntries(Object.entries(item.patch)
+        .map(([field, value]) => [field, value === DELETE_FIELD ? deleteValue : value])) }));
     try {
-      await batch.commit();
+      // The exact preconditions stay on the writes, so a retried callback cannot apply a stale plan.
+      await db.runTransaction(async (transaction) => {
+        const ticket = await checkReleaseBarrier(transaction, db);
+        for (const { entry, document, update, metadata } of chunk) {
+          const ref = db.collection(collection).doc(entry.id);
+          if (update) transaction.update(ref, { ...update, ...metadata }, { lastUpdateTime: live.get(entry.id).updateTime });
+          else transaction.create(ref, { ...document, ...metadata });
+        }
+        advanceReleaseBarrier(transaction, ticket);
+      });
     } catch (error) {
       error.trustedWrite = { committedDocuments, backupPath, releaseBarrier };
       throw error;

@@ -38,8 +38,9 @@ test('direct-writer staging is a separate output with its own entrypoint', { ski
   const { out, pkg } = stage(t, '--direct-writer');
   assert.equal(pkg.main, 'functions-catalog/direct-index.mjs');
   assert.ok(existsSync(join(out, 'functions-catalog/direct-index.mjs')));
-  const refused = spawnSync(process.execPath, [script, '--direct-writer'], { encoding: 'utf8', cwd: repo });
-  assert.notEqual(refused.status, 0, 'direct-writer without --out must be refused (would overwrite the default output)');
+  const refused = spawnSync(process.execPath, [script, '--direct-writer', '--out', 'reports/access-sets-v2-s4/callable-source'],
+    { encoding: 'utf8', cwd: repo });
+  assert.notEqual(refused.status, 0, 'the candidate must not be staged over the deployable Function');
 });
 
 test('direct-writer entrypoint is gated to demo- projects on loopback Emulators', { skip }, () => {
@@ -52,7 +53,7 @@ test('direct-writer entrypoint is gated to demo- projects on loopback Emulators'
 
 test('no release workflow stages or deploys the direct-writer candidate', () => {
   const dir = join(repo, '.github/workflows');
-  const files = spawnSync('ls', [dir], { encoding: 'utf8' }).stdout.split('\n').filter((f) => f.endsWith('.yml'));
+  const files = spawnSync('ls', [dir], { encoding: 'utf8' }).stdout.split('\n').filter((f) => f.endsWith('.yml') && f !== 'ci.yml'); // ci.yml tests the candidate on Emulators
   for (const file of files) {
     const text = readFileSync(join(dir, file), 'utf8');
     assert.doesNotMatch(text, /--direct-writer|direct-index/u, file);

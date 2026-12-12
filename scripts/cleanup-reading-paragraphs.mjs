@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { openFirestoreSnapshot } from './lib/firestore-snapshot.mjs';
 import { inspectReadingText } from '../src/utils/readingTextNormalization.js';
 import {
-  applyTrustedPlan, assertApplyAllowed, describeFailure, openTrustedFirestore, planUpdate, summarizePlan,
+  applyTrustedPlan, assertApplyAllowed, describeFailure, openTrustedFirestore, RELEASE_BARRIER_STATUS, planUpdate, summarizePlan,
 } from './lib/trusted-admin-write.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -122,7 +122,7 @@ async function main() {
     console.log('Usage: node scripts/cleanup-reading-paragraphs.mjs [--snapshot DIR] [--report FILE] [--id DOCUMENT_ID] [--apply --plan-digest SHA256 [--confirm-project ID]] [--service-account FILE]');
     console.log('Default: local snapshot dry run. --apply reads only candidate IDs and writes matching fields in readings.');
     console.log('--apply needs the reviewed dry-run planDigest; a real project also needs --confirm-project. Final readings are');
-    console.log('policy-checked, only <section>.text may change, writes use lastUpdateTime, backup + readback. release-barrier: NOT INTEGRATED.');
+    console.log('policy-checked, only <section>.text may change, writes use lastUpdateTime, backup + readback. apply requires an open release barrier.');
     return;
   }
   assertApplyAllowed(options);
@@ -143,7 +143,7 @@ async function main() {
     candidateDocuments: new Set(plan.changes.map((item) => item.id)).size,
     reviewFields: plan.review.length, changes: plan.changes, review: plan.review,
     policyVersion: writePlan.policyVersion, planDigest: writePlan.planDigest, writePlan: writePlan.entries,
-    policyBlocked: writePlan.blocked, releaseBarrier: 'NOT INTEGRATED',
+    policyBlocked: writePlan.blocked, releaseBarrier: RELEASE_BARRIER_STATUS,
   };
   if (options.apply) report.apply = await applyPlan(writePlan, options, snapshot.manifest.projectId);
   await mkdir(path.dirname(options.report), { recursive: true });

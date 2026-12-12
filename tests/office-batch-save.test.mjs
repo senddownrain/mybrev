@@ -8,6 +8,7 @@ import { OFFICE_CONTENT_FIELDS } from '../src/constants/officeFields.js';
 import { POLICY_VERSION } from '../src/utils/contentPolicy/documents.mjs';
 import { sparseUpdatePayload } from '../src/utils/liturgicalEditorSources.js';
 import { rejectedPublisherField } from './fixtures/trusted-publisher-content.mjs';
+import { seedReleaseBarrier } from './helpers/release-barrier-seed.mjs';
 
 const diagnostic = { mark() {} };
 const request = (data, uid = 'editor') => ({ data: { action: 'save', policyVersion: POLICY_VERSION, ...data }, auth: { uid } });
@@ -60,6 +61,7 @@ test('Office batch candidate on the Firestore Emulator', { skip: !localEmulator 
   const app = initializeApp({ projectId: 'demo-direct-writer' }, 'office-batch-candidate');
   const db = getFirestore(app);
   t.after(() => deleteApp(app));
+  await seedReleaseBarrier(db);
   await db.doc('admins/editor').set({ role: 'admin' });
   const save = createOfficeBatchSave({ db, authorize: async () => {}, deleteField: FieldValue.delete });
   const timeOf = (snapshot) => ({ seconds: snapshot.updateTime.seconds, nanoseconds: snapshot.updateTime.nanoseconds });
