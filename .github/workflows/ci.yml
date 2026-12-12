@@ -190,6 +190,15 @@ jobs:
           npx --yes firebase-tools@15.28.1 emulators:exec --only auth,firestore --project demo-rules \
             "node --test tests/access-sets-v2-rules.test.mjs"
 
+      - name: C6 candidate Rules matrix (same cases on active and candidate rules, not deployed)
+        run: |
+          node scripts/c6/build-candidate-rules.mjs --check
+          for variant in active candidate; do
+            C6_RULES_VARIANT=$variant npx --yes firebase-tools@15.28.1 emulators:exec \
+              --config firebase.c6-$variant.json --only firestore --project demo-c6-rules \
+              "node --test tests/c6/rules-c6.emulator.test.mjs"
+          done
+
       - name: Firestore emergency rules and protected Access Sets
         run: npx --yes --package firebase-tools@15.28.1 -- npm run test:emergency-rules
 
