@@ -1,0 +1,1 @@
+{"codecVersion":1,"collection":"liturgicalYearOverrides","docs":{"fixture-transfer":{"action":"move","dioceseId":"pinsk","effectiveDate":"2026-12-11","id":"fixture-transfer","originalDate":"2026-12-10","scope":"diocese","source":"manual","status":"confirmed","targetCelebrationId":"fixture-celebration","year":2026}},"partition":"00","strings":[]}

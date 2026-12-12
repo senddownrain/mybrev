@@ -176,6 +176,13 @@ export default defineConfig(({ command, mode }) => {
           manifest: entries.filter(({ url }) => !url.startsWith('assets/') || offlineAssets.has(url)),
         })],
         runtimeCaching: [
+          // Content Release V1: bytes are verified and kept in IndexedDB by the
+          // client. The SW never caches or answers these URLs (no stale pointer,
+          // no SPA HTML); the HTTP cache still revalidates current.json via ETag.
+          {
+            urlPattern: ({ sameOrigin, url }) => sameOrigin && url.pathname.startsWith('/content-release/v1/'),
+            handler: 'NetworkOnly',
+          },
           {
             urlPattern: ({ sameOrigin, url, request }) => sameOrigin && url.pathname.startsWith('/assets/')
               && ['script', 'style', 'font'].includes(request.destination),
