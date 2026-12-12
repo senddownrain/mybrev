@@ -17,6 +17,7 @@ const reasons = {
   'missing-content-index': 'Выяўлена неадпаведнасць у каталогу. Паведаміце адміністратару.',
   'orphan-content-index': 'Выяўлена неадпаведнасць у каталогу. Паведаміце адміністратару.',
   'invalid-content-version': 'Сервер не можа пацвердзіць версію каталога. Паведаміце адміністратару.',
+  'content-policy-rejected': 'Выпраўце непадтрыманае фарматаванне або спасылку перад захаваннем.',
   'content-transaction-too-large': 'Занадта шмат звязаных запісаў для адной аперацыі.',
   'unknown-prayer-tag': 'Тэг больш не даступны. Абнавіце спіс тэгаў.',
   'prayer-tag-dependency': 'Гэты тэг патрэбны для звязанай катэгорыі або функцыі каталога.',
@@ -31,6 +32,15 @@ function requestReference(error) {
 export function canonicalCatalogErrorMessage(error) {
   const code = firestoreErrorCode(error).replace(/^functions\//, '');
   const reason = error?.message;
+  if (reason === 'content-policy-rejected') {
+    const diagnostic = error.details?.diagnostics?.[0];
+    const path = diagnostic?.path;
+    const field = typeof path === 'string' && /^(?:text(?:Format(?:Version)?|Versions(?:\.[A-Za-z0-9-]+)?)?|source(?:Book)?|comment(?:\.content)?)$/u.test(path)
+      ? ` Поле ${path}.` : '';
+    const hint = diagnostic?.code === 'url-legacy-http' ? ' Патрэбная ўзгодненая замена спасылкі на HTTPS.'
+      : typeof diagnostic?.code === 'string' && diagnostic.code.startsWith('anchor-') ? ' Праверце мэту ўнутранай спасылкі.' : '';
+    return reasons[reason] + field + hint + requestReference(error);
+  }
   if (Object.hasOwn(reasons, reason)) return reasons[reason] + requestReference(error);
   if (code === 'unauthenticated' && !error?.details) {
     return 'Не ўдалося пацвердзіць доступ да каталога. Абнавіце старонку і ўвайдзіце зноў, калі трэба.';

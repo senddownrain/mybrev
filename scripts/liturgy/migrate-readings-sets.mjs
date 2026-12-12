@@ -23,6 +23,8 @@ import { fileURLToPath } from 'node:url';
 import { LECTIONARY_PAGES } from './lib/lectionary-pages.mjs';
 import { buildReadingsSetsMigration } from './lib/readings-sets-plan.mjs';
 import { canonicalJson } from '../content/lib/app-content.mjs';
+import { assertDocumentContent, POLICY_VERSION } from '../../src/utils/contentPolicy/documents.mjs';
+import { validateMassReadings } from '../../src/utils/massReadingSets.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const FIXTURES = path.join(ROOT, 'tests', 'fixtures', 'catholicby');
@@ -68,7 +70,18 @@ function renderPlan(plan) {
   return `${lines.join('\n')}\n`;
 }
 
+export function assertReadingsMigrationContent(plan) {
+  if (!Array.isArray(plan.changes) || plan.policyVersion !== POLICY_VERSION) {
+    throw new Error('Content policy version mismatch. Prepare a new readings plan.');
+  }
+  for (const change of plan.changes) {
+    assertDocumentContent('readings', change.after, { stage: 'publish' });
+    if (validateMassReadings(change.after.massReadings).length) throw new Error('Unsupported massReadings shape');
+  }
+}
+
 async function applyPlan(plan, options) {
+  assertReadingsMigrationContent(plan);
   const { default: admin } = await import('firebase-admin');
   const serviceAccount = JSON.parse(fs.readFileSync(options.serviceAccount, 'utf8'));
   const app = admin.initializeApp({ credential: admin.credential.cert(serviceAccount), projectId: serviceAccount.project_id }, 'readings-sets');
@@ -120,9 +133,11 @@ async function main() {
   const plan = {
     generatedAt: new Date().toISOString(),
     source: source.label,
+    policyVersion: POLICY_VERSION,
     changes: migration.changes.map((change) => ({ ...change, beforeHash: hashOf(comparable(change.before)) })),
     warnings: migration.warnings,
   };
+  assertReadingsMigrationContent(plan);
   fs.writeFileSync(planFile, `${JSON.stringify(plan, null, 1)}\n`);
   fs.writeFileSync(path.join(REPORT_DIR, 'plan.md'), renderPlan(plan));
   fs.writeFileSync(path.join(ROOT, 'reports', 'liturgy', 'readings-parser-coverage.json'), `${JSON.stringify({ generatedAt: plan.generatedAt, pages: migration.pages, celebrations: migration.coverage }, null, 1)}\n`);

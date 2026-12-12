@@ -3,7 +3,11 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const output = resolve(root, 'reports/access-sets-v2-s4/callable-source');
+const args = process.argv.slice(2);
+if (args.length && (args.length !== 2 || args[0] !== '--out' || !args[1])) {
+  throw new Error('Usage: node scripts/stage-canonical-catalog-function.mjs [--out <directory>]');
+}
+const output = args.length ? resolve(args[1]) : resolve(root, 'reports/access-sets-v2-s4/callable-source');
 const inputs = [
   'functions-catalog/index.mjs',
   'functions-catalog/authorization.mjs',
@@ -20,6 +24,13 @@ const inputs = [
   'src/utils/prayerCategoryComment.mjs',
   'src/utils/adminAccess.js',
   'src/constants/admin.js',
+  'src/constants/days.js',
+  'src/utils/contentPolicy/documents.mjs',
+  'src/utils/contentPolicy/node.mjs',
+  'src/utils/contentPolicy/rules.mjs',
+  'src/utils/ordo/fieldRules.js',
+  'src/utils/prayerMarkdown.js',
+  'src/utils/prayerLegacyFormatting.js',
   'src/utils/prayerCategoryMembership.mjs',
   'src/utils/prayerDraftModel.mjs',
   'src/utils/prayerSource.mjs',
@@ -53,4 +64,4 @@ for (const name of ['package.json', 'package-lock.json']) {
   await copyFile(resolve(root, 'functions-catalog', name), resolve(output, name));
 }
 await writeFile(resolve(output, '.gcloudignore'), ['.gcloudignore', 'node_modules', '.env.local', 'firebase-debug*', ''].join('\n'));
-console.log('Staged one catalog Function at reports/access-sets-v2-s4/callable-source');
+console.log('Staged one catalog Function at', output);
