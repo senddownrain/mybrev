@@ -4,7 +4,7 @@ import { isId } from '../release-builder/format.mjs';
 import { canonical, digest, exactKeys, PublisherError, requireCondition } from './canonical.mjs';
 import { BARRIER_PATH } from './release-barrier.mjs';
 import {
-  compareDocumentIds, isCorpusTarget, isFirestoreReadTime, planCorpusReadOnly, sameFirestoreReadTime, verifyPrivateCorpusPayload,
+  compareDocumentIds, isCorpusTarget, isFirestoreReadTime, planCorpusReadOnly, sameFirestoreReadTime, verifyCorpusControls, verifyPrivateCorpusPayload,
 } from './corpus-read-plan.mjs';
 
 const utf8 = new TextDecoder('utf-8', { fatal: true });
@@ -166,6 +166,7 @@ export async function collectCorpusReadOnly(plan, approvedSha, transport, { now 
   let reserved = 0;
   let documents = 0;
   let storedBytes = Buffer.byteLength(canonical(payload));
+  let phase = 'controls';
   const elapsed = () => Math.ceil(now() - started);
   const budget = (units) => {
     const timeoutMs = limits.maxMilliseconds - elapsed();
@@ -204,6 +205,8 @@ export async function collectCorpusReadOnly(plan, approvedSha, transport, { now 
   try {
     capture.readTime = await controls([BARRIER_PATH], null);
     await controls(plan.controls.filter((path) => path !== BARRIER_PATH), capture.readTime);
+    verifyCorpusControls(plan, capture.readTime, capture.controlReads);
+    phase = 'pages';
     for (const query of plan.queries) {
       let cursor = null;
       for (;;) {
@@ -230,6 +233,7 @@ export async function collectCorpusReadOnly(plan, approvedSha, transport, { now 
         if (result.rows.length < limit) break;
       }
     }
+    phase = 'verification';
     capture.elapsedMs = elapsed();
     capture.storedPrivateBytes = Buffer.byteLength(canonical(payload));
     const report = verifyPrivateCorpusPayload(plan, approvedSha, capture, payload);
@@ -239,7 +243,7 @@ export async function collectCorpusReadOnly(plan, approvedSha, transport, { now 
   } catch (error) {
     const failure = new PublisherError(error instanceof PublisherError ? error.code : 'unknown-read-result',
       'Discovery stopped without a complete capture');
-    failure.evidence = { charged, worstCaseUnconfirmed: reserved, documents, pages: capture.pages.length, elapsedMs: elapsed() };
+    failure.evidence = { phase, charged, worstCaseUnconfirmed: reserved, documents, pages: capture.pages.length, elapsedMs: elapsed() };
     throw failure;
   }
 }

@@ -1,6 +1,6 @@
 import { PRAYER_EXPORT_GUARDS } from '../lib/app-content.mjs';
 import { COLLECTIONS, isId } from '../release-builder/format.mjs';
-import { canonical, digest, exactKeys, isSha, requireCondition, same } from './canonical.mjs';
+import { canonical, digest, exactKeys, isSha, PublisherError, requireCondition, same } from './canonical.mjs';
 import { BARRIER_PATH, barrierOf } from './release-barrier.mjs';
 
 const controls = Object.freeze([
@@ -15,6 +15,7 @@ export const isFirestoreReadTime = (value) => typeof value === 'string' && /^\d{
   && new Date(Date.parse(value)).toISOString().slice(0, 19) === value.slice(0, 19)
   && /^0*$/u.test(value.slice(26, -1));
 const normalizedTime = (value) => value.slice(0, 19) + '.' + (value.slice(19, -1).replace('.', '') + '000000').slice(0, 6);
+const writtenByReadTime = (entry, tick) => isFirestoreReadTime(entry.updateTime) && normalizedTime(entry.updateTime) <= normalizedTime(tick);
 export const sameFirestoreReadTime = (a, b) => isFirestoreReadTime(a) && isFirestoreReadTime(b)
   && normalizedTime(a) === normalizedTime(b);
 export const compareDocumentIds = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
@@ -45,6 +46,43 @@ export function planCorpusReadOnly({ target, limits, estimates, implementation }
   return { plan, planSha256: digest(plan) };
 }
 
+const requiredControls = new Set(['priestContentControl/state', 'priestContentControl/accessSetsV2',
+  'priestContentControl/publicPrayerTags', 'priestContentControl/legacyPrayerTags', 'contentManifest/current']);
+
+export function verifyCorpusControls(plan, tick, controlReads) {
+  requireCondition(isFirestoreReadTime(tick) && exactKeys(controlReads, plan.controls),
+    'Incomplete snapshot control reads', 'control-proof');
+  const current = controlReads['contentManifest/current'];
+  requireCondition(current?.exists === true, 'Required snapshot control is missing', 'control-missing');
+  const touched = current.data?.collections;
+  requireCondition(touched && typeof touched === 'object' && !Array.isArray(touched),
+    'Invalid legacy index inventory', 'control-inventory');
+  for (const [path, entry] of Object.entries(controlReads)) {
+    const required = requiredControls.has(path) || (path.startsWith('contentManifest/')
+      && Object.hasOwn(touched, path.slice('contentManifest/'.length)));
+    requireCondition(!required || entry?.exists === true, 'Required snapshot control is missing', 'control-missing');
+    requireCondition(sameFirestoreReadTime(entry?.readTime, tick) && (entry.exists === true
+      ? writtenByReadTime(entry, tick) && isSha(entry.sha256) : entry.exists === false),
+    'Control read is from a different snapshot or has an invalid proof', 'control-proof');
+  }
+  const barrier = controlReads[BARRIER_PATH];
+  if (barrier.exists) {
+    try {
+      barrierOf(barrier.data);
+      requireCondition(digest(barrier.data) === barrier.sha256, 'Barrier proof bytes differ');
+    } catch {
+      throw new PublisherError('barrier-proof', 'Invalid release barrier proof');
+    }
+  }
+  // Legacy non-V1 collections remain linked through current; no documents from
+  // their index collections are part of this discovery plan.
+  return {
+    legacyHeldOutsideV1: Object.keys(touched).filter((collection) => !plan.controls.includes('contentManifest/' + collection)).length,
+    controlDocumentCount: Object.values(controlReads).filter((entry) => entry.exists).length,
+    barrierPresent: barrier.exists,
+  };
+}
+
 // Verify the evidence emitted by a future, independently reviewed read-only
 // transport. This function has no Firebase client and never approves a capture.
 export function verifyCorpusReadTranscript(plan, approvedSha, capture) {
@@ -54,35 +92,14 @@ export function verifyCorpusReadTranscript(plan, approvedSha, capture) {
     && same(plan.target, capture.target) && isFirestoreReadTime(capture.readTime)
     && Array.isArray(capture.pages) && capture.pages.length <= plan.limits.maxPages
     && count(capture.elapsedMs) && capture.elapsedMs <= plan.limits.maxMilliseconds
-    && count(capture.storedPrivateBytes) && capture.storedPrivateBytes <= plan.limits.maxPrivateBytes
-    && exactKeys(capture.controlReads, plan.controls), 'Incomplete snapshot transcript');
+    && count(capture.storedPrivateBytes) && capture.storedPrivateBytes <= plan.limits.maxPrivateBytes, 'Incomplete snapshot transcript');
   const tick = capture.readTime;
-  const requiredControls = new Set(['priestContentControl/state', 'priestContentControl/accessSetsV2',
-    'priestContentControl/publicPrayerTags', 'priestContentControl/legacyPrayerTags', 'contentManifest/current']);
-  const touched = capture.controlReads['contentManifest/current']?.data?.collections;
-  requireCondition(touched && typeof touched === 'object' && !Array.isArray(touched), 'Invalid legacy index inventory');
-  const missingLegacyIndexes = Object.keys(touched).filter((collection) => !plan.controls.includes('contentManifest/' + collection));
-  // Legacy non-V1 collections remain linked through current; no documents from
-  // their index collections are part of this discovery plan.
-  const legacyHeldOutsideV1 = missingLegacyIndexes.length;
-  const before = capture.controlReads[BARRIER_PATH];
+  const controlsProof = verifyCorpusControls(plan, tick, capture.controlReads);
   const inventory = {};
   let documentCount = 0;
-  const controlDocumentCount = Object.values(capture.controlReads).filter((entry) => entry?.exists === true).length;
   let reads = plan.controls.length;
   let pageIndex = 0;
   const matches = (entry) => sameFirestoreReadTime(entry?.readTime, tick);
-  const writtenByReadTime = (entry) => isFirestoreReadTime(entry.updateTime) && normalizedTime(entry.updateTime) <= normalizedTime(tick);
-  for (const [path, entry] of Object.entries(capture.controlReads)) {
-    const required = requiredControls.has(path) || (path.startsWith('contentManifest/')
-      && Object.hasOwn(touched, path.slice('contentManifest/'.length)));
-    requireCondition(matches(entry) && (entry.exists === true ? writtenByReadTime(entry) && isSha(entry.sha256)
-      : entry.exists === false && !required), 'Control read is missing or from a different snapshot');
-    if (path === BARRIER_PATH && entry.exists) {
-      barrierOf(entry.data);
-      requireCondition(digest(entry.data) === entry.sha256, 'Barrier proof bytes differ');
-    }
-  }
   for (const query of plan.queries) {
     let cursor = null;
     inventory[query.collection] = 0;
@@ -96,12 +113,12 @@ export function verifyCorpusReadTranscript(plan, approvedSha, capture) {
         && Array.isArray(page.rows) && page.rows.length <= limit, 'Missing, over-limit or inconsistent source page');
       reads += Math.max(1, page.rows.length);
       documentCount += page.rows.length;
-      requireCondition(reads <= plan.limits.maxReadUnits && controlDocumentCount + documentCount <= plan.limits.maxDocuments,
+      requireCondition(reads <= plan.limits.maxReadUnits && controlsProof.controlDocumentCount + documentCount <= plan.limits.maxDocuments,
         'Snapshot transcript exceeded the read budget');
       inventory[query.collection] += page.rows.length;
       for (const row of page.rows) {
         requireCondition(exactKeys(row, ['id', 'updateTime', 'sha256']) && isId(row.id) && isSha(row.sha256)
-          && writtenByReadTime(row) && (cursor === null || compareDocumentIds(cursor, row.id) < 0),
+          && writtenByReadTime(row, tick) && (cursor === null || compareDocumentIds(cursor, row.id) < 0),
         'Unordered, repeated or invalid source row');
         cursor = row.id;
       }
@@ -109,8 +126,7 @@ export function verifyCorpusReadTranscript(plan, approvedSha, capture) {
     }
   }
   requireCondition(pageIndex === capture.pages.length, 'Unexpected source pages');
-  return { status: 'shape-verified-owner-gate-pending', readTime: tick, reads, documentCount, controlDocumentCount, inventory, legacyHeldOutsideV1,
-    barrierPresent: before.exists };
+  return { status: 'shape-verified-owner-gate-pending', readTime: tick, reads, documentCount, ...controlsProof, inventory };
 }
 
 // Content verification is separate so the transcript can be inspected without
