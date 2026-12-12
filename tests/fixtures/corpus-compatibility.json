@@ -10,6 +10,10 @@
     "legacy": "<p>А<span class=\"Apple-tab-span\" style=\"white-space: pre;\"> </span>Б.</p>",
     "html": "<p>А<span class=\"liturgical-inline-space\" style=\"white-space:pre\"> </span>Б.</p>"
   },
+  "officePresentation": {
+    "paragraph": "<p style=\"text-align:justify;text-indent:18pt\" data-liturgical-presentation=\"\">Радок.</p>",
+    "superscript": "<span style=\"font-size:0.6em;vertical-align:super\" data-liturgical-presentation=\"\">1</span>"
+  },
   "celebration": {
     "id": "synthetic-compatibility-celebration",
     "scope": "universal",

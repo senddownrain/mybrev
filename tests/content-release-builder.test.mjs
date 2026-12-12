@@ -59,7 +59,7 @@ test('lookup agrees with strict Web query values and reads both direct day links
   const found = (collection, filters) => [...records[collection].values()]
     .filter((record) => matchesSnapshotFilters(record, filters)).map(({ id }) => id);
   const check = (selector, expected) => assert.deepEqual(lookup.get(JSON.stringify(selector)) ?? [], [...new Set(expected)].sort());
-  for (const typed of [[2, 3], ['2', '3']]) {
+  for (const typed of [[2, 3], ['2', '4']]) {
     const [week, weekday] = typed;
     check(['days', 'period', 'advent', week, weekday], found('days', [equal('_periodType', 'advent'),
       equal('_periodWeekNumber', week), equal('_dayOfWeek', weekday)]));

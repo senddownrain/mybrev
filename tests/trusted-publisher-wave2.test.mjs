@@ -73,6 +73,24 @@ test('Wave 2 blocks reader-divergent source shapes even when a day has a valid d
   }
 });
 
+test('Publisher blocks conflicting period days and retired canonical direct IDs', () => {
+  const input = fixtureInput();
+  const alias = input.documents['days/fixture-string'].data;
+  alias._dayOfWeek = '3';
+  assert.throws(() => verified(input), /Conflicting period days/u);
+  alias._obsolete = true;
+  assert.ok(verified(input));
+
+  const day = input.documents['days/fixture-numeric'];
+  delete input.documents['days/fixture-numeric'];
+  day.data.id = 'advent-w2-d3';
+  input.documents['days/advent-w2-d3'] = day;
+  input.documents[readingPath].data._dayIds = ['fixture-day', day.data.id];
+  assert.ok(verified(input));
+  day.data._obsolete = true;
+  assert.throws(() => verified(input), /Retired canonical period day/u);
+});
+
 test('reader-supported nullable section metadata and needs-review transfers retain their source values', () => {
   const input = fixtureInput();
   input.documents[readingPath].data.alleluia = { bible: null, verse: '<p>Fixture verse.</p>' };
@@ -108,6 +126,22 @@ test('calendar bounds, weekday antiphons and reference-only Propers survive veri
   proper._contentStatus.hours = 'common-only';
   proper._templates = [proper._defaultTemplate = 'missing-fixture-common'];
   assert.throws(() => verified(input), /Missing public dependency/);
+});
+
+test('Publisher accepts a text-free optional memorial with explicit current-day fallback', () => {
+  const input = fixtureInput();
+  const proper = input.documents['liturgicalProperTexts/fixture-proper'].data;
+  delete proper.vesper1Ant1;
+  delete proper._defaultTemplate;
+  delete proper._templates;
+  proper._contentStatus = { hours: 'day-fallback' };
+  const celebration = input.documents['liturgicalCelebrations/fixture-celebration'].data;
+  assert.throws(() => verified(input));
+  celebration.rank = 'memoria-ad-libitum';
+  proper._rank = celebration.rank;
+  assert.equal(verified(input).records.liturgicalProperTexts.get('fixture-proper')._contentStatus.hours, 'day-fallback');
+  proper._fieldRules = { laudesAnt1: { source: 'common' } };
+  assert.throws(() => verified(input));
 });
 
 test('a read-only transcript binds all pages and cannot turn an incomplete snapshot into a full capture', () => {

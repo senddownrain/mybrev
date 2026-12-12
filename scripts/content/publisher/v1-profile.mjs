@@ -29,9 +29,18 @@ export const documentPolicy = Object.freeze({
     checkContent, POLICY_VERSION,
     checkDocument(collection, row, records) {
       if (!documentKinds.has(collection)) return;
-      const verifiedTemplateProper = collection === 'liturgicalProperTexts' && row._schema === 2
-        && row._contentStatus?.hours === 'common-only' && records?.liturgicalTemplates?.has(defaultTemplateOf(row));
-      const result = assertDocumentContent(collection, row, { stage: 'publish', policyVersion: POLICY_VERSION, verifiedTemplateProper });
+      let verifiedProperInheritance = false;
+      if (collection === 'liturgicalProperTexts' && row._schema === 2) {
+        const status = row._contentStatus?.hours;
+        const celebration = records?.liturgicalCelebrations?.get(row._celebrationId);
+        const optionalMemorial = 'memoria-ad-libitum';
+        verifiedProperInheritance = status === 'common-only'
+          ? records?.liturgicalTemplates?.has(defaultTemplateOf(row)) === true
+          : status === 'day-fallback' && celebration?.rank === optionalMemorial
+            && (row._rank == null || row._rank === optionalMemorial)
+            && !row._templates?.length && !row._defaultTemplate && !row._fieldRules;
+      }
+      const result = assertDocumentContent(collection, row, { stage: 'publish', policyVersion: POLICY_VERSION, verifiedProperInheritance });
       requireCondition(result?.ok === true && result.policyVersion === POLICY_VERSION,
         'C2 document policy rejected the public projection');
     },

@@ -1,7 +1,7 @@
 import { PRAYER_SPEAKERS } from '../prayerMarkdown.js';
 import { validCatalogId } from '../accessSetsV2Policy.mjs';
 
-export const POLICY_VERSION = 'c2.1-2';
+export const POLICY_VERSION = 'c2.1-3';
 export const profiles = new Set(['liturgical', 'reading', 'prayer', 'source', 'category-comment']);
 export const tags = 'p div span br em i strong b u blockquote ul ol li h1 h2 h3 h4 h5 h6 a aside sup hr'.split(' ');
 const inlineTags = new Set(['span', 'br', 'em', 'i', 'strong', 'b', 'u', 'a', 'sup']);
@@ -103,11 +103,25 @@ export function uiAttributeAllowed(tag, { name, value }, attrs, context) {
   }
 }
 
-// Parse only a closed grammar of CSS declarations. Each accepted CSS token
-// is a literal from the allowlist. No CSS functions, escapes or comments.
-export function styleAllowed(tag, style) {
-  const allowed = tag === 'p' ? { 'text-align': ['center', 'justify'] }
-    : tag === 'span' ? { color: ['#ff0000'] } : {};
+const baselineStyles = { p: { 'text-align': ['center', 'justify'] }, span: { color: ['#ff0000'] } };
+export const officePresentationMarker = 'data-liturgical-presentation';
+const officeStyles = {
+  p: {
+    'text-align': ['center', 'justify', 'right'],
+    'text-indent': '9pt 11.35pt 14.2pt 17.1pt 17.85pt 18pt 19.95pt 21.3pt 25pt 26.95pt 27pt 28.35pt 32pt 35.4pt'.split(' '),
+    'margin-left': ['30px'], margin: ['0px'], 'line-height': ['normal'], 'font-size': ['13px'],
+  },
+  span: {
+    color: ['#ff0000', '#000000', '#ff00ff', '#ff6600', 'rgb(255, 0, 0)'],
+    'font-size': ['15px', '11pt', '0.6em'], 'vertical-align': ['super'], 'text-indent': ['18pt'],
+    'text-decoration': ['line-through'],
+  },
+};
+
+// Keep the legacy renderer's exact value for a finite set of Office styles.
+// The tables contain literals, including the single supported RGB spelling.
+function matchesStyle(style, allowed) {
+  if (!allowed) return false;
   const seen = new Set();
   for (const raw of style.split(';')) {
     if (!raw.trim()) continue;
@@ -118,6 +132,10 @@ export function styleAllowed(tag, style) {
   }
   return seen.size > 0;
 }
+
+export const styleAllowed = (tag, style) => matchesStyle(style, Object.hasOwn(baselineStyles, tag) && baselineStyles[tag]);
+export const officePresentationStyleAllowed = (tag, style) =>
+  matchesStyle(style, Object.hasOwn(officeStyles, tag) && officeStyles[tag]);
 
 const base = 'https://content.invalid/';
 const prayerPath = /^\/prayer\/((?:[A-Za-z0-9._~-]|%[\da-f]{2})+)$/iu;
@@ -152,5 +170,5 @@ export const attributes = [
   'class', 'style', 'id', 'href', 'title', 'start', 'data-role', 'data-alternative-title',
   'data-alternative-suffix', 'data-intercession-role', 'data-psalm-side',
   'data-mass-section', 'role', 'tabindex', 'aria-pressed', 'aria-label', 'aria-description', 'aria-hidden',
-  ...new Set(Object.values(markers).flatMap(names => [...names])),
+  officePresentationMarker, ...new Set(Object.values(markers).flatMap(names => [...names])),
 ];

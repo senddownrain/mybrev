@@ -1,3 +1,5 @@
+import { getPeriodDayDocumentId } from '../../../src/utils/liturgicalDayResolution.js';
+import { PERIOD_PHASES } from '../../../src/utils/ordo/season.js';
 import { requireValid } from './format.mjs';
 
 // Keep the values exactly as stored. The Web adapter runs two period queries
@@ -21,6 +23,23 @@ export function selectorsFor(collection, row) {
     selectors.push([collection, 'period', row._periodType, week, day]);
   }
   return selectors;
+}
+
+// Both clients try the canonical ID before falling back to period queries.
+// Validate the whole projected inventory before any lookup can choose a row.
+export function validatePeriodDayIdentities(days) {
+  const slots = new Set();
+  for (const [id, row] of days) {
+    const canonical = /^([a-z]+)-w(?:0|[1-9]\d?)-d[1-7]$/u.exec(id);
+    const isCanonical = canonical && Object.hasOwn(PERIOD_PHASES, canonical[1]);
+    requireValid(!(isCanonical && row._obsolete === true), 'Retired canonical period day can still resolve directly');
+    const period = selectorsFor('days', row).find(selector => selector[1] === 'period');
+    if (!period || row._feast) continue;
+    const slot = getPeriodDayDocumentId(...period.slice(2));
+    requireValid(!isCanonical || id === slot, 'Canonical period day conflicts with its selector');
+    requireValid(!slots.has(slot), 'Conflicting period days share one logical selector');
+    slots.add(slot);
+  }
 }
 
 export function makeLookup(records, canonical, { strict = true } = {}) {

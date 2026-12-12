@@ -49,10 +49,16 @@ test('offline Office normalization retains words, emphasis, rubric color and sep
   assert.equal(normalizeOfficeHtml(normalized), normalized);
   assert.equal(normalizeOfficeHtml(compatibility.inlineSpace.legacy), compatibility.inlineSpace.html);
   assert.equal(normalizeOfficeHtml('<p style=”text-align: justify;”>А.</p>'), '<p style="text-align:justify">А.</p>');
-  assert.equal(normalizeOfficeHtml('<p><span">А.</span> Б.</p>', { repairGospelSpans: true }), '<p><span>А.</span> Б.</p>');
+  assert.equal(normalizeOfficeHtml('<p><span">А.</span> Б.</p>', { repairOfficeSpans: true }), '<p><span>А.</span> Б.</p>');
+  assert.equal(normalizeOfficeHtml('<p  text-align: center;">А.</p>'), '<p style="text-align:center">А.</p>');
+  const paragraph = '<p style="text-align: justify; text-indent: 18pt">А.</p>';
+  const presentation = '<p style="text-align:justify;text-indent:18pt" data-liturgical-presentation="">А.</p>';
+  assert.equal(normalizeOfficeHtml(paragraph), presentation);
+  assert.equal(normalizeOfficeHtml(presentation), presentation);
+  assert.equal(normalizeOfficeHtml('<p style="text-indent: 18pt; margin-left: -14px">А.</p>'),
+    '<p style="text-indent: 18pt; margin-left: -14px">А.</p>');
   for (const source of [
     '<span"><span>А</span>Б</span>В',
-    '<p style="text-indent:18pt">А.</p>',
     '<span style="font-style:italic; color:url(example)">А.</span>',
     '<span title="А\u001fБ">Радок.</span>',
   ]) assert.equal(normalizeOfficeHtml(source), source);

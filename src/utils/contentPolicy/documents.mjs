@@ -23,7 +23,7 @@ function officeField(path) {
   return parts.length === 3 && parts[0] === '_seasonalVariants' && seasons.has(parts[1]) && officeFields.has(parts[2]);
 }
 
-export function checkDocumentContent(kind, record, { stage, policyVersion = POLICY_VERSION, fields, verifiedTemplateProper = false } = {}) {
+export function checkDocumentContent(kind, record, { stage, policyVersion = POLICY_VERSION, fields, verifiedProperInheritance = false } = {}) {
   const diagnostics = [];
   const deny = (code, path) => diagnostics.push({ code, path, level: 'error' });
   let checkedFields = 0;
@@ -96,8 +96,8 @@ export function checkDocumentContent(kind, record, { stage, policyVersion = POLI
         else checkOffice(`_mainSection.${field}`, value);
       }
     }
-    const referenceOnly = verifiedTemplateProper === true && stage === 'publish' && kind === 'liturgicalProperTexts'
-      && fields === undefined && record._schema === 2 && record._contentStatus?.hours === 'common-only';
+    const referenceOnly = verifiedProperInheritance === true && stage === 'publish' && kind === 'liturgicalProperTexts'
+      && fields === undefined && record._schema === 2 && ['common-only', 'day-fallback'].includes(record._contentStatus?.hours);
     if (!checkedFields && !diagnostics.length && !referenceOnly) deny('field-unregistered', '');
   } else if (fields !== undefined) {
     // A prayer or category must be validated as a complete final record.

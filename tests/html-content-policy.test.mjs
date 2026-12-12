@@ -86,6 +86,25 @@ test('a liturgical inline space accepts exactly one space and two fixed attribut
   ]) assert.equal(inspect(value).ok, false);
 });
 
+test('Office presentation preserves only the registered styles of marked paragraphs and spans', () => {
+  const { officePresentation } = JSON.parse(readFileSync(new URL('./fixtures/corpus-compatibility.json', import.meta.url), 'utf8'));
+  const inspect = (value, { profile = 'liturgical', stage = 'publish' } = {}) =>
+    checkContent({ type: 'html', value, path: 'fixture' }, { profile, stage });
+  const { paragraph: p, superscript: span } = officePresentation;
+  for (const value of [p, span]) assert.equal(inspect(value).checkedHtml, value);
+  assert.equal(inspect(p, { stage: 'write' }).ok, false);
+  assert.equal(inspect(p, { profile: 'reading' }).ok, false);
+  for (const value of [
+    p.replace(' data-liturgical-presentation=""', ''),
+    p.replace('18pt', '9999pt'),
+    p.replace('18pt', 'calc(18pt + 1px)'),
+    p.replace('18pt', '18pt;background:url(https://example.test/)'),
+    p.replace('18pt', '18pt;text-indent:18pt'),
+    p.replace('18pt', '18pt;position:absolute'),
+    span.replace('>1<', ' onclick="run()">1<'),
+  ]) assert.equal(inspect(value).ok, false);
+});
+
 test('only Mass renderer context preserves the generated section navigation', () => {
   const input = {
     type: 'html', path: 'text',

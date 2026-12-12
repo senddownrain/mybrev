@@ -3,7 +3,7 @@ import {
   inspectPrayerMarkdown, isPrayerLegacyHtml, renderPrayerMarkdown, PRAYER_TEXT_FORMAT,
 } from '../prayerMarkdown.js';
 import {
-  anchorPattern, boundedText, classAllowed, dataAllowed, POLICY_VERSION, profiles,
+  anchorPattern, boundedText, classAllowed, dataAllowed, officePresentationMarker, officePresentationStyleAllowed, POLICY_VERSION, profiles,
   styleAllowed, tagAllowed, uiAttributeAllowed, urlProblem,
 } from './rules.mjs';
 
@@ -55,6 +55,9 @@ function projectHtml(source, context, diagnose) {
       const inlineSpace = context.profile === 'liturgical' && tag === 'span' && attrs.size === 2
         && attrs.get('class') === 'liturgical-inline-space' && attrs.get('style') === 'white-space:pre'
         && node.childNodes.length === 1 && node.childNodes[0].nodeName === '#text' && node.childNodes[0].value === ' ';
+      const officePresentation = context.profile === 'liturgical' && context.stage !== 'write'
+        && attrs.get(officePresentationMarker) === '' && attrs.has('style')
+        && officePresentationStyleAllowed(tag, attrs.get('style'));
       if (tag === 'aside' && attrs.get('class') !== 'prayer-rubric') {
         diagnose('class-disallowed', location);
         return false;
@@ -68,6 +71,7 @@ function projectHtml(source, context, diagnose) {
           return false;
         }
         if (inlineSpace && (name === 'class' || name === 'style')) return true;
+        if (officePresentation && (name === 'style' || name === officePresentationMarker)) return true;
         if (name === 'class') {
           const names = value.trim().split(/\s+/u);
           const allowed = names.filter(token => classAllowed(tag, token, context));

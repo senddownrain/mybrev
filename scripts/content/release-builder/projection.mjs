@@ -6,6 +6,7 @@ import { prayerTagNameKey } from '../../../src/utils/prayerTags.mjs';
 import { PRAYER_EXPORT_GUARDS } from '../lib/app-content.mjs';
 import { boundJson, COLLECTIONS, FIXTURE_PROFILE, isId, isObject, isTimestamp, keys, LIMITS, positive, requireValid } from './format.mjs';
 import { accessFields, isDisabledCalendarDefinition, projectRecord, validateDependencies } from './schema.mjs';
+import { validatePeriodDayIdentities } from './lookup.mjs';
 
 const knownStatus = new Set(['', 'published', 'draft', 'pending', 'review', 'rejected', 'archived']);
 const byId = (rows) => new Map(rows.map((row) => [row.id, row]));
@@ -167,6 +168,7 @@ function projectRecords(records, guards, release, check, spend, checkDocument, s
   records.prayers = prayers;
   records.prayerCategories = prayerCategories;
   stage('source-dependencies', () => validateDependencies(records));
+  stage('period-day-identity', () => validatePeriodDayIdentities(records.days));
   if (checkDocument) {
     for (const [collection, rows] of Object.entries(records)) {
       for (const row of rows.values()) {

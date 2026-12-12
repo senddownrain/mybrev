@@ -1,5 +1,6 @@
 import { parseFragment } from 'parse5';
 import { DAY_EDITOR_FIELDS } from '../../../src/constants/days.js';
+import { officePresentationMarker, officePresentationStyleAllowed, styleAllowed } from '../../../src/utils/contentPolicy/rules.mjs';
 
 const officeCollections = new Set(['days', 'liturgicalProperTexts', 'liturgicalTemplates', 'invitatoriums', 'completoriums']);
 const officeFields = new Set([...DAY_EDITOR_FIELDS, 'comment', 'officeOfReadingsR',
@@ -58,9 +59,11 @@ function repairInlineControl(source) {
     ? repaired : source;
 }
 
-function repairMarkup(source, repairGospelSpans) {
+function repairMarkup(source, repairOfficeSpans) {
   const paragraph = '<p style=”text-align: justify;”>';
-  if (!source.includes(paragraph) && (!repairGospelSpans || !/<span">/iu.test(source))) return source;
+  const missingStyle = /^<p {1,2}text-align: (center|justify);">$/u;
+  if (!source.includes(paragraph) && !/<p {1,2}text-align:/u.test(source)
+    && (!repairOfficeSpans || !/<span">/iu.test(source))) return source;
   const before = parseFragment(source, { sourceCodeLocationInfo: true });
   const repairs = [];
   let repairedSpans = false;
@@ -68,11 +71,13 @@ function repairMarkup(source, repairGospelSpans) {
     const loc = node.sourceCodeLocation?.startTag;
     if (!loc) return;
     const tag = source.slice(loc.startOffset, loc.endOffset);
-    if (node.nodeName === 'p' && tag === paragraph) {
-      repairs.push({ start: loc.startOffset, end: loc.endOffset, value: '<p style="text-align:justify">' });
-      node.attrs = [{ name: 'style', value: 'text-align:justify' }];
+    const align = node.nodeName === 'p' && (tag === paragraph ? 'justify' : missingStyle.exec(tag)?.[1]);
+    if (align) {
+      const style = `text-align:${align}`;
+      repairs.push({ start: loc.startOffset, end: loc.endOffset, value: `<p style="${style}">` });
+      node.attrs = [{ name: 'style', value: style }];
     }
-    if (repairGospelSpans && node.nodeName === 'span"' && /^<span">$/iu.test(tag)) {
+    if (repairOfficeSpans && node.nodeName === 'span"' && /^<span">$/iu.test(tag)) {
       repairs.push({ start: loc.endOffset - 2, end: loc.endOffset - 1, value: '' });
       repairedSpans = true;
     }
@@ -101,7 +106,7 @@ function styleEdits(node, edits) {
     return;
   }
   const declarations = style.toLowerCase().split(';').map(part => part.trim()).filter(Boolean)
-    .map(part => /^([a-z-]+)\s*:\s*([a-z0-9#.,% -]+)$/u.exec(part));
+    .map(part => /^([a-z-]+)\s*:\s*([a-z0-9#.,% -]+|rgb\(255, 0, 0\))$/u.exec(part));
   if (declarations.some(part => !part) || new Set(declarations.map(part => part[1])).size !== declarations.length) return;
   const retained = [];
   const wrappers = [];
@@ -116,12 +121,16 @@ function styleEdits(node, edits) {
       retained.push(tag === 'span' && key === 'color:red' ? 'color:#ff0000' : key);
     }
   }
-  if (!wrappers.length && retained.length === declarations.length && retained.every((part, i) =>
-    part === `${declarations[i][1]}:${declarations[i][2]}`)) return;
   const retainedStyle = retained.join(';');
-  edits.push({ start: attr.startOffset, end: attr.endOffset, value: retainedStyle ? `style="${retainedStyle}"` : '' });
+  const addPresentation = !node.attrs.some(attribute => attribute.name === officePresentationMarker)
+    && !styleAllowed(tag, retainedStyle) && officePresentationStyleAllowed(tag, retainedStyle);
+  if (!addPresentation && !wrappers.length && retained.length === declarations.length && retained.every((part, i) =>
+    part === `${declarations[i][1]}:${declarations[i][2]}`)) return;
+  const presentation = addPresentation ? ` ${officePresentationMarker}=""` : '';
+  edits.push({ start: attr.startOffset, end: attr.endOffset, value: retainedStyle ? `style="${retainedStyle}"${presentation}` : '' });
   if (retainedStyle) styleAttr.value = retainedStyle;
   else node.attrs = node.attrs.filter(attribute => attribute !== styleAttr);
+  if (addPresentation) node.attrs.splice(node.attrs.indexOf(styleAttr) + 1, 0, { name: officePresentationMarker, value: '' });
   if (wrappers.length && loc.startTag.endOffset < loc.endTag.startOffset) {
     edits.push({ start: loc.startTag.endOffset, end: loc.startTag.endOffset, value: wrappers.map(tag => `<${tag}>`).join('') });
     edits.push({ start: loc.endTag.startOffset, end: loc.endTag.startOffset, value: wrappers.reverse().map(tag => `</${tag}>`).join('') });
@@ -131,10 +140,10 @@ function styleEdits(node, edits) {
   }
 }
 
-export function normalizeOfficeHtml(source, { repairGospelSpans = false } = {}) {
+export function normalizeOfficeHtml(source, { repairOfficeSpans = false } = {}) {
   if (typeof source !== 'string'
-    || (!source.includes(inlineControl) && !(source.includes('<') && /<span">|\bstyle\s*=/iu.test(source)))) return source;
-  const repaired = repairMarkup(repairInlineControl(source), repairGospelSpans);
+    || (!source.includes(inlineControl) && !(source.includes('<') && /<span">|<p {1,2}text-align:|\bstyle\s*=/iu.test(source)))) return source;
+  const repaired = repairMarkup(repairInlineControl(source), repairOfficeSpans);
   let malformed = false;
   const root = parseFragment(repaired, { sourceCodeLocationInfo: true, onParseError: () => { malformed = true; } });
   if (malformed) return repaired;
@@ -149,7 +158,8 @@ export function normalizeCapturedOffice(collection, row) {
   if (!officeCollections.has(collection)) return row;
   const normalize = (section) => Object.fromEntries(Object.entries(section).map(([field, value]) => {
     if (!officeFields.has(field)) return [field, value];
-    const format = (text) => normalizeOfficeHtml(text, { repairGospelSpans: field === 'laudesAntBen' });
+    const repairOfficeSpans = field === 'laudesAntBen' || field === 'laudesInter';
+    const format = (text) => normalizeOfficeHtml(text, { repairOfficeSpans });
     return [field, Array.isArray(value) ? value.map(format) : format(value)];
   }));
   const result = normalize(row);
