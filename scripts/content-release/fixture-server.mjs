@@ -49,7 +49,7 @@ export async function startFixtureServer({ fixture = DEFAULT_FIXTURE, seq = 1, p
     const fault = state.faults.get(relative) ?? state.faults.get('*');
     if (fault) {
       if (fault.type === 'html') return send(200, '<!doctype html><title>SPA</title>', { 'Content-Type': 'text/html; charset=utf-8' });
-      if (fault.type === 'status') return send(fault.status, '{}', { 'Content-Type': 'application/json; charset=utf-8' });
+      if (fault.type === 'status') return send(fault.status, '{}', { 'Content-Type': 'application/json; charset=utf-8', ...fault.headers });
       if (fault.type === 'redirect') return send(302, '', { Location: fault.location });
       if (fault.type === 'reset') { request.socket.destroy(); return undefined; }
       if (fault.type === 'bytes') return send(200, fault.bytes, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -74,7 +74,8 @@ export async function startFixtureServer({ fixture = DEFAULT_FIXTURE, seq = 1, p
         'Cache-Control': 'public, max-age=31536000, immutable',
       });
     } catch {
-      return send(404, 'Not found', { 'Content-Type': 'text/plain' });
+      // Firebase Hosting applies the header rules of the path to its 404 too (G7 probe).
+      return send(404, 'Not found', { 'Content-Type': 'text/html', 'Cache-Control': 'public, max-age=31536000, immutable' });
     }
   });
   await new Promise((resolve) => server.listen(port, '127.0.0.1', resolve));

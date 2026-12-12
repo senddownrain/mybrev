@@ -54,7 +54,8 @@ observeFirstPrayerText(() => {
         .catch(error => console.warn('[content release] skipped:', error.message))
     }, { delay: 3000, idleTimeout: 8000 })
   }
-  if (import.meta.env.VITE_ENABLE_EXTENDED_CACHE_WARMUP !== 'false') {
+  // The V1 release installs its own nine-day window; the Firestore warmup is legacy only.
+  if (!isContentReleaseV1() && import.meta.env.VITE_ENABLE_EXTENDED_CACHE_WARMUP !== 'false') {
     runAfterLoadAndIdle(() => {
       import('./utils/extendedCacheWarmup')
         .then(({ warmupExtendedDateWindow }) => warmupExtendedDateWindow())

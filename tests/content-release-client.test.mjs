@@ -523,3 +523,37 @@ describe('activation, tabs and local integrity', () => {
     assert.equal(manifest.parent.releaseSeq, 1);
   });
 });
+
+describe('poisoned immutable HTTP cache', () => {
+  for (const [name, poison] of [
+    ['404', () => new globalThis.Response('Not found', { status: 404 })],
+    ['SPA HTML', () => new globalThis.Response('<!doctype html>', { status: 200, headers: { 'Content-Type': 'text/html' } })],
+    ['truncated body', () => new globalThis.Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } })],
+  ]) {
+    test(`${name}: one cache-bypassing retry per immutable file, then activation`, async () => {
+      server.setSeq(1);
+      const modes = new Map();
+      const fetchImpl = async (url, init) => {
+        const list = modes.get(url) ?? modes.set(url, []).get(url);
+        list.push(init.cache);
+        return url.endsWith('current.json') || init.cache === 'reload' ? fetch(url) : poison();
+      };
+      const client = createContentReleaseClient({
+        transport: createTransport({ origin: server.origin, fetchImpl }), storage: createMemoryStorage(),
+        locks: null, channel: null, now: () => new Date(2026, 11, 10, 12),
+      });
+      assert.equal((await client.update()).status, 'activated');
+      for (const [url, list] of modes) {
+        assert.deepEqual(list, url.endsWith('current.json') ? ['no-cache'] : ['default', 'reload'], url);
+      }
+    });
+  }
+
+  test('a network error is not repeated with the cache bypassed', async () => {
+    let calls = 0;
+    const transport = createTransport({ origin: server.origin, fetchImpl: async () => { calls += 1; throw new TypeError('offline'); } });
+    const client = createContentReleaseClient({ transport, storage: createMemoryStorage(), locks: null, channel: null });
+    await assert.rejects(client.update(), { code: ERR.transport });
+    assert.equal(calls, 1);
+  });
+});

@@ -9,6 +9,8 @@ export function createMemoryStorage() {
     async getMany(keys) {
       return Object.fromEntries(keys.filter((key) => data.has(key)).map((key) => [key, clone(data.get(key))]));
     },
+    async get(key) { return clone(data.get(key)); },
+    async set(key, value) { data.set(key, clone(value)); },
     async setMany(entries) {
       if (faults.setMany) throw faults.setMany;
       for (const [key, value] of entries) data.set(key, clone(value));

@@ -16,6 +16,24 @@ export const CHANNEL_NAME = 'mybrev-content-release-v1';
 const SEQ_HISTORY = 32;
 const WRITE_TIMEOUT_MS = 10_000;
 
+/**
+ * Immutable file → verified value. Hosting sends `immutable` on a 404 as well, so
+ * a missing, HTML or damaged answer may come from the HTTP cache: ask the network
+ * once, then fail. A network error is not repeated here.
+ */
+async function fetchImmutable(transport, path, maxBytes, verify) {
+  const attempt = async (reload) => {
+    const bytes = await transport.fetchBytes(path, { maxBytes, reload });
+    return { bytes, value: await verify(bytes) };
+  };
+  try {
+    return await attempt(false);
+  } catch (error) {
+    if (error.code === ERR.transport) throw error;
+    return attempt(true);
+  }
+}
+
 // Collections installed completely in every generation: the Ordo engine,
 // templates/Commons, invitatorium, Compline and the whole public prayer catalogue.
 // days / readings / liturgicalProperTexts are installed for the offline window.
@@ -41,44 +59,39 @@ class Generation {
     this.lookupPromise = null;
   }
 
-  async #bytes(ref) {
+  async #stored(ref) {
     let text;
     try {
       text = (await this.storage.getMany([objectKey(ref.sha256)]))[objectKey(ref.sha256)];
     } catch (error) {
       this.onEvent({ type: 'storage-error', message: error.message });
     }
-    if (typeof text === 'string') {
-      this.onEvent({ type: 'object-hit', sha256: ref.sha256 });
-      return { bytes: utf8(text), stored: true };
-    }
-    check(this.allowNetwork(), ERR.missing, 'Object not installed and network unavailable', { sha256: ref.sha256 });
-    const bytes = await this.transport.fetchBytes(objectPath(ref.sha256), { maxBytes: ref.bytes });
-    this.onEvent({ type: 'object-fetch', sha256: ref.sha256, bytes: bytes.byteLength });
-    return { bytes, stored: false };
+    return typeof text === 'string' ? utf8(text) : null;
   }
 
   async #load(ref, verify) {
     if (!this.objects.has(ref.sha256)) {
       const promise = (async () => {
-        let { bytes, stored } = await this.#bytes(ref);
-        let value;
-        try {
-          value = await verify(bytes);
-        } catch (error) {
-          if (!stored) throw error;
-          // Local corruption: drop the content-addressed entry and fetch it once.
-          this.onEvent({ type: 'local-corruption', sha256: ref.sha256, code: error.code });
-          await this.storage.deleteMany([objectKey(ref.sha256)]).catch(() => {});
-          check(this.allowNetwork(), ERR.missing, 'Corrupt local object and network unavailable');
-          bytes = await this.transport.fetchBytes(objectPath(ref.sha256), { maxBytes: ref.bytes });
-          stored = false;
-          value = await verify(bytes);
+        const stored = await this.#stored(ref);
+        if (stored) {
+          try {
+            const value = await verify(stored);
+            this.onEvent({ type: 'object-hit', sha256: ref.sha256 });
+            this.record?.add(ref.sha256);
+            return value;
+          } catch (error) {
+            // Local corruption: drop the content-addressed entry and fetch it again.
+            this.onEvent({ type: 'local-corruption', sha256: ref.sha256, code: error.code });
+            await this.storage.deleteMany([objectKey(ref.sha256)]).catch(() => {});
+          }
         }
-        if (!stored) {
-          await this.storage.setMany([[objectKey(ref.sha256), new globalThis.TextDecoder().decode(bytes)]],
-            { timeoutMs: WRITE_TIMEOUT_MS });
-        }
+        check(this.allowNetwork(), ERR.missing, 'Object not installed and network unavailable', { sha256: ref.sha256 });
+        const { bytes, value } = await fetchImmutable(this.transport, objectPath(ref.sha256), ref.bytes, verify);
+        this.onEvent({ type: 'object-fetch', sha256: ref.sha256, bytes: bytes.byteLength });
+        const save = this.storage.setMany([[objectKey(ref.sha256), new globalThis.TextDecoder().decode(bytes)]],
+          { timeoutMs: WRITE_TIMEOUT_MS });
+        // Staging needs the stored copy; a single verified read does not.
+        await (this.record ? save : save.catch((error) => this.onEvent({ type: 'storage-error', message: error.message })));
         this.record?.add(ref.sha256);
         return value;
       })();
@@ -319,8 +332,8 @@ export function createContentReleaseClient({
       if (seq < active.releaseSeq) return { status: 'stale-ignored', releaseSeq: active.releaseSeq, pointerSeq: seq };
       if (seq === active.releaseSeq) return topUp(active, dates);
     }
-    const manifestBytes = await transport.fetchBytes(manifestPath(seq, sha), { maxBytes: pointer.manifest.bytes });
-    const { manifest, text } = await verifyManifest(manifestBytes, pointer, { profile });
+    const { value: { manifest, text } } = await fetchImmutable(transport, manifestPath(seq, sha), pointer.manifest.bytes,
+      (received) => verifyManifest(received, pointer, { profile }));
     const record = new Set();
     const generation = generationFor(manifest, sha, { record, allowNetwork: () => true });
     await stage(generation, dates);
@@ -367,6 +380,19 @@ export function createContentReleaseClient({
       const active = await readActive();
       check(active, ERR.noGeneration, 'No verified content release is installed yet');
       return generationFor(await openManifest(active), active.manifestSha);
+    },
+    /**
+     * First visit, nothing installed: pin the published manifest after the same
+     * verification and read only the objects this operation needs. It is not
+     * activated; `update()` later reuses the stored content-addressed objects.
+     */
+    async openPublished() {
+      check(enabled(), ERR.disabled, 'Content release V1 is disabled');
+      const pointer = readPointer(await transport.fetchBytes('current.json', { maxBytes: LIMITS.pointer, revalidate: true }));
+      const { releaseSeq, manifest: { sha256, bytes } } = pointer;
+      const { value } = await fetchImmutable(transport, manifestPath(releaseSeq, sha256), bytes,
+        (received) => verifyManifest(received, pointer, { profile }));
+      return generationFor(value.manifest, sha256);
     },
     async active() {
       return readActive();

@@ -100,6 +100,25 @@ try {
   assert.equal(stale.status, 'stale-ignored');
   step('older pointer ignored', { result: stale });
 
+  // Request interception turns the HTTP cache off, so this step has its own context.
+  // The page itself is local and requests nothing else.
+  server.setSeq(1);
+  const cached = await browser.newContext();
+  const cachedPage = await cached.newPage();
+  await cachedPage.goto(`${server.origin}/tests/ui/content-release-harness.html`);
+  await cachedPage.waitForFunction(() => window.harnessReady === true);
+  const lookup = `objects/${JSON.parse(await (await fetch(`${server.origin}/content-release/v1/releases/1-${
+    (await (await fetch(`${server.origin}/content-release/v1/current.json`)).json()).manifest.sha256}.json`)).text()).lookup.sha256}.json`;
+  server.fault(lookup, { type: 'status', status: 404, headers: { 'Cache-Control': 'public, max-age=31536000, immutable' } });
+  const statusOf = () => cachedPage.evaluate(async (url) => (await fetch(url)).status, `/content-release/v1/${lookup}`);
+  assert.equal(await statusOf(), 404);
+  server.clearFaults();
+  assert.equal(await statusOf(), 404, 'Chrome keeps the immutable 404');
+  const healed = await cachedPage.evaluate(() => window.harness.update());
+  assert.equal(healed.status, 'activated');
+  step('object published after an immutable 404 was cached', { result: healed });
+  await cached.close();
+
   report.foreignRequests = foreign;
   assert.equal(foreign.length, 0, 'no request left the fixture origin (no Firestore, App Check or reCAPTCHA)');
   report.status = 'PASS';
