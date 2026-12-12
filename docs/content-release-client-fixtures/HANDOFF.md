@@ -4,20 +4,34 @@
 
 | Что | Значение |
 | --- | --- |
-| Fixture SHA (импортировать по нему) | `136eac8c9fd65589bdc7c0f7f315fe9243495a86` |
+| Fixture SHA Wave 2 (импортировать по нему) | `b14228b850bf86f3b248aa322dcf33f598adb418` |
+| Fixture SHA Wave 1 | `136eac8c9fd65589bdc7c0f7f315fe9243495a86`, все wire-байты сохранены |
 | Первый checkpoint | `788e8d95cdef0fe36dc75ab4caf9081de2872422` (только `synthetic-c12a`, те же байты) |
-| `SHA256SUMS` sha256 | `626713398ad0bb2766ee546c95f5ae392e9d5d66a382ab78075fd954f8cfc504` |
+| `SHA256SUMS` sha256 | Wave 2 `83e50c495d42ff3ff756a61e405d59d7a956c4459dabe940f544743248b2bf89`; Wave 1 `626713398ad0bb2766ee546c95f5ae392e9d5d66a382ab78075fd954f8cfc504` |
 | Policy / contract / codec / schema | `c2.1-1` / `content-release-v1` / 1 / 1, `requires {minReaderVersion 1, codecVersions [1], liturgyDataVersion 1}` |
 | Профиль | A (days 6, readings 5, properTexts/prayers 4, templates/ordoNotes 3, прочие 0); B только сравнение |
 | Генератор | `scripts/content/client-fixtures/*.mjs`, SHA-256 файлов в `FIXTURE.json` |
 
 Состав и порядок использования — [README fixtures](../../tests/fixtures/content-release-v1/README.md).
 
+## Wave 2
+
+- [Норма чтения](CLIENT_CONTRACT.md) и 13 новых векторов. Оба клиента пока расходятся с нормой, таблица там же.
+- [Спорные формы источника](EDGE_CASES.md): golden для 4 диоцезов, предложения P1–P3 для Жени, пробелы реестра C3 на опубликованном bundle, импорт доверенного входа.
+
+| Потребитель | Что импортировано | Сверка |
+| --- | --- | --- |
+| G2 #368 `0cc27656` | 38 файлов | равны `788e8d95` 38/38; с `136eac8c` равны 35, отличаются только `FIXTURE.json`, `README.md`, `SHA256SUMS` |
+| G3 #191 `788f9f4f` | 280 файлов | равны `136eac8c` 280/280; три `source-synthetic-input` намеренно опущены |
+| G7 #366 `ca845c64` | байты G1 не импортированы | собственный прогон цепочки, закреплённые SHA manifest совпадают |
+
+Всем трём следует закрепить Fixture SHA Wave 2.
+
 ## Результаты
 
 - `synthetic-c12a`: неизменённый C1.2a Publisher (SQLite) N→N+1→N+2; manifest SHA и contentVersion совпадают с таблицей C1.2a HANDOFF.
 - `coverage-v1`: 63 входных документа (51 публичная запись + 12 protected canaries) во всех 13 коллекциях через C3 builder + реальный C2; seq 2 = правка + удаление, seq 3 = `rollbackCandidate` (все SHA объектов seq 1, тот же contentVersion). A и B дают одинаковые contentVersion и записи, разные manifests.
-- 38 негативных векторов, каждый проверен против C3 verifier (ожидаемое сообщение, не просто отказ).
+- 51 негативный вектор (38 Wave 1 + 13 Wave 2), каждый проверен против C3 verifier (ожидаемое сообщение, не просто отказ).
 - Ни один canary/protected ID не попадает в публичные байты (проверено по всем файлам, кроме `source-synthetic-input`, где они есть намеренно).
 
 ## Lookup parity
@@ -50,10 +64,10 @@
 
 ```bash
 node scripts/content/client-fixtures/generate.mjs --check
-node --test tests/content-release-client-fixtures.test.mjs tests/content-release-lookup-parity.test.mjs
+node --test tests/content-release-client-fixtures.test.mjs tests/content-release-client-edge-cases.test.mjs tests/content-release-lookup-parity.test.mjs
 C3_INTEGRATION=1 node --test tests/content-publisher.test.mjs tests/content-release-builder.test.mjs tests/content-release-integration.test.mjs tests/trusted-content-writer.test.mjs docs/content-release/fixtures/verify.test.mjs
 ```
 
 ## NOT TESTED
 
-Полный/реальный публичный корпус и lookup на нём; Flutter-движок (Dart) — сверен только по коду B3; реальные сетевые измерения, HTTP-сжатие и заголовки Hosting; клиентские readers G2/G3 на этих fixtures; C1.2b trusted loader. Production reads/writes 0, deploy 0. Штатный CI (`ci.yml`) срабатывает только на PR в `main`, на stacked PR не запускается.
+Полный/реальный публичный корпус и lookup на нём; Flutter-движок (Dart) — сверен только по коду B3; реальные сетевые измерения, HTTP-сжатие и заголовки Hosting; Web IndexedDB state machine G2 на новых векторах; индексы Dart на спорных формах; доверенный полный вход C1.2b. Production reads/writes 0, deploy 0. Штатный CI (`ci.yml`) срабатывает только на PR в `main`, на stacked PR не запускается.
