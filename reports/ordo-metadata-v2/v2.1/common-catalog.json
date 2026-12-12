@@ -1,0 +1,2013 @@
+{
+ "schemaVersion": 21,
+ "summary": {
+  "entries": 32,
+  "derivedRules": 5,
+  "candidates": 34
+ },
+ "entries": [
+  {
+   "id": "om2-cur-first-thursday",
+   "category": "devotion",
+   "character": "custom",
+   "level": "belarus",
+   "dioceses": [
+    "minsk-mohilev",
+    "vitebsk",
+    "pinsk",
+    "grodno"
+   ],
+   "selector": {
+    "type": "nth-weekday-of-month",
+    "isoWeekday": 4,
+    "nth": 1
+   },
+   "text": "Першы чацвер месяца: дзень малітвы аб новых святарскіх і манаскіх пакліканнях.",
+   "status": "ready-for-approval",
+   "checks": {
+    "perYear": {
+     "2026": 12,
+     "2027": 12,
+     "2028": 12,
+     "2029": 12,
+     "2030": 12,
+     "2031": 12,
+     "2032": 12
+    },
+    "zeroYears": []
+   }
+  },
+  {
+   "id": "om2-cur-first-friday",
+   "category": "devotion",
+   "character": "custom",
+   "level": "belarus",
+   "dioceses": [
+    "minsk-mohilev",
+    "vitebsk",
+    "pinsk",
+    "grodno"
+   ],
+   "selector": {
+    "type": "nth-weekday-of-month",
+    "isoWeekday": 5,
+    "nth": 1
+   },
+   "text": "Першая пятніца месяца: набажэнства да Найсвяцейшага Сэрца Езуса.",
+   "status": "ready-for-approval",
+   "checks": {
+    "perYear": {
+     "2026": 12,
+     "2027": 12,
+     "2028": 12,
+     "2029": 12,
+     "2030": 12,
+     "2031": 12,
+     "2032": 12
+    },
+    "zeroYears": []
+   }
+  },
+  {
+   "id": "om2-cur-first-saturday",
+   "category": "devotion",
+   "character": "custom",
+   "level": "belarus",
+   "dioceses": [
+    "minsk-mohilev",
+    "vitebsk",
+    "pinsk",
+    "grodno"
+   ],
+   "selector": {
+    "type": "nth-weekday-of-month",
+    "isoWeekday": 6,
+    "nth": 1
+   },
+   "text": "Першая субота месяца: набажэнства да Беззаганнага Сэрца Найсвяцейшай Панны Марыі.",
+   "status": "ready-for-approval",
+   "checks": {
+    "perYear": {
+     "2026": 12,
+     "2027": 12,
+     "2028": 12,
+     "2029": 12,
+     "2030": 12,
+     "2031": 12,
+     "2032": 12
+    },
+    "zeroYears": []
+   }
+  },
+  {
+   "id": "om2-cur-may-devotions",
+   "category": "devotion",
+   "character": "custom",
+   "level": "belarus",
+   "dioceses": [
+    "minsk-mohilev",
+    "vitebsk",
+    "pinsk",
+    "grodno"
+   ],
+   "selector": {
+    "type": "months",
+    "months": [
+     5
+    ]
+   },
+   "text": "Маёвыя набажэнствы.",
+   "status": "ready-for-approval",
+   "checks": {
+    "perYear": {
+     "2026": 31,
+     "2027": 31,
+     "2028": 31,
+     "2029": 31,
+     "2030": 31,
+     "2031": 31,
+     "2032": 31
+    },
+    "zeroYears": []
+   }
+  },
+  {
+   "id": "om2-cur-june-devotions",
+   "category": "devotion",
+   "character": "custom",
+   "level": "belarus",
+   "dioceses": [
+    "minsk-mohilev",
+    "vitebsk",
+    "pinsk",
+    "grodno"
+   ],
+   "selector": {
+    "type": "months",
+    "months": [
+     6
+    ]
+   },
+   "text": "Чэрвеньскія набажэнствы да Найсвяцейшага Сэрца Езуса.",
+   "status": "ready-for-approval",
+   "checks": {
+    "perYear": {
+     "2026": 30,
+     "2027": 30,
+     "2028": 30,
+     "2029": 30,
+     "2030": 30,
+     "2031": 30,
+     "2032": 30
+    },
+    "zeroYears": []
+   }
+  },
+  {
+   "id": "om2-cur-october-devotions",
+   "category": "devotion",
+   "character": "custom",
+   "level": "belarus",
+   "dioceses": [
+    "minsk-mohilev",
+    "vitebsk",
+    "pinsk",
+    "grodno"
+   ],
+   "selector": {
+    "type": "months",
+    "months": [
+     10
+    ]
+   },
+   "text": "Ружанцовыя набажэнствы.",
+   "status": "ready-for-approval",
+   "checks": {
+    "perYear": {
+     "2026": 31,
+     "2027": 31,
+     "2028": 31,
+     "2029": 31,
+     "2030": 31,
+     "2031": 31,
+     "2032": 31
+    },
+    "zeroYears": []
+   }
+  },
+  {
+   "id": "om2-cur-pinsk-daily-devotions",
+   "category": "liturgical-rule",
+   "character": "obligation",
+   "level": "diocese",
+   "dioceses": [
+    "pinsk"
+   ],
+   "selector": {
+    "type": "months",
+    "months": [
+     5,
+     6,
+     10
+    ]
+   },
+   "text": "Маёвыя, чэрвеньскія і кастрычніцкія набажэнствы трэба штодзённа адпраўляць ва ўсіх касцёлах і капліцах Пінскай дыяцэзіі.",
+   "status": "ready-for-approval",
+   "checks": {
+    "perYear": {
+     "2026": 92,
+     "2027": 92,
+     "2028": 92,
+     "2029": 92,
+     "2030": 92,
+     "2031": 92,
+     "2032": 92
+    },
+    "zeroYears": []
+   }
+  },
+  {
+   "id": "om2-cur-fatima-day",
+   "category": "devotion",
+   "character": "custom",
+   "level": "diocese",
+   "dioceses": [
+    "pinsk"
+   ],
+   "selector": {
+    "type": "day-of-month",
+    "day": 13
+   },
+   "text": "13-ы дзень месяца — фацімскі дзень.",
+   "status": "ready-for-approval",
+   "checks": {
+    "perYear": {
+     "2026": 12,
+     "2027": 12,
+     "2028": 12,
+     "2029": 12,
+     "2030": 12,
+     "2031": 12,
+     "2032": 12
+    },
+    "zeroYears": []
+   }
+  },
+  {
+   "id": "om2-cur-ash-wednesday-fast",
+   "category": "liturgical-rule",
+   "character": "obligation",
+   "level": "universal",
+   "dioceses": [
+    "minsk-mohilev",
+    "vitebsk",
+    "pinsk",
+    "grodno"
+   ],
+   "selector": {
+    "type": "celebration",
+    "celebrationId": "ash"
+   },
+   "text": "Дзень строгага посту і ўстрымання ад мясных страў. Пост абавязвае ад 18 гадоў да пачатку 60-га года жыцця, устрыманне — ад 14 гадоў (кан. 1251–1252 ККП).",
+   "status": "ready-for-approval",
+   "checks": {
+    "perYear": {
+     "2026": 1,
+     "2027": 1,
+     "2028": 1,
+     "2029": 1,
+     "2030": 1,
+     "2031": 1,
+     "2032": 1
+    },
+    "zeroYears": []
+   }
+  },
+  {
+   "id": "om2-cur-good-friday-fast",
+   "category": "liturgical-rule",
+   "character": "obligation",
+   "level": "universal",
+   "dioceses": [
+    "minsk-mohilev",
+    "vitebsk",
+    "pinsk",
+    "grodno"
+   ],
+   "selector": {
+    "type": "relative",
+    "celebrationId": "eastersunday",
+    "offsetDays": -2
+   },
+   "text": "Дзень строгага посту і ўстрымання ад мясных страў (кан. 1251–1252 ККП).",
+   "status": "ready-for-approval",
+   "checks": {
+    "perYear": {
+     "2026": 1,
+     "2027": 1,
+     "2028": 1,
+     "2029": 1,
+     "2030": 1,
+     "2031": 1,
+     "2032": 1
+    },
+    "zeroYears": []
+   }
+  },
+  {
+   "id": "om2-cur-lent-friday-abstinence",
+   "category": "liturgical-rule",
+   "character": "obligation",
+   "level": "universal",
+   "dioceses": [
+    "minsk-mohilev",
+    "vitebsk",
+    "pinsk",
+    "grodno"
+   ],
+   "selector": {
+    "type": "period",
+    "period": "lent",
+    "dayOfWeek": 6
+   },
+   "text": "Пятніца Вялікага посту: устрыманне ад мясных страў, калі на гэты дзень не прыпадае ўрачыстасць (кан. 1251 ККП).",
+   "status": "ready-for-approval",
+   "checks": {
+    "perYear": {
+     "2026": 6,
+     "2027": 6,
+     "2028": 6,
+     "2029": 6,
+     "2030": 6,
+     "2031": 6,
+     "2032": 6
+    },
+    "zeroYears": []
+   }
+  },
+  {
+   "id": "om2-cur-unity-week",
+   "category": "special-prayer-day",
+   "character": "custom",
+   "level": "belarus",
+   "dioceses": [
+    "minsk-mohilev",
+    "vitebsk",
+    "pinsk",
+    "grodno"
+   ],
+   "selector": {
+    "type": "any",
+    "selectors": [
+     {
+      "type": "fixed-date",
+      "month": 1,
+      "day": 18
+     },
+     {
+      "type": "fixed-date",
+      "month": 1,
+      "day": 19
+     },
+     {
+      "type": "fixed-date",
+      "month": 1,
+      "day": 20
+     },
+     {
+      "type": "fixed-date",
+      "month": 1,
+      "day": 21
+     },
+     {
+      "type": "fixed-date",
+      "month": 1,
+      "day": 22
+     },
+     {
+      "type": "fixed-date",
+      "month": 1,
+      "day": 23
+     },
+     {
+      "type": "fixed-date",
+      "month": 1,
+      "day": 24
+     },
+     {
+      "type": "fixed-date",
+      "month": 1,
+      "day": 25
+     }
+    ]
+   },
+   "text": "18–25 студзеня — тыдзень малітваў за адзінства хрысціянаў.",
+   "status": "ready-for-approval",
+   "checks": {
+    "perYear": {
+     "2026": 8,
+     "2027": 8,
+     "2028": 8,
+     "2029": 8,
+     "2030": 8,
+     "2031": 8,
+     "2032": 8
+    },
+    "zeroYears": []
+   }
+  },
+  {
+   "id": "om2-cur-november-indulgence",
+   "category": "indulgence",
+   "character": "permission",
+   "level": "universal",
+   "dioceses": [
+    "minsk-mohilev",
+    "vitebsk",
+    "pinsk",
+    "grodno"
+   ],
+   "selector": {
+    "type": "any",
+    "selectors": [
+     {
+      "type": "fixed-date",
+      "month": 11,
+      "day": 1
+     },
+     {
+      "type": "fixed-date",
+      "month": 11,
+      "day": 2
+     },
+     {
+      "type": "fixed-date",
+      "month": 11,
+      "day": 3
+     },
+     {
+      "type": "fixed-date",
+      "month": 11,
+      "day": 4
+     },
+     {
+      "type": "fixed-date",
+      "month": 11,
+      "day": 5
+     },
+     {
+      "type": "fixed-date",
+      "month": 11,
+      "day": 6
+     },
+     {
+      "type": "fixed-date",
+      "month": 11,
+      "day": 7
+     },
+     {
+      "type": "fixed-date",
+      "month": 11,
+      "day": 8
+     }
+    ]
+   },
+   "text": "З 1 да 8 лістапада за пабожнае наведванне могілак і малітву за памерлых можна атрымаць поўны адпуст; яго можна ахвяраваць толькі за памерлых.",
+   "status": "ready-for-approval",
+   "checks": {
+    "perYear": {
+     "2026": 8,
+     "2027": 8,
+     "2028": 8,
+     "2029": 8,
+     "2030": 8,
+     "2031": 8,
+     "2032": 8
+    },
+    "zeroYears": []
+   }
+  },
+  {
+   "id": "om2-cur-all-souls-indulgence",
+   "category": "indulgence",
+   "character": "permission",
+   "level": "universal",
+   "dioceses": [
+    "minsk-mohilev",
+    "vitebsk",
+    "pinsk",
+    "grodno"
+   ],
+   "selector": {
+    "type": "celebration",
+    "celebrationId": "all-faithful-departed"
+   },
+   "text": "За пабожнае наведванне касцёла або капліцы з малітвамі «Ойча наш» і «Веру ў Бога» можна атрымаць поўны адпуст, які ахвяроўваецца толькі за памерлых.",
+   "status": "ready-for-approval",
+   "checks": {
+    "perYear": {
+     "2026": 1,
+     "2027": 1,
+     "2028": 1,
+     "2029": 1,
+     "2030": 1,
+     "2031": 1,
+     "2032": 1
+    },
+    "zeroYears": []
+   }
+  },
+  {
+   "id": "om2-cur-pentecost-novena",
+   "category": "devotion",
+   "character": "custom",
+   "level": "belarus",
+   "dioceses": [
+    "minsk-mohilev",
+    "vitebsk",
+    "pinsk",
+    "grodno"
+   ],
+   "selector": {
+    "type": "relative",
+    "celebrationId": "pentecost",
+    "offsetDays": -9,
+    "throughOffsetDays": -1
+   },
+   "text": "Навэнна перад урачыстасцю Спаслання Духа Святога.",
+   "status": "ready-for-approval",
+   "checks": {
+    "perYear": {
+     "2026": 9,
+     "2027": 9,
+     "2028": 9,
+     "2029": 9,
+     "2030": 9,
+     "2031": 9,
+     "2032": 9
+    },
+    "zeroYears": []
+   }
+  },
+  {
+   "id": "om2-cur-divine-mercy-novena",
+   "category": "devotion",
+   "character": "custom",
+   "level": "belarus",
+   "dioceses": [
+    "minsk-mohilev",
+    "vitebsk",
+    "pinsk",
+    "grodno"
+   ],
+   "selector": {
+    "type": "relative",
+    "celebrationId": "eastersunday",
+    "offsetDays": -2,
+    "throughOffsetDays": 6
+   },
+   "text": "Навэнна да Божай Міласэрнасці.",
+   "status": "ready-for-approval",
+   "checks": {
+    "perYear": {
+     "2026": 9,
+     "2027": 9,
+     "2028": 9,
+     "2029": 9,
+     "2030": 9,
+     "2031": 9,
+     "2032": 9
+    },
+    "zeroYears": []
+   }
+  },
+  {
+   "id": "om2-cur-candlemas",
+   "category": "blessing",
+   "character": "custom",
+   "level": "belarus",
+   "dioceses": [
+    "minsk-mohilev",
+    "vitebsk",
+    "pinsk",
+    "grodno"
+   ],
+   "selector": {
+    "type": "celebration",
+    "celebrationId": "presentation-lord"
+   },
+   "text": "Благаслаўленне свечак (грамніц) і працэсія.",
+   "status": "ready-for-approval",
+   "checks": {
+    "perYear": {
+     "2026": 1,
+     "2027": 1,
+     "2028": 1,
+     "2029": 1,
+     "2030": 1,
+     "2031": 1,
+     "2032": 1
+    },
+    "zeroYears": []
+   }
+  },
+  {
+   "id": "om2-cur-saint-blaise",
+   "category": "blessing",
+   "character": "permission",
+   "level": "belarus",
+   "dioceses": [
+    "minsk-mohilev",
+    "vitebsk",
+    "pinsk",
+    "grodno"
+   ],
+   "selector": {
+    "type": "celebration",
+    "celebrationId": "sv-blazej"
+   },
+   "text": "Можна благаславіць свечкі ў гонар св. Блажэя з адмысловай малітвай.",
+   "status": "ready-for-approval",
+   "checks": {
+    "perYear": {
+     "2026": 1,
+     "2027": 1,
+     "2028": 1,
+     "2029": 1,
+     "2030": 0,
+     "2031": 1,
+     "2032": 1
+    },
+    "zeroYears": [
+     2030
+    ]
+   }
+  },
+  {
+   "id": "om2-cur-saint-agatha",
+   "category": "blessing",
+   "character": "permission",
+   "level": "belarus",
+   "dioceses": [
+    "minsk-mohilev",
+    "vitebsk",
+    "pinsk",
+    "grodno"
+   ],
+   "selector": {
+    "type": "celebration",
+    "celebrationId": "sv-agata"
+   },
+   "text": "Можна благаславіць хлеб і ваду ў гонар св. Агаты.",
+   "status": "ready-for-approval",
+   "checks": {
+    "perYear": {
+     "2026": 1,
+     "2027": 1,
+     "2028": 1,
+     "2029": 1,
+     "2030": 1,
+     "2031": 1,
+     "2032": 1
+    },
+    "zeroYears": []
+   }
+  },
+  {
+   "id": "om2-cur-epiphany-blessing",
+   "category": "blessing",
+   "character": "custom",
+   "level": "belarus",
+   "dioceses": [
+    "minsk-mohilev",
+    "vitebsk",
+    "pinsk",
+    "grodno"
+   ],
+   "selector": {
+    "type": "celebration",
+    "celebrationId": "epiphany-lord"
+   },
+   "text": "Благаслаўленне крэйды, кадзіла і вады.",
+   "status": "ready-for-approval",
+   "checks": {
+    "perYear": {
+     "2026": 1,
+     "2027": 1,
+     "2028": 1,
+     "2029": 1,
+     "2030": 1,
+     "2031": 1,
+     "2032": 1
+    },
+    "zeroYears": []
+   }
+  },
+  {
+   "id": "om2-cur-assumption-herbs",
+   "category": "blessing",
+   "character": "custom",
+   "level": "belarus",
+   "dioceses": [
+    "minsk-mohilev",
+    "vitebsk",
+    "pinsk",
+    "grodno"
+   ],
+   "selector": {
+    "type": "celebration",
+    "celebrationId": "assumption-blessed-virgin-mary"
+   },
+   "text": "Благаслаўленне зёлак, кветак і ўраджаю.",
+   "status": "ready-for-approval",
+   "checks": {
+    "perYear": {
+     "2026": 1,
+     "2027": 1,
+     "2028": 1,
+     "2029": 1,
+     "2030": 1,
+     "2031": 1,
+     "2032": 1
+    },
+    "zeroYears": []
+   }
+  },
+  {
+   "id": "om2-cur-corpus-christi-wreaths",
+   "category": "blessing",
+   "character": "custom",
+   "level": "belarus",
+   "dioceses": [
+    "minsk-mohilev",
+    "vitebsk",
+    "pinsk",
+    "grodno"
+   ],
+   "selector": {
+    "type": "relative",
+    "celebrationId": "corpuschristi",
+    "offsetDays": 7
+   },
+   "text": "Благаслаўленне вянкоў і зёлак на заканчэнне актавы Божага Цела.",
+   "status": "ready-for-approval",
+   "checks": {
+    "perYear": {
+     "2026": 1,
+     "2027": 1,
+     "2028": 1,
+     "2029": 1,
+     "2030": 1,
+     "2031": 1,
+     "2032": 1
+    },
+    "zeroYears": []
+   }
+  },
+  {
+   "id": "om2-cur-rorate",
+   "category": "mass",
+   "character": "permission",
+   "level": "diocese",
+   "dioceses": [
+    "grodno"
+   ],
+   "selector": {
+    "type": "all",
+    "selectors": [
+     {
+      "type": "period",
+      "period": "advent"
+     },
+     {
+      "type": "not",
+      "selector": {
+       "type": "period",
+       "period": "advent",
+       "dayOfWeek": 1
+      }
+     }
+    ]
+   },
+   "text": "У дні Адвэнту, апроч нядзель і ўрачыстасцей, можна цэлебраваць раратнюю Імшу пра Найсвяцейшую Панну Марыю.",
+   "status": "ready-for-approval",
+   "checks": {
+    "perYear": {
+     "2026": 22,
+     "2027": 23,
+     "2028": 18,
+     "2029": 19,
+     "2030": 20,
+     "2031": 21,
+     "2032": 23
+    },
+    "zeroYears": []
+   }
+  },
+  {
+   "id": "om2-cur-way-of-the-cross",
+   "category": "devotion",
+   "character": "custom",
+   "level": "belarus",
+   "dioceses": [
+    "minsk-mohilev",
+    "vitebsk",
+    "pinsk",
+    "grodno"
+   ],
+   "selector": {
+    "type": "period",
+    "period": "lent",
+    "dayOfWeek": 6
+   },
+   "text": "Набажэнства Крыжовага шляху.",
+   "status": "ready-for-approval",
+   "checks": {
+    "perYear": {
+     "2026": 6,
+     "2027": 6,
+     "2028": 6,
+     "2029": 6,
+     "2030": 6,
+     "2031": 6,
+     "2032": 6
+    },
+    "zeroYears": []
+   }
+  },
+  {
+   "id": "om2-cur-lamentations",
+   "category": "devotion",
+   "character": "custom",
+   "level": "belarus",
+   "dioceses": [
+    "minsk-mohilev",
+    "vitebsk",
+    "pinsk",
+    "grodno"
+   ],
+   "selector": {
+    "type": "period",
+    "period": "lent",
+    "dayOfWeek": 1
+   },
+   "text": "Набажэнства «Песні жальбы».",
+   "status": "ready-for-approval",
+   "checks": {
+    "perYear": {
+     "2026": 5,
+     "2027": 5,
+     "2028": 5,
+     "2029": 5,
+     "2030": 5,
+     "2031": 5,
+     "2032": 5
+    },
+    "zeroYears": []
+   }
+  },
+  {
+   "id": "om2-cur-quarterly-family",
+   "category": "special-prayer-day",
+   "character": "custom",
+   "level": "diocese",
+   "dioceses": [
+    "pinsk"
+   ],
+   "selector": {
+    "type": "period-day",
+    "period": "advent",
+    "week": 3
+   },
+   "text": "Квартальныя дні малітваў аб хрысціянскім жыцці сем’яў.",
+   "status": "ready-for-approval",
+   "checks": {
+    "perYear": {
+     "2026": 7,
+     "2027": 7,
+     "2028": 7,
+     "2029": 7,
+     "2030": 7,
+     "2031": 7,
+     "2032": 7
+    },
+    "zeroYears": []
+   }
+  },
+  {
+   "id": "om2-cur-quarterly-penance",
+   "category": "special-prayer-day",
+   "character": "custom",
+   "level": "diocese",
+   "dioceses": [
+    "pinsk"
+   ],
+   "selector": {
+    "type": "relative",
+    "celebrationId": "ash",
+    "offsetDays": 0,
+    "throughOffsetDays": 4
+   },
+   "text": "Квартальныя дні малітваў аб духу пакуты.",
+   "status": "ready-for-approval",
+   "checks": {
+    "perYear": {
+     "2026": 5,
+     "2027": 5,
+     "2028": 5,
+     "2029": 5,
+     "2030": 5,
+     "2031": 5,
+     "2032": 5
+    },
+    "zeroYears": []
+   }
+  },
+  {
+   "id": "om2-cur-quarterly-vocations",
+   "category": "special-prayer-day",
+   "character": "custom",
+   "level": "diocese",
+   "dioceses": [
+    "pinsk"
+   ],
+   "selector": {
+    "type": "period-day",
+    "period": "easter",
+    "week": 4
+   },
+   "text": "Квартальныя дні малітваў аб пакліканнях да служэння ў Касцёле.",
+   "status": "ready-for-approval",
+   "checks": {
+    "perYear": {
+     "2026": 7,
+     "2027": 7,
+     "2028": 7,
+     "2029": 7,
+     "2030": 7,
+     "2031": 7,
+     "2032": 7
+    },
+    "zeroYears": []
+   }
+  },
+  {
+   "id": "om2-cur-quarterly-youth",
+   "category": "special-prayer-day",
+   "character": "custom",
+   "level": "diocese",
+   "dioceses": [
+    "pinsk"
+   ],
+   "selector": null,
+   "text": "Квартальныя дні малітваў за дзяцей, моладзь і выхаваўцаў.",
+   "status": "held-owner-unknown",
+   "hold": "Трэці тыдзень верасня: дакладных дат няма (адказ уладальніка: unknown). Селектар не публікуецца.",
+   "preservedSelector": {
+    "type": "any",
+    "selectors": [
+     {
+      "type": "fixed-date",
+      "month": 9,
+      "day": 15
+     },
+     {
+      "type": "fixed-date",
+      "month": 9,
+      "day": 16
+     },
+     {
+      "type": "fixed-date",
+      "month": 9,
+      "day": 17
+     },
+     {
+      "type": "fixed-date",
+      "month": 9,
+      "day": 18
+     },
+     {
+      "type": "fixed-date",
+      "month": 9,
+      "day": 19
+     },
+     {
+      "type": "fixed-date",
+      "month": 9,
+      "day": 20
+     },
+     {
+      "type": "fixed-date",
+      "month": 9,
+      "day": 21
+     }
+    ]
+   },
+   "checks": {
+    "perYear": null,
+    "zeroYears": null
+   }
+  },
+  {
+   "id": "om2-cur-rogation-days",
+   "category": "special-prayer-day",
+   "character": "custom",
+   "level": "diocese",
+   "dioceses": [
+    "pinsk"
+   ],
+   "selector": {
+    "type": "all",
+    "selectors": [
+     {
+      "type": "period",
+      "period": "easter"
+     },
+     {
+      "type": "any",
+      "selectors": [
+       {
+        "type": "period-day",
+        "period": "easter",
+        "week": 6,
+        "dayOfWeek": 2
+       },
+       {
+        "type": "period-day",
+        "period": "easter",
+        "week": 6,
+        "dayOfWeek": 3
+       },
+       {
+        "type": "period-day",
+        "period": "easter",
+        "week": 6,
+        "dayOfWeek": 4
+       }
+      ]
+     }
+    ]
+   },
+   "text": "Дні малітваў аб ураджаі (Крыжовыя дні): панядзелак–серада VI тыдня Велікоднага перыяду перад Узнясеннем Пана.",
+   "status": "ready-for-approval",
+   "source": "Пінск 2026, с. 8, 86",
+   "checks": {
+    "perYear": {
+     "2026": 3,
+     "2027": 3,
+     "2028": 3,
+     "2029": 3,
+     "2030": 3,
+     "2031": 3,
+     "2032": 3
+    },
+    "zeroYears": []
+   }
+  },
+  {
+   "id": "om2-cur-kkbb-2019-octave",
+   "category": "liturgical-rule",
+   "character": "permission",
+   "level": "belarus",
+   "dioceses": [
+    "minsk-mohilev",
+    "vitebsk",
+    "pinsk",
+    "grodno"
+   ],
+   "selector": {
+    "type": "all",
+    "selectors": [
+     {
+      "type": "period-phase",
+      "period": "christmas",
+      "phase": "octave"
+     },
+     {
+      "type": "period",
+      "period": "christmas",
+      "dayOfWeek": 6
+     }
+    ]
+   },
+   "text": "У пятніцу актавы Нараджэння Пана — дыспенсацыя ад устрымання ад мясных страваў (рашэнне ККББ, 08.03.2019, кан. 87 § 1). Хто карыстаецца дыспенсай, павінен памаліцца ў інтэнцыях Святога Айца.",
+   "status": "conditional",
+   "hold": "Арыгінал рашэння не атрыманы; тэкст — па выданні Віцебска.",
+   "source": "Віцебск 2027, п. 567, 878",
+   "checks": {
+    "perYear": {
+     "2026": 1,
+     "2027": 2,
+     "2028": 1,
+     "2029": 1,
+     "2030": 1,
+     "2031": 1,
+     "2032": 1
+    },
+    "zeroYears": []
+   }
+  },
+  {
+   "id": "om2-cur-rorate-17-24",
+   "category": "liturgical-rule",
+   "character": "permission",
+   "level": "diocese",
+   "dioceses": [
+    "grodno"
+   ],
+   "selector": {
+    "type": "all",
+    "selectors": [
+     {
+      "type": "any",
+      "selectors": [
+       {
+        "type": "fixed-date",
+        "month": 12,
+        "day": 17
+       },
+       {
+        "type": "fixed-date",
+        "month": 12,
+        "day": 18
+       },
+       {
+        "type": "fixed-date",
+        "month": 12,
+        "day": 19
+       },
+       {
+        "type": "fixed-date",
+        "month": 12,
+        "day": 20
+       },
+       {
+        "type": "fixed-date",
+        "month": 12,
+        "day": 21
+       },
+       {
+        "type": "fixed-date",
+        "month": 12,
+        "day": 22
+       },
+       {
+        "type": "fixed-date",
+        "month": 12,
+        "day": 23
+       },
+       {
+        "type": "fixed-date",
+        "month": 12,
+        "day": 24
+       }
+      ]
+     },
+     {
+      "type": "not",
+      "selector": {
+       "type": "period",
+       "period": "advent",
+       "dayOfWeek": 1
+      }
+     }
+    ]
+   },
+   "text": "У будныя дні 17–24 снежня раратная Імша захоўвае раратны характар, але бярэцца з формуляраў і чытанняў дня.",
+   "status": "ready-for-approval",
+   "source": "Рашэнне ўладальніка 2026-12-09, п. 2; мясцовыя дазволы (белы колер, Gloria, прэфацыя, час) не выводзяцца",
+   "checks": {
+    "perYear": {
+     "2026": 7,
+     "2027": 7,
+     "2028": 6,
+     "2029": 7,
+     "2030": 7,
+     "2031": 7,
+     "2032": 7
+    },
+    "zeroYears": []
+   }
+  }
+ ],
+ "derivedRules": [
+  {
+   "id": "om2v21-derived-eucharistic-prayer-mystery",
+   "family": "eucharistic-prayer-mystery",
+   "authority": "Рымскі Імшал, уласныя ўстаўкі ЭМ I–III (па выданні; не правяралася па афіцыйным тэксце)",
+   "notes": 24,
+   "days": 24,
+   "ok": 24
+  },
+  {
+   "id": "om2v21-derived-funeral-mass-by-rank",
+   "family": "funeral-mass-by-rank",
+   "authority": "GIRM 380–381; кан. 1248 (праверана па тэксце)",
+   "notes": 64,
+   "days": 142,
+   "ok": 142
+  },
+  {
+   "id": "om2v21-derived-skipped-memorial",
+   "family": "skipped-memorial",
+   "authority": "таблiца першынства (Агульныя нормы літургічнага года 59–61)",
+   "notes": 33,
+   "days": 33,
+   "ok": 33
+  },
+  {
+   "id": "om2v21-derived-colour",
+   "family": "colour",
+   "authority": "каляндар двіжка і АУРІ 346",
+   "notes": 10,
+   "days": 10,
+   "ok": 10
+  },
+  {
+   "id": "om2v21-derived-saturday-evening-mass",
+   "family": "saturday-evening-mass",
+   "authority": "кан. 1248 § 1",
+   "notes": 8,
+   "days": 13,
+   "ok": 13
+  }
+ ],
+ "candidates": [
+  {
+   "id": "om2v21-78031f3e2b",
+   "family": "indulgence",
+   "category": "indulgence",
+   "scope": "norm-with-reference",
+   "dioceses": [
+    "vitebsk"
+   ],
+   "text": "Частковы адпуст: а) за пабожнае наведванне могілак і малітву за памерлых, прамоўленую хаця б толькі ў думках; б) хто пабожна памоліцца Ютрань і Нешпары з афіцыя за памерлых, альбо памоліцца малітвай Вечны адпачынак (Enchiridion Indulgentiarum, 2008, № 29).",
+   "selector": {
+    "type": "exact-date",
+    "date": "2027-11-02"
+   },
+   "mergedNotes": 1,
+   "memberIds": [
+    "om2-0216df076f"
+   ],
+   "status": "needs-colleague-check",
+   "reasons": [
+    "year-instance"
+   ]
+  },
+  {
+   "id": "om2v21-09678f7e4e",
+   "family": "residual",
+   "category": "liturgical-rule",
+   "scope": "norm-with-reference",
+   "dioceses": [
+    "pinsk"
+   ],
+   "text": "У дні актавы Нараджэння Пана святар цэлебруе Імшу з бягучага літургічнага дня. Калі ж у агульным календары ўпісаны ўспамін, можна ўзяць з яго калекту (АУРІ 355 а).",
+   "selector": {
+    "type": "celebration",
+    "celebrationId": "naradzhenne-pana"
+   },
+   "mergedNotes": 1,
+   "memberIds": [
+    "om2-0544d70146"
+   ],
+   "status": "needs-colleague-check",
+   "reasons": [
+    "needs-review"
+   ]
+  },
+  {
+   "id": "om2v21-ae78e53c18",
+   "family": "indulgence",
+   "category": "indulgence",
+   "scope": "norm-with-reference",
+   "dioceses": [
+    "vitebsk"
+   ],
+   "text": "2 жніўня (альбо для зручнасці вернікаў ў іншы дзень, вызначаны Ардынарыем дыяцэзіі) у малых базіліках, санктуарыях, катэдральных, францішканскіх і парафіяльных касцёлах існуе магчымасць атрымання поўнага адпусту - адпуст Парцыюнкулы. Умовы для атрымання: наведванне аднаго з вышэй узгаданых касцёлаў, малітва «Ойча наш» і «Веру» (Сімвал веры), споведзь, прыняцце Святой Камуніі і малітва ў інтэнцыях Святога Айца. Гэты адпуст можна атрымаць толькі адзін раз у дзень. Наведванне касцёла павінна адбыцца ад поўдня 1 жніўня да канца дня 2 жніўня (Enchiridion indulgentiarum, № 33).",
+   "selector": {
+    "type": "exact-date",
+    "date": "2027-08-01"
+   },
+   "mergedNotes": 1,
+   "memberIds": [
+    "om2-062cde9eda"
+   ],
+   "status": "needs-colleague-check",
+   "reasons": [
+    "year-instance"
+   ]
+  },
+  {
+   "id": "om2v21-72eeaf910b",
+   "family": "residual",
+   "category": "liturgical-rule",
+   "scope": "norm-with-reference",
+   "dioceses": [
+    "vitebsk"
+   ],
+   "text": "Душпастыры і бацькі павінны паклапаціцца, каб таксама тыя, каго па прычыне меншага ўзросту не абавязваюць законы аб посце і ўстрыманні, увозіліся ў сапраўднае разуменне пакаяння (пар. кан. 1252 ККП).",
+   "selector": {
+    "type": "period",
+    "period": "lent"
+   },
+   "mergedNotes": 1,
+   "memberIds": [
+    "om2-12a01f1462"
+   ],
+   "status": "needs-colleague-check",
+   "reasons": [
+    "needs-review"
+   ]
+  },
+  {
+   "id": "om2v21-97a633bdd6",
+   "family": "blessing",
+   "category": "blessing",
+   "scope": "belarus-wide-candidate",
+   "dioceses": [
+    "vitebsk",
+    "pinsk",
+    "grodno"
+   ],
+   "text": "БЛАГАСЛАЎЛЕННЕ ТРАНСПАРТНЫХ СРОДКАЎ ВА ЎСПАМІН СВЯТОГА КРЫШТАФА.",
+   "selector": {
+    "type": "celebration",
+    "celebrationId": "sv-james-apostle"
+   },
+   "mergedNotes": 1,
+   "memberIds": [
+    "om2-14571d3a13"
+   ],
+   "status": "needs-colleague-check",
+   "reasons": [
+    "needs-review"
+   ]
+  },
+  {
+   "id": "om2v21-5cdcd73ce6",
+   "family": "residual",
+   "category": "mass",
+   "scope": "norm-with-reference",
+   "dioceses": [
+    "pinsk"
+   ],
+   "text": "У дні, на якія прыпадае абавязковы ўспамін, Імшы ў розных патрэбах і ватыўныя забараняюцца. Калі ж таго вымагае сапраўдная патрэба ці пастырская карысць, пры цэлебрацыі Імшы з народам можа ўжывацца фармуляр Імшы, які адпавядае гэтай патрэбе ці неабходнасці. Гэта вырашае рэктар касцёла або сам цэлебрант (АУРІ 376).",
+   "selector": {
+    "type": "period",
+    "period": "ordinary"
+   },
+   "mergedNotes": 1,
+   "memberIds": [
+    "om2-25f665f87c"
+   ],
+   "status": "needs-colleague-check",
+   "reasons": [
+    "needs-review"
+   ]
+  },
+  {
+   "id": "om2v21-08c9bc0934",
+   "family": "blessing",
+   "category": "blessing",
+   "scope": "belarus-wide-candidate",
+   "dioceses": [
+    "minsk-mohilev",
+    "vitebsk",
+    "grodno"
+   ],
+   "text": "Можа адбывацца благаслаўленне свечак у гонар св. Блажэя і адмысловая малітва.",
+   "selector": {
+    "type": "period-day",
+    "period": "ordinary",
+    "week": 4,
+    "dayOfWeek": 4
+   },
+   "mergedNotes": 1,
+   "memberIds": [
+    "om2-27708dbd68"
+   ],
+   "status": "needs-colleague-check",
+   "reasons": [
+    "needs-review"
+   ]
+  },
+  {
+   "id": "om2v21-e01cffd72c",
+   "family": "residual",
+   "category": "liturgical-rule",
+   "scope": "norm-with-reference",
+   "dioceses": [
+    "vitebsk"
+   ],
+   "text": "Устрыманне ад спажывання мяса або іншых страў павінна быць захавана ва ўсе пятніцы года і Вялікага, калі на некаторыя з іх не прыпадаюць урачыстасці. Закон аб устрыманні абавязвае тых, каму споўнілася чатырнаццаць гадоў (пар. кан. 1251-1252). Абавязак устрымання ад мяса не датычыць спажывання яек, малочных прадуктаў і дадаткаў з жывёльнага тлушчу да страваў (пар. Апостальская Канстытуцыя Paenitemini, III. — § 1).",
+   "selector": {
+    "type": "period",
+    "period": "lent"
+   },
+   "mergedNotes": 1,
+   "memberIds": [
+    "om2-31213eca5c"
+   ],
+   "status": "needs-colleague-check",
+   "reasons": [
+    "needs-review"
+   ]
+  },
+  {
+   "id": "om2v21-2f325b8902",
+   "family": "residual",
+   "category": "mass",
+   "scope": "norm-with-reference",
+   "dioceses": [
+    "pinsk"
+   ],
+   "text": "У звычайныя будні святар можа выбраць Імшу з буднага дня, або пра святога, неабавязковы ўспамін якога прыпадае, або Імшу пра святога, які ўпісаны ў Мартыралог, або адну з Імшаў у розных патрэбах, або ватыўную Імшу (АУРІ 355 в).",
+   "selector": {
+    "type": "period",
+    "period": "ordinary"
+   },
+   "mergedNotes": 1,
+   "memberIds": [
+    "om2-3979347faa"
+   ],
+   "status": "needs-colleague-check",
+   "reasons": [
+    "needs-review"
+   ]
+  },
+  {
+   "id": "om2v21-5eba0d2c00",
+   "family": "residual",
+   "category": "liturgical-rule",
+   "scope": "norm-with-reference",
+   "dioceses": [
+    "pinsk"
+   ],
+   "text": "У будні перыяду Нараджэння Пана з 2 студзеня можна выбраць або Імшу з будня, або Імшу пра святога ці пра аднаго са святых, успамін якога адзначаецца, або Імшу пра пэўнага святога, упісанага ў гэты дзень у Мартыралог (АУРІ 355 б).",
+   "selector": {
+    "type": "celebration",
+    "celebrationId": "naradzhenne-pana"
+   },
+   "mergedNotes": 1,
+   "memberIds": [
+    "om2-3bbf47fd40"
+   ],
+   "status": "needs-colleague-check",
+   "reasons": [
+    "needs-review"
+   ]
+  },
+  {
+   "id": "om2v21-7c7ba163ee",
+   "family": "residual",
+   "category": "liturgical-rule",
+   "scope": "norm-with-reference",
+   "dioceses": [
+    "pinsk"
+   ],
+   "text": "У гэтыя дні Імшы ў розных патрэбах і ватыўныя, па сутнасці, забаронены. Калі ж таго вымагае сапраўдная патрэба або пастырская карысць, можна цэлебраваць для вернікаў Імшу, якая адпавядае гэтай патрэбе або карысці (АУРІ 376).",
+   "selector": {
+    "type": "period-phase",
+    "period": "christmas",
+    "phase": "after-octave"
+   },
+   "mergedNotes": 1,
+   "memberIds": [
+    "om2-47d19278b6"
+   ],
+   "status": "needs-colleague-check",
+   "reasons": [
+    "needs-review"
+   ]
+  },
+  {
+   "id": "om2v21-98fdc343df",
+   "family": "residual",
+   "category": "liturgical-rule",
+   "scope": "norm-with-reference",
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "text": "Дзень сціслага посту і ўстрымання ад мясных страваў. Пост абавязвае ўсіх католікаў ад 18 да 59 году жыцця, устрыманне – ад 14 году жыцця (кан. 1252 ККП).",
+   "selector": {
+    "type": "relative",
+    "celebrationId": "eastersunday",
+    "offsetDays": -2
+   },
+   "mergedNotes": 1,
+   "memberIds": [
+    "om2-4e3112fdf7"
+   ],
+   "status": "checked-by-automation",
+   "reasons": []
+  },
+  {
+   "id": "om2v21-72ff466894",
+   "family": "residual",
+   "category": "mass",
+   "scope": "norm-with-reference",
+   "dioceses": [
+    "pinsk"
+   ],
+   "text": "У будні Звычайнага перыяду, на якія прыпадаюць неабавязковыя ўспаміны або афіцый з будня, можна цэлебраваць любую Імшу або ўжываць любую малітву з катэгорыі розных, за выключэннем абрадавых Імшаў (АУРІ 377).",
+   "selector": {
+    "type": "period",
+    "period": "ordinary"
+   },
+   "mergedNotes": 1,
+   "memberIds": [
+    "om2-5a8bb809a1"
+   ],
+   "status": "needs-colleague-check",
+   "reasons": [
+    "needs-review"
+   ]
+  },
+  {
+   "id": "om2v21-6f9d22dc8b",
+   "family": "residual",
+   "category": "liturgical-rule",
+   "scope": "norm-with-reference",
+   "dioceses": [
+    "pinsk"
+   ],
+   "text": "У будні гэтага перыяду святар можа выбраць Св. Імшу з буднага дня, або Імшу аб святым, неабавязковы ўспамін якога прыпадае на гэты дзень, або Імшу аб адным са святых, упісаных у гэты дзень у Мартыралог (АУРІ 355 б).",
+   "selector": {
+    "type": "period-phase",
+    "period": "christmas",
+    "phase": "after-octave"
+   },
+   "mergedNotes": 1,
+   "memberIds": [
+    "om2-5afe060910"
+   ],
+   "status": "needs-colleague-check",
+   "reasons": [
+    "needs-review"
+   ]
+  },
+  {
+   "id": "om2v21-0463f74a17",
+   "family": "residual",
+   "category": "liturgical-rule",
+   "scope": "norm-with-reference",
+   "dioceses": [
+    "pinsk"
+   ],
+   "text": "Ва ўспаміны святых, калі няма ўласных чытанняў, звычайна чытаюцца чытанні для будняў. У некаторых выпадках прапануюцца прымеркаваныя чытанні, а менавіта тыя, якія асвятляюць асаблівы аспект духоўнага жыцця ці дзейнасці святога. Ужыванне гэтых чытанняў неабавязковае, калі толькі да гэтага не схіляюць пастырскія меркаванні (АУРІ 357).",
+   "selector": {
+    "type": "period-phase",
+    "period": "christmas",
+    "phase": "after-octave"
+   },
+   "mergedNotes": 1,
+   "memberIds": [
+    "om2-5dc7675614"
+   ],
+   "status": "checked-by-automation",
+   "reasons": []
+  },
+  {
+   "id": "om2v21-973a59ed71",
+   "family": "blessing",
+   "category": "blessing",
+   "scope": "belarus-wide-candidate",
+   "dioceses": [
+    "vitebsk",
+    "pinsk",
+    "grodno"
+   ],
+   "text": "БЛАГАСЛАЎЛЕННЕ КРЭЙДЫ, КАДЗІЛА І ВАДЫ ВА ЎРАЧЫСТАСЦЬ АБ’ЯЎЛЕННЯ ПАНА.",
+   "selector": {
+    "type": "celebration",
+    "celebrationId": "epiphany-lord"
+   },
+   "mergedNotes": 1,
+   "memberIds": [
+    "om2-5fbb991652"
+   ],
+   "status": "needs-colleague-check",
+   "reasons": [
+    "needs-review"
+   ]
+  },
+  {
+   "id": "om2v21-8147e66ad3",
+   "family": "residual",
+   "category": "mass",
+   "scope": "norm-with-reference",
+   "dioceses": [
+    "pinsk"
+   ],
+   "text": "Калі святар цэлебруе Імшу з народам, ён павінен дбаць пра тое, каб не прапускаць занадта часта і без уважлівай прычыны чытанняў, якія прызначаны ў Лекцыянарыі для будняў; Касцёл жадае, каб стол Божага слова быў падрыхтаваны для вернікаў больш багата (АУРІ 355).",
+   "selector": {
+    "type": "period",
+    "period": "ordinary"
+   },
+   "mergedNotes": 1,
+   "memberIds": [
+    "om2-6446938ae0"
+   ],
+   "status": "needs-colleague-check",
+   "reasons": [
+    "needs-review"
+   ]
+  },
+  {
+   "id": "om2v21-8fbc4f38ca",
+   "family": "residual",
+   "category": "liturgical-rule",
+   "scope": "norm-with-reference",
+   "dioceses": [
+    "pinsk"
+   ],
+   "text": "У будні Звычайнага перыяду, на якія прыпадаюць неабавязковыя ўспаміны або афіцый з будня, можна ўжываць любую малітву з катэгорыі розных або цэлебраваць любую Імшу, за выключэннем абрадавых (АУРІ 377).",
+   "selector": {
+    "type": "period-day",
+    "period": "ordinary",
+    "week": 1,
+    "dayOfWeek": 2
+   },
+   "mergedNotes": 1,
+   "memberIds": [
+    "om2-67df4081c4"
+   ],
+   "status": "needs-colleague-check",
+   "reasons": [
+    "needs-review"
+   ]
+  },
+  {
+   "id": "om2v21-fefc79f2d6",
+   "family": "residual",
+   "category": "mass",
+   "scope": "norm-with-reference",
+   "dioceses": [
+    "pinsk"
+   ],
+   "text": "Калі святар цэлебруе Імшу з народам, ён павінен дбаць пра тое, каб не прапускаць занадта часта і без уважлівай прычыны чытанняў, якія прызначаны ў Лекцыянарыі для будняў, бо Касцёл жадае, каб стол Божага слова быў падрыхтаваны для вернікаў больш багата (АУРІ 355).",
+   "selector": {
+    "type": "period-day",
+    "period": "ordinary",
+    "week": 1,
+    "dayOfWeek": 2
+   },
+   "mergedNotes": 1,
+   "memberIds": [
+    "om2-6bf0e0f832"
+   ],
+   "status": "needs-colleague-check",
+   "reasons": [
+    "needs-review"
+   ]
+  },
+  {
+   "id": "om2v21-3d72804ac1",
+   "family": "residual",
+   "category": "mass",
+   "scope": "norm-with-reference",
+   "dioceses": [
+    "pinsk"
+   ],
+   "text": "У дні, на якія прыпадае абавязковы ўспамін, або ў будні Звычайнага перыяду можна цэлебраваць Імшу ў дзень першай гадавіны смерці. Іншыя Імшы за памерлых або «штодзённыя» Імшы можна цэлебраваць у будні Звычайнага перыяду, на якія прыпадаюць неабавязковыя ўспаміны або афіцый з будня, галоўнае, каб яны сапраўды ахвяраваліся за памерлых. Належыць з памяркоўнасцю падыходзіць да цэлебрацыі Імшаў за памерлых, бо кожная Імша ахвяруецца як за жывых, так і за памерлых і ў кожнай Эўхарыстычнай малітве ўспамінаюцца памерлыя (АУРІ 355, 381).",
+   "selector": {
+    "type": "period-day",
+    "period": "ordinary",
+    "week": 1,
+    "dayOfWeek": 2
+   },
+   "mergedNotes": 1,
+   "memberIds": [
+    "om2-6d97ed90ef"
+   ],
+   "status": "needs-colleague-check",
+   "reasons": [
+    "needs-review"
+   ]
+  },
+  {
+   "id": "om2v21-37fb2a5abc",
+   "family": "residual",
+   "category": "liturgical-rule",
+   "scope": "norm-with-reference",
+   "dioceses": [
+    "pinsk"
+   ],
+   "text": "У гэтыя дні Імшы ў розных патрэбах і ватыўныя забараняюцца. Калі ж таго вымагае сапраўдная патрэба ці пастырская карысць, пры цэлебраванні Імшы з народам можа ўжывацца фармуляр Імшы, які адпавядае гэтай патрэбе ці неабходнасці. Гэта вырашае рэктар касцёла ці сам цэлебруючы святар (АУРІ 376).",
+   "selector": {
+    "type": "celebration",
+    "celebrationId": "naradzhenne-pana"
+   },
+   "mergedNotes": 1,
+   "memberIds": [
+    "om2-74225227da"
+   ],
+   "status": "needs-colleague-check",
+   "reasons": [
+    "needs-review"
+   ]
+  },
+  {
+   "id": "om2v21-d4cba3447f",
+   "family": "residual",
+   "category": "mass",
+   "scope": "norm-with-reference",
+   "dioceses": [
+    "pinsk"
+   ],
+   "text": "У дні, на якія прыпадае абавязковы ўспамін, або ў будні можна цэлебраваць Імшу ў дзень першай гадавіны смерці. Іншыя Імшы за памерлых або «штодзённыя» Імшы можна цэлебраваць у будні Звычайнага перыяду, на якія прыпадаюць неабавязковыя ўспаміны або афіцый з будня, галоўнае, каб яны сапраўды ахвяраваліся за памерлых. Неабходна з памяркоўнасцю падыходзіць да цэлебрацыі Імшаў за памерлых, бо кожная Імша ахвяруецца як за жывых, так і за памерлых і ў кожнай Эўхарыстычнай малітве ўспамінаюцца памерлыя (АУРІ 355, 381).",
+   "selector": {
+    "type": "period",
+    "period": "ordinary"
+   },
+   "mergedNotes": 1,
+   "memberIds": [
+    "om2-7fec44e581"
+   ],
+   "status": "needs-colleague-check",
+   "reasons": [
+    "needs-review"
+   ]
+  },
+  {
+   "id": "om2v21-290547c102",
+   "family": "residual",
+   "category": "devotion",
+   "scope": "belarus-wide-candidate",
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk",
+    "grodno"
+   ],
+   "text": "Распачынаецца навэнна да Божай Міласэрнасці.",
+   "selector": {
+    "type": "relative",
+    "celebrationId": "eastersunday",
+    "offsetDays": -2
+   },
+   "mergedNotes": 1,
+   "memberIds": [
+    "om2-8db085e993"
+   ],
+   "status": "needs-colleague-check",
+   "reasons": [
+    "needs-review"
+   ]
+  },
+  {
+   "id": "om2v21-097d72c104",
+   "family": "residual",
+   "category": "liturgical-rule",
+   "scope": "norm-with-reference",
+   "dioceses": [
+    "pinsk"
+   ],
+   "text": "У суботу асабліва рэкамендуецца ўспамін Найсвяцейшай Панны Марыі, бо ў літургіі Касцёла перш за ўсё і пераважна перад усімі святымі аддаецца пашана Маці Адкупіцеля (АУРІ 378).",
+   "selector": {
+    "type": "period",
+    "period": "ordinary"
+   },
+   "mergedNotes": 1,
+   "memberIds": [
+    "om2-96b2d49289"
+   ],
+   "status": "needs-colleague-check",
+   "reasons": [
+    "needs-review"
+   ]
+  },
+  {
+   "id": "om2v21-25cb98d690",
+   "family": "residual",
+   "category": "liturgical-rule",
+   "scope": "norm-with-reference",
+   "dioceses": [
+    "pinsk"
+   ],
+   "text": "Там, дзе вернікам блізкія неабавязковыя ўспаміны НПМ або святых, належыць пайсці насустрач слушным патрэбам пабожнасці вернікаў (АУРІ 355).",
+   "selector": {
+    "type": "period-day",
+    "period": "ordinary",
+    "week": 1,
+    "dayOfWeek": 2
+   },
+   "mergedNotes": 1,
+   "memberIds": [
+    "om2-97a040ba6b"
+   ],
+   "status": "needs-colleague-check",
+   "reasons": [
+    "needs-review"
+   ]
+  },
+  {
+   "id": "om2v21-52a042c0da",
+   "family": "residual",
+   "category": "liturgical-rule",
+   "scope": "norm-with-reference",
+   "dioceses": [
+    "pinsk"
+   ],
+   "text": "У дні, на якія прыпадае абавязковы ўспамін, Імшы ў розных патрэбах і ватыўныя, па сутнасці, забараняюцца. Калі ж таго вымагае сапраўдная патрэба ці пастырская карысць, пры цэлебрацыі Імшы з народам ужываецца фармуляр Імшы, які адпавядае гэтай патрэбе ці неабходнасці. Гэта вырашае рэктар касцёла ці сам цэлебрант (АУРІ 376).",
+   "selector": {
+    "type": "period-day",
+    "period": "ordinary",
+    "week": 1,
+    "dayOfWeek": 2
+   },
+   "mergedNotes": 1,
+   "memberIds": [
+    "om2-a67fe48976"
+   ],
+   "status": "needs-colleague-check",
+   "reasons": [
+    "needs-review"
+   ]
+  },
+  {
+   "id": "om2v21-f3741dec3b",
+   "family": "residual",
+   "category": "mass",
+   "scope": "norm-with-reference",
+   "dioceses": [
+    "pinsk"
+   ],
+   "text": "У будні Звычайнага перыяду можна ўзяць малітву з папярэдняй нядзелі, або малітвы з іншай нядзелі Звычайнага перыяду, або адну з малітваў у розных патрэбах, пададзеную ў Імшале. Але заўсёды з гэтых Імшаў можна браць толькі калекту (АУРІ 363).",
+   "selector": {
+    "type": "period",
+    "period": "ordinary"
+   },
+   "mergedNotes": 1,
+   "memberIds": [
+    "om2-ababb4d53d"
+   ],
+   "status": "needs-colleague-check",
+   "reasons": [
+    "needs-review"
+   ]
+  },
+  {
+   "id": "om2v21-bba8cd2f6a",
+   "family": "residual",
+   "category": "mass",
+   "scope": "norm-with-reference",
+   "dioceses": [
+    "pinsk"
+   ],
+   "text": "У будні Звычайнага перыяду, апрача малітваў папярэдняй нядзелі, можна браць або малітвы іншай нядзелі Звычайнага перыяду, або адну з малітваў у розных патрэбах, пададзеную ў Імшале. Але заўсёды з гэтых Імшаў можна браць толькі калекту (АУРІ 363).",
+   "selector": {
+    "type": "period-day",
+    "period": "ordinary",
+    "week": 1,
+    "dayOfWeek": 2
+   },
+   "mergedNotes": 1,
+   "memberIds": [
+    "om2-b27413932d"
+   ],
+   "status": "needs-colleague-check",
+   "reasons": [
+    "needs-review"
+   ]
+  },
+  {
+   "id": "om2v21-f6cf58008b",
+   "family": "residual",
+   "category": "liturgical-rule",
+   "scope": "norm-with-reference",
+   "dioceses": [
+    "vitebsk"
+   ],
+   "text": "Законам аб посце звязаны ўсе паўналетнія да пачатку шасцідзясятага года жыцця (пар. кан.1252).",
+   "selector": {
+    "type": "period",
+    "period": "lent"
+   },
+   "mergedNotes": 1,
+   "memberIds": [
+    "om2-c249fb2e1b"
+   ],
+   "status": "needs-colleague-check",
+   "reasons": [
+    "needs-review"
+   ]
+  },
+  {
+   "id": "om2v21-41b079d8ed",
+   "family": "residual",
+   "category": "devotion",
+   "scope": "belarus-wide-candidate",
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk",
+    "grodno"
+   ],
+   "text": "Распачынаецца Навэнна перад Урачыстасцю Спаслання Духа Святога.",
+   "selector": {
+    "type": "period-day",
+    "period": "easter",
+    "week": 6,
+    "dayOfWeek": 6
+   },
+   "mergedNotes": 1,
+   "memberIds": [
+    "om2-c694243c8f"
+   ],
+   "status": "needs-colleague-check",
+   "reasons": [
+    "needs-review"
+   ]
+  },
+  {
+   "id": "om2v21-e2ec38bf73",
+   "family": "residual",
+   "category": "liturgical-rule",
+   "scope": "norm-with-reference",
+   "dioceses": [
+    "pinsk"
+   ],
+   "text": "У будні Звычайнага перыяду можна выбраць або Імшу з будня, або Імшу з неабавязковага ўспаміну, які прыпадае на гэты дзень, або Імшу пра пэўнага святога, упісанага на гэты дзень у Мартыралог, або Імшу ў розных патрэбах ці ватыўную (АУРІ 355 в).",
+   "selector": {
+    "type": "period-day",
+    "period": "ordinary",
+    "week": 1,
+    "dayOfWeek": 2
+   },
+   "mergedNotes": 1,
+   "memberIds": [
+    "om2-c99f8aef8d"
+   ],
+   "status": "needs-colleague-check",
+   "reasons": [
+    "needs-review"
+   ]
+  },
+  {
+   "id": "om2v21-941574b24a",
+   "family": "residual",
+   "category": "mass",
+   "scope": "norm-with-reference",
+   "dioceses": [
+    "grodno"
+   ],
+   "text": "У буднія дні звычайнага перыяду можна выбраць імшальны фармуляр наступным чынам: або адзін з фармуляраў св. Імшаў: агульных, нядзельных, ці св. Імшу з папярэдняй нядзелі. У св. Імшы можна ўжываць калекту з іншай звычайнай нядзелі, з малітваў «у розных патрэбах» (АУРІ 323), св. Імшу аб святым, успамін якога прапануе ў гэты дзень Агульны Каляндар, ватыўную імшу, або імшу за памерлых.",
+   "selector": {
+    "type": "period",
+    "period": "ordinary"
+   },
+   "mergedNotes": 1,
+   "memberIds": [
+    "om2-cda79cc418"
+   ],
+   "status": "checked-by-automation",
+   "reasons": []
+  },
+  {
+   "id": "om2v21-0eb9063e23",
+   "family": "residual",
+   "category": "liturgical-rule",
+   "scope": "norm-with-reference",
+   "dioceses": [
+    "pinsk"
+   ],
+   "text": "Ва ўсіх Імшах і Літургіі гадзінаў гэтага перыяду прапускаецца Аллелюя (АНЛГ 28). Акрамя гэтага, у нядзельных Імшах прапускаецца Gloria (АУРІ 53), а ў нядзельнай Літургіі гадзінаў — Te Deum (АУЛГ 68).",
+   "selector": {
+    "type": "celebration",
+    "celebrationId": "ash"
+   },
+   "mergedNotes": 1,
+   "memberIds": [
+    "om2-e6d713eef6"
+   ],
+   "status": "needs-colleague-check",
+   "reasons": [
+    "needs-review"
+   ]
+  },
+  {
+   "id": "om2v21-1f4067e456",
+   "family": "residual",
+   "category": "liturgical-rule",
+   "scope": "norm-with-reference",
+   "dioceses": [
+    "vitebsk",
+    "grodno"
+   ],
+   "text": "Урачыстасць Нараджэння Пана па традыцыі захоўвае за сабою пасля вігілійнай Імшы тры іншыя: уначы, на світанні і ўдзень. Кожны святар можа цэлебраваць альбо канцэлебраваць тры Імшы пад умовай, што кожная будзе цэлебравацца ў адпаведную пару. Святару, які цэлебруе тры Імшы, выключна ва ўрачыстасць Нараджэння Пана, дазваляецца пакінуць сабе ўсе тры ахвяраванні (кан. 951 § 1 СІС). Забараняецца цэлебраваць гэтыя Імшы запар.",
+   "selector": {
+    "type": "period",
+    "period": "christmas"
+   },
+   "mergedNotes": 1,
+   "memberIds": [
+    "om2-f7909e32e9"
+   ],
+   "status": "needs-colleague-check",
+   "reasons": [
+    "conflict"
+   ]
+  }
+ ]
+}

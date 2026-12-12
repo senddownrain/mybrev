@@ -1,0 +1,9162 @@
+{
+ "schemaVersion": 2,
+ "note": "Только категория и расположение; текст не сохраняется.",
+ "summary": {
+  "grodno · appointment-anniversary": 1,
+  "grodno · clergy-list-continuation": 1,
+  "grodno · collection": 14,
+  "grodno · general:excluded:money": 1,
+  "grodno · general:heading": 18,
+  "grodno · general:pastor-mass-pro-populo-obligation": 15,
+  "grodno · general:patrons-or-table": 8,
+  "grodno · general:precedence-rule-computed-by-engine": 3,
+  "grodno · general:table": 42,
+  "grodno · name-day": 6,
+  "grodno · necrology": 208,
+  "grodno · ordination-anniversary": 5,
+  "minsk-mohilev · clergy-birthday": 98,
+  "minsk-mohilev · clergy-list-continuation": 1,
+  "minsk-mohilev · collection": 18,
+  "minsk-mohilev · death-anniversary": 32,
+  "minsk-mohilev · name-day": 49,
+  "minsk-mohilev · ordination-anniversary": 70,
+  "pinsk · clergy-birthday": 5,
+  "pinsk · clergy-contacts": 2,
+  "pinsk · collection": 28,
+  "pinsk · general:holy-days-of-obligation-list": 1,
+  "pinsk · general:index-or-fragment": 16,
+  "pinsk · general:pastor-mass-pro-populo-obligation": 3,
+  "pinsk · general:patrons-list": 1,
+  "pinsk · general:precedence-table-computed-by-engine": 13,
+  "pinsk · general:table": 2,
+  "pinsk · general:table-of-the-year": 1,
+  "pinsk · name-day": 29,
+  "pinsk · necrology": 146,
+  "pinsk · ordination-anniversary": 13,
+  "vitebsk · collection": 15,
+  "vitebsk · necrology": 75,
+  "vitebsk · ordination-anniversary": 2
+ },
+ "items": [
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 30
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 37
+  },
+  {
+   "category": "clergy-list-continuation",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 38
+  },
+  {
+   "category": "death-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 55
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 56
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 57
+  },
+  {
+   "category": "death-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 77
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 93
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 94
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 103
+  },
+  {
+   "category": "death-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 137
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 158
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 233
+  },
+  {
+   "category": "death-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 240
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 248
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 255
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 305
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 306
+  },
+  {
+   "category": "collection",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 312
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 329
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 339
+  },
+  {
+   "category": "death-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 355
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 371
+  },
+  {
+   "category": "collection",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 389
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 390
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 424
+  },
+  {
+   "category": "death-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 437
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 446
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 464
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 484
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 503
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 530
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 556
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 572
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 595
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 596
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 613
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 644
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 702
+  },
+  {
+   "category": "death-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 723
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 746
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 775
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 776
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 784
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 791
+  },
+  {
+   "category": "collection",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 821
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 841
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 860
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 861
+  },
+  {
+   "category": "collection",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 881
+  },
+  {
+   "category": "death-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 882
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 896
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 911
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 944
+  },
+  {
+   "category": "collection",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 980
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1009
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1010
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1018
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1019
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1037
+  },
+  {
+   "category": "collection",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1056
+  },
+  {
+   "category": "collection",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1071
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1090
+  },
+  {
+   "category": "collection",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1124
+  },
+  {
+   "category": "death-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1175
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1183
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1191
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1216
+  },
+  {
+   "category": "collection",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1229
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1231
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1260
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1267
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1299
+  },
+  {
+   "category": "death-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1340
+  },
+  {
+   "category": "death-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1357
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1377
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1378
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1379
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1391
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1392
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1405
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1412
+  },
+  {
+   "category": "death-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1439
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1440
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1472
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1479
+  },
+  {
+   "category": "death-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1480
+  },
+  {
+   "category": "death-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1506
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1521
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1522
+  },
+  {
+   "category": "death-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1531
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1532
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1533
+  },
+  {
+   "category": "death-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1543
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1554
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1586
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1587
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1594
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1608
+  },
+  {
+   "category": "death-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1609
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1622
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1623
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1660
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1667
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1668
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1669
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1693
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1694
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1707
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1714
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1733
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1742
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1752
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1771
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1784
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1785
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1793
+  },
+  {
+   "category": "death-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1794
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1806
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1817
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1827
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1828
+  },
+  {
+   "category": "death-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1829
+  },
+  {
+   "category": "death-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1840
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1841
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1858
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1859
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1866
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1885
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1886
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1893
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1900
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1901
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1920
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1921
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1928
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1929
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1930
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1937
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1944
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1945
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1952
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1953
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1960
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1973
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1974
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1984
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1993
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1994
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 1995
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2010
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2021
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2031
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2032
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2039
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2048
+  },
+  {
+   "category": "collection",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2053
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2062
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2063
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2077
+  },
+  {
+   "category": "collection",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2085
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2087
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2106
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2123
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2124
+  },
+  {
+   "category": "collection",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2134
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2161
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2162
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2169
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2180
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2189
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2190
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2191
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2201
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2218
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2237
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2266
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2273
+  },
+  {
+   "category": "death-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2294
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2295
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2302
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2332
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2333
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2349
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2356
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2363
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2433
+  },
+  {
+   "category": "death-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2444
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2445
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2453
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2480
+  },
+  {
+   "category": "death-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2493
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2502
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2503
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2524
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2539
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2561
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2584
+  },
+  {
+   "category": "death-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2585
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2594
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2622
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2629
+  },
+  {
+   "category": "death-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2644
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2661
+  },
+  {
+   "category": "collection",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2674
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2688
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2695
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2710
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2719
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2729
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2730
+  },
+  {
+   "category": "collection",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2740
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2771
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2778
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2804
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2813
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2814
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2822
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2823
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2824
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2839
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2871
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2881
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2903
+  },
+  {
+   "category": "death-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2904
+  },
+  {
+   "category": "collection",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2924
+  },
+  {
+   "category": "death-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2957
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2958
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2966
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2967
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 2976
+  },
+  {
+   "category": "collection",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 3002
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 3012
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 3013
+  },
+  {
+   "category": "death-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 3034
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 3044
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 3051
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 3073
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 3074
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 3094
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 3107
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 3157
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 3178
+  },
+  {
+   "category": "death-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 3179
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 3186
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 3209
+  },
+  {
+   "category": "death-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 3225
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 3226
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 3245
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 3246
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 3259
+  },
+  {
+   "category": "death-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 3299
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 3310
+  },
+  {
+   "category": "death-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 3319
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 3320
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 3327
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 3336
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 3346
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 3347
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 3354
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 3361
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 3378
+  },
+  {
+   "category": "name-day",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 3385
+  },
+  {
+   "category": "collection",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 3398
+  },
+  {
+   "category": "collection",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 3468
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 3500
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 3525
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "minsk-mohilev",
+   "file": "Liturg_kal-r_2027.docx",
+   "paragraph": 3526
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 731
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 779
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 806
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 1069
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 1087
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 1222
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 1226
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 1241
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 1456
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 1643
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 2131
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 2166
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 2247
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 2280
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 2469
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 2590
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 2615
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 2793
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 2804
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 2867
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 2981
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 3102
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 3138
+  },
+  {
+   "category": "collection",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 3154
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 3424
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 3425
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 3814
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 3820
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 3920
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 3990
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 3996
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 4072
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 4097
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 4158
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 4329
+  },
+  {
+   "category": "collection",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 4461
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 4652
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 4745
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 4838
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 4882
+  },
+  {
+   "category": "collection",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5028
+  },
+  {
+   "category": "collection",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5031
+  },
+  {
+   "category": "collection",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5033
+  },
+  {
+   "category": "collection",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5035
+  },
+  {
+   "category": "collection",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5037
+  },
+  {
+   "category": "collection",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5039
+  },
+  {
+   "category": "collection",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5041
+  },
+  {
+   "category": "collection",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5043
+  },
+  {
+   "category": "collection",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5045
+  },
+  {
+   "category": "collection",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5047
+  },
+  {
+   "category": "collection",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5049
+  },
+  {
+   "category": "collection",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5051
+  },
+  {
+   "category": "collection",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5053
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5074
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5075
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5077
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5078
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5079
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5080
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5081
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5082
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5083
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5084
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5085
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5086
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5087
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5088
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5089
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5090
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5091
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5092
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5093
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5094
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5095
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5096
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5097
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5098
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5099
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5100
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5101
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5102
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5103
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5104
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5105
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5106
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5107
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5108
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5109
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5110
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5111
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5112
+  },
+  {
+   "category": "necrology",
+   "diocese": "vitebsk",
+   "file": "Літургічны каляндар 2026 - 2027.docx",
+   "paragraph": 5115
+  },
+  {
+   "category": "collection",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 16
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 22,
+   "bbox": [
+    146,
+    556,
+    319,
+    566
+   ]
+  },
+  {
+   "category": "name-day",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 24,
+   "bbox": [
+    146,
+    285,
+    280,
+    296
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 25,
+   "bbox": [
+    146,
+    274,
+    275,
+    285
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 25,
+   "bbox": [
+    146,
+    285,
+    317,
+    295
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 28,
+   "bbox": [
+    146,
+    409,
+    373,
+    430
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 31,
+   "bbox": [
+    146,
+    152,
+    301,
+    162
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 31,
+   "bbox": [
+    146,
+    421,
+    281,
+    430
+   ]
+  },
+  {
+   "category": "collection",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 33,
+   "bbox": [
+    43,
+    420,
+    377,
+    440
+   ]
+  },
+  {
+   "category": "collection",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 34,
+   "bbox": [
+    146,
+    109,
+    371,
+    121
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 35,
+   "bbox": [
+    146,
+    274,
+    316,
+    285
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 35,
+   "bbox": [
+    146,
+    285,
+    327,
+    295
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 35,
+   "bbox": [
+    146,
+    420,
+    312,
+    431
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 36,
+   "bbox": [
+    146,
+    151,
+    323,
+    162
+   ]
+  },
+  {
+   "category": "name-day",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 37,
+   "bbox": [
+    146,
+    419,
+    277,
+    429
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 42,
+   "bbox": [
+    146,
+    554,
+    373,
+    565
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 43,
+   "bbox": [
+    146,
+    286,
+    340,
+    296
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 43,
+   "bbox": [
+    146,
+    421,
+    288,
+    430
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 44,
+   "bbox": [
+    146,
+    141,
+    373,
+    162
+   ]
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 44,
+   "bbox": [
+    146,
+    275,
+    373,
+    296
+   ]
+  },
+  {
+   "category": "name-day",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 45,
+   "bbox": [
+    146,
+    137,
+    315,
+    147
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 45,
+   "bbox": [
+    146,
+    150,
+    289,
+    161
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 46,
+   "bbox": [
+    146,
+    150,
+    279,
+    160
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 46,
+   "bbox": [
+    146,
+    275,
+    373,
+    296
+   ]
+  },
+  {
+   "category": "name-day",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 46,
+   "bbox": [
+    146,
+    541,
+    308,
+    552
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 46,
+   "bbox": [
+    146,
+    555,
+    353,
+    565
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 47,
+   "bbox": [
+    146,
+    143,
+    327,
+    153
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 47,
+   "bbox": [
+    146,
+    153,
+    367,
+    162
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 47,
+   "bbox": [
+    146,
+    287,
+    365,
+    296
+   ]
+  },
+  {
+   "category": "collection",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 47,
+   "bbox": [
+    43,
+    446,
+    377,
+    503
+   ]
+  },
+  {
+   "category": "collection",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 48,
+   "bbox": [
+    146,
+    121,
+    317,
+    133
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 49,
+   "bbox": [
+    146,
+    420,
+    326,
+    431
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 50,
+   "bbox": [
+    146,
+    285,
+    266,
+    296
+   ]
+  },
+  {
+   "category": "name-day",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 51,
+   "bbox": [
+    146,
+    140,
+    373,
+    161
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 53,
+   "bbox": [
+    146,
+    152,
+    365,
+    162
+   ]
+  },
+  {
+   "category": "collection",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 53,
+   "bbox": [
+    43,
+    536,
+    377,
+    560
+   ]
+  },
+  {
+   "category": "collection",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 54,
+   "bbox": [
+    43,
+    138,
+    377,
+    163
+   ]
+  },
+  {
+   "category": "collection",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 58,
+   "bbox": [
+    146,
+    135,
+    372,
+    147
+   ]
+  },
+  {
+   "category": "collection",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 65,
+   "bbox": [
+    43,
+    132,
+    377,
+    160
+   ]
+  },
+  {
+   "category": "collection",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 68,
+   "bbox": [
+    146,
+    314,
+    373,
+    338
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 69,
+   "bbox": [
+    146,
+    381,
+    342,
+    391
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 76,
+   "bbox": [
+    146,
+    152,
+    333,
+    162
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 76,
+   "bbox": [
+    146,
+    274,
+    290,
+    285
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 76,
+   "bbox": [
+    146,
+    285,
+    329,
+    295
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 77,
+   "bbox": [
+    146,
+    151,
+    355,
+    161
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 77,
+   "bbox": [
+    146,
+    269,
+    373,
+    296
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 78,
+   "bbox": [
+    146,
+    264,
+    340,
+    275
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 78,
+   "bbox": [
+    146,
+    275,
+    318,
+    285
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 78,
+   "bbox": [
+    146,
+    285,
+    322,
+    296
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 78,
+   "bbox": [
+    146,
+    420,
+    315,
+    430
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 80,
+   "bbox": [
+    146,
+    131,
+    373,
+    152
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 80,
+   "bbox": [
+    146,
+    152,
+    350,
+    163
+   ]
+  },
+  {
+   "category": "name-day",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 81,
+   "bbox": [
+    146,
+    125,
+    373,
+    152
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 81,
+   "bbox": [
+    146,
+    152,
+    309,
+    161
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 81,
+   "bbox": [
+    146,
+    411,
+    373,
+    432
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 82,
+   "bbox": [
+    146,
+    403,
+    318,
+    413
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 82,
+   "bbox": [
+    146,
+    412,
+    306,
+    422
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 82,
+   "bbox": [
+    146,
+    421,
+    337,
+    431
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 82,
+   "bbox": [
+    146,
+    554,
+    310,
+    565
+   ]
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 83,
+   "bbox": [
+    43,
+    447,
+    377,
+    477
+   ]
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 84,
+   "bbox": [
+    146,
+    108,
+    373,
+    140
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 84,
+   "bbox": [
+    146,
+    151,
+    316,
+    161
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 84,
+   "bbox": [
+    146,
+    408,
+    373,
+    429
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 84,
+   "bbox": [
+    146,
+    554,
+    320,
+    565
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 85,
+   "bbox": [
+    146,
+    135,
+    254,
+    144
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 85,
+   "bbox": [
+    146,
+    144,
+    309,
+    153
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 85,
+   "bbox": [
+    146,
+    153,
+    278,
+    162
+   ]
+  },
+  {
+   "category": "name-day",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 85,
+   "bbox": [
+    146,
+    275,
+    373,
+    296
+   ]
+  },
+  {
+   "category": "collection",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 85,
+   "bbox": [
+    43,
+    444,
+    377,
+    464
+   ]
+  },
+  {
+   "category": "collection",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 86,
+   "bbox": [
+    146,
+    132,
+    372,
+    144
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 86,
+   "bbox": [
+    146,
+    152,
+    373,
+    162
+   ]
+  },
+  {
+   "category": "name-day",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 87,
+   "bbox": [
+    146,
+    422,
+    344,
+    432
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 87,
+   "bbox": [
+    146,
+    432,
+    373,
+    443
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 88,
+   "bbox": [
+    146,
+    151,
+    355,
+    162
+   ]
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 88,
+   "bbox": [
+    146,
+    286,
+    373,
+    297
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 89,
+   "bbox": [
+    146,
+    150,
+    316,
+    160
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 89,
+   "bbox": [
+    146,
+    426,
+    279,
+    435
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 89,
+   "bbox": [
+    146,
+    434,
+    291,
+    443
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 92,
+   "bbox": [
+    146,
+    285,
+    296,
+    296
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 93,
+   "bbox": [
+    146,
+    289,
+    296,
+    300
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 93,
+   "bbox": [
+    146,
+    420,
+    355,
+    431
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 94,
+   "bbox": [
+    146,
+    264,
+    291,
+    274
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 94,
+   "bbox": [
+    146,
+    274,
+    373,
+    295
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 94,
+   "bbox": [
+    146,
+    420,
+    303,
+    431
+   ]
+  },
+  {
+   "category": "name-day",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 95,
+   "bbox": [
+    43,
+    527,
+    377,
+    560
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 96,
+   "bbox": [
+    146,
+    286,
+    318,
+    297
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 96,
+   "bbox": [
+    146,
+    543,
+    347,
+    553
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 96,
+   "bbox": [
+    146,
+    553,
+    336,
+    564
+   ]
+  },
+  {
+   "category": "name-day",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 97,
+   "bbox": [
+    146,
+    380,
+    373,
+    401
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 97,
+   "bbox": [
+    146,
+    411,
+    351,
+    421
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 97,
+   "bbox": [
+    146,
+    421,
+    316,
+    431
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 98,
+   "bbox": [
+    146,
+    150,
+    350,
+    160
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 98,
+   "bbox": [
+    146,
+    418,
+    270,
+    429
+   ]
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 99,
+   "bbox": [
+    43,
+    470,
+    377,
+    509
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 100,
+   "bbox": [
+    146,
+    420,
+    315,
+    431
+   ]
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 100,
+   "bbox": [
+    146,
+    513,
+    373,
+    535
+   ]
+  },
+  {
+   "category": "name-day",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 100,
+   "bbox": [
+    146,
+    554,
+    259,
+    565
+   ]
+  },
+  {
+   "category": "collection",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 101,
+   "bbox": [
+    43,
+    459,
+    377,
+    495
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 102,
+   "bbox": [
+    146,
+    150,
+    278,
+    160
+   ]
+  },
+  {
+   "category": "collection",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 102,
+   "bbox": [
+    146,
+    227,
+    373,
+    248
+   ]
+  },
+  {
+   "category": "name-day",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 102,
+   "bbox": [
+    146,
+    269,
+    373,
+    297
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 102,
+   "bbox": [
+    146,
+    409,
+    307,
+    419
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 102,
+   "bbox": [
+    146,
+    419,
+    372,
+    430
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 102,
+   "bbox": [
+    146,
+    544,
+    373,
+    565
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 103,
+   "bbox": [
+    146,
+    421,
+    373,
+    430
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 104,
+   "bbox": [
+    146,
+    141,
+    373,
+    162
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 104,
+   "bbox": [
+    146,
+    544,
+    373,
+    565
+   ]
+  },
+  {
+   "category": "name-day",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 105,
+   "bbox": [
+    146,
+    285,
+    287,
+    296
+   ]
+  },
+  {
+   "category": "name-day",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 105,
+   "bbox": [
+    146,
+    419,
+    300,
+    429
+   ]
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 105,
+   "bbox": [
+    43,
+    530,
+    377,
+    569
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 106,
+   "bbox": [
+    146,
+    141,
+    284,
+    151
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 106,
+   "bbox": [
+    146,
+    151,
+    316,
+    162
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 106,
+   "bbox": [
+    146,
+    231,
+    373,
+    296
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 106,
+   "bbox": [
+    146,
+    533,
+    373,
+    554
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 106,
+   "bbox": [
+    146,
+    554,
+    373,
+    564
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 107,
+   "bbox": [
+    146,
+    151,
+    373,
+    162
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 107,
+   "bbox": [
+    146,
+    286,
+    349,
+    296
+   ]
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 107,
+   "bbox": [
+    43,
+    447,
+    377,
+    469
+   ]
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 108,
+   "bbox": [
+    146,
+    114,
+    373,
+    147
+   ]
+  },
+  {
+   "category": "name-day",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 108,
+   "bbox": [
+    146,
+    150,
+    373,
+    161
+   ]
+  },
+  {
+   "category": "name-day",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 108,
+   "bbox": [
+    146,
+    286,
+    363,
+    297
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 108,
+   "bbox": [
+    146,
+    420,
+    336,
+    430
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 109,
+   "bbox": [
+    146,
+    264,
+    319,
+    274
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 109,
+   "bbox": [
+    146,
+    274,
+    309,
+    285
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 109,
+   "bbox": [
+    146,
+    285,
+    305,
+    295
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 109,
+   "bbox": [
+    146,
+    419,
+    297,
+    429
+   ]
+  },
+  {
+   "category": "name-day",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 110,
+   "bbox": [
+    146,
+    420,
+    281,
+    430
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 110,
+   "bbox": [
+    146,
+    543,
+    295,
+    553
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 110,
+   "bbox": [
+    146,
+    553,
+    304,
+    564
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 112,
+   "bbox": [
+    146,
+    150,
+    335,
+    160
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 112,
+   "bbox": [
+    146,
+    544,
+    301,
+    554
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 112,
+   "bbox": [
+    146,
+    554,
+    334,
+    565
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 113,
+   "bbox": [
+    146,
+    151,
+    324,
+    162
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 113,
+   "bbox": [
+    146,
+    278,
+    307,
+    287
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 113,
+   "bbox": [
+    146,
+    287,
+    362,
+    295
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 113,
+   "bbox": [
+    146,
+    420,
+    327,
+    431
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 114,
+   "bbox": [
+    146,
+    152,
+    312,
+    162
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 114,
+   "bbox": [
+    146,
+    408,
+    373,
+    429
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 115,
+   "bbox": [
+    146,
+    402,
+    373,
+    422
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 115,
+   "bbox": [
+    146,
+    421,
+    308,
+    431
+   ]
+  },
+  {
+   "category": "collection",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 115,
+   "bbox": [
+    43,
+    454,
+    377,
+    480
+   ]
+  },
+  {
+   "category": "collection",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 116,
+   "bbox": [
+    146,
+    78,
+    371,
+    90
+   ]
+  },
+  {
+   "category": "name-day",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 116,
+   "bbox": [
+    146,
+    272,
+    363,
+    283
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 116,
+   "bbox": [
+    146,
+    286,
+    350,
+    296
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 116,
+   "bbox": [
+    146,
+    555,
+    303,
+    566
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 117,
+   "bbox": [
+    146,
+    151,
+    298,
+    162
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 118,
+   "bbox": [
+    146,
+    408,
+    295,
+    419
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 118,
+   "bbox": [
+    146,
+    419,
+    329,
+    429
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 119,
+   "bbox": [
+    146,
+    141,
+    373,
+    162
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 119,
+   "bbox": [
+    146,
+    412,
+    281,
+    422
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 119,
+   "bbox": [
+    146,
+    421,
+    336,
+    431
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 121,
+   "bbox": [
+    146,
+    134,
+    297,
+    144
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 121,
+   "bbox": [
+    146,
+    143,
+    245,
+    153
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 121,
+   "bbox": [
+    146,
+    152,
+    292,
+    162
+   ]
+  },
+  {
+   "category": "collection",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 121,
+   "bbox": [
+    43,
+    448,
+    377,
+    472
+   ]
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 121,
+   "bbox": [
+    43,
+    472,
+    377,
+    496
+   ]
+  },
+  {
+   "category": "collection",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 122,
+   "bbox": [
+    146,
+    109,
+    373,
+    121
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 122,
+   "bbox": [
+    146,
+    152,
+    341,
+    162
+   ]
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 122,
+   "bbox": [
+    146,
+    212,
+    373,
+    235
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 123,
+   "bbox": [
+    146,
+    420,
+    300,
+    431
+   ]
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 123,
+   "bbox": [
+    43,
+    472,
+    377,
+    509
+   ]
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 124,
+   "bbox": [
+    146,
+    250,
+    373,
+    273
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 124,
+   "bbox": [
+    146,
+    554,
+    332,
+    565
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 125,
+   "bbox": [
+    146,
+    152,
+    308,
+    162
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 126,
+   "bbox": [
+    146,
+    152,
+    317,
+    162
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 126,
+   "bbox": [
+    146,
+    420,
+    345,
+    430
+   ]
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 127,
+   "bbox": [
+    43,
+    455,
+    377,
+    487
+   ]
+  },
+  {
+   "category": "name-day",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 128,
+   "bbox": [
+    146,
+    286,
+    284,
+    297
+   ]
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 128,
+   "bbox": [
+    146,
+    368,
+    373,
+    399
+   ]
+  },
+  {
+   "category": "name-day",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 128,
+   "bbox": [
+    146,
+    421,
+    304,
+    431
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 128,
+   "bbox": [
+    146,
+    554,
+    250,
+    565
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 129,
+   "bbox": [
+    146,
+    402,
+    373,
+    431
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 130,
+   "bbox": [
+    146,
+    554,
+    368,
+    565
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 131,
+   "bbox": [
+    146,
+    286,
+    308,
+    297
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 131,
+   "bbox": [
+    146,
+    410,
+    373,
+    420
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 131,
+   "bbox": [
+    146,
+    420,
+    304,
+    430
+   ]
+  },
+  {
+   "category": "name-day",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 132,
+   "bbox": [
+    146,
+    117,
+    301,
+    127
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 132,
+   "bbox": [
+    146,
+    130,
+    326,
+    140
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 132,
+   "bbox": [
+    146,
+    140,
+    316,
+    151
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 132,
+   "bbox": [
+    146,
+    151,
+    346,
+    161
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 132,
+   "bbox": [
+    146,
+    285,
+    289,
+    296
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 133,
+   "bbox": [
+    146,
+    140,
+    341,
+    150
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 133,
+   "bbox": [
+    146,
+    150,
+    291,
+    161
+   ]
+  },
+  {
+   "category": "collection",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 133,
+   "bbox": [
+    43,
+    448,
+    377,
+    472
+   ]
+  },
+  {
+   "category": "collection",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 134,
+   "bbox": [
+    146,
+    133,
+    373,
+    145
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 134,
+   "bbox": [
+    146,
+    287,
+    257,
+    296
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 135,
+   "bbox": [
+    146,
+    151,
+    346,
+    161
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 135,
+   "bbox": [
+    146,
+    285,
+    360,
+    295
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 135,
+   "bbox": [
+    146,
+    422,
+    348,
+    431
+   ]
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 135,
+   "bbox": [
+    43,
+    518,
+    377,
+    549
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 136,
+   "bbox": [
+    146,
+    153,
+    348,
+    162
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 136,
+   "bbox": [
+    146,
+    420,
+    285,
+    430
+   ]
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 136,
+   "bbox": [
+    146,
+    509,
+    373,
+    542
+   ]
+  },
+  {
+   "category": "name-day",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 136,
+   "bbox": [
+    146,
+    544,
+    373,
+    565
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 137,
+   "bbox": [
+    146,
+    151,
+    323,
+    162
+   ]
+  },
+  {
+   "category": "name-day",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 137,
+   "bbox": [
+    146,
+    285,
+    271,
+    296
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 140,
+   "bbox": [
+    146,
+    420,
+    327,
+    431
+   ]
+  },
+  {
+   "category": "name-day",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 141,
+   "bbox": [
+    146,
+    275,
+    373,
+    296
+   ]
+  },
+  {
+   "category": "name-day",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 142,
+   "bbox": [
+    146,
+    421,
+    284,
+    431
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 145,
+   "bbox": [
+    146,
+    140,
+    314,
+    151
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 145,
+   "bbox": [
+    146,
+    151,
+    304,
+    161
+   ]
+  },
+  {
+   "category": "name-day",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 145,
+   "bbox": [
+    146,
+    396,
+    373,
+    407
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 145,
+   "bbox": [
+    146,
+    410,
+    373,
+    431
+   ]
+  },
+  {
+   "category": "collection",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 145,
+   "bbox": [
+    43,
+    446,
+    377,
+    480
+   ]
+  },
+  {
+   "category": "collection",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 146,
+   "bbox": [
+    146,
+    112,
+    354,
+    123
+   ]
+  },
+  {
+   "category": "name-day",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 147,
+   "bbox": [
+    146,
+    150,
+    296,
+    160
+   ]
+  },
+  {
+   "category": "name-day",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 150,
+   "bbox": [
+    146,
+    272,
+    367,
+    282
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 150,
+   "bbox": [
+    146,
+    285,
+    350,
+    296
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 150,
+   "bbox": [
+    146,
+    420,
+    322,
+    431
+   ]
+  },
+  {
+   "category": "clergy-birthday",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 152,
+   "bbox": [
+    146,
+    420,
+    373,
+    431
+   ]
+  },
+  {
+   "category": "collection",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 153,
+   "bbox": [
+    43,
+    425,
+    377,
+    467
+   ]
+  },
+  {
+   "category": "collection",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 154,
+   "bbox": [
+    146,
+    151,
+    372,
+    163
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 154,
+   "bbox": [
+    146,
+    286,
+    268,
+    296
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 155,
+   "bbox": [
+    147,
+    286,
+    322,
+    296
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 155,
+   "bbox": [
+    147,
+    419,
+    305,
+    430
+   ]
+  },
+  {
+   "category": "collection",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 156,
+   "bbox": [
+    43,
+    186,
+    377,
+    210
+   ]
+  },
+  {
+   "category": "name-day",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 157,
+   "bbox": [
+    146,
+    555,
+    302,
+    565
+   ]
+  },
+  {
+   "category": "collection",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 160,
+   "bbox": [
+    146,
+    404,
+    373,
+    430
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 162,
+   "bbox": [
+    146,
+    553,
+    319,
+    564
+   ]
+  },
+  {
+   "category": "clergy-contacts",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 164
+  },
+  {
+   "category": "clergy-contacts",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 165
+  },
+  {
+   "category": "collection",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 36,
+   "bbox": [
+    101,
+    219,
+    251,
+    229
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 38,
+   "bbox": [
+    116,
+    217,
+    249,
+    224
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 38,
+   "bbox": [
+    117,
+    316,
+    308,
+    323
+   ]
+  },
+  {
+   "category": "collection",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 39,
+   "bbox": [
+    37,
+    340,
+    312,
+    367
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 40,
+   "bbox": [
+    117,
+    220,
+    259,
+    227
+   ]
+  },
+  {
+   "category": "collection",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 40,
+   "bbox": [
+    116,
+    387,
+    311,
+    405
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 42,
+   "bbox": [
+    115,
+    119,
+    272,
+    126
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 42,
+   "bbox": [
+    117,
+    413,
+    267,
+    420
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 43,
+   "bbox": [
+    116,
+    219,
+    236,
+    226
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 44,
+   "bbox": [
+    116,
+    117,
+    312,
+    124
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 44,
+   "bbox": [
+    117,
+    312,
+    274,
+    319
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 44,
+   "bbox": [
+    115,
+    406,
+    237,
+    413
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 44,
+   "bbox": [
+    115,
+    414,
+    235,
+    421
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 45,
+   "bbox": [
+    116,
+    219,
+    246,
+    227
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 46,
+   "bbox": [
+    116,
+    209,
+    272,
+    216
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 46,
+   "bbox": [
+    116,
+    217,
+    243,
+    225
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 47,
+   "bbox": [
+    116,
+    221,
+    217,
+    228
+   ]
+  },
+  {
+   "category": "collection",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 47,
+   "bbox": [
+    37,
+    340,
+    312,
+    364
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 48,
+   "bbox": [
+    115,
+    308,
+    257,
+    315
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 48,
+   "bbox": [
+    115,
+    316,
+    242,
+    323
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 48,
+   "bbox": [
+    115,
+    408,
+    262,
+    415
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 48,
+   "bbox": [
+    115,
+    415,
+    255,
+    422
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 49,
+   "bbox": [
+    115,
+    113,
+    273,
+    120
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 49,
+   "bbox": [
+    115,
+    121,
+    294,
+    128
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 49,
+   "bbox": [
+    115,
+    216,
+    261,
+    223
+   ]
+  },
+  {
+   "category": "collection",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 49,
+   "bbox": [
+    37,
+    375,
+    312,
+    393
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 50,
+   "bbox": [
+    117,
+    315,
+    257,
+    323
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 50,
+   "bbox": [
+    116,
+    407,
+    223,
+    414
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 50,
+   "bbox": [
+    116,
+    415,
+    312,
+    422
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 51,
+   "bbox": [
+    115,
+    219,
+    279,
+    226
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 51,
+   "bbox": [
+    116,
+    316,
+    276,
+    323
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 52,
+   "bbox": [
+    115,
+    209,
+    238,
+    216
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 52,
+   "bbox": [
+    115,
+    217,
+    241,
+    224
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 52,
+   "bbox": [
+    116,
+    416,
+    249,
+    423
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 53,
+   "bbox": [
+    116,
+    318,
+    225,
+    325
+   ]
+  },
+  {
+   "category": "collection",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 53,
+   "bbox": [
+    37,
+    346,
+    313,
+    363
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 54,
+   "bbox": [
+    116,
+    120,
+    250,
+    127
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 54,
+   "bbox": [
+    116,
+    416,
+    243,
+    423
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 56,
+   "bbox": [
+    116,
+    112,
+    231,
+    119
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 56,
+   "bbox": [
+    116,
+    118,
+    282,
+    127
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 56,
+   "bbox": [
+    116,
+    219,
+    259,
+    226
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 58,
+   "bbox": [
+    116,
+    119,
+    276,
+    127
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 58,
+   "bbox": [
+    116,
+    360,
+    239,
+    367
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 58,
+   "bbox": [
+    116,
+    368,
+    312,
+    390
+   ]
+  },
+  {
+   "category": "clergy-list-continuation",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 58,
+   "bbox": [
+    116,
+    391,
+    312,
+    406
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 58,
+   "bbox": [
+    116,
+    407,
+    230,
+    414
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 58,
+   "bbox": [
+    116,
+    415,
+    249,
+    422
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 59,
+   "bbox": [
+    116,
+    218,
+    249,
+    225
+   ]
+  },
+  {
+   "category": "name-day",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 59,
+   "bbox": [
+    37,
+    337,
+    312,
+    364
+   ]
+  },
+  {
+   "category": "collection",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 59,
+   "bbox": [
+    37,
+    365,
+    312,
+    392
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 60,
+   "bbox": [
+    116,
+    220,
+    241,
+    227
+   ]
+  },
+  {
+   "category": "collection",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 61,
+   "bbox": [
+    37,
+    379,
+    313,
+    404
+   ]
+  },
+  {
+   "category": "collection",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 62,
+   "bbox": [
+    116,
+    89,
+    312,
+    108
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 62,
+   "bbox": [
+    117,
+    220,
+    246,
+    227
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 62,
+   "bbox": [
+    116,
+    417,
+    237,
+    424
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 63,
+   "bbox": [
+    116,
+    112,
+    266,
+    119
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 63,
+   "bbox": [
+    116,
+    120,
+    297,
+    127
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 63,
+   "bbox": [
+    116,
+    211,
+    237,
+    218
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 63,
+   "bbox": [
+    116,
+    219,
+    280,
+    226
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 64,
+   "bbox": [
+    116,
+    209,
+    222,
+    216
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 64,
+   "bbox": [
+    116,
+    218,
+    258,
+    225
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 65,
+   "bbox": [
+    116,
+    121,
+    236,
+    128
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 65,
+   "bbox": [
+    116,
+    219,
+    253,
+    226
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 65,
+   "bbox": [
+    116,
+    319,
+    312,
+    327
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 66,
+   "bbox": [
+    116,
+    114,
+    238,
+    121
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 66,
+   "bbox": [
+    116,
+    122,
+    244,
+    129
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 66,
+   "bbox": [
+    115,
+    209,
+    265,
+    216
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 66,
+   "bbox": [
+    115,
+    217,
+    278,
+    224
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 67,
+   "bbox": [
+    116,
+    118,
+    256,
+    126
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 69,
+   "bbox": [
+    116,
+    218,
+    243,
+    225
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 70,
+   "bbox": [
+    115,
+    220,
+    250,
+    227
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 70,
+   "bbox": [
+    116,
+    419,
+    189,
+    426
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 71,
+   "bbox": [
+    116,
+    219,
+    249,
+    226
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 71,
+   "bbox": [
+    116,
+    304,
+    247,
+    311
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 71,
+   "bbox": [
+    116,
+    312,
+    235,
+    319
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 71,
+   "bbox": [
+    116,
+    320,
+    253,
+    327
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 72,
+   "bbox": [
+    116,
+    121,
+    245,
+    128
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 72,
+   "bbox": [
+    116,
+    417,
+    225,
+    424
+   ]
+  },
+  {
+   "category": "name-day",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 73,
+   "bbox": [
+    37,
+    339,
+    313,
+    356
+   ]
+  },
+  {
+   "category": "name-day",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 74,
+   "bbox": [
+    115,
+    158,
+    286,
+    167
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 74,
+   "bbox": [
+    115,
+    219,
+    297,
+    226
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 74,
+   "bbox": [
+    116,
+    416,
+    228,
+    424
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 75,
+   "bbox": [
+    116,
+    190,
+    241,
+    197
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 75,
+   "bbox": [
+    116,
+    198,
+    243,
+    205
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 75,
+   "bbox": [
+    116,
+    206,
+    249,
+    213
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 75,
+   "bbox": [
+    116,
+    213,
+    312,
+    228
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 76,
+   "bbox": [
+    116,
+    316,
+    243,
+    323
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 76,
+   "bbox": [
+    116,
+    417,
+    254,
+    424
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 77,
+   "bbox": [
+    115,
+    119,
+    242,
+    126
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 77,
+   "bbox": [
+    116,
+    320,
+    274,
+    328
+   ]
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 77,
+   "bbox": [
+    37,
+    365,
+    313,
+    383
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 78,
+   "bbox": [
+    116,
+    316,
+    275,
+    324
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 79,
+   "bbox": [
+    116,
+    304,
+    233,
+    312
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 79,
+   "bbox": [
+    116,
+    312,
+    239,
+    319
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 79,
+   "bbox": [
+    116,
+    319,
+    284,
+    326
+   ]
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 79,
+   "bbox": [
+    37,
+    348,
+    312,
+    366
+   ]
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 80,
+   "bbox": [
+    116,
+    269,
+    312,
+    308
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 80,
+   "bbox": [
+    115,
+    415,
+    231,
+    422
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 82,
+   "bbox": [
+    116,
+    219,
+    266,
+    226
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 82,
+   "bbox": [
+    115,
+    314,
+    243,
+    321
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 83,
+   "bbox": [
+    116,
+    120,
+    250,
+    128
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 84,
+   "bbox": [
+    116,
+    119,
+    230,
+    126
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 84,
+   "bbox": [
+    116,
+    411,
+    268,
+    418
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 84,
+   "bbox": [
+    116,
+    419,
+    246,
+    426
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 85,
+   "bbox": [
+    116,
+    118,
+    302,
+    125
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 86,
+   "bbox": [
+    116,
+    315,
+    237,
+    323
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 87,
+   "bbox": [
+    116,
+    219,
+    297,
+    226
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 87,
+   "bbox": [
+    116,
+    301,
+    239,
+    309
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 87,
+   "bbox": [
+    116,
+    309,
+    304,
+    317
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 87,
+   "bbox": [
+    116,
+    317,
+    272,
+    325
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 88,
+   "bbox": [
+    115,
+    219,
+    258,
+    226
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 88,
+   "bbox": [
+    116,
+    308,
+    249,
+    316
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 88,
+   "bbox": [
+    116,
+    317,
+    243,
+    325
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 89,
+   "bbox": [
+    116,
+    214,
+    248,
+    226
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 89,
+   "bbox": [
+    115,
+    318,
+    261,
+    326
+   ]
+  },
+  {
+   "category": "collection",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 89,
+   "bbox": [
+    36,
+    345,
+    310,
+    360
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 90,
+   "bbox": [
+    116,
+    414,
+    266,
+    421
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 91,
+   "bbox": [
+    116,
+    217,
+    231,
+    224
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 93,
+   "bbox": [
+    116,
+    122,
+    240,
+    129
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 93,
+   "bbox": [
+    116,
+    219,
+    289,
+    226
+   ]
+  },
+  {
+   "category": "name-day",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 93,
+   "bbox": [
+    37,
+    338,
+    312,
+    356
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 95,
+   "bbox": [
+    116,
+    88,
+    250,
+    95
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 95,
+   "bbox": [
+    116,
+    96,
+    310,
+    103
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 95,
+   "bbox": [
+    116,
+    104,
+    265,
+    111
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 95,
+   "bbox": [
+    116,
+    112,
+    259,
+    119
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 95,
+   "bbox": [
+    116,
+    120,
+    270,
+    127
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 95,
+   "bbox": [
+    116,
+    211,
+    245,
+    219
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 95,
+   "bbox": [
+    116,
+    219,
+    288,
+    227
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 96,
+   "bbox": [
+    116,
+    120,
+    293,
+    127
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 97,
+   "bbox": [
+    116,
+    217,
+    237,
+    225
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 97,
+   "bbox": [
+    116,
+    318,
+    263,
+    325
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 98,
+   "bbox": [
+    115,
+    205,
+    291,
+    212
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 98,
+   "bbox": [
+    115,
+    213,
+    245,
+    220
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 98,
+   "bbox": [
+    115,
+    221,
+    311,
+    228
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 98,
+   "bbox": [
+    116,
+    317,
+    243,
+    324
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 99,
+   "bbox": [
+    116,
+    309,
+    238,
+    317
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 99,
+   "bbox": [
+    116,
+    317,
+    245,
+    325
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 100,
+   "bbox": [
+    116,
+    218,
+    232,
+    225
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 101,
+   "bbox": [
+    117,
+    112,
+    263,
+    119
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 101,
+   "bbox": [
+    117,
+    120,
+    268,
+    127
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 102,
+   "bbox": [
+    116,
+    220,
+    292,
+    227
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 102,
+   "bbox": [
+    116,
+    410,
+    261,
+    417
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 103,
+   "bbox": [
+    116,
+    316,
+    271,
+    324
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 104,
+   "bbox": [
+    116,
+    409,
+    246,
+    416
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 104,
+   "bbox": [
+    116,
+    417,
+    232,
+    424
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 105,
+   "bbox": [
+    116,
+    210,
+    252,
+    217
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 105,
+   "bbox": [
+    116,
+    218,
+    282,
+    225
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 105,
+   "bbox": [
+    116,
+    316,
+    309,
+    323
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 106,
+   "bbox": [
+    115,
+    117,
+    260,
+    124
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 106,
+   "bbox": [
+    116,
+    318,
+    312,
+    325
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 107,
+   "bbox": [
+    116,
+    319,
+    226,
+    327
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 108,
+   "bbox": [
+    116,
+    211,
+    290,
+    218
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 108,
+   "bbox": [
+    116,
+    219,
+    287,
+    226
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 109,
+   "bbox": [
+    116,
+    219,
+    263,
+    226
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 109,
+   "bbox": [
+    116,
+    311,
+    252,
+    318
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 109,
+   "bbox": [
+    116,
+    319,
+    237,
+    326
+   ]
+  },
+  {
+   "category": "name-day",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 111,
+   "bbox": [
+    36,
+    376,
+    307,
+    385
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 112,
+   "bbox": [
+    116,
+    111,
+    230,
+    118
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 112,
+   "bbox": [
+    116,
+    119,
+    234,
+    126
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 112,
+   "bbox": [
+    116,
+    219,
+    310,
+    226
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 113,
+   "bbox": [
+    116,
+    212,
+    248,
+    219
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 113,
+   "bbox": [
+    116,
+    220,
+    244,
+    227
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 114,
+   "bbox": [
+    115,
+    110,
+    249,
+    117
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 114,
+   "bbox": [
+    115,
+    118,
+    257,
+    125
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 114,
+   "bbox": [
+    116,
+    309,
+    223,
+    316
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 114,
+   "bbox": [
+    116,
+    317,
+    243,
+    324
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 114,
+   "bbox": [
+    116,
+    415,
+    249,
+    422
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 115,
+   "bbox": [
+    116,
+    119,
+    259,
+    126
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 115,
+   "bbox": [
+    116,
+    220,
+    263,
+    227
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 115,
+   "bbox": [
+    116,
+    311,
+    228,
+    318
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 115,
+   "bbox": [
+    116,
+    319,
+    245,
+    326
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 116,
+   "bbox": [
+    116,
+    318,
+    271,
+    325
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 117,
+   "bbox": [
+    116,
+    110,
+    277,
+    118
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 117,
+   "bbox": [
+    116,
+    118,
+    238,
+    126
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 117,
+   "bbox": [
+    116,
+    211,
+    263,
+    218
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 117,
+   "bbox": [
+    116,
+    219,
+    251,
+    226
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 118,
+   "bbox": [
+    116,
+    119,
+    256,
+    126
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 118,
+   "bbox": [
+    116,
+    402,
+    256,
+    409
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 118,
+   "bbox": [
+    116,
+    409,
+    291,
+    416
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 118,
+   "bbox": [
+    116,
+    416,
+    266,
+    423
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 119,
+   "bbox": [
+    116,
+    111,
+    247,
+    118
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 119,
+   "bbox": [
+    116,
+    119,
+    256,
+    126
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 120,
+   "bbox": [
+    116,
+    397,
+    246,
+    405
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 120,
+   "bbox": [
+    116,
+    405,
+    277,
+    413
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 120,
+   "bbox": [
+    116,
+    413,
+    266,
+    421
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 122,
+   "bbox": [
+    116,
+    415,
+    244,
+    423
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 123,
+   "bbox": [
+    116,
+    209,
+    234,
+    216
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 123,
+   "bbox": [
+    116,
+    217,
+    230,
+    224
+   ]
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 123,
+   "bbox": [
+    37,
+    339,
+    312,
+    357
+   ]
+  },
+  {
+   "category": "name-day",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 123,
+   "bbox": [
+    37,
+    357,
+    312,
+    384
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 124,
+   "bbox": [
+    116,
+    120,
+    232,
+    127
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 124,
+   "bbox": [
+    116,
+    219,
+    289,
+    227
+   ]
+  },
+  {
+   "category": "ordination-anniversary",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 124,
+   "bbox": [
+    115,
+    267,
+    312,
+    276
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 125,
+   "bbox": [
+    116,
+    319,
+    237,
+    327
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 126,
+   "bbox": [
+    116,
+    211,
+    277,
+    219
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 126,
+   "bbox": [
+    116,
+    219,
+    242,
+    227
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 126,
+   "bbox": [
+    116,
+    317,
+    256,
+    324
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 127,
+   "bbox": [
+    115,
+    318,
+    289,
+    326
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 128,
+   "bbox": [
+    116,
+    318,
+    235,
+    325
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 128,
+   "bbox": [
+    115,
+    417,
+    245,
+    424
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 129,
+   "bbox": [
+    115,
+    118,
+    279,
+    125
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 129,
+   "bbox": [
+    116,
+    318,
+    253,
+    326
+   ]
+  },
+  {
+   "category": "collection",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 129,
+   "bbox": [
+    37,
+    363,
+    312,
+    399
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 130,
+   "bbox": [
+    116,
+    309,
+    262,
+    316
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 130,
+   "bbox": [
+    116,
+    317,
+    263,
+    324
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 130,
+   "bbox": [
+    116,
+    417,
+    250,
+    425
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 131,
+   "bbox": [
+    116,
+    117,
+    267,
+    125
+   ]
+  },
+  {
+   "category": "collection",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 131,
+   "bbox": [
+    37,
+    339,
+    239,
+    348
+   ]
+  },
+  {
+   "category": "collection",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 132,
+   "bbox": [
+    116,
+    67,
+    288,
+    85
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 132,
+   "bbox": [
+    116,
+    219,
+    246,
+    226
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 132,
+   "bbox": [
+    116,
+    408,
+    304,
+    415
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 132,
+   "bbox": [
+    116,
+    416,
+    296,
+    423
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 133,
+   "bbox": [
+    116,
+    121,
+    265,
+    128
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 134,
+   "bbox": [
+    116,
+    116,
+    254,
+    124
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 134,
+   "bbox": [
+    116,
+    219,
+    239,
+    226
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 134,
+   "bbox": [
+    116,
+    418,
+    273,
+    425
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 135,
+   "bbox": [
+    116,
+    212,
+    260,
+    219
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 135,
+   "bbox": [
+    116,
+    220,
+    231,
+    227
+   ]
+  },
+  {
+   "category": "collection",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 135,
+   "bbox": [
+    37,
+    375,
+    312,
+    393
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 136,
+   "bbox": [
+    116,
+    219,
+    269,
+    226
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 137,
+   "bbox": [
+    116,
+    111,
+    228,
+    119
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 137,
+   "bbox": [
+    116,
+    119,
+    234,
+    127
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 138,
+   "bbox": [
+    115,
+    221,
+    236,
+    228
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 138,
+   "bbox": [
+    115,
+    319,
+    312,
+    326
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 139,
+   "bbox": [
+    116,
+    120,
+    274,
+    127
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 139,
+   "bbox": [
+    116,
+    219,
+    282,
+    226
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 139,
+   "bbox": [
+    116,
+    318,
+    250,
+    325
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 140,
+   "bbox": [
+    116,
+    203,
+    259,
+    210
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 140,
+   "bbox": [
+    116,
+    211,
+    265,
+    218
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 140,
+   "bbox": [
+    116,
+    219,
+    255,
+    226
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 140,
+   "bbox": [
+    116,
+    315,
+    280,
+    322
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 141,
+   "bbox": [
+    115,
+    119,
+    298,
+    126
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 142,
+   "bbox": [
+    116,
+    317,
+    249,
+    324
+   ]
+  },
+  {
+   "category": "necrology",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 142,
+   "bbox": [
+    116,
+    415,
+    307,
+    422
+   ]
+  },
+  {
+   "category": "general:patrons-list",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 3,
+   "bbox": [
+    50,
+    90,
+    370,
+    536
+   ]
+  },
+  {
+   "category": "general:table-of-the-year",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 5,
+   "bbox": [
+    43,
+    95,
+    377,
+    559
+   ]
+  },
+  {
+   "category": "general:precedence-table-computed-by-engine",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 6,
+   "bbox": [
+    48,
+    91,
+    362,
+    104
+   ]
+  },
+  {
+   "category": "general:precedence-table-computed-by-engine",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 6,
+   "bbox": [
+    48,
+    110,
+    377,
+    206
+   ]
+  },
+  {
+   "category": "general:precedence-table-computed-by-engine",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 6,
+   "bbox": [
+    48,
+    212,
+    377,
+    257
+   ]
+  },
+  {
+   "category": "general:precedence-table-computed-by-engine",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 6,
+   "bbox": [
+    48,
+    263,
+    247,
+    276
+   ]
+  },
+  {
+   "category": "general:precedence-table-computed-by-engine",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 6,
+   "bbox": [
+    48,
+    404,
+    320,
+    417
+   ]
+  },
+  {
+   "category": "general:precedence-table-computed-by-engine",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 6,
+   "bbox": [
+    48,
+    422,
+    377,
+    451
+   ]
+  },
+  {
+   "category": "general:precedence-table-computed-by-engine",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 6,
+   "bbox": [
+    48,
+    457,
+    377,
+    485
+   ]
+  },
+  {
+   "category": "general:precedence-table-computed-by-engine",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 6,
+   "bbox": [
+    48,
+    491,
+    212,
+    504
+   ]
+  },
+  {
+   "category": "general:precedence-table-computed-by-engine",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 7,
+   "bbox": [
+    48,
+    129,
+    345,
+    203
+   ]
+  },
+  {
+   "category": "general:precedence-table-computed-by-engine",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 7,
+   "bbox": [
+    43,
+    211,
+    377,
+    239
+   ]
+  },
+  {
+   "category": "general:precedence-table-computed-by-engine",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 7,
+   "bbox": [
+    43,
+    245,
+    306,
+    258
+   ]
+  },
+  {
+   "category": "general:precedence-table-computed-by-engine",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 7,
+   "bbox": [
+    43,
+    362,
+    377,
+    470
+   ]
+  },
+  {
+   "category": "general:precedence-table-computed-by-engine",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 7,
+   "bbox": [
+    43,
+    476,
+    377,
+    568
+   ]
+  },
+  {
+   "category": "general:pastor-mass-pro-populo-obligation",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 12,
+   "bbox": [
+    48,
+    485,
+    377,
+    529
+   ]
+  },
+  {
+   "category": "general:pastor-mass-pro-populo-obligation",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 13,
+   "bbox": [
+    48,
+    30,
+    377,
+    136
+   ]
+  },
+  {
+   "category": "general:pastor-mass-pro-populo-obligation",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 13,
+   "bbox": [
+    48,
+    144,
+    377,
+    189
+   ]
+  },
+  {
+   "category": "general:holy-days-of-obligation-list",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 13,
+   "bbox": [
+    48,
+    197,
+    377,
+    257
+   ]
+  },
+  {
+   "category": "general:table",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 14,
+   "bbox": [
+    43,
+    88,
+    377,
+    482
+   ]
+  },
+  {
+   "category": "general:table",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 15,
+   "bbox": [
+    47,
+    34,
+    369,
+    566
+   ]
+  },
+  {
+   "category": "general:index-or-fragment",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 19,
+   "bbox": [
+    54,
+    37,
+    350,
+    571
+   ]
+  },
+  {
+   "category": "general:index-or-fragment",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 163,
+   "bbox": [
+    43,
+    106,
+    374,
+    119
+   ]
+  },
+  {
+   "category": "general:index-or-fragment",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 163,
+   "bbox": [
+    43,
+    124,
+    375,
+    137
+   ]
+  },
+  {
+   "category": "general:index-or-fragment",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 163,
+   "bbox": [
+    43,
+    143,
+    376,
+    171
+   ]
+  },
+  {
+   "category": "general:index-or-fragment",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 163,
+   "bbox": [
+    43,
+    177,
+    375,
+    205
+   ]
+  },
+  {
+   "category": "general:index-or-fragment",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 163,
+   "bbox": [
+    43,
+    208,
+    377,
+    236
+   ]
+  },
+  {
+   "category": "general:index-or-fragment",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 163,
+   "bbox": [
+    43,
+    242,
+    376,
+    255
+   ]
+  },
+  {
+   "category": "general:index-or-fragment",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 163,
+   "bbox": [
+    43,
+    260,
+    375,
+    289
+   ]
+  },
+  {
+   "category": "general:index-or-fragment",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 163,
+   "bbox": [
+    43,
+    294,
+    375,
+    323
+   ]
+  },
+  {
+   "category": "general:index-or-fragment",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 163,
+   "bbox": [
+    43,
+    328,
+    376,
+    357
+   ]
+  },
+  {
+   "category": "general:index-or-fragment",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 163,
+   "bbox": [
+    43,
+    362,
+    375,
+    375
+   ]
+  },
+  {
+   "category": "general:index-or-fragment",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 163,
+   "bbox": [
+    43,
+    381,
+    376,
+    409
+   ]
+  },
+  {
+   "category": "general:index-or-fragment",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 163,
+   "bbox": [
+    43,
+    415,
+    376,
+    443
+   ]
+  },
+  {
+   "category": "general:index-or-fragment",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 163,
+   "bbox": [
+    43,
+    449,
+    376,
+    462
+   ]
+  },
+  {
+   "category": "general:index-or-fragment",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 163,
+   "bbox": [
+    43,
+    467,
+    377,
+    512
+   ]
+  },
+  {
+   "category": "general:index-or-fragment",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 176,
+   "bbox": [
+    43,
+    28,
+    377,
+    570
+   ]
+  },
+  {
+   "category": "general:heading",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 5,
+   "bbox": [
+    121,
+    46,
+    219,
+    56
+   ]
+  },
+  {
+   "category": "general:heading",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 5,
+   "bbox": [
+    105,
+    60,
+    236,
+    70
+   ]
+  },
+  {
+   "category": "general:patrons-or-table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 5,
+   "bbox": [
+    140,
+    74,
+    200,
+    84
+   ]
+  },
+  {
+   "category": "general:patrons-or-table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 14,
+   "bbox": [
+    43,
+    28,
+    165,
+    38
+   ]
+  },
+  {
+   "category": "general:patrons-or-table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 14,
+   "bbox": [
+    43,
+    160,
+    312,
+    170
+   ]
+  },
+  {
+   "category": "general:patrons-or-table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 14,
+   "bbox": [
+    43,
+    204,
+    305,
+    214
+   ]
+  },
+  {
+   "category": "general:patrons-or-table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 14,
+   "bbox": [
+    43,
+    216,
+    239,
+    226
+   ]
+  },
+  {
+   "category": "general:patrons-or-table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 14,
+   "bbox": [
+    43,
+    276,
+    312,
+    286
+   ]
+  },
+  {
+   "category": "general:patrons-or-table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 14,
+   "bbox": [
+    43,
+    348,
+    312,
+    358
+   ]
+  },
+  {
+   "category": "general:precedence-rule-computed-by-engine",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 15,
+   "bbox": [
+    28,
+    48,
+    312,
+    142
+   ]
+  },
+  {
+   "category": "general:precedence-rule-computed-by-engine",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 15,
+   "bbox": [
+    28,
+    144,
+    312,
+    202
+   ]
+  },
+  {
+   "category": "general:heading",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 15,
+   "bbox": [
+    42,
+    213,
+    298,
+    223
+   ]
+  },
+  {
+   "category": "general:precedence-rule-computed-by-engine",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 15,
+   "bbox": [
+    28,
+    234,
+    312,
+    292
+   ]
+  },
+  {
+   "category": "general:heading",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 15,
+   "bbox": [
+    123,
+    301,
+    218,
+    311
+   ]
+  },
+  {
+   "category": "general:heading",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 16,
+   "bbox": [
+    86,
+    232,
+    254,
+    242
+   ]
+  },
+  {
+   "category": "general:heading",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 16,
+   "bbox": [
+    101,
+    245,
+    239,
+    255
+   ]
+  },
+  {
+   "category": "general:patrons-or-table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 16,
+   "bbox": [
+    46,
+    274,
+    265,
+    284
+   ]
+  },
+  {
+   "category": "general:pastor-mass-pro-populo-obligation",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 17,
+   "bbox": [
+    28,
+    53,
+    312,
+    99
+   ]
+  },
+  {
+   "category": "general:pastor-mass-pro-populo-obligation",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 17,
+   "bbox": [
+    47,
+    116,
+    126,
+    126
+   ]
+  },
+  {
+   "category": "general:pastor-mass-pro-populo-obligation",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 17,
+   "bbox": [
+    47,
+    131,
+    275,
+    141
+   ]
+  },
+  {
+   "category": "general:pastor-mass-pro-populo-obligation",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 17,
+   "bbox": [
+    47,
+    146,
+    275,
+    156
+   ]
+  },
+  {
+   "category": "general:pastor-mass-pro-populo-obligation",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 17,
+   "bbox": [
+    47,
+    161,
+    281,
+    171
+   ]
+  },
+  {
+   "category": "general:pastor-mass-pro-populo-obligation",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 17,
+   "bbox": [
+    47,
+    176,
+    279,
+    186
+   ]
+  },
+  {
+   "category": "general:pastor-mass-pro-populo-obligation",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 17,
+   "bbox": [
+    47,
+    191,
+    279,
+    201
+   ]
+  },
+  {
+   "category": "general:pastor-mass-pro-populo-obligation",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 17,
+   "bbox": [
+    47,
+    206,
+    282,
+    216
+   ]
+  },
+  {
+   "category": "general:pastor-mass-pro-populo-obligation",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 17,
+   "bbox": [
+    47,
+    221,
+    289,
+    231
+   ]
+  },
+  {
+   "category": "general:pastor-mass-pro-populo-obligation",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 17,
+   "bbox": [
+    47,
+    236,
+    282,
+    246
+   ]
+  },
+  {
+   "category": "general:pastor-mass-pro-populo-obligation",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 17,
+   "bbox": [
+    47,
+    251,
+    285,
+    261
+   ]
+  },
+  {
+   "category": "general:pastor-mass-pro-populo-obligation",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 17,
+   "bbox": [
+    47,
+    265,
+    285,
+    275
+   ]
+  },
+  {
+   "category": "general:pastor-mass-pro-populo-obligation",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 17,
+   "bbox": [
+    28,
+    289,
+    312,
+    299
+   ]
+  },
+  {
+   "category": "general:pastor-mass-pro-populo-obligation",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 17,
+   "bbox": [
+    28,
+    349,
+    312,
+    359
+   ]
+  },
+  {
+   "category": "general:pastor-mass-pro-populo-obligation",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 17,
+   "bbox": [
+    28,
+    373,
+    312,
+    383
+   ]
+  },
+  {
+   "category": "general:table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 19,
+   "bbox": [
+    56,
+    57,
+    299,
+    67
+   ]
+  },
+  {
+   "category": "general:table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 19,
+   "bbox": [
+    33,
+    95,
+    131,
+    105
+   ]
+  },
+  {
+   "category": "general:table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 19,
+   "bbox": [
+    33,
+    106,
+    79,
+    116
+   ]
+  },
+  {
+   "category": "general:table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 19,
+   "bbox": [
+    33,
+    150,
+    123,
+    160
+   ]
+  },
+  {
+   "category": "general:table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 19,
+   "bbox": [
+    33,
+    161,
+    96,
+    171
+   ]
+  },
+  {
+   "category": "general:table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 19,
+   "bbox": [
+    33,
+    172,
+    128,
+    182
+   ]
+  },
+  {
+   "category": "general:table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 19,
+   "bbox": [
+    33,
+    183,
+    127,
+    193
+   ]
+  },
+  {
+   "category": "general:table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 19,
+   "bbox": [
+    33,
+    220,
+    307,
+    230
+   ]
+  },
+  {
+   "category": "general:table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 19,
+   "bbox": [
+    33,
+    253,
+    304,
+    263
+   ]
+  },
+  {
+   "category": "general:table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 19,
+   "bbox": [
+    33,
+    263,
+    305,
+    274
+   ]
+  },
+  {
+   "category": "general:table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 19,
+   "bbox": [
+    33,
+    274,
+    278,
+    285
+   ]
+  },
+  {
+   "category": "general:table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 19,
+   "bbox": [
+    33,
+    312,
+    297,
+    323
+   ]
+  },
+  {
+   "category": "general:table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 19,
+   "bbox": [
+    33,
+    323,
+    285,
+    333
+   ]
+  },
+  {
+   "category": "general:table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 19,
+   "bbox": [
+    33,
+    393,
+    264,
+    403
+   ]
+  },
+  {
+   "category": "general:table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 20,
+   "bbox": [
+    57,
+    57,
+    300,
+    67
+   ]
+  },
+  {
+   "category": "general:table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 20,
+   "bbox": [
+    33,
+    92,
+    289,
+    104
+   ]
+  },
+  {
+   "category": "general:table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 20,
+   "bbox": [
+    33,
+    127,
+    306,
+    151
+   ]
+  },
+  {
+   "category": "general:table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 20,
+   "bbox": [
+    33,
+    149,
+    189,
+    159
+   ]
+  },
+  {
+   "category": "general:table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 20,
+   "bbox": [
+    33,
+    160,
+    293,
+    173
+   ]
+  },
+  {
+   "category": "general:table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 20,
+   "bbox": [
+    33,
+    171,
+    308,
+    182
+   ]
+  },
+  {
+   "category": "general:table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 20,
+   "bbox": [
+    33,
+    182,
+    304,
+    192
+   ]
+  },
+  {
+   "category": "general:table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 20,
+   "bbox": [
+    33,
+    217,
+    288,
+    229
+   ]
+  },
+  {
+   "category": "general:table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 20,
+   "bbox": [
+    33,
+    252,
+    277,
+    263
+   ]
+  },
+  {
+   "category": "general:table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 20,
+   "bbox": [
+    33,
+    262,
+    305,
+    275
+   ]
+  },
+  {
+   "category": "general:table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 20,
+   "bbox": [
+    33,
+    274,
+    189,
+    284
+   ]
+  },
+  {
+   "category": "general:table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 20,
+   "bbox": [
+    33,
+    311,
+    189,
+    322
+   ]
+  },
+  {
+   "category": "general:table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 20,
+   "bbox": [
+    33,
+    322,
+    189,
+    332
+   ]
+  },
+  {
+   "category": "general:table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 20,
+   "bbox": [
+    33,
+    392,
+    266,
+    403
+   ]
+  },
+  {
+   "category": "general:table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 21,
+   "bbox": [
+    174,
+    57,
+    260,
+    67
+   ]
+  },
+  {
+   "category": "general:table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 21,
+   "bbox": [
+    33,
+    122,
+    88,
+    131
+   ]
+  },
+  {
+   "category": "general:table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 21,
+   "bbox": [
+    33,
+    133,
+    119,
+    142
+   ]
+  },
+  {
+   "category": "general:table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 21,
+   "bbox": [
+    33,
+    144,
+    74,
+    153
+   ]
+  },
+  {
+   "category": "general:table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 21,
+   "bbox": [
+    33,
+    191,
+    79,
+    200
+   ]
+  },
+  {
+   "category": "general:table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 21,
+   "bbox": [
+    33,
+    213,
+    159,
+    224
+   ]
+  },
+  {
+   "category": "general:table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 21,
+   "bbox": [
+    33,
+    224,
+    159,
+    233
+   ]
+  },
+  {
+   "category": "general:table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 21,
+   "bbox": [
+    33,
+    235,
+    159,
+    244
+   ]
+  },
+  {
+   "category": "general:table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 21,
+   "bbox": [
+    33,
+    268,
+    66,
+    277
+   ]
+  },
+  {
+   "category": "general:table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 21,
+   "bbox": [
+    33,
+    279,
+    118,
+    288
+   ]
+  },
+  {
+   "category": "general:table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 21,
+   "bbox": [
+    33,
+    290,
+    118,
+    299
+   ]
+  },
+  {
+   "category": "general:table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 21,
+   "bbox": [
+    33,
+    304,
+    290,
+    313
+   ]
+  },
+  {
+   "category": "general:table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 21,
+   "bbox": [
+    33,
+    359,
+    290,
+    368
+   ]
+  },
+  {
+   "category": "general:table",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 21,
+   "bbox": [
+    33,
+    373,
+    104,
+    382
+   ]
+  },
+  {
+   "category": "general:heading",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 22,
+   "bbox": [
+    122,
+    273,
+    230,
+    283
+   ]
+  },
+  {
+   "category": "general:heading",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 24,
+   "bbox": [
+    94,
+    161,
+    257,
+    171
+   ]
+  },
+  {
+   "category": "general:heading",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 25,
+   "bbox": [
+    67,
+    221,
+    285,
+    231
+   ]
+  },
+  {
+   "category": "general:heading",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 26,
+   "bbox": [
+    82,
+    311,
+    270,
+    321
+   ]
+  },
+  {
+   "category": "general:heading",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 27,
+   "bbox": [
+    112,
+    197,
+    240,
+    207
+   ]
+  },
+  {
+   "category": "general:heading",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 27,
+   "bbox": [
+    63,
+    353,
+    289,
+    363
+   ]
+  },
+  {
+   "category": "general:heading",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 30,
+   "bbox": [
+    78,
+    267,
+    274,
+    277
+   ]
+  },
+  {
+   "category": "general:heading",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 32,
+   "bbox": [
+    133,
+    317,
+    218,
+    327
+   ]
+  },
+  {
+   "category": "general:heading",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 33,
+   "bbox": [
+    122,
+    293,
+    229,
+    303
+   ]
+  },
+  {
+   "category": "general:heading",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 34,
+   "bbox": [
+    138,
+    302,
+    214,
+    312
+   ]
+  },
+  {
+   "category": "general:heading",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 35,
+   "bbox": [
+    115,
+    195,
+    237,
+    205
+   ]
+  },
+  {
+   "category": "general:heading",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 35,
+   "bbox": [
+    55,
+    323,
+    297,
+    333
+   ]
+  },
+  {
+   "category": "general:excluded:money",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 36,
+   "bbox": [
+    40,
+    28,
+    312,
+    38
+   ]
+  },
+  {
+   "category": "appointment-anniversary",
+   "diocese": "grodno",
+   "file": "каляндар 2027 Гродна.pdf",
+   "page": 115
+  },
+  {
+   "category": "collection",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 65,
+   "bbox": [
+    43,
+    132,
+    377,
+    160
+   ]
+  },
+  {
+   "category": "collection",
+   "diocese": "pinsk",
+   "file": "kl-2026_A-II пінск.pdf",
+   "page": 68,
+   "bbox": [
+    43,
+    30,
+    377,
+    58
+   ]
+  }
+ ]
+}
