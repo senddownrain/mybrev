@@ -50,8 +50,10 @@ export function validateCloudApproval(envelope, approvedSha, { implementation, n
 function assertWindowsAcl(directory) {
   const script = [
     "$ErrorActionPreference = 'Stop'",
-    "$target = Get-Item -LiteralPath $env:C12B_PRIVATE_ACL_PATH",
-    "$acl = Get-Acl -LiteralPath $target.FullName",
+    "$target = [System.IO.DirectoryInfo]::new($env:C12B_PRIVATE_ACL_PATH)",
+    "$root = $target.Root.FullName",
+    "if ($root.StartsWith('\\\\') -or [System.IO.DriveInfo]::new($root).DriveType -ne [System.IO.DriveType]::Fixed) { exit 1 }",
+    '$acl = $target.GetAccessControl()',
     "$sid = [System.Security.Principal.SecurityIdentifier]",
     "$me = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value",
     "$allowed = @($me, 'S-1-5-18', 'S-1-5-32-544')",
