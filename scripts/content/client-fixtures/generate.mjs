@@ -19,7 +19,8 @@ import { buildEdgeCases } from './edge-cases.mjs';
 const { canonical, sha256 } = canonicalApi;
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 export const FIXTURE_ROOT = join(ROOT, 'tests/fixtures/content-release-v1');
-export const BASE_SHA = '222a6663c4e65cbfc6fb47f16df8299971fa7570';
+// The trusted Publisher branch whose C3 builder produces these bytes (contains #362).
+export const BASE_SHA = 'cb93f7b49edea7398bd1728acdd0953bce70c68d';
 export const PROTECTED_MARKERS = Object.freeze([CANARY, 'fixture-canonical', 'fixture-legacy', 'fixture-protected',
   'fixture-closed-child', 'fixture-closed-tag', 'fixture-draft', 'restricted-tag']);
 const GENERATOR_FILES = ['generate.mjs', 'synthetic-chain.mjs', 'negative.mjs', 'coverage.mjs', 'coverage-corpus.mjs',
@@ -123,7 +124,7 @@ export function buildFixtureTree() {
   put('FIXTURE.json', doc({
     name: 'content-release-v1-client-fixtures', status: 'SYNTHETIC', full: false, publishable: false,
     note: 'Synthetic C1.2a/C3 inputs only. Not a production corpus; never deploy these bytes.',
-    base: { pr: 362, sha: BASE_SHA }, contractVersion: CONTRACT_VERSION, sourceProfile: FIXTURE_PROFILE,
+    base: { pr: 370, sha: BASE_SHA }, contractVersion: CONTRACT_VERSION, sourceProfile: FIXTURE_PROFILE,
     partitionProfile: 'A', partitionBits: PROFILES.A, policyVersion: POLICY_VERSION,
     wire: { schemaVersion: 1, codecVersion: 1, requires: REQUIRES, cdnPrefix: CDN_PREFIX, alias: ALIAS_PATH,
       jcs: 'RFC 8785, UTF-8, no BOM, no trailing LF (alias: exactly one trailing LF)', limits: LIMITS },

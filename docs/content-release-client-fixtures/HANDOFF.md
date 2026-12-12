@@ -1,6 +1,6 @@
 # G1 · C3.1 — общие клиентские fixtures, lookup, контракт клиента
 
-Статус **SYNTHETIC, LOCAL ONLY**. Не FULL, не PUBLISHABLE. Ветка `architecture/content-release-v1-client-fixtures`, база #362 `222a6663c4e65cbfc6fb47f16df8299971fa7570` (содержит #361 `775f0027`, #359 `75920cce`, #360 `ef5390bb`; A1 `bd1c04be` не предок — в ветке A1 `6cfcfa17`, расхождение только в документах). #361/#362, builder, publisher, C1.2b не изменены.
+Статус **SYNTHETIC, LOCAL ONLY**. Не FULL, не PUBLISHABLE. Ветка `architecture/content-release-v1-client-fixtures`, база #370 `architecture/content-release-v1-trusted-publisher`, builder `cb93f7b49edea7398bd1728acdd0953bce70c68d` (содержит #362 `222a6663`), влит обычным merge. Builder, publisher и остальной код C1.2b не изменены.
 
 | Что | Значение |
 | --- | --- |
@@ -18,7 +18,7 @@
 ## Wave 2
 
 - [Норма чтения](CLIENT_CONTRACT.md) и 13 новых векторов. Оба клиента пока расходятся с нормой, таблица там же.
-- [Спорные формы источника](EDGE_CASES.md): golden для 4 диоцезов, предложения P1–P3 для Жени, пробелы реестра C3 на опубликованном bundle, импорт доверенного входа.
+- [Спорные формы источника](EDGE_CASES.md): golden для 4 диоцезов, решения P1–P3 по факту builder #370, остаток реестра на опубликованном bundle, отпечаток полного входа.
 
 | Потребитель | Что импортировано | Сверка |
 | --- | --- | --- |
@@ -48,14 +48,9 @@
 4. **Расхождение Flutter (B3)**: локальный индекс приводит week/day к int (`'2'`≡`2`) и week `null`≡`0`. Для строк без смешанных типов результат объединения совпадает; смешанный кортеж (`'2'`, `3`) Web не находит, Flutter находит. C3 такие days без `_date` отвергает, с `_date` молча не индексирует по period. Flutter ставит полное поколение и может фильтровать локально — lookup ему не обязателен.
 5. `holyweek → lent` для камплеты — клиентское отображение (`useCompletorium`), селектора lookup нет; fixture содержит `lent-d1`…`lent-d7`.
 
-## Schema gaps для владельца C1.2b (allowlist не расширялся)
+## Формы источника и реестр
 
-1. `_obsolete: true` в `days` и `readings` — Web и Flutter фильтруют такие документы, в реестре C3 поля нет: сборка упадёт. Решение: исключать из проекции или регистрировать.
-2. `liturgicalYearOverrides.enabled: false` — поле зарегистрировано, но проекция требует `enabled !== false` для всех литургических коллекций и бросает ошибку; выключенные переносы реального реестра заблокируют выпуск. Нужна политика (исключать/публиковать с флагом).
-3. Readings с `_periodType`, но без поля `_periodWeekNumber` (не null) — strict lookup бросает; Web их и сейчас не находит, Flutter находит как week 0.
-4. Days с `_periodType`, без `_date` и смешанными типами week/day — strict lookup бросает (см. п. 4 выше).
-5. `readings._feastName/_title`, `days._fromDayFields` и прочие поля идентичности из `liturgicalDayResolution.IDENTITY_FIELDS` — проверить наличие в реальном снимке; в реестре C3 `_fromDayFields` нет.
-6. Реальные значения `_kind` шаблонов (кроме `common`), `named`/`movable` якоря, `scope`, ранги — валидируются доменными функциями; полный перечень нужно сверить с доверенным снимком. Корпус G1 использует только значения, принятые текущим кодом.
+Builder #370 закрыл прежние пробелы `_obsolete`, `enabled:false`, readings без недели, смешанные типы days и `_fromDayFields`. Точные результаты и остаток по реестру (1262 из 4044 записей Flutter bundle) — [EDGE_CASES.md](EDGE_CASES.md). Значения `_kind` шаблонов, якоря и ранги сверяются на доверенном снимке.
 
 ## Профиль A vs B
 

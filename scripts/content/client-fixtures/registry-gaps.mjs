@@ -1,12 +1,15 @@
 #!/usr/bin/env node
-// G1 · C3.1 Wave 2. Counts what the unchanged C3 registry rejects. Prints field
+// G1 · C3.1 Wave 2. Counts what the C3 registry rejects (schema,
+// then strict lookup); disabled calendar definitions are skipped, as in the projection. Prints field
 // names and counts only: no document IDs, values or texts leave this module.
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { decodeCollection } from '../lib/app-content.mjs';
+import { canonical } from '../publisher/canonical.mjs';
 import { COLLECTIONS } from '../release-builder/format.mjs';
-import { projectRecord } from '../release-builder/schema.mjs';
+import { makeLookup } from '../release-builder/lookup.mjs';
+import { isDisabledCalendarDefinition, projectRecord } from '../release-builder/schema.mjs';
 import { diagnoseSource } from './edge-semantics.mjs';
 
 const REQUIRED = {
@@ -26,6 +29,17 @@ function failure(collection, row) {
   }
 }
 
+// The same strict lookup rule for one record on its own.
+function lookupFailure(collection, row) {
+  if (!['days', 'liturgicalProperTexts', 'readings'].includes(collection)) return null;
+  try {
+    makeLookup({ [collection]: new Map([[row.id, projectRecord(collection, row, () => {})]]) }, canonical);
+    return null;
+  } catch (error) {
+    return error.message;
+  }
+}
+
 // Map keys (versions, rules) and IDs may be content, so only schema-level names survive.
 function publicPath(message, collection, id) {
   const path = message.split(` ${collection}/${id}`)[1];
@@ -36,12 +50,24 @@ function publicPath(message, collection, id) {
 export function registryGaps(records) {
   const gaps = {};
   const rejected = {};
+  const skipped = {};
   const bump = (target, key) => { target[key] = (target[key] ?? 0) + 1; };
   for (const [collection, rows] of Object.entries(records)) {
     for (const [id, data] of Object.entries(rows)) {
       const row = { ...data, id };
+      if (isDisabledCalendarDefinition(collection, row)) {
+        bump(skipped, collection);
+        continue;
+      }
       const message = failure(collection, row);
-      if (!message) continue;
+      if (!message) {
+        const blocked = lookupFailure(collection, row);
+        if (blocked) {
+          bump(rejected, collection);
+          bump(gaps, `${collection} · lookup · ${blocked}`);
+        }
+        continue;
+      }
       bump(rejected, collection);
       if (message !== `${UNREGISTERED}${collection}/${id}`) {
         bump(gaps, `${collection} · ${message.split(' at ')[0]} · ${publicPath(message, collection, id)}`);
@@ -56,7 +82,7 @@ export function registryGaps(records) {
       }
     }
   }
-  return { rejected, gaps: Object.fromEntries(Object.entries(gaps).sort(([a], [b]) => (a < b ? -1 : 1))) };
+  return { rejected, skipped, gaps: Object.fromEntries(Object.entries(gaps).sort(([a], [b]) => (a < b ? -1 : 1))) };
 }
 
 export function edgeCounts(records) {
