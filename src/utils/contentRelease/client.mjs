@@ -6,7 +6,7 @@ import {
 import {
   collectionDigest, readPointer, verifyCollectionObject, verifyLookup, verifyManifest,
 } from './verify.mjs';
-import { recordSelectors, SELECTORLESS_IDS, windowDates, windowDateSelectors } from './selectors.mjs';
+import { isRetired, recordSelectors, SELECTORLESS_IDS, windowDates, windowDateSelectors } from './selectors.mjs';
 
 export const ACTIVE_KEY = 'active';
 export const objectKey = (sha) => `object:${sha}`;
@@ -122,7 +122,7 @@ class Generation {
     const index = await this.lookup();
     for (const [id, row] of Object.entries(rows)) {
       const selectors = recordSelectors(collection, row);
-      check(selectors.length > 0 || SELECTORLESS_IDS[collection]?.includes(id), ERR.lookup,
+      check(selectors.length > 0 || isRetired(collection, row) || SELECTORLESS_IDS[collection]?.includes(id), ERR.lookup,
         'Record has no lookup selector', { collection, id });
       for (const selector of selectors) {
         check(index.get(canonical(selector))?.includes(id), ERR.lookup, 'Lookup misses a record selector',
@@ -132,7 +132,10 @@ class Generation {
     for (const [key, ids] of index) {
       if (JSON.parse(key)[0] !== collection) continue;
       for (const id of ids) {
-        if (Object.hasOwn(rows, id)) continue;
+        if (Object.hasOwn(rows, id)) {
+          check(!isRetired(collection, rows[id]), ERR.lookup, 'Lookup offers a retired record', { collection, id });
+          continue;
+        }
         if (await partitionOf(id, this.profile[collection]) === partition) {
           throw new ContentReleaseError(ERR.dangling, 'Lookup references a missing record', { collection, id });
         }
@@ -177,26 +180,27 @@ class Generation {
   }
 
   /**
-   * Global check without downloading every shard: each lookup-collection record
-   * has a selector (only `office-for-dead` may not), so the distinct lookup IDs
-   * must equal the manifest count. Catches duplicate or selector-less records in
-   * shards outside the installed window.
+   * Global check without downloading every shard. A partition whose distinct
+   * lookup IDs equal its record count is complete. Any other partition is loaded:
+   * the shard check then accepts unlisted records only if they are retired (or
+   * `office-for-dead`) and rejects duplicate, misplaced, missing or unlisted ones.
    */
   async checkLookupInventory() {
-    const index = await this.lookup();
-    const ids = new Map();
-    for (const [key, list] of index) {
+    const listed = new Map();
+    for (const [key, ids] of await this.lookup()) {
       const collection = JSON.parse(key)[0];
-      if (!ids.has(collection)) ids.set(collection, new Set());
-      for (const id of list) ids.get(collection).add(id);
+      if (!listed.has(collection)) listed.set(collection, new Set());
+      for (const id of ids) listed.get(collection).add(id);
     }
-    for (const collection of ['days', 'liturgicalProperTexts', 'readings']) {
-      let expected = ids.get(collection)?.size ?? 0;
-      for (const id of SELECTORLESS_IDS[collection] ?? []) {
-        if (!ids.get(collection)?.has(id) && await this.get(collection, id) !== null) expected += 1;
+    for (const collection of LOOKUP_COLLECTIONS) {
+      const counts = new Map();
+      for (const id of listed.get(collection) ?? []) {
+        const partition = await partitionOf(id, this.profile[collection]);
+        counts.set(partition, (counts.get(partition) ?? 0) + 1);
       }
-      check(expected === this.manifest.collections[collection].count, ERR.count,
-        'Lookup IDs differ from the collection count (duplicate, missing selector or extra record)', { collection });
+      for (const ref of this.manifest.collections[collection].objects) {
+        if (counts.get(ref.partition) !== ref.count) await this.shard(collection, ref);
+      }
     }
   }
 

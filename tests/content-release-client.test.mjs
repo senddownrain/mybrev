@@ -31,8 +31,8 @@ const manifestOf = (seq) => {
 const expectedOf = (seq) => JSON.parse(read(`expected/${seq}.json`));
 const recordsOf = (seq) => JSON.parse(read(`expected/${seq}.records.json`));
 // Pinned G1 final fixture: evening-v3/handoff/G1.md (synthetic-c12a identical to checkpoint 788e8d95).
-const G1_COMMIT = 'b0283478bba6d0a073f7e5b65ad3768fa8b4f6a3';
-const G1_SHA256SUMS = 'a4e54713bcf24839e7ef536550c85ebb205c8ffd1742baa606e0770dbdd4bf4a';
+const G1_COMMIT = '44034a2a3115b9af32d465f34f1b09ff2de2798d';
+const G1_SHA256SUMS = 'baae3b1e2f116d57ead9c41d40385e3b0c53fe799ee1939c39a899f191f5ef25';
 // Window 09.12–17.12.2026 covers the fixture date 09.12.
 const NOW = () => new Date(2026, 11, 10, 12);
 
@@ -97,12 +97,43 @@ beforeEach(() => {
   server.requests.length = 0;
 });
 
+describe('G1 positive-v1: every shape the #370 builder adds', () => {
+  test('activates, keeps each record by ID and answers each lookup query, also offline', async () => {
+    const root = path.join(FIXTURE, '..', 'positive-v1');
+    const own = await startFixtureServer({ fixture: root, seq: 1 });
+    try {
+      const make = () => makeClient({ transport: createTransport({ origin: own.origin }) });
+      const expected = JSON.parse(readFileSync(path.join(root, 'expected/1.json')));
+      const records = JSON.parse(readFileSync(path.join(root, 'expected/1.records.json')));
+      assert.equal((await make().update()).status, 'activated');
+      const generation = await make().open();
+      for (const [collection, rows] of Object.entries(records)) {
+        assert.deepEqual(Object.fromEntries((await generation.all(collection)).map((row) => [row.id, row])), rows, collection);
+      }
+      online = false;
+      const offline = await make().open();
+      const offered = new Set();
+      for (const { selector, ids } of expected.lookupQueries) {
+        assert.deepEqual((await offline.query([selector])).map((row) => row.id), ids, canonical(selector));
+      }
+      for (const [selector, ids] of expected.lookupEntries) for (const id of ids) offered.add(`${selector[0]}/${id}`);
+      assert.ok(expected.retired.length >= 5);
+      for (const item of expected.retired) {
+        const [collection, id] = item.split('/');
+        assert.equal((await offline.get(collection, id))._obsolete, true, item);
+        assert.ok(!offered.has(item), item);
+      }
+      for (const item of expected.absent) assert.equal(await offline.get(...item.split('/')), null, item);
+    } finally { await own.close(); }
+  });
+});
+
 describe('pinned G1 fixture', () => {
   test(`bytes are the G1 checkpoint ${G1_COMMIT.slice(0, 8)} (SHA256SUMS), imported, not re-derived`, () => {
     const sums = readFileSync(path.join(FIXTURE, '..', 'SHA256SUMS'));
     assert.equal(sha(sums), G1_SHA256SUMS);
     const fixture = JSON.parse(readFileSync(path.join(FIXTURE, '..', 'FIXTURE.json')));
-    assert.equal(fixture.base.sha, 'cb93f7b49edea7398bd1728acdd0953bce70c68d');
+    assert.equal(fixture.base.sha, 'd6896e613bcf2bfd525ccb49cac8fcce4c70cb56');
     const lines = sums.toString('utf8').trim().split('\n');
     assert.ok(lines.length > 30);
     for (const line of lines) {

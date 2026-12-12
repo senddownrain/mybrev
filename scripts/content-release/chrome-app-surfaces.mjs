@@ -3,15 +3,28 @@
  * Serves a compile-only demo build from the fixture origin. Every other origin is
  * blocked and counted, so Firestore, Auth and App Check attestation are all
  * unreachable, which is also the "blocked attestation" case.
+ * CORPUS=retired adds retired days/Propers (forged locally): their text must never be
+ * on a page. CORPUS=retired-control keeps the same records current: the text must appear.
  * Usage: APP_DIST=<dist> [EXPECT_MODE=v1|legacy] node scripts/content-release/chrome-app-surfaces.mjs
  */
-import { fileURLToPath } from 'node:url';
+import { rmSync } from 'node:fs';
 import { chromium } from 'playwright-core';
+import {
+  buildRelease, COVERAGE, recordsWithRetired, RETIRED_TEXT, writeRelease,
+} from '../../tests/helpers/content-release-forge.mjs';
 import { startFixtureServer } from './fixture-server.mjs';
 
 const executablePath = process.env.BROWSER_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const mode = process.env.EXPECT_MODE || 'v1';
-const fixture = fileURLToPath(new URL('../../tests/fixtures/content-release-v1/coverage-v1/profile-a/', import.meta.url));
+const corpus = process.env.CORPUS || 'coverage';
+async function forgedFixture() {
+  const records = recordsWithRetired();
+  if (corpus === 'retired-control') {
+    for (const name of ['days', 'liturgicalProperTexts']) for (const row of Object.values(records[name])) delete row._obsolete;
+  }
+  return writeRelease(await buildRelease(records));
+}
+const fixture = corpus === 'coverage' ? COVERAGE : await forgedFixture();
 const server = await startFixtureServer({ fixture, seq: 1, app: process.env.APP_DIST });
 const browser = await chromium.launch({ executablePath, headless: true });
 const NOW = new Date('2026-12-09T09:00:00');
@@ -31,7 +44,23 @@ const ROUTES = [
   { surface: 'period-picker', path: '/picker', expect: 'Знайсці дзень' },
   { surface: 'prayers', path: '/prayers/list', expect: 'Публічная малітва' },
 ];
-const report = { scope: 'LOCAL ONLY, SYNTHETIC', mode, browser: browser.version(), runs: [] };
+if (corpus !== 'coverage') {
+  ROUTES.push(
+    // Retired documents opened by their own address, and the dates they used to serve.
+    { surface: 'retired-fixed-url', path: '/day/2026-12-08/ora/08-12-retired/laudes' },
+    { surface: 'retired-period-url', path: '/day/2026-12-11/ora/advent-w2-d6-retired/laudes' },
+    { surface: 'retired-period-list', path: '/day/2026-12-11' },
+    { surface: 'fixed-day-list', path: '/day/2026-12-08', expect: 'Беззаганнага Зачацця' },
+    { surface: 'fixed-day-laudes', path: '/day/2026-12-08/ora/08-12-immaculate/laudes' },
+    { surface: 'fixed-day-vesper1', path: '/day/2026-12-08/ora/08-12-immaculate/vesper1' },
+    { surface: 'period-day-laudes', path: '/day/2026-12-10/ora/advent-w2-d5-legacy/laudes' },
+    // The antiphon is the document's own, the hymn comes from the weekday by `_fromDayFields`.
+    { surface: 'from-day-antiphon', path: '/day/2026-12-09/ora/09-12-from-day/laudes', expect: 'Уласны антыфон 09.12' },
+    { surface: 'from-day-hymn', path: '/day/2026-12-09/ora/09-12-from-day/laudes', expect: recordsWithRetired().days['advent-w2-d4'].laudesHymn.replace(/<[^>]+>/gu, '') },
+    { surface: 'reading-without-week', path: '/readings/2026-12-11', expect: 'Евангелле без тыдня' },
+  );
+}
+const report = { scope: 'LOCAL ONLY, SYNTHETIC', mode, corpus, browser: browser.version(), runs: [] };
 
 async function visit(context, blocked, { surface, path, expect }, phase) {
   const page = await context.newPage();
@@ -51,7 +80,7 @@ async function visit(context, blocked, { surface, path, expect }, phase) {
     firestore: count((host) => host.includes('firestore')),
     attestation: count((host) => /appcheck|recaptcha|gstatic|google\.com$/u.test(host)),
     otherHosts: [...new Set(blocked.filter((host) => !host.includes('firestore')))],
-    pageErrors: errors, expected: expect ? text.includes(expect) : null, text: text.slice(0, 420),
+    pageErrors: errors, expected: expect ? text.includes(expect) : null, text: text.slice(0, 420), retiredText: text.includes(RETIRED_TEXT),
   });
   await page.close();
 }
@@ -107,6 +136,7 @@ try {
   }
 } finally {
   report.missingText = report.runs.filter((run) => run.expected === false).map((run) => `${run.phase}:${run.surface}`);
+  report.retiredText = report.runs.filter((run) => run.retiredText).map((run) => `${run.phase}:${run.surface}`);
   report.totals = {
     firestore: report.runs.reduce((sum, run) => sum + run.firestore, 0),
     alias: report.runs.reduce((sum, run) => sum + run.aliasGets, 0),
@@ -115,5 +145,8 @@ try {
   console.log(JSON.stringify(report, null, 2));
   await browser.close();
   await server.close();
+  if (corpus !== 'coverage') rmSync(fixture, { recursive: true });
+  if (corpus === 'retired' && report.retiredText.length) process.exitCode = 1;
+  if (corpus === 'retired-control' && !report.retiredText.length) process.exitCode = 1;
   if (mode === 'v1' && (report.totals.firestore || report.totals.alias || report.missingText.length)) process.exitCode = 1;
 }
