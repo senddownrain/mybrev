@@ -5,8 +5,8 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { ALIAS, ROOT, canonicalApi, deployTree, runSyntheticChain } from '../../scripts/c6/e2e/chain.mjs';
+import { existsSync } from 'node:fs';
+import { ALIAS, COVERAGE, ROOT, canonicalApi, coverageTree, deployTree, runSyntheticChain } from '../../scripts/c6/e2e/chain.mjs';
 import { startHostingPort } from '../../scripts/c6/e2e/hosting-port.mjs';
 import { createReferenceClient } from '../../scripts/c6/e2e/reference-client.mjs';
 
@@ -14,19 +14,7 @@ const repo = new URL('../../', import.meta.url);
 const has = (path) => existsSync(new URL(path, repo));
 const load = (path) => import(new URL(path, repo).href);
 const need = (pr, ...paths) => (paths.every(has) ? false : `${pr} files are not on this branch`);
-const COVERAGE = 'tests/fixtures/content-release-v1/coverage-v1/profile-a/';
 const WEB = 'src/utils/contentRelease/client.mjs';
-
-// The G1 hosting/ directory is already the retention union of all its states.
-function coverageTree(seq) {
-  const tree = {};
-  for (const kind of ['releases', 'objects']) {
-    const dir = `${COVERAGE}hosting/${ROOT}${kind}/`;
-    for (const name of readdirSync(new URL(dir, repo))) tree[`${ROOT}${kind}/${name}`] = readFileSync(new URL(dir + name, repo));
-  }
-  for (const path of [ROOT + 'current.json', ALIAS]) tree[path] = readFileSync(new URL(`${COVERAGE}states/${seq}/${path}`, repo));
-  return tree;
-}
 
 async function webClient(host, options = {}) {
   const { createContentReleaseClient } = await load(WEB);
@@ -149,13 +137,4 @@ test('G5 retention gate (#369) on the C6 chain: code-only deploy passes, pruned 
   const noAlias = deployTree(releases);
   delete noAlias[ALIAS];
   assert.ok(gate(noAlias).some((line) => line.includes('alias')));
-});
-
-// Tripwire, not a pass: turns red when G4 connects the C1.2b barrier, so the
-// real frozen-window proof has to replace it.
-test('KNOWN GAP: Admin SDK writers (#363) do not check any release barrier yet', {
-  skip: need('#363', 'scripts/lib/trusted-admin-write.mjs'),
-}, async () => {
-  const { checkReleaseBarrier } = await load('scripts/lib/trusted-admin-write.mjs');
-  assert.match(JSON.stringify(checkReleaseBarrier()), /NOT INTEGRATED/u);
 });

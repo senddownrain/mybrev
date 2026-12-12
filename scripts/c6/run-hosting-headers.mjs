@@ -50,7 +50,7 @@ if (process.env.C6_HOSTING_PROBE) {
         writeFileSync(join(dir, 'dist', path), bytes);
       }
       console.log(`== ${variant} (${config})`);
-      const run = spawnSync(process.env.FIREBASE_BIN || 'firebase', ['emulators:exec', '--only', 'hosting',
+      const run = spawnSync('npx', ['--yes', 'firebase-tools@15.28.1', 'emulators:exec', '--only', 'hosting',
         '--project', 'demo-c6-hosting', `"${process.execPath}" "${self}"`],
       { cwd: dir, stdio: 'inherit', timeout: 120_000, env: { ...process.env, C6_HOSTING_PROBE: variant } });
       if (run.status !== 0) process.exit(1);

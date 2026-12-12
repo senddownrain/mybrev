@@ -193,6 +193,52 @@ jobs:
               "node --test tests/c6/rules-c6.emulator.test.mjs"
           done
 
+      # These suites skip silently without an Emulator, so every step also
+      # requires "skipped 0". Steps wait for the PR that brings their files.
+      - name: C2.3 release barrier, reading sets and operator apply (Firestore emulator)
+        if: hashFiles('tests/release-barrier.test.mjs') != ''
+        shell: bash
+        run: |
+          npx --yes firebase-tools@15.28.1 emulators:exec --only firestore --project demo-direct-writer \
+            "node --test --test-reporter=tap --test-concurrency=1 tests/release-barrier.test.mjs tests/reading-sets-save.test.mjs tests/operator-apply-emulator.test.mjs tests/ordo-import-emulator.test.mjs" | tee "$RUNNER_TEMP/c23.log"
+          grep -qx '# skipped 0' "$RUNNER_TEMP/c23.log"
+
+      - name: C2.3 prayer migrations behind the barrier (Firestore emulator)
+        if: hashFiles('tests/release-barrier.test.mjs') != ''
+        shell: bash
+        run: |
+          npx --yes firebase-tools@15.28.1 emulators:exec --only firestore --project demo-rules \
+            "node --test --test-reporter=tap --test-concurrency=1 tests/prayer-import-apply.test.mjs tests/prayer-import-drafts-compat.test.mjs tests/priest-migration.test.mjs" | tee "$RUNNER_TEMP/c23-prayers.log"
+          grep -qx '# skipped 0' "$RUNNER_TEMP/c23-prayers.log"
+
+      - name: C2.3 candidate packaging and Functions HTTP routes (Auth, Firestore and Functions emulators)
+        if: hashFiles('tests/direct-writer-packager.test.mjs') != ''
+        shell: bash
+        env:
+          DIRECT_WRITER_HTTP: '1'
+        run: |
+          node scripts/stage-canonical-catalog-function.mjs --direct-writer
+          npm ci --ignore-scripts --prefix reports/direct-writer/callable-source
+          node --test --test-reporter=tap tests/direct-writer-packager.test.mjs | tee "$RUNNER_TEMP/c23-package.log"
+          grep -qx '# skipped 0' "$RUNNER_TEMP/c23-package.log"
+          npx --yes firebase-tools@15.28.1 emulators:exec --config firebase.direct-writer.json --only auth,firestore,functions \
+            --project demo-direct-writer "node --test --test-reporter=tap tests/direct-writer-http.test.mjs" | tee "$RUNNER_TEMP/c23-http.log"
+          grep -qx '# skipped 0' "$RUNNER_TEMP/c23-http.log"
+
+      - name: C1.2b Publisher and C6 release window (Firestore emulator, pinned fixtures)
+        if: hashFiles('tests/trusted-publisher.emulator.mjs') != ''
+        shell: bash
+        env:
+          C12B_TEST_RAW_ROOT: ${{ runner.temp }}/c12b-raw
+        run: |
+          git fetch --quiet --unshallow origin
+          mkdir -m 700 "$C12B_TEST_RAW_ROOT"
+          node scripts/c6/run-release-window.mjs | tee "$RUNNER_TEMP/c6-window.log"
+          grep -qx '# skipped 0' "$RUNNER_TEMP/c6-window.log"
+          npx --yes firebase-tools@15.28.1 emulators:exec --only firestore --project demo-c12b-ci \
+            "node --test --test-reporter=tap --test-concurrency=1 tests/trusted-publisher.emulator.mjs tests/corpus-discovery.emulator.mjs" | tee "$RUNNER_TEMP/c12b.log"
+          grep -qx '# skipped 0' "$RUNNER_TEMP/c12b.log"
+
       - name: Firestore emergency rules and protected Access Sets
         run: npx --yes --package firebase-tools@15.28.1 -- npm run test:emergency-rules
 

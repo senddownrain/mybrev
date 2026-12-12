@@ -1,4 +1,5 @@
-// Serves the synthetic chain on loopback for readers outside Node (Flutter VM).
+// Serves the G1 coverage chain (#367, run it from a checkout that has it) on
+// loopback for readers outside Node (Flutter VM).
 //   node scripts/c6/e2e/serve-chain.mjs <command> [args...]
 // The command gets C6_PORT_BASE (content origin) and C6_PORT_CONTROL:
 // GET <control>/deploy/<head 1..3>, /fault/<corrupt|missing> (the object that
@@ -6,16 +7,21 @@
 
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { ROOT, deployTree, runSyntheticChain } from './chain.mjs';
+import { ROOT, canonicalApi, coverageTree } from './chain.mjs';
 import { startHostingPort } from './hosting-port.mjs';
 
-const { releases } = runSyntheticChain();
-const host = await startHostingPort(deployTree(releases, 0));
-const added = Object.keys(releases[1].files).find((p) => p.startsWith(ROOT + 'objects/') && !releases[0].files[p]);
+const objectsOf = (tree) => {
+  const pointer = canonicalApi.parseCanonical(tree[ROOT + 'current.json']);
+  const manifest = canonicalApi.parseCanonical(tree[`${ROOT}releases/${pointer.releaseSeq}-${pointer.manifest.sha256}.json`]);
+  return Object.values(manifest.collections).flatMap(({ objects }) => objects.map(({ sha256 }) => `${ROOT}objects/${sha256}.json`));
+};
+const host = await startHostingPort(coverageTree(1));
+const known = new Set(objectsOf(coverageTree(1)));
+const added = objectsOf(coverageTree(2)).find((path) => !known.has(path));
 const control = createServer((req, res) => {
   const [, action, value] = req.url.split('/');
   let body = 'ok';
-  if (action === 'deploy' && releases[value - 1]) host.deploy(deployTree(releases, value - 1));
+  if (action === 'deploy' && ['1', '2', '3'].includes(value)) host.deploy(coverageTree(value));
   else if (action === 'fault' && ['corrupt', 'missing'].includes(value)) host.fault(added, value);
   else if (action === 'log') body = JSON.stringify(host.log);
   else res.statusCode = 400;

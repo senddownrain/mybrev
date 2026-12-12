@@ -6,7 +6,7 @@
 // separate legacy and CDN commits. A real Firestore/Hosting adapter replaces
 // `runSyntheticChain` once C1.2b lands (see docs/content-release-acceptance).
 
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as canonicalApi from '../../content/publisher/canonical.mjs';
@@ -68,3 +68,17 @@ export function deployTree(releases, headIndex = releases.length - 1, retained =
 }
 
 export { canonicalApi };
+
+const repo = new URL('../../../', import.meta.url);
+export const COVERAGE = 'tests/fixtures/content-release-v1/coverage-v1/profile-a/';
+
+/** G1 coverage chain (#367, all 13 collections). Its hosting/ directory is already the retention union of all states. */
+export function coverageTree(seq) {
+  const tree = {};
+  for (const kind of ['releases', 'objects']) {
+    const dir = `${COVERAGE}hosting/${ROOT}${kind}/`;
+    for (const name of readdirSync(new URL(dir, repo))) tree[`${ROOT}${kind}/${name}`] = readFileSync(new URL(dir + name, repo));
+  }
+  for (const path of [ROOT + 'current.json', ALIAS]) tree[path] = readFileSync(new URL(`${COVERAGE}states/${seq}/${path}`, repo));
+  return tree;
+}

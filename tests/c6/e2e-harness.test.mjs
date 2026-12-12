@@ -148,13 +148,13 @@ test('retention: code-only redeploy keeps every immutable URL of N..N+2 byte-ide
 
 // ---- Open slots ---------------------------------------------------------------
 // G1 coverage, the C4 Web client and the G5 retention gate run in
-// adapters.test.mjs when their PRs are present (integration RC).
+// adapters.test.mjs when their PRs are present (integration RC). The C1.2b
+// loader, CAS, SAFE PATCH and frozen window run on the Firestore Emulator:
+// scripts/c6/run-release-window.mjs.
 const slots = [
-  ['C1.2b trusted Firestore loader / seal / readTime / revision barrier (owner)', 'C1.2b not handed over'],
-  ['Real Firestore CAS / fencing / per-write preconditions of the Publisher on Emulator (owner C1.2b)', 'C1.2b not handed over'],
-  ['Trusted writers frozen by the shared barrier during a publication window', 'needs the C1.2b barrier API; see KNOWN GAP in adapters.test.mjs'],
-  ['Legacy SAFE CONTENT PATCH indexes/current readback on Firestore Emulator', 'needs C1.2b adapter'],
-  ['C5 Flutter reader over this HTTP port', 'Flutter repository; its VM suite uses the same G1 fixture (#191)'],
+  ['Writers still `blocked` in writers.json inside the window', 'G4/owner decisions; see handoff/G4.md (#363)'],
+  ['Publisher on the full corpus with real IAM and quotas', 'needs an approved live read'],
+  ['C5 Flutter reader over this HTTP port', 'Flutter repository; run by serve-chain.mjs'],
   ['Real Firebase Hosting headers / 404 / retention', 'G5 release gate; no deploy from G7'],
 ];
 for (const [name, reason] of slots) test(`NOT TESTED: ${name}`, { skip: reason }, () => {});
