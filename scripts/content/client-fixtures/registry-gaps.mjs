@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { decodeCollection } from '../lib/app-content.mjs';
 import { canonical } from '../publisher/canonical.mjs';
+import { capturedSourceRow } from '../publisher/corpus-local.mjs';
+import { documentPolicy } from '../publisher/v1-profile.mjs';
 import { COLLECTIONS } from '../release-builder/format.mjs';
 import { makeLookup } from '../release-builder/lookup.mjs';
 import { isDisabledCalendarDefinition, projectRecord } from '../release-builder/schema.mjs';
@@ -105,9 +107,55 @@ export function trackedBundle(repo, sha) {
   )))]));
 }
 
+// Firestore REST values, so a bundle row passes through the Publisher's own capture step.
+function firestoreValue(value) {
+  if (value === null) return { nullValue: null };
+  if (typeof value === 'boolean') return { booleanValue: value };
+  if (typeof value === 'string') return { stringValue: value };
+  if (typeof value === 'number') return Number.isSafeInteger(value) ? { integerValue: String(value) } : { doubleValue: value };
+  if (Array.isArray(value)) return { arrayValue: { values: value.map(firestoreValue) } };
+  if (value.__firestoreType === 'timestamp') {
+    const seconds = new Date(value.seconds * 1000).toISOString().slice(0, 19);
+    return { timestampValue: `${seconds}.${String(value.nanoseconds).padStart(9, '0')}Z` };
+  }
+  return { mapValue: { fields: firestoreFields(value) } };
+}
+const firestoreFields = (row) => Object.fromEntries(Object.entries(row).map(([key, value]) => [key, firestoreValue(value)]));
+
+// What the Publisher's local corpus check sees (`capturedSourceRow` drops or rewrites known legacy fields).
+export function capturedRecords(records) {
+  return Object.fromEntries(Object.entries(records).map(([collection, rows]) => [collection,
+    Object.fromEntries(Object.entries(rows).map(([id, row]) => [id, capturedSourceRow(collection, id, firestoreFields(row))]))]));
+}
+
+// C2 publish policy on records the registry accepts. A record is counted once; its codes are counted once each.
+export function policyGaps(records) {
+  const { POLICY_VERSION, checkContent, checkDocument } = documentPolicy;
+  const rejected = {};
+  const codes = {};
+  for (const [collection, rows] of Object.entries(records)) {
+    for (const [id, data] of Object.entries(rows)) {
+      const row = { ...data, id };
+      if (isDisabledCalendarDefinition(collection, row) || failure(collection, row)) continue;
+      const found = new Set();
+      const projected = projectRecord(collection, row, (input, profile, options) => {
+        const result = checkContent(input, { ...options, profile, stage: 'publish', policyVersion: POLICY_VERSION });
+        if (!result.ok) result.diagnostics.forEach((item) => found.add(item.code));
+      });
+      if (!found.size) {
+        try { checkDocument(collection, projected); } catch { found.add('document'); }
+      }
+      if (found.size) rejected[collection] = (rejected[collection] ?? 0) + 1;
+      for (const code of found) codes[`${collection} · ${code}`] = (codes[`${collection} · ${code}`] ?? 0) + 1;
+    }
+  }
+  return { rejected, codes };
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [repo, sha] = process.argv.slice(2);
   const records = trackedBundle(repo, sha);
   const documents = Object.fromEntries(Object.entries(records).map(([name, rows]) => [name, Object.keys(rows).length]));
-  console.log(JSON.stringify({ bundle: sha, documents, ...registryGaps(records), edgeShapes: edgeCounts(records) }, null, 2));
+  console.log(JSON.stringify({ bundle: sha, documents, ...registryGaps(records),
+    captured: registryGaps(capturedRecords(records)), capturedPolicy: policyGaps(capturedRecords(records)), edgeShapes: edgeCounts(records) }, null, 2));
 }

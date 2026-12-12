@@ -10,7 +10,7 @@ import { fingerprintTrustedInput, readOutsideGit } from '../scripts/content/clie
 import { DIOCESES, isoRange, webQueriesFor } from '../scripts/content/client-fixtures/lookup-parity.mjs';
 import { getCompletoriumWeekday } from '../src/utils/liturgicalOffice.js';
 import { legacyContextOf, optionDescriptor, resolveRuntimeDay } from '../src/utils/ordo/runtime.js';
-import { registryGaps } from '../scripts/content/client-fixtures/registry-gaps.mjs';
+import { capturedRecords, policyGaps, registryGaps } from '../scripts/content/client-fixtures/registry-gaps.mjs';
 
 const read = (path) => readFileSync(join(FIXTURE_ROOT, path));
 const { cases, status, publishable } = JSON.parse(read('edge-cases-v1/CASES.json'));
@@ -185,6 +185,18 @@ test('registry gaps report schema names and counts only', () => {
     { rejected: { readings: 1 }, skipped: {}, gaps: { 'readings · lookup · Obsolete readings have divergent client semantics': 1 } });
   assert.deepEqual(registryGaps({ liturgicalYearOverrides: { 'secret-id': { year: 2026, scope: 'universal', action: 'suppress', enabled: false } } }),
     { rejected: {}, skipped: { liturgicalYearOverrides: 1 }, gaps: {} });
+});
+
+test('captured rows lose known import fields, while policy and registry failures stay visible', () => {
+  const rows = capturedRecords({
+    days: { 'secret-id': { _date: '10.12', _id: 'secret-id', _feast: '', laudesHymn: '<p style="margin: 3px">Тэкст</p>' } },
+    prayers: { 'secret-id': { title: 'Малітва', text: 'Тэкст', textFormat: 'mybrev-markdown', textFormatVersion: 1, sourceUrl: 'x', createdAt: { __firestoreType: 'timestamp', seconds: 1, nanoseconds: 5 } } },
+    prayerCategories: { 'secret-id': { name: 'Катэгорыя', other: 1 } },
+  });
+  assert.deepEqual(Object.keys(rows.days['secret-id']).sort(), ['_date', 'id', 'laudesHymn']);
+  assert.deepEqual(rows.prayers['secret-id'].createdAt, { __firestoreType: 'timestamp', seconds: 1, nanoseconds: 5 });
+  assert.deepEqual(registryGaps(rows).gaps, { 'prayerCategories · unregistered field · other': 1 });
+  assert.deepEqual(policyGaps(rows), { rejected: { days: 1 }, codes: { 'days · style-disallowed': 1 } });
 });
 
 test('lookup-missing: releases 1 and 2 share the lookup, while object-missing removes a new object', () => {
