@@ -17,12 +17,26 @@ test('local source compatibility preserves wire data and the existing public fie
   assert.deepEqual(capturedSourceRow('days', 'fixture', day), { id: 'fixture' });
   assert.deepEqual(day, { _id: { stringValue: 'fixture' } });
   assert.throws(() => capturedSourceRow('days', 'different', day), { code: 'legacy-day-id' });
+  assert.deepEqual(capturedSourceRow('days', 'fixture', { _feast: { stringValue: '' } }), { id: 'fixture' });
+  assert.deepEqual(capturedSourceRow('days', 'fixture', { _feast: { stringValue: 'feast-fixture' } }),
+    { id: 'fixture', _feast: 'feast-fixture' });
   const readings = { _calendarDate: { stringValue: '29.02.2024' } };
   assert.deepEqual(capturedSourceRow('readings', 'fixture', readings), { id: 'fixture', _calendarDate: '2024-02-29' });
   assert.throws(() => capturedSourceRow('readings', 'fixture', { _calendarDate: { stringValue: '29.02.2025' } }),
     { code: 'legacy-reading-date' });
+  const sections = { psalm: { mapValue: { fields: { text: { nullValue: null }, chorus: { stringValue: 'Synthetic refrain' } } } },
+    alleluia: { mapValue: { fields: { text: { stringValue: 'Synthetic prose' } } } } };
+  assert.deepEqual(capturedSourceRow('readings', 'fixture', sections), { id: 'fixture', psalm: { chorus: 'Synthetic refrain' },
+    alleluia: { text: 'Synthetic prose' } });
+  assert.deepEqual(sections.psalm.mapValue.fields.text, { nullValue: null });
   assert.deepEqual(capturedSourceRow('liturgicalCalendarMeta', 'current', { counts: { mapValue: {} },
     sourceSha256: { stringValue: 'fixture' }, revision: { integerValue: '5' } }), { id: 'current', revision: 5 });
+  assert.deepEqual(capturedSourceRow('prayers', 'fixture', { sourceDraftId: { stringValue: 'synthetic-draft' },
+    source: { stringValue: 'Synthetic attribution' }, priestOnly: { booleanValue: true },
+    createdAt: { integerValue: '42' } }), { id: 'fixture', source: 'Synthetic attribution', priestOnly: true, createdAt: 42 });
+  assert.deepEqual(capturedSourceRow('prayerCategories', 'fixture', { createdAt: { integerValue: '42' },
+    addToNewPrayers: { booleanValue: true }, prayerIds: { arrayValue: { values: [{ stringValue: 'synthetic-ref' }] } },
+    effectivePriestOnly: { booleanValue: true } }), { id: 'fixture', prayerIds: ['synthetic-ref'], effectivePriestOnly: true });
 });
 const evidence = 'b'.repeat(64);
 const { plan, planSha256 } = cloudDiscoveryProposal(implementation);
