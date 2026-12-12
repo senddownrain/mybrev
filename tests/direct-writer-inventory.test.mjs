@@ -1,8 +1,8 @@
-import { spawnSync } from 'node:child_process';
 // C2.3 writer inventory gate: every code path that writes V1 content collections or
 // their guards must be classified in docs/security/direct-writer-hardening/writers.json.
 // Static analysis only; no Firestore access.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import test from 'node:test';
@@ -13,6 +13,12 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const registry = loadRegistry();
 const byPath = new Map(registry.writers.map((item) => [item.path, item]));
 const read = (path) => readFileSync(join(root, path), 'utf8');
+
+// Classified ahead of the branch that adds the file, so each branch and their merge
+// both pass. Exact path and PR only; once the file is present every check applies to it.
+const ARRIVES_WITH = { 'scripts/backup-recovery/restore-drill.mjs': 369 };
+const absent = (item) => ARRIVES_WITH[item.path] === item.arrivesWith && !existsSync(join(root, item.path));
+const present = registry.writers.filter((item) => !absent(item));
 
 const ROOTS = ['src', 'scripts', 'functions-catalog'];
 function sourceFiles() {
@@ -64,7 +70,9 @@ test('registry entries are complete and refer to existing files', () => {
   assert.equal(byPath.size, registry.writers.length, 'duplicate registry paths');
   for (const item of registry.writers) {
     for (const key of required) assert.ok(Object.hasOwn(item, key), `${item.path}: missing ${key}`);
-    assert.ok(existsSync(join(root, item.path)), `${item.path}: file does not exist`);
+    assert.equal(item.arrivesWith, ARRIVES_WITH[item.path], `${item.path}: arrivesWith is an exact exception`);
+    if (absent(item)) assert.equal(item.status, 'emulator-only', `${item.path}: only an emulator tool may be classified in advance`);
+    else assert.ok(existsSync(join(root, item.path)), `${item.path}: file does not exist`);
     assert.ok(Object.hasOwn(registry.statuses, item.status), `${item.path}: unknown status ${item.status}`);
     assert.ok(Object.hasOwn(registry.windowValues, item.window), `${item.path}: unknown window ${item.window}`);
     assert.match(item.gate, /^(?:OK|NO-GO)\b/u, `${item.path}: gate`);
@@ -90,11 +98,12 @@ test('declared npm and workflow wiring matches the repository', () => {
 test('emulator-only and candidate claims are backed by code', () => {
   const directIndex = read('functions-catalog/direct-index.mjs');
   const regularIndex = read('functions-catalog/index.mjs');
-  for (const item of registry.writers) {
+  for (const item of present) {
     const text = read(item.path);
     if (item.status === 'emulator-only') {
       assert.match(text, /demo-[a-z0-9-]+/u, `${item.path}: demo project`);
       assert.match(text, /EMULATOR_HOST/u, `${item.path}: emulator host`);
+      if (item.arrivesWith) assert.match(text, /^ {2}assertIsolatedTarget\(\{ env, source: SOURCE, target: RESTORE \}\);$/mu, `${item.path}: isolation guard`);
     }
     if (item.status === 'candidate') {
       const module = `./${basename(item.path)}`;
@@ -108,7 +117,7 @@ test('emulator-only and candidate claims are backed by code', () => {
 });
 
 test('each path has exactly one disposition, backed by its code', () => {
-  for (const item of registry.writers) {
+  for (const item of present) {
     const text = read(item.path);
     assert.ok(Object.hasOwn(registry.dispositions, item.disposition), `${item.path}: disposition`);
     assert.ok(item.reason.length > 10, `${item.path}: reason`);
@@ -124,7 +133,7 @@ test('each path has exactly one disposition, backed by its code', () => {
 });
 
 test('closed one-time migrations refuse --apply before credentials or input are read', () => {
-  const migrations = registry.writers.filter((item) => item.status === 'closed' && /refuseClosedApply\(/u.test(read(item.path)));
+  const migrations = present.filter((item) => item.status === 'closed' && /refuseClosedApply\(/u.test(read(item.path)));
   assert.equal(migrations.length, 12);
   for (const { path } of migrations) {
     const result = spawnSync(process.execPath, [path, '--apply', '--service-account', '/nonexistent'], { cwd: root, encoding: 'utf8', env: { PATH: process.env.PATH } });

@@ -2,13 +2,13 @@
 
 Сгенерировано `node scripts/direct-writer-matrix.mjs` из [`writers.json`](writers.json). Не редактировать вручную; `tests/direct-writer-inventory.test.mjs` проверяет актуальность, полноту и заявленные привязки npm/workflow.
 
-Всего 82. По статусу: barrier 6 · candidate 8 · closed 14 · emulator-only 10 · fenced 9 · guarded 2 · library 6 · local-planner 2 · out-of-v1 5 · unguarded 20. По окну: barrier:state 8 · emulator 18 · iam:production-environment 9 · iam:service-account 12 · n/a 20 · release-barrier 11 · rules:none 4.
+Всего 83. По статусу: barrier 6 · candidate 8 · closed 14 · emulator-only 11 · fenced 9 · guarded 2 · library 6 · local-planner 2 · out-of-v1 5 · unguarded 20. По окну: barrier:state 8 · emulator 19 · iam:production-environment 9 · iam:service-account 12 · n/a 20 · release-barrier 11 · rules:none 4.
 
 **NO-GO для trusted Publisher apply: 32 путей** — каждый должен войти в барьер C1.2b в той же транзакции либо быть проверяемо закрыт на окно preflight→readback.
 
 ## Решение по каждому пути
 
-Ровно одно на путь: blocked 32 · closed 14 · outside-v1 19 · transaction 17.
+Ровно одно на путь: blocked 32 · closed 14 · outside-v1 20 · transaction 17.
 
 - `transaction` — Takes part in contentReleaseControl/writers inside the same write transaction (C1.2b contract, #370).
 - `closed` — Apply refuses in code before any read; proven by a spawn test.
@@ -65,6 +65,7 @@
 | [`scripts/remove-rank-feast-comments.mjs`](../../../scripts/remove-rank-feast-comments.mjs) | closed | One-time migration without barrier or policy: --apply refuses before credentials; dry run kept. |
 | [`functions-catalog/novena-draft.mjs`](../../../functions-catalog/novena-draft.mjs) | outside-v1 | Novena collections only, outside the C1.2b barrier scope. Emulator candidate, not deployed. |
 | [`functions-catalog/novena-publication.mjs`](../../../functions-catalog/novena-publication.mjs) | outside-v1 | Novena collections only, outside the C1.2b barrier scope. Emulator candidate, not deployed. |
+| [`scripts/backup-recovery/restore-drill.mjs`](../../../scripts/backup-recovery/restore-drill.mjs) | outside-v1 | Backup drill from #369 (read at b9ea108d): the isolation guard runs before any URL is built and refuses every live target. |
 | [`scripts/benchmark-access-sets-catalog.mjs`](../../../scripts/benchmark-access-sets-catalog.mjs) | outside-v1 | Refuses any target except a demo-* project on a local emulator. |
 | [`scripts/benchmark-web-startup.mjs`](../../../scripts/benchmark-web-startup.mjs) | outside-v1 | Refuses any target except a demo-* project on a local emulator. |
 | [`scripts/liturgy/prepare-days-templates.mjs`](../../../scripts/liturgy/prepare-days-templates.mjs) | outside-v1 | No Firestore write call: imports only value decoding and plan builders, output is local files. future-publish-editorial-v3.mjs does the write. |
@@ -137,6 +138,7 @@
 | [`functions-catalog/year-override-write.mjs`](../../../functions-catalog/year-override-write.mjs) | callable | liturgicalYearOverrides | - | callable auth+App Check+admin, admin re-read in transaction | exact updateTime per document; contentReleaseControl/writers revision+1 | editor's pure builder; Ordo schema (validateYearOverride + reason) and plain-data limits; no C2 policy registry for Ordo; readback | tests/year-override-write.test.mjs (emulator); tests/direct-writer-http.test.mjs (Functions HTTP + Auth emulators); tests/release-barrier.test.mjs | not wired to client; same stored body as Web editor | self | candidate | emulator | OK (not deployed) | needs C1.2b CAS hook; client adapter |
 | [`scripts/apply-four-devotions.mjs`](../../../scripts/apply-four-devotions.mjs) | rest | prayerCategories, prayers, priestContentControl, priestProtectedCategories, priestProtectedPrayers | - | operator credentials (bypasses Rules) | none | preconditions, dry-run/apply flag, readback/verify | - | - | - | unguarded | iam:service-account | NO-GO | participate in C1.2b barrier or prove closed (IAM) for the window |
 | [`scripts/autofix-prayer-markdown.mjs`](../../../scripts/autofix-prayer-markdown.mjs) | admin-sdk | prayers | npm:db:autofix-prayers | operator credentials (bypasses Rules) | contentReleaseControl/writers revision+1 | policy on the final document, lastUpdateTime, dry-run/apply flag, backup, readback | - | - | - | fenced | release-barrier | OK (release barrier in the write transaction) | needs the seeded barrier document; no live apply was run |
+| [`scripts/backup-recovery/restore-drill.mjs`](../../../scripts/backup-recovery/restore-drill.mjs) | emulator-harness | prayers, readings | npm:test:backup-drill | demo project | synthetic control document | guard.mjs assertIsolatedTarget: loopback emulator, demo-* project, no credentials, restore target differs from source | npm run test:backup-drill (#369) | - | - | emulator-only | emulator | OK (emulator) | - |
 | [`scripts/benchmark-access-sets-catalog.mjs`](../../../scripts/benchmark-access-sets-catalog.mjs) | emulator-harness | accessSetsV2, prayers, priestContentControl, protectedCategories, protectedPrayers | - | demo project | none | none | - | - | - | emulator-only | emulator | OK (emulator) | - |
 | [`scripts/benchmark-web-startup.mjs`](../../../scripts/benchmark-web-startup.mjs) | emulator-harness | completoriums, contentManifest, days, invitatoriums, liturgicalCalendarMeta, liturgicalCelebrations, liturgicalDioceseOverrides, liturgicalProperTexts, liturgicalTemplates, liturgicalYearOverrides, readings | - | demo project | none | none | - | - | - | emulator-only | emulator | OK (emulator) | - |
 | [`scripts/cleanup-fixed-day-intercessions.mjs`](../../../scripts/cleanup-fixed-day-intercessions.mjs) | admin-sdk | days | npm:audit:intercessions, npm:db:cleanup-intercessions | operator credentials (bypasses Rules) | contentReleaseControl/writers revision+1 | policy c2.1-1 on the whole final document, mask-only diff, sha256 plan digest required for --apply, --confirm-project for a real project, lastUpdateTime/create() preconditions, private backup, full readback (scripts/lib/trusted-admin-write.mjs); release barrier NOT INTEGRATED | tests/admin-sdk-writer-guards.test.mjs (emulator) | - | - | fenced | release-barrier | OK (release barrier in the write transaction) | needs the seeded barrier document; no live apply was run |
