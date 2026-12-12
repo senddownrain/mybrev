@@ -101,8 +101,19 @@ test('Office presentation preserves only the registered styles of marked paragra
     p.replace('18pt', '18pt;background:url(https://example.test/)'),
     p.replace('18pt', '18pt;text-indent:18pt'),
     p.replace('18pt', '18pt;position:absolute'),
+    span.replace('vertical-align:super', "font-family:'Unknown'"),
     span.replace('>1<', ' onclick="run()">1<'),
   ]) assert.equal(inspect(value).ok, false);
+});
+
+test('Office retains imported antiphon and psalm blocks without allowing arbitrary classes', () => {
+  const check = (value, { profile = 'liturgical', stage = 'publish' } = {}) =>
+    checkContent({ type: 'html', value, path: 'fixture' }, { profile, stage });
+  const value = '<div class="ora-ant"><p>Антыфон.</p></div><div class="ora-psalm"><p>Страфа.</p></div>';
+  assert.equal(check(value).checkedHtml, value);
+  assert.equal(check(value, { stage: 'write' }).ok, false);
+  assert.equal(check(value, { profile: 'prayer' }).ok, false);
+  assert.equal(check(value.replace('ora-ant', 'ora-ant modal')).ok, false);
 });
 
 test('only Mass renderer context preserves the generated section navigation', () => {

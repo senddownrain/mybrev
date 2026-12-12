@@ -55,8 +55,10 @@ test('offline Office normalization retains words, emphasis, rubric color and sep
   const presentation = '<p style="text-align:justify;text-indent:18pt" data-liturgical-presentation="">А.</p>';
   assert.equal(normalizeOfficeHtml(paragraph), presentation);
   assert.equal(normalizeOfficeHtml(presentation), presentation);
-  assert.equal(normalizeOfficeHtml('<p style="text-indent: 18pt; margin-left: -14px">А.</p>'),
-    '<p style="text-indent: 18pt; margin-left: -14px">А.</p>');
+  const font = `<span style="font-size: 11pt; font-family: 'Times New Roman';">А.</span>`;
+  assert.equal(normalizeOfficeHtml(font), font.replace('">', '" data-liturgical-presentation="">'));
+  assert.equal(normalizeOfficeHtml('<p style="text-indent: 18pt; margin-left: -15px">А.</p>'),
+    '<p style="text-indent: 18pt; margin-left: -15px">А.</p>');
   for (const source of [
     '<span"><span>А</span>Б</span>В',
     '<span style="font-style:italic; color:url(example)">А.</span>',

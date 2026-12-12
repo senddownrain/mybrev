@@ -58,6 +58,8 @@ function projectHtml(source, context, diagnose) {
       const officePresentation = context.profile === 'liturgical' && context.stage !== 'write'
         && attrs.get(officePresentationMarker) === '' && attrs.has('style')
         && officePresentationStyleAllowed(tag, attrs.get('style'));
+      const psalmodyBlock = context.profile === 'liturgical' && context.stage !== 'write' && tag === 'div'
+        && ['ora-ant', 'ora-psalm'].includes(attrs.get('class'));
       if (tag === 'aside' && attrs.get('class') !== 'prayer-rubric') {
         diagnose('class-disallowed', location);
         return false;
@@ -72,6 +74,7 @@ function projectHtml(source, context, diagnose) {
         }
         if (inlineSpace && (name === 'class' || name === 'style')) return true;
         if (officePresentation && (name === 'style' || name === officePresentationMarker)) return true;
+        if (psalmodyBlock && name === 'class') return true;
         if (name === 'class') {
           const names = value.trim().split(/\s+/u);
           const allowed = names.filter(token => classAllowed(tag, token, context));

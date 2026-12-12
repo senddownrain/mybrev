@@ -87,6 +87,14 @@ test('Publisher blocks conflicting period days and retired canonical direct IDs'
   input.documents['days/advent-w2-d3'] = day;
   input.documents[readingPath].data._dayIds = ['fixture-day', day.data.id];
   assert.ok(verified(input));
+  const { _periodType, _periodWeekNumber, _dayOfWeek } = day.data;
+  for (const key of ['_periodType', '_periodWeekNumber', '_dayOfWeek']) delete day.data[key];
+  day.data._date = '10.12';
+  alias._obsolete = false;
+  assert.throws(() => verified(input), /Conflicting period days/u);
+  alias._obsolete = true;
+  Object.assign(day.data, { _periodType, _periodWeekNumber, _dayOfWeek });
+  delete day.data._date;
   day.data._obsolete = true;
   assert.throws(() => verified(input), /Retired canonical period day/u);
 });

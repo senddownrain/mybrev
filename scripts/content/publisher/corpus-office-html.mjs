@@ -94,6 +94,15 @@ function styleEdits(node, edits) {
   const loc = node.sourceCodeLocation;
   const attr = loc?.attrs?.style;
   if (!style || !attr || node.namespaceURI !== 'http://www.w3.org/1999/xhtml') return;
+  const hasPresentation = node.attrs.some(attribute => attribute.name === officePresentationMarker);
+  if (/\bfont-family\s*:/iu.test(style) && officePresentationStyleAllowed(node.tagName, style)) {
+    // Keep family spelling and quoting exactly as supplied to each renderer.
+    if (!hasPresentation) {
+      edits.push({ start: attr.endOffset, end: attr.endOffset, value: ` ${officePresentationMarker}=""` });
+      node.attrs.splice(node.attrs.indexOf(styleAttr) + 1, 0, { name: officePresentationMarker, value: '' });
+    }
+    return;
+  }
   const legacySpace = node.attrs.find(({ name, value }) => name === 'class' && value === 'Apple-tab-span');
   if (node.tagName === 'span' && node.attrs.length === 2 && legacySpace && loc.attrs.class
     && /^\s*white-space\s*:\s*pre\s*;?\s*$/iu.test(style)
@@ -122,7 +131,7 @@ function styleEdits(node, edits) {
     }
   }
   const retainedStyle = retained.join(';');
-  const addPresentation = !node.attrs.some(attribute => attribute.name === officePresentationMarker)
+  const addPresentation = !hasPresentation
     && !styleAllowed(tag, retainedStyle) && officePresentationStyleAllowed(tag, retainedStyle);
   if (!addPresentation && !wrappers.length && retained.length === declarations.length && retained.every((part, i) =>
     part === `${declarations[i][1]}:${declarations[i][2]}`)) return;

@@ -34,9 +34,10 @@ export function validatePeriodDayIdentities(days) {
     const isCanonical = canonical && Object.hasOwn(PERIOD_PHASES, canonical[1]);
     requireValid(!(isCanonical && row._obsolete === true), 'Retired canonical period day can still resolve directly');
     const period = selectorsFor('days', row).find(selector => selector[1] === 'period');
-    if (!period || row._feast) continue;
-    const slot = getPeriodDayDocumentId(...period.slice(2));
-    requireValid(!isCanonical || id === slot, 'Canonical period day conflicts with its selector');
+    const periodSlot = period && !row._feast ? getPeriodDayDocumentId(...period.slice(2)) : '';
+    requireValid(!isCanonical || !periodSlot || id === periodSlot, 'Canonical period day conflicts with its selector');
+    const slot = isCanonical ? id : periodSlot;
+    if (!slot) continue;
     requireValid(!slots.has(slot), 'Conflicting period days share one logical selector');
     slots.add(slot);
   }
