@@ -10,7 +10,7 @@
 //          LiturgicalContentService proper-text index, lib/ordo/definitions.dart keep(), year_plan.dart
 //          selectYearOverrides (same split as Web).
 // diagnoseSource() classifies every contested row: `consistent` (both engines agree;
-// a contract proposal exists), or `fail-closed` (engines disagree: block the release).
+// #370 publishes or skips it as decided), or `fail-closed` (engines disagree: block the release).
 import { firestoreEval } from './lookup-parity.mjs';
 
 const OBSOLETE_FILTERED = { web: new Set(['days', 'liturgicalProperTexts']), flutter: new Set(['days', 'liturgicalProperTexts', 'readings']) };
@@ -69,7 +69,7 @@ export function diagnoseSource(documents) {
     if (row._obsolete === true) {
       if (OBSOLETE_FILTERED.web.has(collection) && OBSOLETE_FILTERED.flutter.has(collection)) {
         findings.push(finding(path, 'obsolete-selector-excluded', 'consistent',
-          'Both readers keep the record by ID and drop it from date/feast/period selection. Proposal P1.'));
+          'Both readers keep the record by ID and drop it from date/feast/period selection. Published by ID without lookup selectors.'));
       } else {
         findings.push(finding(path, 'obsolete-engine-divergence', 'fail-closed',
           `Web ${OBSOLETE_FILTERED.web.has(collection) ? 'filters' : 'does not filter'} and Flutter `
@@ -78,12 +78,12 @@ export function diagnoseSource(documents) {
     }
     if (CALENDAR_DEFINITIONS.includes(collection) && row.enabled === false) {
       findings.push(finding(path, 'disabled-definition', 'consistent',
-        collection === 'liturgicalYearOverrides' ? 'Both readers drop it when overrides are selected. Proposal P2.'
-          : 'Both readers drop it when definitions are normalized. Proposal P2.'));
+        collection === 'liturgicalYearOverrides' ? 'Both readers drop it when overrides are selected. Skipped in the projection.'
+          : 'Both readers drop it when definitions are normalized. Skipped in the projection.'));
     }
     if (collection === 'readings' && row._periodType != null && !Object.hasOwn(row, '_periodWeekNumber')) {
       findings.push(finding(path, 'readings-period-without-week', 'consistent',
-        'Neither reader can reach it by period (Firestore: missing ≠ null; Flutter: no index key). Proposal P3.'));
+        'Neither reader can reach it by period (Firestore: missing ≠ null; Flutter: no index key). Other selectors stay, the field stays absent.'));
     }
     if (collection === 'days' && row._periodType != null && row._periodWeekNumber != null && row._dayOfWeek != null) {
       if (typeof row._periodWeekNumber !== typeof row._dayOfWeek) {

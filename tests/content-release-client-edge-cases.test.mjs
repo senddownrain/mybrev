@@ -10,7 +10,7 @@ import { fingerprintTrustedInput, readOutsideGit } from '../scripts/content/clie
 import { DIOCESES, isoRange, webQueriesFor } from '../scripts/content/client-fixtures/lookup-parity.mjs';
 import { getCompletoriumWeekday } from '../src/utils/liturgicalOffice.js';
 import { legacyContextOf, optionDescriptor, resolveRuntimeDay } from '../src/utils/ordo/runtime.js';
-import { registryGaps } from '../scripts/content/client-fixtures/registry-gaps.mjs';
+import { capturedRecords, policyGaps, registryGaps } from '../scripts/content/client-fixtures/registry-gaps.mjs';
 
 const read = (path) => readFileSync(join(FIXTURE_ROOT, path));
 const { cases, status, publishable } = JSON.parse(read('edge-cases-v1/CASES.json'));
@@ -74,9 +74,33 @@ test('mixed-type days: the engines disagree and the case names every offending r
     ['days/em-advent-w2-d5-mixed', 'days-mixed-period-types', 'fail-closed'],
     ['days/em-feast-period', 'days-feast-with-period', 'fail-closed'],
   ]);
-  // C3 alone does not stop these two rows: the diagnostics are needed before a build.
-  assert.equal(item.c3['days/em-advent-w2-d5-dated'].result, 'built');
-  assert.equal(item.c3['days/em-feast-period'].result, 'built');
+});
+
+test('the #370 builder applies the decided outcome to every contested row', () => {
+  const outcome = (name, path) => {
+    const { result, published, selectors, message } = cases[name].c3[path];
+    return result === 'built' ? [published, selectors ?? null] : message;
+  };
+  const obsolete = cases['obsolete-days'].c3;
+  for (const path of ['days/eo-08-12-retired', 'days/eo-advent-w2-d5-retired', 'liturgicalProperTexts/eo-proper-08-12-retired']) {
+    assert.deepEqual(outcome('obsolete-days', path), [true, []], path);
+    assert.equal(obsolete[path].row._obsolete, true);
+  }
+  for (const path of Object.keys(cases['disabled-definitions'].c3)) {
+    const disabled = cases['disabled-definitions'].rows[path].enabled === false;
+    assert.deepEqual(outcome('disabled-definitions', path), disabled ? [false, null] : [true, []], path);
+  }
+  const weeks = cases['readings-period-week'].c3;
+  assert.deepEqual(weeks['readings/ew-dated-missing'].selectors, [['readings', 'date', '11.02']]);
+  assert.ok(!Object.hasOwn(weeks['readings/ew-dated-missing'].row, '_periodWeekNumber'));
+  assert.equal(weeks['readings/ew-lent-d5-null'].row._periodWeekNumber, null);
+  assert.deepEqual(weeks['readings/ew-lent-d5-null'].selectors, [['readings', 'period', 'lent', null, 5]]);
+  assert.deepEqual(weeks['readings/ew-lent-d5-zero'].selectors, [['readings', 'period', 'lent', 0, 5]]);
+  assert.equal(outcome('readings-period-week', 'readings/ew-lent-d5-missing'), 'Record has no supported lookup selector');
+  assert.match(outcome('obsolete-readings', 'readings/eo-r-08-12-retired'), /^Obsolete readings have divergent/u);
+  assert.match(outcome('days-mixed-period', 'days/em-advent-w2-d5-mixed'), /^Mixed day period types/u);
+  assert.match(outcome('days-mixed-period', 'days/em-advent-w2-d5-dated'), /^Mixed day period types/u);
+  assert.match(outcome('days-mixed-period', 'days/em-feast-period'), /^Day has divergent feast and period/u);
 });
 
 test('compatibility vectors need no object and cover every requires field', () => {
@@ -151,9 +175,28 @@ test('importer refuses a wrong SHA, noncanonical bytes, a wrong inventory and fi
 });
 
 test('registry gaps report schema names and counts only', () => {
-  const { rejected, gaps } = registryGaps({ days: { 'secret-id': { _kind: 'fixed', _date: '10.12', _obsolete: true } } });
-  assert.deepEqual(rejected, { days: 1 });
-  assert.deepEqual(gaps, { 'days · unregistered field · _obsolete': 1 });
+  const day = { _kind: 'fixed', _date: '10.12' };
+  // #370 registers _obsolete for days; _id stays unregistered.
+  assert.deepEqual(registryGaps({ days: { 'secret-id': { ...day, _obsolete: true } } }), { rejected: {}, skipped: {}, gaps: {} });
+  assert.deepEqual(registryGaps({ days: { 'secret-id': { ...day, _obsolete: true, _id: 'secret-id' } } }),
+    { rejected: { days: 1 }, skipped: {}, gaps: { 'days · unregistered field · _id': 1 } });
+  assert.deepEqual(registryGaps({ readings: { 'secret-id': { _date: '10.12', _obsolete: true,
+    gospel: { kind: 'gospel', bible: 'Ян 1', text: '<p>Тэкст</p>' } } } }),
+    { rejected: { readings: 1 }, skipped: {}, gaps: { 'readings · lookup · Obsolete readings have divergent client semantics': 1 } });
+  assert.deepEqual(registryGaps({ liturgicalYearOverrides: { 'secret-id': { year: 2026, scope: 'universal', action: 'suppress', enabled: false } } }),
+    { rejected: {}, skipped: { liturgicalYearOverrides: 1 }, gaps: {} });
+});
+
+test('captured rows lose known import fields, while policy and registry failures stay visible', () => {
+  const rows = capturedRecords({
+    days: { 'secret-id': { _date: '10.12', _id: 'secret-id', _feast: '', laudesHymn: '<p style="margin: 3px">Тэкст</p>' } },
+    prayers: { 'secret-id': { title: 'Малітва', text: 'Тэкст', textFormat: 'mybrev-markdown', textFormatVersion: 1, sourceUrl: 'x', createdAt: { __firestoreType: 'timestamp', seconds: 1, nanoseconds: 5 } } },
+    prayerCategories: { 'secret-id': { name: 'Катэгорыя', other: 1 } },
+  });
+  assert.deepEqual(Object.keys(rows.days['secret-id']).sort(), ['_date', 'id', 'laudesHymn']);
+  assert.deepEqual(rows.prayers['secret-id'].createdAt, { __firestoreType: 'timestamp', seconds: 1, nanoseconds: 5 });
+  assert.deepEqual(registryGaps(rows).gaps, { 'prayerCategories · unregistered field · other': 1 });
+  assert.deepEqual(policyGaps(rows), { rejected: { days: 1 }, codes: { 'days · style-disallowed': 1 } });
 });
 
 test('lookup-missing: releases 1 and 2 share the lookup, while object-missing removes a new object', () => {

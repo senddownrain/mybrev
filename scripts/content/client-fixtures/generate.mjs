@@ -15,15 +15,17 @@ import { ALIAS_PATH, CDN_PREFIX, EDIT_TASK, runSyntheticChain } from './syntheti
 import { buildNegativeCases } from './negative.mjs';
 import { buildCoverage } from './coverage.mjs';
 import { buildEdgeCases } from './edge-cases.mjs';
+import { buildPositive } from './positive.mjs';
 
 const { canonical, sha256 } = canonicalApi;
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 export const FIXTURE_ROOT = join(ROOT, 'tests/fixtures/content-release-v1');
-export const BASE_SHA = '222a6663c4e65cbfc6fb47f16df8299971fa7570';
+// The trusted Publisher branch whose C3 builder produces these bytes (contains #362).
+export const BASE_SHA = 'd6896e613bcf2bfd525ccb49cac8fcce4c70cb56';
 export const PROTECTED_MARKERS = Object.freeze([CANARY, 'fixture-canonical', 'fixture-legacy', 'fixture-protected',
   'fixture-closed-child', 'fixture-closed-tag', 'fixture-draft', 'restricted-tag']);
 const GENERATOR_FILES = ['generate.mjs', 'synthetic-chain.mjs', 'negative.mjs', 'coverage.mjs', 'coverage-corpus.mjs',
-  'edge-cases.mjs', 'edge-semantics.mjs', 'lookup-parity.mjs'];
+  'edge-cases.mjs', 'edge-semantics.mjs', 'lookup-parity.mjs', 'positive.mjs'];
 const json = (value) => canonical(value);
 // Human-facing metadata files are canonical JCS + LF (not wire artifacts).
 const doc = (value) => json(value) + '\n';
@@ -120,10 +122,11 @@ export function buildFixtureTree() {
   for (const [path, text] of buildNegativeCases(states)) put(path, text);
   for (const [path, text] of buildCoverage()) put(path, text);
   for (const [path, text] of buildEdgeCases()) put(path, text);
+  for (const [path, text] of buildPositive()) put(path, text);
   put('FIXTURE.json', doc({
     name: 'content-release-v1-client-fixtures', status: 'SYNTHETIC', full: false, publishable: false,
     note: 'Synthetic C1.2a/C3 inputs only. Not a production corpus; never deploy these bytes.',
-    base: { pr: 362, sha: BASE_SHA }, contractVersion: CONTRACT_VERSION, sourceProfile: FIXTURE_PROFILE,
+    base: { pr: 370, sha: BASE_SHA }, contractVersion: CONTRACT_VERSION, sourceProfile: FIXTURE_PROFILE,
     partitionProfile: 'A', partitionBits: PROFILES.A, policyVersion: POLICY_VERSION,
     wire: { schemaVersion: 1, codecVersion: 1, requires: REQUIRES, cdnPrefix: CDN_PREFIX, alias: ALIAS_PATH,
       jcs: 'RFC 8785, UTF-8, no BOM, no trailing LF (alias: exactly one trailing LF)', limits: LIMITS },
