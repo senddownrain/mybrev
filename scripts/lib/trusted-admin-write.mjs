@@ -246,6 +246,33 @@ export async function openOperatorFirestore(serviceAccount, appName = `operator-
   return { admin, app, db: admin.firestore(app), projectId: account.project_id };
 }
 
+const MAX_IMPORT_BYTES = 8_000_000; // Firestore accepts a commit of at most 10 MiB.
+
+/**
+ * Importer writes that must land together: content and its revision in one barrier
+ * transaction. `updateTime` is the one of the planning read, or null when the document
+ * did not exist; a document changed since then aborts everything.
+ * `writes`: [{ ref, op: 'set'|'update'|'delete', data, options, updateTime }]
+ */
+export async function commitImport(db, writes) {
+  if (!writes.length) return;
+  const bytes = writes.reduce((sum, { data }) => sum + Buffer.byteLength(JSON.stringify(data ?? null)), 0);
+  if (bytes > MAX_IMPORT_BYTES) throw trustedWriteError('trusted-import-too-large', { documents: writes.length, bytes });
+  await db.runTransaction(async (tx) => {
+    const ticket = await checkReleaseBarrier(tx, db);
+    const fresh = await tx.getAll(...writes.map(({ ref }) => ref));
+    const changed = writes.filter(({ updateTime }, index) => (updateTime
+      ? !fresh[index].exists || !fresh[index].updateTime.isEqual(updateTime) : fresh[index].exists));
+    if (changed.length) throw trustedWriteError('trusted-import-source-changed', changed.map(({ ref }) => ref.path));
+    for (const { ref, op, data, options } of writes) {
+      if (op === 'delete') tx.delete(ref);
+      else if (op === 'update') tx.update(ref, data);
+      else tx.set(ref, data, options ?? {});
+    }
+    advanceReleaseBarrier(tx, ticket);
+  });
+}
+
 async function readAll(db, collection, ids) {
   const result = new Map();
   for (let index = 0; index < ids.length; index += READ_CHUNK) {

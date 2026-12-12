@@ -7,6 +7,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { createApprovedRest } from '../scripts/ordo/lib/approved-calendar-rest.mjs';
 import { loadRegistry, MATRIX_PATH, renderMatrix } from '../scripts/direct-writer-matrix.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -134,12 +135,16 @@ test('each path has exactly one disposition, backed by its code', () => {
 
 test('closed one-time migrations refuse --apply before credentials or input are read', () => {
   const migrations = present.filter((item) => item.status === 'closed' && /refuseClosedApply\(/u.test(read(item.path)));
-  assert.equal(migrations.length, 12);
+  assert.equal(migrations.length, 21);
   for (const { path } of migrations) {
     const result = spawnSync(process.execPath, [path, '--apply', '--service-account', '/nonexistent'], { cwd: root, encoding: 'utf8', env: { PATH: process.env.PATH } });
     assert.equal(result.status, 1, path);
     assert.match(result.stderr, /^closed-migration-apply/u, path);
   }
+});
+
+test('the sealed calendar transport cannot be opened for a commit', () => {
+  assert.throws(() => createApprovedRest({ allowCommit: true }), /^Error: apply-closed/u);
 });
 
 test('the generated writer matrix is current', () => {

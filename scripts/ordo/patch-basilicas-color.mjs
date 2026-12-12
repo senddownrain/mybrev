@@ -15,6 +15,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
+import { refuseClosedApply } from '../lib/closed-apply.mjs';
+
+refuseClosedApply(import.meta.url);
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const CELEBRATION_ID = 'dedication-basilicas-peter-paul';

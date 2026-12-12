@@ -103,12 +103,16 @@ Trusted Publisher apply остаётся **BLOCKED**, пока каждый NO-G
 
 **Последствие для операторов.** Пока документ барьера не создан на live, `--apply` этих скриптов отказывает с `release-barrier-invalid`. Это требование контракта. Создаёт документ владелец C1.2b, не writer.
 
-**Закрыто.** 12 разовых миграций отклоняют `--apply` до чтения credentials. Dry-run сохранён.
+**Закрыто.** 21 разовый скрипт отклоняет `--apply` до чтения credentials, dry-run сохранён. Из них девять — публикации, завершение которых подтверждают журналы Actions, отчёты или запечатанная ревизия календаря. Доказательство указано у каждого пути в `writers.json`. Шаги apply в их workflow теперь завершаются ошибкой. Транспорт двух выпусков календаря открывается только на чтение.
+
+**Импорты Ordo и миграции молитв.** `import-calendar`, `import-feasts` и `materialize-transfer-overrides` пишут контент, ревизию и барьер одной транзакцией. Если документ изменился после плана, не записывается ничего. `migrate-priest-access` и `prayer-import/apply` проверяют барьер и свой lock в каждом шаге. Publisher отказывается работать при занятом `lockUid`.
+
+**Осталось 16 путей без барьера.** 7 клиентских ждут Rules C6 или cutover. 4 пути `canonicalCatalog` и 3 действующих публикатора нельзя подключить до создания живого документа барьера: остановятся сохранение молитв, выпуски и откат. По 2 REST-путям владелец решает, завершены ли они.
 
 **Упаковка.** `stage-canonical-catalog-function.mjs` собирает два отдельных продукта. Штатный `canonicalCatalog` не изменён. `--direct-writer` пишет в `reports/direct-writer/callable-source`, не содержит `index.mjs` и отказывает вне `demo-*` с локальными эмуляторами. [`firebase.direct-writer.json`](../../../firebase.direct-writer.json) при deploy завершается ошибкой.
 
 **HTTP.** Девять маршрутов проверены через Functions, Auth и Firestore Emulator: без токена, без App Check, не администратор, отозванная сессия, конфликт и успешная запись. Проверка обнаружила, что авторизация отклоняла `setEnabled` и `delete` в `writeYearOverride`. Теперь вид операции передаётся в `operation`.
 
-**Проверки.** Firestore Emulator 88/88. HTTP 16/16. Полный `npm test` 1683 pass, 43 skip (тесты эмулятора и браузера), 0 fail. ESLint без ошибок.
+**Проверки.** Команды для CI и число тестов — в `evening-v3/handoff/G4.md`. На `e9eab5c1`: Firestore Emulator 88/88. HTTP 16/16. Полный `npm test` 1683 pass, 43 skip (тесты эмулятора и браузера), 0 fail. ESLint без ошибок.
 
-**NOT TESTED.** Настоящая аттестация App Check. Изменённые apply-ветки `cleanup-reading-structures`, `autofix-prayer-markdown`, `repair-temporal-days` и `migrate-readings-sets` не запускались: они открывают Firestore только по service account, проверена лишь их общая обёртка транзакции. Также не проверены корпус на соответствие политике, Rules и IAM на live.
+**NOT TESTED.** Настоящая аттестация App Check. Apply операторских скриптов проверен только в Firestore Emulator, не на копии реальных данных. Также не проверены корпус на соответствие политике, Rules и IAM на live.

@@ -10,6 +10,9 @@ import { createSign } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { openFirestoreSnapshot } from '../lib/firestore-snapshot.mjs';
 import { TARGET, SOURCE, FEAST, planFridayVespers, applyFridayVespers, fridayCommit } from './lib/ordinary-friday-vespers.mjs';
+import { refuseClosedApply } from '../lib/closed-apply.mjs';
+
+refuseClosedApply(import.meta.url);
 
 const IDS = [TARGET, SOURCE, FEAST];
 

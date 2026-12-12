@@ -56,14 +56,15 @@ test('importer: a scoped run that names a protected document fails before any pl
 // ---------------------------------------------------------------------------------------------------------------------
 // Scoped import against a MOCK Firestore (no network, no production): reads, diff, fail-closed apply, backup.
 // ---------------------------------------------------------------------------------------------------------------------
+import { FROZEN_BARRIER, OPEN_BARRIER } from './helpers/release-barrier-seed.mjs';
 import { assertScopedApplySafe, changedPaths, diffScopedTemplates, liveOnlyPaths, readScopedState } from '../scripts/ordo/import-feasts.mjs';
 
-function mockFirestore({ live = new Map(), meta = { templatesRevision: 7 }, failGetAll = false } = {}) {
-  const log = { reads: [], writes: [], scans: [] };
-  const docRef = (collection, id) => ({ collection, id, get: async () => { log.reads.push(`${collection}/${id}`); return snap(collection, id); } });
+function mockFirestore({ live = new Map(), meta = { templatesRevision: 7 }, failGetAll = false, barrier = OPEN_BARRIER } = {}) {
+  const log = { reads: [], writes: [], scans: [], commits: 0 };
+  const docRef = (collection, id) => ({ collection, id, path: `${collection}/${id}`, get: async () => { log.reads.push(`${collection}/${id}`); return snap(collection, id); } });
   const snap = (collection, id) => {
     const data = collection === 'liturgicalTemplates' ? live.get(id) : collection === 'liturgicalCalendarMeta' && id === 'current' ? meta : undefined;
-    return { id, exists: data !== undefined, data: () => data };
+    return { id, ref: docRef(collection, id), exists: data !== undefined, data: () => data, updateTime: { isEqual: () => true } };
   };
   const firestore = {
     collection: (collection) => ({
@@ -74,9 +75,18 @@ function mockFirestore({ live = new Map(), meta = { templatesRevision: 7 }, fail
       if (failGetAll) throw new Error('RESOURCE_EXHAUSTED: quota exceeded');
       return refs.map((ref) => { log.reads.push(`${ref.collection}/${ref.id}`); return snap(ref.collection, ref.id); });
     },
-    batch: () => {
+    doc: (path) => ({ path, ...docRef(...path.split('/')) }),
+    runTransaction: async (update) => {
       const ops = [];
-      return { set: (ref, data, options) => ops.push({ ref: `${ref.collection}/${ref.id}`, data, options }), update: (ref) => ops.push({ ref: `${ref.collection}/${ref.id}`, update: true }), commit: async () => { log.writes.push(...ops); } };
+      const result = await update({
+        get: async () => ({ data: () => barrier }),
+        getAll: async (...refs) => refs.map((ref) => snap(ref.collection, ref.id)),
+        set: (ref, data, options) => ops.push({ ref: ref.path, data, options }),
+        update: (ref, data) => ops.push({ ref: ref.path, data, update: true }),
+      });
+      log.commits += 1;
+      log.writes.push(...ops);
+      return result;
     },
   };
   const admin = { firestore: { FieldValue: { serverTimestamp: () => '<serverTimestamp>' } } };
@@ -147,15 +157,23 @@ test('live-only fields (also nested) are listed; service timestamp fields are ig
   assert.equal(mock.log.writes.length, 0, 'nothing was written');
 });
 
-test('a scoped apply with a clean live diff writes only the allowlist and the meta revision in ONE batch; protected documents never appear', async () => {
+test('a scoped apply with a clean live diff writes only the allowlist and the meta revision in ONE barrier transaction; protected documents never appear', async () => {
   const mock = mockFirestore({ live: liveFrom(scopedTemplates(), ({ _seasonalVariants, ...rest }) => { void _seasonalVariants; return rest; }) });
   await scopedRun(mock, ['--apply']);
   const refs = mock.log.writes.map((write) => write.ref);
   assert.equal(refs.filter((ref) => ref.startsWith('liturgicalTemplates/')).length, 13);
-  assert.deepEqual(refs.filter((ref) => !ref.startsWith('liturgicalTemplates/')), ['liturgicalCalendarMeta/current']);
+  assert.deepEqual(refs.filter((ref) => !ref.startsWith('liturgicalTemplates/')), ['liturgicalCalendarMeta/current', 'contentReleaseControl/writers']);
+  assert.equal(mock.log.commits, 1);
   PROTECTED_TEMPLATE_IDS.forEach((id) => assert.ok(!refs.includes(`liturgicalTemplates/${id}`), id));
   assert.ok(!refs.some((ref) => /liturgicalProperTexts|^days\//.test(ref)));
   assert.equal(mock.log.writes.find((write) => write.ref === 'liturgicalCalendarMeta/current').data.templatesRevision, 8);
+});
+
+test('an open release window refuses the scoped apply and writes nothing', async () => {
+  const live = liveFrom(scopedTemplates(), ({ _seasonalVariants, ...rest }) => { void _seasonalVariants; return rest; });
+  const mock = mockFirestore({ live, barrier: FROZEN_BARRIER });
+  await assert.rejects(scopedRun(mock, ['--apply']), /release-writes-frozen/);
+  assert.equal(mock.log.writes.length, 0);
 });
 
 test('a read failure (quota) stops the run safely: nothing is written, nothing is planned as applied', async () => {
