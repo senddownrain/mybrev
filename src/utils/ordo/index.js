@@ -16,7 +16,7 @@ import {
   buildCommemorationDescriptor, buildOfficeDescriptor, hasFirstVespersByRight, resolveEvening,
 } from './office.js';
 import { buildCommemorationReadings, buildReadingsDescriptor } from './readings.js';
-import { booksFromNotes, isBooksNote, selectOrdoNotes } from './notes.js';
+import { booksFromNotes, isBooksNote, NOTE_DATE_ANCHORS, selectOrdoNotes } from './notes.js';
 import { getYearPlan } from './yearPlan.js';
 import { normalizeDioceseId } from './layers.js';
 
@@ -62,23 +62,13 @@ function layerSummary(plan, involvedIds) {
   }));
 }
 
-/** Selector ids that name a day of the temporal cycle rather than a celebration. */
-const ANCHOR_ALIASES = Object.freeze({
-  divinemercy: 'divineMercySunday',
-  eastersunday: 'easterSunday',
-  'easter-sunday': 'easterSunday',
-  holythursday: 'holyThursday',
-  goodfriday: 'goodFriday',
-  holysaturday: 'holySaturday',
-});
-
 function dateOfCelebrationFactory(iso, context) {
   const { year } = parseIso(iso);
   return (celebrationId) => [year - 1, year, year + 1].flatMap((y) => {
     const plan = getYearPlan(y, context);
     const direct = plan.celebrationDates.get(celebrationId);
     if (direct) return [direct.date];
-    if (ANCHOR_ALIASES[celebrationId]) return [plan.anchors[ANCHOR_ALIASES[celebrationId]]];
+    if (Object.hasOwn(NOTE_DATE_ANCHORS, celebrationId)) return [plan.anchors[NOTE_DATE_ANCHORS[celebrationId]]];
     const byCode = [...plan.celebrations.values()].find((item) => item.feastCode === celebrationId
       || String(item.feastCode || '').replace(/^feast-/, '') === celebrationId);
     const entry = byCode ? plan.celebrationDates.get(byCode.id) : null;

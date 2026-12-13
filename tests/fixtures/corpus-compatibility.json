@@ -1,0 +1,28 @@
+{
+  "officeDivider": "<p>Першы варыянт.</p><hr /><p>Другі варыянт.</p>",
+  "weekdayAntiphon": "<p>Першы антыфон.</p><p>Другі антыфон.</p><p>Трэці антыфон.</p>",
+  "reading": {
+    "plain": "Загаловак\nА & Б",
+    "italicLines": ["Загаловак"],
+    "html": "<p><em>Загаловак</em><br>А &amp; Б</p>"
+  },
+  "inlineSpace": {
+    "legacy": "<p>А<span class=\"Apple-tab-span\" style=\"white-space: pre;\"> </span>Б.</p>",
+    "html": "<p>А<span class=\"liturgical-inline-space\" style=\"white-space:pre\"> </span>Б.</p>"
+  },
+  "officePresentation": {
+    "paragraph": "<p style=\"text-align:justify;text-indent:18pt\" data-liturgical-presentation=\"\">Радок.</p>",
+    "superscript": "<span style=\"font-size:0.6em;vertical-align:super\" data-liturgical-presentation=\"\">1</span>"
+  },
+  "celebration": {
+    "id": "synthetic-compatibility-celebration",
+    "scope": "universal",
+    "title": "Synthetic celebration",
+    "rank": "memoria",
+    "color": "albus",
+    "dateRule": { "type": "fixed", "month": 7, "day": 16 },
+    "validFrom": "2027-07-16",
+    "validUntil": "2028-07-16",
+    "contentStatus": { "hours": "common-only", "proper": "missing" }
+  }
+}

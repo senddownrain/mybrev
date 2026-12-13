@@ -1,5 +1,8 @@
 export const CONTRACT_VERSION = 'content-release-v1';
 export const FIXTURE_PROFILE = 'v1-local-synthetic';
+export const V1_HOSTING_PREFIX = 'content-release/v1/';
+export const LEGACY_HOSTING_ALIAS = 'public-prayers-v1.json';
+export const V1_HOSTING_ALIAS = V1_HOSTING_PREFIX + LEGACY_HOSTING_ALIAS;
 export const REQUIRES = Object.freeze({ minReaderVersion: 1, codecVersions: Object.freeze([1]), liturgyDataVersion: 1 });
 export const LIMITS = Object.freeze({
   pointer: 4 * 1024, manifest: 256 * 1024, object: 2 * 1024 * 1024,
@@ -47,13 +50,13 @@ export const releasePath = (seq, sha) => `releases/${seq}-${sha}.json`;
 export const byteLength = (text) => Buffer.byteLength(text, 'utf8');
 export const describe = (path, text, sha256) => ({ path, sha256: sha256(text), bytes: byteLength(text) });
 
-export function budget() {
+export function budget(milliseconds = LIMITS.milliseconds) {
   const start = performance.now();
   let total = 0;
   return (bytes = 0) => {
     total += bytes;
     requireValid(total <= LIMITS.total, 'Release byte budget exceeded');
-    requireValid(performance.now() - start <= LIMITS.milliseconds, 'Release time budget exceeded');
+    requireValid(performance.now() - start <= milliseconds, 'Release time budget exceeded');
   };
 }
 
