@@ -4,20 +4,22 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { PRAYER_TEXT_FORMAT, renderPrayerMarkdown } from '../../../src/utils/prayerMarkdown.js';
 import { formatPlainReadingHtml, isReadingHtml } from '../../../src/utils/readingPlainHtml.mjs';
+import { buildPublicPrayerCatalog } from '../../../src/utils/publicPrayerCatalog.mjs';
 import { collectionDigest } from '../release-builder/builder.mjs';
-import { budget, COLLECTIONS, isId, positive } from '../release-builder/format.mjs';
+import { budget, COLLECTIONS, isId, LIMITS, positive } from '../release-builder/format.mjs';
 import { makeLookup } from '../release-builder/lookup.mjs';
 import { validateCapturedProjection } from '../release-builder/projection.mjs';
-import { canonical, digest, exactKeys, PublisherError, requireCondition } from './canonical.mjs';
+import { canonical, digest, exactKeys, PublisherError, requireCondition, sha256 } from './canonical.mjs';
 import { replayRawArchive } from './corpus-archive.mjs';
 import { compareCorpusProfiles } from './corpus-comparison.mjs';
 import { normalizeCapturedOffice } from './corpus-office-html.mjs';
-import { checkPrivateDirectory, writePrivateJson } from './corpus-private.mjs';
+import { checkPrivateDirectory, writePrivate, writePrivateJson } from './corpus-private.mjs';
 import { verifyCorpusControls } from './corpus-read-plan.mjs';
 import { BARRIER_PATH } from './release-barrier.mjs';
 import { documentPolicy } from './v1-profile.mjs';
 
 const opaque = (kind, value) => ({ __firestoreType: kind, value });
+const LOCAL_PROJECTION_MILLISECONDS = 120_000;
 
 function decodeValue(entry, depth) {
   requireCondition(depth <= 20 && entry && Object.keys(entry).length === 1, 'Invalid Firestore value');
@@ -163,6 +165,7 @@ export async function validateArchivedCorpus(directory, rawSha256, { outputDirec
   const controlReads = {};
   const records = Object.fromEntries(COLLECTIONS.map((collection) => [collection, new Map()]));
   const exclusions = {};
+  const legacyRows = output && { prayers: [], prayerCategories: [] };
   const manifest = await replayRawArchive(directory, rawSha256, (step, { readTime, rows }) => {
     if (step.kind !== 'page') {
       for (const { path, exists, updateTime, fields } of rows) {
@@ -175,6 +178,9 @@ export async function validateArchivedCorpus(directory, rawSha256, { outputDirec
     const guards = isSource ? null : exclusions[step.collection] ??= [];
     for (const { path, fields } of rows) {
       const id = path.slice(step.collection.length + 1);
+      if (legacyRows && Object.hasOwn(legacyRows, step.collection)) {
+        legacyRows[step.collection].push({ ...stage('firestore-type', () => decodeFields(fields)), id });
+      }
       const row = capturedSourceRow(step.collection, id, fields);
       if (isSource) records[step.collection].set(id, row);
       else guards.push(row);
@@ -193,7 +199,7 @@ export async function validateArchivedCorpus(directory, rawSha256, { outputDirec
 
   const inputInventory = Object.fromEntries(COLLECTIONS.map((collection) => [collection, records[collection].size]));
   const { POLICY_VERSION, checkContent, checkDocument } = documentPolicy;
-  const projectionBudget = budget();
+  const projectionBudget = budget(LOCAL_PROJECTION_MILLISECONDS);
   const spend = () => stage('projection-budget', projectionBudget);
   const check = (input, profile, options) => stage('content-policy', () => {
     spend();
@@ -212,11 +218,27 @@ export async function validateArchivedCorpus(directory, rawSha256, { outputDirec
     projection, lookupSha256, legacyTagMarkerPresent: Boolean(legacyTags) };
   if (!output) return receipt;
   const comparison = stage('profile-comparison', () => compareCorpusProfiles(projected, release));
+  const legacyAlias = stage('legacy-prayer-catalog', () => buildPublicPrayerCatalog({
+    prayers: legacyRows.prayers, categories: legacyRows.prayerCategories,
+    protectedPrayers: [...exclusions.priestProtectedPrayers, ...exclusions.protectedPrayers],
+    protectedCategories: [...exclusions.priestProtectedCategories, ...exclusions.protectedCategories],
+    tagRevision: release.catalogTagRevision,
+  }, release.publishedAt));
+  const legacyBytes = Buffer.from(JSON.stringify(legacyAlias) + '\n');
+  const v1Bytes = Buffer.from(canonical(projected.alias) + '\n');
+  requireCondition(legacyBytes.length <= LIMITS.alias && v1Bytes.length <= LIMITS.alias,
+    'Prayer catalog exceeds the output budget', 'prayer-catalog-budget');
+  const catalogs = {
+    legacy: { prayers: legacyAlias.prayers.length, bytes: legacyBytes.length, sha256: sha256(legacyBytes) },
+    v1: { prayers: projected.alias.prayers.length, bytes: v1Bytes.length, sha256: sha256(v1Bytes) },
+  };
   const publicProjection = { schemaVersion: 1, policyVersion: POLICY_VERSION, publishedAt: release.publishedAt,
     collections: Object.fromEntries(Object.entries(projected.records).map(([collection, rows]) => [collection, Object.fromEntries(rows)])) };
-  const report = { ...receipt, ...comparison, publicProjectionSha256: stage('projection-hash', () => digest(publicProjection)) };
+  const report = { ...receipt, ...comparison, catalogs, publicProjectionSha256: stage('projection-hash', () => digest(publicProjection)) };
   stage('private-output', () => {
     writePrivateJson(join(output, 'verified-public-projection.json'), publicProjection);
+    writePrivate(join(output, 'legacy-public-prayers-v1.json'), legacyBytes);
+    writePrivate(join(output, 'v1-public-prayers-v1.json'), v1Bytes);
     writePrivateJson(join(output, 'corpus-comparison.json'), report);
   });
   return report;

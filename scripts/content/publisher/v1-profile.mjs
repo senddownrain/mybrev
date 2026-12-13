@@ -6,6 +6,7 @@ import { createReleaseBuilder } from '../release-builder/builder.mjs';
 import { fixtureInput } from '../release-builder/fixture.mjs';
 import {
   boundJson, CONTRACT_VERSION, describe, FIXTURE_PROFILE, LIMITS as FORMAT, objectPath, releasePath, REQUIRES,
+  V1_HOSTING_ALIAS, V1_HOSTING_PREFIX,
 } from '../release-builder/format.mjs';
 import { compareReleases, parentOf, readPointer, verifyCandidateSync, verifyProjection } from '../release-builder/verify.mjs';
 import * as canonicalApi from './canonical.mjs';
@@ -17,9 +18,9 @@ const partitionProfile = 'A';
 const guardVersion = 'v1-fixture-guards';
 const officeKinds = new Set(['days', 'liturgicalTemplates', 'liturgicalProperTexts', 'invitatoriums', 'completoriums']);
 const documentKinds = new Set([...officeKinds, 'readings', 'prayers', 'prayerCategories']);
-const prefix = 'content-release/v1/';
+const prefix = V1_HOSTING_PREFIX;
 const pointerPath = prefix + 'current.json';
-const aliasPath = 'public-prayers-v1.json';
+const aliasPath = V1_HOSTING_ALIAS;
 const limits = Object.freeze({
   documents: 64, operations: 2, snapshotBytes: 512 * 1024, planBytes: 64 * 1024, artifactBytes: 256 * 1024,
   files: 64, releases: 32, attemptsPerStep: 3, millisecondsPerRun: 15000, format: FORMAT,
@@ -101,7 +102,7 @@ function prepare(legacy, release) {
   requireCondition(contractVersion === CONTRACT_VERSION && sourceProfile === FIXTURE_PROFILE
     && policyVersion === POLICY_VERSION && bundle.partitionProfile === partitionProfile
     && same(descriptors, {
-      manifest: unprefix(artifacts.manifest), pointer: unprefix(artifacts.pointer), alias: artifacts.alias,
+      manifest: unprefix(artifacts.manifest), pointer: unprefix(artifacts.pointer), alias: unprefix(artifacts.alias),
       objects: artifacts.objects.map(unprefix),
     }), 'Builder descriptors differ from V1 bytes');
   return { cdn: { release, files }, artifacts, bytes: Object.values(files).reduce((sum, text) => sum + Buffer.byteLength(text), 0) };

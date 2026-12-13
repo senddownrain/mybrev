@@ -16,6 +16,37 @@ const deferredV1PrayerIds = new Set([
   'catholicby-yearcycle-100108',
   'catholicby-yearcycle-100109',
 ]);
+// Owner-approved Ordo backlog, scoped to this collection and to V1.
+const lahishynProperId = '22-08-our-lady-lahishyn-pinsk';
+const deferredV1ProperIds = new Set([
+  '01-09-bl-bronislawa-grodno',
+  '02-08-our-lady-of-angels-grodno',
+  '04-05-sv-florian-pinsk',
+  '04-12-sv-barbara-grodno',
+  '04-12-sv-barbara-pinsk',
+  '05-07-our-lady-trakai-sanctuary',
+  '08-06-sv-jadwiga-queen-grodno',
+  '12-12-our-lady-guadalupe',
+  '13-10-bl-honorat-kozminski-grodno',
+  '13-10-bl-honorat-kozminski-pinsk',
+  '13-11-five-martyred-brothers-grodno',
+  '17-06-sv-albert-chmielowski-grodno',
+  '17-08-sv-hyacinth-pinsk',
+  '18-08-bl-sancja-szymkowiak-grodno',
+  '18-11-bl-karolina-kozka-grodno',
+  '19-11-bl-salomea-grodno',
+  '20-07-bl-czeslaw-pinsk',
+  lahishynProperId,
+  '23-01-bl-vincent-lewoniuk-companions-grodno',
+  '24-05-our-lady-help-of-christians-grodno',
+  '25-09-bl-ladislaus-gielniow-grodno',
+  '25-11-bl-maria-jesus-good-shepherd-grodno',
+  '26-03-sv-dismas-pinsk',
+  '27-06-our-lady-perpetual-help-pinsk',
+]);
+const missingBobolaDay = '16-05-sv-andrei-bobola-vitebsk';
+const retainedBobolaDay = '16-05-sv-andrei-bobola-minsk-mohilev';
+const vitebskBobolaProper = retainedBobolaDay + '--vitebsk';
 const byId = (rows) => new Map(rows.map((row) => [row.id, row]));
 const isIds = (value) => Array.isArray(value) && value.every(isId);
 const isTags = (value) => Array.isArray(value) && value.every((tag) => typeof tag === 'string' && tag.isWellFormed());
@@ -187,8 +218,28 @@ function projectRecords(records, guards, release, check, spend, checkDocument, s
       stage('source-schema', () => {
         requireValid(!withAccess && isPublishedPrayerContent(row) && row.enabled !== false,
           'Liturgical record is unpublished or has unexpected access metadata');
-        records[collection].set(id, projectRecord(collection, row, checkProjectedField));
+        const projected = projectRecord(collection, row, checkProjectedField);
+        const deferredProper = collection === 'liturgicalProperTexts' && deferredV1ProperIds.has(id);
+        const deferredReading = collection === 'readings' && id === lahishynProperId
+          && projected._date === '22.08' && projected._dayId === lahishynProperId
+          && projected._dayIds === undefined && projected._feast === undefined && projected._periodType === undefined
+          && !records.days.has(lahishynProperId);
+        if (deferredProper || deferredReading) {
+          records[collection].delete(id);
+        } else {
+          records[collection].set(id, projected);
+        }
       });
+    }
+  }
+  // Keep the existing shared link. Repair only the missing explicit Vitebsk
+  // link on the 16 May source that carries both legacy Bobola IDs.
+  if (!records.days.has(missingBobolaDay) && !records.liturgicalProperTexts.has(missingBobolaDay)) {
+    for (const [id, row] of records.readings) {
+      if (row._date === '16.05' && row._dayIds?.includes(missingBobolaDay) && row._dayIds.includes(retainedBobolaDay)) {
+        const dayIds = row._dayIds.map((dayId) => dayId === missingBobolaDay ? vitebskBobolaProper : dayId);
+        records.readings.set(id, { ...row, _dayIds: [...new Set(dayIds)].sort() });
+      }
     }
   }
   stage('calendar-control', () => requireValid(records.liturgicalCalendarMeta.has('current'), 'Missing current calendar metadata'));

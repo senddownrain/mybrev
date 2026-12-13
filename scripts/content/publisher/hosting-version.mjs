@@ -1,14 +1,18 @@
-import { LIMITS, objectPath, releasePath } from '../release-builder/format.mjs';
+import { TextDecoder } from 'node:util';
+import { validatePublicPrayerCatalog } from '../../../src/utils/publicPrayerCatalog.mjs';
+import { keys, LEGACY_HOSTING_ALIAS, LIMITS, objectPath, releasePath, V1_HOSTING_ALIAS, V1_HOSTING_PREFIX } from '../release-builder/format.mjs';
 import { parentOf, verifyCandidateSync } from '../release-builder/verify.mjs';
 import * as canonicalApi from './canonical.mjs';
 
 const { canonical, digest, exactKeys, isSha, requireCondition, same, sha256 } = canonicalApi;
-const root = 'content-release/v1/';
+const root = V1_HOSTING_PREFIX;
 const pointer = root + 'current.json';
-const alias = 'public-prayers-v1.json';
+const alias = V1_HOSTING_ALIAS;
+const legacyAlias = LEGACY_HOSTING_ALIAS;
 const immutablePath = /^content-release\/v1\/(?:objects\/[a-f0-9]{64}|releases\/[1-9]\d*-[a-f0-9]{64})\.json$/u;
 const version = /^[a-zA-Z0-9_-]{1,128}$/u;
 const MAX_FILES = 4096;
+const hostingPath = (path) => path === pointer || path === alias || path === legacyAlias || immutablePath.test(path);
 
 function descriptors(files) {
   const paths = Object.keys(files).sort();
@@ -16,8 +20,8 @@ function descriptors(files) {
   let total = 0;
   return paths.map((path) => {
     const bytes = files[path];
-    requireCondition((path === pointer || path === alias || immutablePath.test(path)) && Buffer.isBuffer(bytes), 'Unexpected Hosting path or bytes');
-    const limit = path === pointer ? LIMITS.pointer : path === alias ? LIMITS.alias
+    requireCondition(hostingPath(path) && Buffer.isBuffer(bytes), 'Unexpected Hosting path or bytes');
+    const limit = path === pointer ? LIMITS.pointer : [alias, legacyAlias].includes(path) ? LIMITS.alias
       : path.startsWith(root + 'releases/') ? LIMITS.manifest : LIMITS.object;
     total += bytes.length;
     requireCondition(bytes.length > 0 && bytes.length <= limit && total <= LIMITS.total, 'Hosting byte budget exceeded');
@@ -25,6 +29,15 @@ function descriptors(files) {
     requireCondition(!immutablePath.test(path) || path.endsWith(sha + '.json'), 'Immutable Hosting name differs from SHA');
     return { path, sha256: sha, bytes: bytes.length };
   });
+}
+
+function verifyLegacyAlias(files) {
+  const bytes = files[legacyAlias];
+  requireCondition(Buffer.isBuffer(bytes), 'Approved legacy Hosting alias is missing');
+  const catalog = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  requireCondition(keys(catalog, ['kind', 'schemaVersion', 'publishedAt', 'prayers', 'categories'],
+    ['categoryComments', 'tagRevision', 'prayerTagRefs']), 'Invalid legacy Hosting alias envelope');
+  validatePublicPrayerCatalog(catalog);
 }
 
 function verifyRelease(files, head, partitionProfile) {
@@ -59,6 +72,7 @@ export function planHostingVersion({ target, baselineVersion, baselineFiles, can
     && publisherPlan && digest(publisherPlan) === publisherSha,
     'Expected the reviewed version and Publisher SHA');
   const baselineDescriptors = descriptors(baselineFiles);
+  verifyLegacyAlias(baselineFiles);
   const before = verifyRelease(baselineFiles, undefined, partitionProfile);
   verifyArchive(baselineFiles, baselineDescriptors, partitionProfile);
   const candidateDescriptors = descriptors(candidateFiles);
@@ -77,7 +91,7 @@ export function planHostingVersion({ target, baselineVersion, baselineFiles, can
   for (const { path } of candidateDescriptors) {
     requireCondition(!Object.hasOwn(archived, path) || archived[path].equals(candidateFiles[path]), 'Candidate modifies existing immutable bytes');
   }
-  const tree = { ...archived, ...candidateFiles };
+  const tree = { ...archived, ...candidateFiles, [legacyAlias]: baselineFiles[legacyAlias] };
   const manifest = {
     schemaVersion: 1, target, baselineVersion, publisherSha, partitionProfile, parent: parentOf(before), release: parentOf(after),
     baseline: baselineDescriptors, candidate: candidateDescriptors, versionFiles: descriptors(tree),
@@ -114,7 +128,7 @@ export async function readBackHostingVersion(manifest, approvedSha, { versionId,
   await assertVersion();
   for (const entry of manifest.versionFiles) {
     const { path, bytes, sha256: sha } = entry;
-    requireCondition(typeof path === 'string' && (path === pointer || path === alias || immutablePath.test(path))
+    requireCondition(typeof path === 'string' && hostingPath(path)
       && !Object.hasOwn(files, path) && Number.isSafeInteger(bytes) && bytes > 0 && bytes <= LIMITS.alias
       && isSha(sha), 'Invalid Hosting artifact descriptor');
     total += bytes;
@@ -126,6 +140,7 @@ export async function readBackHostingVersion(manifest, approvedSha, { versionId,
     files[path] = response.bytes;
   }
   requireCondition(same(descriptors(files), manifest.versionFiles), 'Hosting readback inventory differs');
+  verifyLegacyAlias(files);
   const verified = verifyRelease(files, manifest.parent, manifest.partitionProfile);
   requireCondition(same(parentOf(verified), manifest.release),
     'Hosting release does not agree with the sealed version');

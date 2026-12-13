@@ -54,7 +54,7 @@ function verify(snapshot) {
   const files = snapshot.cdn.files;
   return verifyCandidateSync({
     pointerBytes: Buffer.from(files[root + 'current.json']),
-    aliasBytes: Buffer.from(files['public-prayers-v1.json']),
+    aliasBytes: Buffer.from(files['content-release/v1/public-prayers-v1.json']),
     read: (path) => Buffer.from(files[root + path]),
     canonicalApi, partitionProfile: 'A',
   });

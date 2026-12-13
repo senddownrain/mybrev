@@ -11,6 +11,7 @@ import { BARRIER_PATH } from '../scripts/content/publisher/release-barrier.mjs';
 import { documentPolicy, V1 } from '../scripts/content/publisher/v1-profile.mjs';
 import { createReleaseBuilder } from '../scripts/content/release-builder/builder.mjs';
 import { fixtureInput } from '../scripts/content/release-builder/fixture.mjs';
+import { LEGACY_HOSTING_ALIAS, objectPath, V1_HOSTING_ALIAS } from '../scripts/content/release-builder/format.mjs';
 import { verifyCandidateSync } from '../scripts/content/release-builder/verify.mjs';
 import { buildPublicPrayerCatalog } from '../src/utils/publicPrayerCatalog.mjs';
 
@@ -18,6 +19,7 @@ const { digest } = canonicalApi;
 const sha = 'a'.repeat(64);
 const dayPath = 'days/fixture-day';
 const readingPath = 'readings/fixture-readings';
+const deferredPrayers = ['catholicby-yearcycle-100107', 'catholicby-yearcycle-100108', 'catholicby-yearcycle-100109'];
 const builder = createReleaseBuilder({ canonicalApi, policy: documentPolicy, partitionProfile: 'A' });
 
 function verified(input) {
@@ -43,8 +45,7 @@ test('V1 defers only the three named prayers and retains category membership and
   const input = fixtureInput();
   const category = input.documents['prayerCategories/fixture-category'].data;
   const prayer = input.documents['prayers/fixture-prayer'].data;
-  const deferred = ['catholicby-yearcycle-100107', 'catholicby-yearcycle-100108', 'catholicby-yearcycle-100109'];
-  const records = deferred.map((id) => ({
+  const records = deferredPrayers.map((id) => ({
     id, title: 'Editorial fixture', text: '[Раздзел](#old-section)',
     textFormat: 'mybrev-markdown', categoryId: category.id, tags: ['Дзень'],
   }));
@@ -58,7 +59,7 @@ test('V1 defers only the three named prayers and retains category membership and
   const candidate = verified(input);
   assert.deepEqual(input, source);
   const alias = JSON.parse(candidate.aliasBytes.toString('utf8'));
-  for (const id of deferred) {
+  for (const id of deferredPrayers) {
     assert.equal(candidate.records.prayers.has(id), false);
     assert.equal(alias.prayers.some((row) => row.id === id), false);
   }
@@ -67,8 +68,8 @@ test('V1 defers only the three named prayers and retains category membership and
   assert.deepEqual(candidate.records.prayerCategories.get(category.id).tags, category.tags);
   assert.deepEqual(candidate.records.prayers.get(prayer.id).prayerTagRefs, prayer.prayerTagRefs);
   const legacy = buildPublicPrayerCatalog({ prayers: [prayer, ...records], categories: [category] });
-  assert.ok(deferred.every((id) => legacy.prayers.some((row) => row.id === id)));
-  assert.ok(deferred.every((id) => legacy.categories[0].prayerIds.includes(id)));
+  assert.ok(deferredPrayers.every((id) => legacy.prayers.some((row) => row.id === id)));
+  assert.ok(deferredPrayers.every((id) => legacy.categories[0].prayerIds.includes(id)));
 
   prayer.text = '[Захаваная малітва](/prayer/fixture-prayer)';
   assert.ok(verified(input));
@@ -79,6 +80,77 @@ test('V1 defers only the three named prayers and retains category membership and
   input.snapshot.inventory.prayers++;
   delete prayer.textVersions.be;
   assert.throws(() => verified(input), /C2 policy rejected content/u);
+});
+
+test('V1 defers only named Proper records and blocks new active references to them', () => {
+  const input = fixtureInput();
+  const collection = 'liturgicalProperTexts';
+  const proper = input.documents[collection + '/fixture-proper'].data;
+  const scaffold = '01-09-bl-bronislawa-grodno';
+  const authored = '05-07-our-lady-trakai-sanctuary';
+  for (const [id, _scaffold, _celebrationId] of [
+    [scaffold, true, 'missing-fixture'],
+    [authored, false, 'missing-fixture'],
+    ['unlisted-scaffold', true, 'fixture-celebration'],
+  ]) {
+    input.documents[collection + '/' + id] = { revision: 1, data: { ...proper, id, _scaffold, _celebrationId } };
+    input.snapshot.inventory[collection]++;
+  }
+  const source = structuredClone(input);
+  const result = verified(input);
+  assert.deepEqual(input, source);
+  for (const id of [scaffold, authored]) assert.equal(result.records[collection].has(id), false);
+  assert.ok(result.records[collection].has('unlisted-scaffold'));
+  input.documents[collection + '/unlisted-scaffold'].data._celebrationId = 'missing-fixture';
+  assert.throws(() => verified(input), /Missing public dependency in liturgicalCelebrations/u);
+  input.documents[collection + '/unlisted-scaffold'].data._celebrationId = 'fixture-celebration';
+  input.documents['liturgicalCelebrations/fixture-celebration'].data.daysRef.dayIds.push(scaffold);
+  assert.throws(() => verified(input), /Missing public day dependency/u);
+});
+
+test('V1 repairs only the missing Bobola link and preserves the second explicit reading link', () => {
+  const input = fixtureInput();
+  const alternate = '16-05-sv-andrei-bobola-minsk-mohilev';
+  const retired = '16-05-sv-andrei-bobola-vitebsk';
+  const replacement = '16-05-sv-andrei-bobola-minsk-mohilev--vitebsk';
+  const proper = input.documents['liturgicalProperTexts/fixture-proper'].data;
+  input.documents['liturgicalProperTexts/' + replacement] = {
+    revision: 1, data: { ...proper, id: replacement, _date: '16.05', _place: 'vitebsk', _rank: 'memoria' },
+  };
+  input.snapshot.inventory.liturgicalProperTexts++;
+  input.documents['days/' + alternate] = { revision: 1, data: { ...input.documents[dayPath].data, id: alternate, _date: '16.05' } };
+  input.snapshot.inventory.days++;
+  const reading = input.documents[readingPath].data;
+  Object.assign(reading, { _date: '16.05', _dayIds: [alternate, retired] });
+  const source = structuredClone(input);
+  const result = verified(input);
+  assert.deepEqual(input, source);
+  const row = result.records.readings.get(reading.id);
+  assert.deepEqual(row._dayIds, [alternate, replacement]);
+  assert.deepEqual(row.massReadings, reading.massReadings);
+  const candidate = builder.buildArtifacts(input);
+  const lookup = JSON.parse(candidate.objects[objectPath(result.manifest.lookup.sha256)]);
+  assert.ok(lookup.entries.some(([selector, ids]) => selector[0] === 'readings' && selector[1] === 'dayId'
+    && selector[2] === replacement && ids.includes(reading.id)));
+  reading._dayIds = [retired];
+  assert.throws(() => verified(input), /Missing public day dependency/u);
+});
+
+test('V1 defers the exact Lahishyn reading with its Proper while retaining other readings of the date', () => {
+  const input = fixtureInput();
+  const id = '22-08-our-lady-lahishyn-pinsk';
+  const fixture = input.documents[readingPath].data;
+  const reading = { id, _date: '22.08', _dayId: id, massReadings: fixture.massReadings };
+  input.documents['readings/' + id] = { revision: 1, data: reading };
+  input.snapshot.inventory.readings++;
+  fixture._date = reading._date;
+  const source = structuredClone(input);
+  const result = verified(input);
+  assert.deepEqual(input, source);
+  assert.equal(result.records.readings.has(id), false);
+  assert.equal(result.records.readings.get(fixture.id)._date, '22.08');
+  reading._dayIds = [fixture._dayId];
+  assert.throws(() => verified(input), /Missing public day dependency/u);
 });
 
 test('calendar dependencies resolve reader-supported notes and exact Proper reading links', () => {
@@ -278,13 +350,17 @@ test('a read-only transcript binds all pages and cannot turn an incomplete snaps
 const asBuffers = (cdn) => Object.fromEntries(Object.entries(cdn.files).map(([path, text]) => [path, Buffer.from(text)]));
 function hostingExample() {
   const snapshot = V1.bootstrap('v1-hosting');
+  const baselineFiles = asBuffers(snapshot.cdn);
+  const baseline = JSON.parse(baselineFiles[V1_HOSTING_ALIAS]);
+  baseline.prayers.push(...deferredPrayers.map((id) => ({ id, title: 'Legacy fixture', text: 'Public legacy prayer' })));
+  baselineFiles[LEGACY_HOSTING_ALIAS] = Buffer.from(JSON.stringify(baseline));
   const task = { schemaVersion: 1, edits: [
     { kind: 'set', path: dayPath, field: 'laudesAnt1', value: '<p>Hosting fixture.</p>' },
   ] };
   const sealed = preparePlan(snapshot, task, sha, undefined, null, V1);
   const input = {
     target: { siteId: 'demo-hosting', channel: 'preview' }, baselineVersion: 'version1',
-    baselineFiles: asBuffers(snapshot.cdn), candidateFiles: asBuffers(sealed.candidate.cdn),
+    baselineFiles, candidateFiles: asBuffers(sealed.candidate.cdn),
     publisherPlan: sealed.plan, publisherSha: sealed.approvedSha, partitionProfile: 'A',
   };
   const approval = planHostingVersion(input);
@@ -301,9 +377,15 @@ test('Hosting preparation preserves the previous immutable version and requires 
     input.baselineFiles, input.candidateFiles, input.publisherPlan), /approval/iu);
   assert.throws(() => planHostingVersion({ ...input, publisherPlan: { ...input.publisherPlan, stateId: 'v1-other' } }),
     /reviewed version/iu);
-  const alias = 'public-prayers-v1.json';
+  const alias = V1_HOSTING_ALIAS;
   const corrupted = { ...input.candidateFiles, [alias]: Buffer.concat([input.candidateFiles[alias], Buffer.from('\n')]) };
   assert.throws(() => planHostingVersion({ ...input, candidateFiles: corrupted }));
+  assert.ok(tree[LEGACY_HOSTING_ALIAS].equals(input.baselineFiles[LEGACY_HOSTING_ALIAS]));
+  const legacyIds = JSON.parse(tree[LEGACY_HOSTING_ALIAS]).prayers.map(({ id }) => id);
+  const v1Ids = JSON.parse(tree[alias]).prayers.map(({ id }) => id);
+  assert.deepEqual(legacyIds.filter((id) => !v1Ids.includes(id)), deferredPrayers);
+  assert.throws(() => planHostingVersion({ ...input, candidateFiles: { ...input.candidateFiles,
+    [LEGACY_HOSTING_ALIAS]: input.candidateFiles[alias] } }), /Unapproved candidate artifact paths/u);
 });
 
 test('Hosting readback refuses truncation, redirects, unexpected paths and version drift', async () => {
