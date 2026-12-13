@@ -4,7 +4,7 @@ import { db } from '@/plugins/firebase';
 import { LITURGICAL_DAYS_COLLECTION, LITURGICAL_PROPER_TEXTS_COLLECTION } from '@/constants/days';
 import { isSparseDayDocument } from '@/constants/officeFields';
 import { getDocOfflineAware, getDocsOfflineAware } from '@/utils/firestoreRead';
-import { daysByDate, daysByFeast, daysByPeriod, properTextsByDate } from '@/utils/contentRelease/selectors.mjs';
+import { daysByDate, daysByFeast, properTextsByDate } from '@/utils/contentRelease/selectors.mjs';
 import { logger } from '@/utils/logger';
 import { createReadSession } from '@/utils/contentCache';
 import { publicContentCache, publicContentKey } from '@/utils/publicContentCache';
@@ -117,6 +117,10 @@ async function withPeriodPsalterFallback(day, periodType, periodWeekNumber, dayO
 export const findDayByPeriod = (type, week, day, session) => findPeriodDay(type, week, day, session);
 
 async function findPeriodDay(periodType, periodWeekNumber, dayOfWeek, session) {
+  if (session?.release) {
+    const day = await session.release.periodDay(periodType, periodWeekNumber, dayOfWeek);
+    return day ? withPeriodPsalterFallback(day, periodType, periodWeekNumber, dayOfWeek, session) : null;
+  }
   // Prefer the canonical document. Besides being cheaper than two compound
   // queries, this can read a day that is already present in IndexedDB while
   // Firestore is temporarily unavailable or its quota is exhausted.
@@ -132,7 +136,6 @@ async function findPeriodDay(periodType, periodWeekNumber, dayOfWeek, session) {
         );
       }
     } catch (error) {
-      if (session?.release) throw error;
       canonicalError = error;
     }
   }
@@ -140,7 +143,7 @@ async function findPeriodDay(periodType, periodWeekNumber, dayOfWeek, session) {
   let variants = [];
   let queryError = null;
   try {
-    variants = await matching(daysByPeriod(periodType, periodWeekNumber, dayOfWeek), session, () => queryAll([
+    variants = await queryAll([
       getDaysByPeriodQuery(periodType, dayOfWeek, periodWeekNumber),
       query(
         getDaysCollection(),
@@ -148,7 +151,7 @@ async function findPeriodDay(periodType, periodWeekNumber, dayOfWeek, session) {
         where('_dayOfWeek', '==', Number(dayOfWeek)),
         where('_periodWeekNumber', '==', Number(periodWeekNumber)),
       ),
-    ], session));
+    ], session);
   } catch (error) {
     queryError = error;
   }

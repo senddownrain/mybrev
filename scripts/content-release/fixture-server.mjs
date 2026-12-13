@@ -10,7 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 
-// G1 checkpoint fixture imported verbatim from mybrev 788e8d95 (SYNTHETIC, profile A).
+// G1 final fixture (synthetic, profile A).
 export const DEFAULT_FIXTURE = fileURLToPath(new URL('../../tests/fixtures/content-release-v1/synthetic-c12a/', import.meta.url));
 const immutablePath = (fixture, relative) => path.join(fixture, 'hosting', 'content-release', 'v1', relative);
 const statePath = (fixture, seq, relative) => path.join(fixture, 'states', String(seq), relative);
@@ -35,11 +35,13 @@ export async function startFixtureServer({ fixture = DEFAULT_FIXTURE, seq = 1, p
       response.end(request.method === 'HEAD' ? undefined : payload);
     };
     if (url.pathname === '/public-prayers-v1.json') {
-      const aliasFile = state.overlay?.aliasOverride ? path.join(state.overlay.dir, 'public-prayers-v1.json')
-        : statePath(fixture, state.seq, 'public-prayers-v1.json');
-      return send(200, await readFile(aliasFile), {
-        'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache, max-age=0, must-revalidate',
-      });
+      try {
+        return send(200, await readFile(statePath(fixture, state.seq, 'public-prayers-v1.json')), {
+          'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache, max-age=0, must-revalidate',
+        });
+      } catch {
+        return send(404, 'Not found');
+      }
     }
     if (!url.pathname.startsWith(ROOT)) {
       if (!app) return send(404, 'Not found', { 'Content-Type': 'text/plain' });
@@ -63,6 +65,14 @@ export async function startFixtureServer({ fixture = DEFAULT_FIXTURE, seq = 1, p
           'Content-Type': 'application/json; charset=utf-8',
           'Cache-Control': 'no-cache, max-age=0, must-revalidate',
           ETag: `"seq-${state.seq}"`,
+        });
+      }
+      if (relative === 'public-prayers-v1.json') {
+        const aliasFile = state.overlay?.aliasOverride
+          ? path.join(state.overlay.dir, 'content-release/v1/public-prayers-v1.json')
+          : statePath(fixture, state.seq, 'content-release/v1/public-prayers-v1.json');
+        return send(200, await readFile(aliasFile), {
+          'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache, max-age=0, must-revalidate',
         });
       }
       if (!SAFE.test(relative)) return send(404, 'Not found', { 'Content-Type': 'text/plain' });

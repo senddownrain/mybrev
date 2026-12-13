@@ -100,6 +100,6 @@ export function writeRelease(release) {
   for (const [hash, bytes] of release.objects) writeFileSync(path.join(root, `objects/${hash}.json`), bytes);
   writeFileSync(path.join(root, `releases/1-${release.manifestSha}.json`), release.manifest);
   writeFileSync(path.join(state, 'content-release/v1/current.json'), release.pointer);
-  copyFileSync(path.join(COVERAGE, 'states/1/public-prayers-v1.json'), path.join(state, 'public-prayers-v1.json'));
+  copyFileSync(path.join(COVERAGE, 'states/1/content-release/v1/public-prayers-v1.json'), path.join(state, 'content-release/v1/public-prayers-v1.json'));
   return directory;
 }

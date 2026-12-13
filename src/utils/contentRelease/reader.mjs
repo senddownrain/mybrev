@@ -11,6 +11,7 @@ export function releaseReader(generation) {
     manifestSha: generation.manifestSha,
     contentVersion: generation.contentVersion,
     get: async (collection, id) => copy(await generation.get(collection, id)),
+    periodDay: async (type, week, day) => copy(await generation.periodDay(type, week, day)),
     /** One selector = one former Firestore query: selector order, then ID order, no duplicates. */
     async query(selectors) {
       const lists = await Promise.all(selectors.map((selector) => generation.query([selector])));

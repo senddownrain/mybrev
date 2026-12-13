@@ -55,11 +55,42 @@ test('a release with a retired day, a retired Proper and _fromDayFields activate
   }
 });
 
+const canonicalDay = 'advent-w2-d5';
+const addCanonicalWithoutSelector = (records) => {
+  records.days[canonicalDay] = { id: canonicalDay, laudesAnt1: '<p>Canonical</p>' };
+};
+
+test('a selectorless canonical day can be read by period when both lookup results are empty', async () => {
+  const records = recordsWithRetired();
+  delete records.days['advent-w2-d5-legacy'];
+  addCanonicalWithoutSelector(records);
+  await publish(records);
+  const published = await client().openPublished();
+  assert.deepEqual(await published.ids(daysByPeriod('advent', 2, 5)), []);
+  assert.equal((await published.periodDay('advent', '2', '5')).id, canonicalDay);
+});
+
+test('a canonical day with an empty own selector competes with an indexed period day', async () => {
+  const records = recordsWithRetired();
+  addCanonicalWithoutSelector(records);
+  await publish(records);
+  const published = await client().openPublished();
+  await assert.rejects(published.periodDay('advent', 2, 5), { code: ERR.periodConflict });
+  await assert.rejects(published.get('days', 'advent-w2-d5-legacy'), { code: ERR.periodConflict });
+});
+
 const listing = (selector, id) => (entries) => {
   const key = canonical(selector);
   entries.set(key, [selector, [...entries.get(key)?.[1] ?? [], id].sort()]);
 };
 const cases = [
+  ['canonical day with no selector still conflicts', ERR.periodConflict, addCanonicalWithoutSelector],
+  ['mixed period day types even with a date', ERR.lookup, (records) => {
+    Object.assign(records.days['advent-w2-d4'], { _date: '09.12', _periodWeekNumber: '2', _dayOfWeek: 4 });
+  }],
+  ['feast and complete period even with a date', ERR.lookup, (records) => {
+    Object.assign(records.days['advent-w2-d4'], { _date: '09.12', _feast: 'some-feast' });
+  }],
   ['lookup offers a retired day', ERR.lookup, () => {}, listing(['days', 'date', '08.12'], '08-12-retired')],
   ['lookup offers a retired Proper', ERR.lookup, () => {},
     listing(['liturgicalProperTexts', 'date', '08.12'], 'proper-08-12-retired')],

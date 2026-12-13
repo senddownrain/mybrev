@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import {
-  assertOutcome, caseOf, expectedIn, isAlias, NEGATIVE, statesOf, VECTORS,
+  aliasCodes, assertOutcome, caseOf, expectedIn, isAlias, NEGATIVE, statesOf, VECTORS,
 } from '../../tests/helpers/content-release-vectors.mjs';
 import { startFixtureServer } from './fixture-server.mjs';
 
@@ -59,6 +59,10 @@ for (const { item, start } of runs) {
     const objects = server.requests.slice(mark).map((request) => request.path).filter((file) => file.includes('/objects/'));
     row.objectGets = objects.length;
     assertOutcome(item, row);
+    if (isAlias(item)) {
+      const code = await inNewPage(db, () => window.harness.aliasError());
+      assert.ok(aliasCodes(item).includes(code), item.id + ': unexpected V1 alias result ' + code);
+    }
     server.fault('*', { type: 'reset' });
     if (start !== 'installed') {
       assert.deepEqual(await inNewPage(db, () => window.harness.active()), previous.active, 'nothing new is activated');

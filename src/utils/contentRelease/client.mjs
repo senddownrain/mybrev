@@ -1,12 +1,15 @@
 import { canonical, utf8 } from './jcs.mjs';
-import { partitionOf } from './hash.mjs';
+import { partitionOf, sha256Hex } from './hash.mjs';
 import {
   check, ContentReleaseError, ERR, LIMITS, LOOKUP_COLLECTIONS, manifestPath, objectPath, PROFILE_A,
 } from './format.mjs';
 import {
   collectionDigest, readPointer, verifyCollectionObject, verifyLookup, verifyManifest,
 } from './verify.mjs';
-import { isRetired, recordSelectors, SELECTORLESS_IDS, windowDates, windowDateSelectors } from './selectors.mjs';
+import { getPeriodDayDocumentId } from '../ordo/periods.js';
+import {
+  daysByPeriod, isRetired, periodDaySlot, recordSelectors, SELECTORLESS_IDS, validPeriodSelector, windowDates, windowDateSelectors,
+} from './selectors.mjs';
 
 export const ACTIVE_KEY = 'active';
 export const objectKey = (sha) => `object:${sha}`;
@@ -61,6 +64,8 @@ class Generation {
     this.onEvent = onEvent;
     this.objects = new Map();
     this.lookupPromise = null;
+    this.inventoryPromise = null;
+    this.checkedShards = new Map();
   }
 
   async #stored(ref) {
@@ -84,7 +89,9 @@ class Generation {
             this.record?.add(ref.sha256);
             return value;
           } catch (error) {
-            // Local corruption: drop the content-addressed entry and fetch it again.
+            // A candidate can reject intact bytes shared with the active generation.
+            if (stored.byteLength === ref.bytes && await sha256Hex(stored) === ref.sha256) throw error;
+            // Corrupt local bytes can be recovered from the immutable URL.
             this.onEvent({ type: 'local-corruption', sha256: ref.sha256, code: error.code });
             await this.storage.deleteMany([objectKey(ref.sha256)], WRITE_OPTIONS).catch(() => {});
           }
@@ -105,41 +112,81 @@ class Generation {
     return this.objects.get(ref.sha256);
   }
 
-  lookup() {
-    this.lookupPromise ??= this.#load(this.manifest.lookup,
-      (bytes) => verifyLookup(bytes, this.manifest.lookup, this.manifest, { profile: this.profile }));
+  #lookupState() {
+    if (!this.lookupPromise) {
+      this.lookupPromise = this.#load(this.manifest.lookup,
+        (bytes) => verifyLookup(bytes, this.manifest.lookup, this.manifest, { profile: this.profile }));
+      this.lookupPromise.catch(() => { this.lookupPromise = null; });
+    }
     return this.lookupPromise;
+  }
+
+  async lookup() {
+    return (await this.#lookupState()).index;
+  }
+
+  #lookupInventory() {
+    if (!this.inventoryPromise) {
+      this.inventoryPromise = (async () => {
+        const byCollection = new Map(LOOKUP_COLLECTIONS.map((name) => [name, new Map()]));
+        for (const [key, ids] of await this.lookup()) {
+          const collection = JSON.parse(key)[0];
+          const byId = byCollection.get(collection);
+          for (const id of ids) {
+            if (!byId.has(id)) byId.set(id, new Set());
+            byId.get(id).add(key);
+          }
+        }
+        const partitions = new Map();
+        for (const [collection, rows] of byCollection) {
+          for (const [id, selectors] of rows) {
+            const partition = await partitionOf(id, this.profile[collection]);
+            const key = collection + '/' + partition;
+            if (!partitions.has(key)) partitions.set(key, new Map());
+            partitions.get(key).set(id, selectors);
+          }
+        }
+        return partitions;
+      })();
+      this.inventoryPromise.catch(() => { this.inventoryPromise = null; });
+    }
+    return this.inventoryPromise;
   }
 
   async shard(collection, ref) {
     const rows = await this.#load(ref,
       (bytes) => verifyCollectionObject(bytes, ref, collection, { profile: this.profile }));
-    if (LOOKUP_COLLECTIONS.includes(collection)) await this.#checkLookupCoverage(collection, ref.partition, rows);
+    if (LOOKUP_COLLECTIONS.includes(collection)) {
+      if (!this.checkedShards.has(ref.sha256)) {
+        const checked = this.#checkLookupCoverage(collection, ref.partition, rows);
+        this.checkedShards.set(ref.sha256, checked);
+        checked.catch(() => this.checkedShards.delete(ref.sha256));
+      }
+      await this.checkedShards.get(ref.sha256);
+    }
     return rows;
   }
 
   async #checkLookupCoverage(collection, partition, rows) {
-    const index = await this.lookup();
+    const { periodDays } = await this.#lookupState();
+    const listed = (await this.#lookupInventory()).get(collection + '/' + partition) ?? new Map();
     for (const [id, row] of Object.entries(rows)) {
-      const selectors = recordSelectors(collection, row);
-      check(selectors.length > 0 || isRetired(collection, row) || SELECTORLESS_IDS[collection]?.includes(id), ERR.lookup,
+      const slot = collection === 'days' ? periodDaySlot(row) : '';
+      const claimant = periodDays.get(slot);
+      check(!claimant || claimant === id, ERR.periodConflict, 'Canonical day conflicts with a period lookup', { id, slot });
+      const selectors = new Set(recordSelectors(collection, row).map(canonical));
+      check(selectors.size || slot || isRetired(collection, row) || SELECTORLESS_IDS[collection]?.includes(id), ERR.lookup,
         'Record has no lookup selector', { collection, id });
-      for (const selector of selectors) {
-        check(index.get(canonical(selector))?.includes(id), ERR.lookup, 'Lookup misses a record selector',
-          { collection, id, selector });
+      if (collection === 'readings' && row._periodType != null && Object.hasOwn(row, '_periodWeekNumber')) {
+        check(validPeriodSelector('readings', [row._periodType, row._periodWeekNumber, row._dayOfWeek]),
+          ERR.lookup, 'Invalid reading period selector', { id });
       }
+      const actual = listed.get(id) ?? new Set();
+      check(actual.size === selectors.size && [...selectors].every((key) => actual.has(key)), ERR.lookup,
+        'Lookup differs from the record selectors', { collection, id });
     }
-    for (const [key, ids] of index) {
-      if (JSON.parse(key)[0] !== collection) continue;
-      for (const id of ids) {
-        if (Object.hasOwn(rows, id)) {
-          check(!isRetired(collection, rows[id]), ERR.lookup, 'Lookup offers a retired record', { collection, id });
-          continue;
-        }
-        if (await partitionOf(id, this.profile[collection]) === partition) {
-          throw new ContentReleaseError(ERR.dangling, 'Lookup references a missing record', { collection, id });
-        }
-      }
+    for (const id of listed.keys()) {
+      check(Object.hasOwn(rows, id), ERR.dangling, 'Lookup references a missing record', { collection, id });
     }
   }
 
@@ -154,7 +201,20 @@ class Generation {
     const ref = await this.refFor(collection, id);
     if (!ref) return null;
     const rows = await this.shard(collection, ref);
-    return Object.hasOwn(rows, id) ? rows[id] : null;
+    const row = Object.hasOwn(rows, id) ? rows[id] : null;
+    // A noncanonical record can be returned through a fixed-date query or an ID.
+    // Verify its canonical partition before returning it through either route.
+    const slot = row && collection === 'days' ? periodDaySlot(row) : '';
+    if (slot && slot !== id) await this.get(collection, slot);
+    return row;
+  }
+
+  async periodDay(type, week, day) {
+    const id = getPeriodDayDocumentId(type, week, day);
+    if (!id) return null;
+    const direct = await this.get('days', id);
+    const variants = await this.query(daysByPeriod(type, Number(week), Number(day)));
+    return direct ?? variants[0] ?? null;
   }
 
   /** IDs of one or more selectors (union, sorted). A missing selector is an empty result. */
@@ -186,20 +246,10 @@ class Generation {
    * `office-for-dead`) and rejects duplicate, misplaced, missing or unlisted ones.
    */
   async checkLookupInventory() {
-    const listed = new Map();
-    for (const [key, ids] of await this.lookup()) {
-      const collection = JSON.parse(key)[0];
-      if (!listed.has(collection)) listed.set(collection, new Set());
-      for (const id of ids) listed.get(collection).add(id);
-    }
+    const inventory = await this.#lookupInventory();
     for (const collection of LOOKUP_COLLECTIONS) {
-      const counts = new Map();
-      for (const id of listed.get(collection) ?? []) {
-        const partition = await partitionOf(id, this.profile[collection]);
-        counts.set(partition, (counts.get(partition) ?? 0) + 1);
-      }
       for (const ref of this.manifest.collections[collection].objects) {
-        if (counts.get(ref.partition) !== ref.count) await this.shard(collection, ref);
+        if (inventory.get(collection + '/' + ref.partition)?.size !== ref.count) await this.shard(collection, ref);
       }
     }
   }
@@ -215,22 +265,7 @@ class Generation {
     return Object.keys(rows).sort().map((id) => rows[id]);
   }
 
-  async refsForSelectors(selectors) {
-    const refs = new Map();
-    const byCollection = new Map();
-    for (const selector of selectors) {
-      if (!byCollection.has(selector[0])) byCollection.set(selector[0], []);
-      byCollection.get(selector[0]).push(selector);
-    }
-    for (const [collection, list] of byCollection) {
-      for (const id of await this.ids(list)) {
-        const ref = await this.refFor(collection, id);
-        check(ref, ERR.dangling, 'Lookup references a missing partition', { collection, id });
-        refs.set(ref.sha256, { collection, ref });
-      }
-    }
-    return [...refs.values()];
-  }
+
 }
 
 function defaultIsOnline() {
@@ -285,9 +320,7 @@ export function createContentReleaseClient({
     await generation.lookup();
     await generation.checkLookupInventory();
     for (const collection of fullCollections(profile)) await generation.all(collection);
-    for (const { collection, ref } of await generation.refsForSelectors(windowDateSelectors(dates))) {
-      await generation.shard(collection, ref);
-    }
+    for (const selector of windowDateSelectors(dates)) await generation.query([selector]);
     if (warmWindow) await warmWindow(generation, dates);
   }
 

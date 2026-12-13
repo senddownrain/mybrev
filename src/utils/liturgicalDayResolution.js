@@ -1,7 +1,10 @@
 import { isFromDayReference } from '../constants/days.js';
 import { OFFICE_CONTENT_FIELDS } from '../constants/officeFields.js';
 import { ADVENT_VESPERS_PSALMS } from './adventVespers.js';
+import { getPeriodDayDocumentId } from './ordo/periods.js';
 import { adventSundayBenedictus } from './adventBenedictus.js';
+
+export { getPeriodDayDocumentId };
 
 const DAY_TEMPLATE_LABELS = Object.freeze({
   apostles: 'Апосталы',
@@ -81,16 +84,6 @@ export function isSeasonalDateDocumentId(value) {
  * Period documents are normally found through their selector fields. The ID
  * is a fallback for legacy imports that stored a selector in another type.
  */
-export function getPeriodDayDocumentId(periodType, periodWeekNumber, dayOfWeek) {
-  const period = String(periodType || '').trim();
-  const week = Number(periodWeekNumber);
-  const day = Number(dayOfWeek);
-  if (!period || !Number.isInteger(week) || week < 0 || !Number.isInteger(day) || day < 1 || day > 7) {
-    return '';
-  }
-  return `${period}-w${week}-d${day}`;
-}
-
 /** Canonical template ID for a period week in the four-week psalter. */
 export function getPeriodDayTemplateDocumentId(periodType, periodWeekNumber, dayOfWeek) {
   const period = String(periodType || '').trim();

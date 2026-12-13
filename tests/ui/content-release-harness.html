@@ -6,7 +6,7 @@
   import { createContentReleaseClient } from '/src/utils/contentRelease/client.mjs';
   import { createTransport } from '/src/utils/contentRelease/transport.mjs';
   import { daysByDate } from '/src/utils/contentRelease/selectors.mjs';
-  import { prayerCatalogFromGeneration } from '/src/utils/contentRelease/prayerCatalog.mjs';
+  import { prayerCatalogFromGeneration, verifyAliasBytes } from '/src/utils/contentRelease/prayerCatalog.mjs';
 
   const events = [];
   const broadcasts = [];
@@ -38,6 +38,12 @@
       const generation = await make().open();
       return { days: await generation.query(daysByDate('09.12')), lookup: [...await generation.lookup()],
         catalog: await prayerCatalogFromGeneration(generation) };
+    },
+    async aliasError() {
+      const generation = await make().open();
+      const response = await fetch('/content-release/v1/public-prayers-v1.json');
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      try { await verifyAliasBytes(bytes, generation); return null; } catch (error) { return error.code; }
     },
     async readError() {
       try { await this.read(); return null; } catch (error) { return error.code; }

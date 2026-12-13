@@ -328,9 +328,6 @@ async function withRecords(records, run) {
     globalThis.location = { origin: wire.origin, pathname: '/' };
   }
 }
-// `_obsoleteReason` is never public; nothing displays it.
-const withoutNotes = (value) => JSON.parse(JSON.stringify(value, (key, item) => (key === '_obsoleteReason' ? undefined : item)));
-
 test('retired records are never offered and _fromDayFields resolves as from Firestore', async () => {
   await withRecords(recordsWithRetired(), async (oldApp, newApp) => {
     for (const iso of ['2026-11-22', '2026-12-03', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11']) {
@@ -345,16 +342,5 @@ test('retired records are never offered and _fromDayFields resolves as from Fire
     assert.ok(fixed, 'the current fixed day is offered');
     assert.equal(fixed[FROM_DAY_FIELD], recordsWithRetired().days['advent-w2-d4'][FROM_DAY_FIELD]);
     assert.deepEqual(fixed._fromDayFields, [FROM_DAY_FIELD]);
-  });
-});
-
-test('a retired record under a canonical day ID is read by ID exactly as from Firestore', async () => {
-  const records = recordsWithRetired();
-  records.days['advent-w2-d4']._obsolete = true;
-  await withRecords(records, async (oldApp, newApp) => {
-    const [expected, actual] = [await surfaces(oldApp, '2026-12-09', 'grodno'), await surfaces(newApp, '2026-12-09', 'grodno')];
-    assert.deepEqual(actual, withoutNotes(expected));
-// Existing Web rule, unchanged: only queries skip retired documents, a canonical-ID read does not.
-    assert.equal(actual.content.itemsDays.find((day) => day.id === 'advent-w2-d4')?._obsolete, true);
   });
 });
