@@ -8,7 +8,7 @@ import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as canonicalApi from '../publisher/canonical.mjs';
 import { CANARY } from '../release-builder/fixture.mjs';
-import { CONTRACT_VERSION, FIXTURE_PROFILE, LIMITS, PROFILES, REQUIRES } from '../release-builder/format.mjs';
+import { CONTRACT_VERSION, FIXTURE_PROFILE, LEGACY_HOSTING_ALIAS, LIMITS, PROFILES, REQUIRES } from '../release-builder/format.mjs';
 import { compareReleases, verifyCandidateSync } from '../release-builder/verify.mjs';
 import { POLICY_VERSION } from '../../../src/utils/contentPolicy/node.mjs';
 import { ALIAS_PATH, CDN_PREFIX, EDIT_TASK, runSyntheticChain } from './synthetic-chain.mjs';
@@ -21,7 +21,7 @@ const { canonical, sha256 } = canonicalApi;
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 export const FIXTURE_ROOT = join(ROOT, 'tests/fixtures/content-release-v1');
 // The trusted Publisher branch whose C3 builder produces these bytes (contains #362).
-export const BASE_SHA = 'd6896e613bcf2bfd525ccb49cac8fcce4c70cb56';
+export const BASE_SHA = '9c7174b73eb9b75c6535eb9766376b035ff31390';
 export const PROTECTED_MARKERS = Object.freeze([CANARY, 'fixture-canonical', 'fixture-legacy', 'fixture-protected',
   'fixture-closed-child', 'fixture-closed-tag', 'fixture-draft', 'restricted-tag']);
 const GENERATOR_FILES = ['generate.mjs', 'synthetic-chain.mjs', 'negative.mjs', 'coverage.mjs', 'coverage-corpus.mjs',
@@ -48,10 +48,11 @@ function recordsOf(verified) {
 }
 
 // Queries whose answers are fixed by hand in the test, including absent
-// selectors and string/number period variants that must not be merged.
+// selectors and typed string/number period variants.
 export const LOOKUP_QUERIES = Object.freeze([
   ['days', 'date', '09.12'], ['days', 'date', '10.12'], ['days', 'feast', 'feast-fixture'],
   ['days', 'period', 'advent', 2, 3], ['days', 'period', 'advent', '2', '3'], ['days', 'period', 'advent', 2, '3'],
+  ['days', 'period', 'advent', '2', '4'], ['days', 'period', 'advent', 2, 4],
   ['liturgicalProperTexts', 'date', '09.12'], ['readings', 'date', '09.12'], ['readings', 'feast', 'feast-fixture'],
   ['readings', 'feast', 'fixture'], ['readings', 'dayId', 'fixture-day'], ['readings', 'dayId', 'fixture-numeric'],
   ['readings', 'period', 'advent', null, 3], ['readings', 'period', 'advent', 2, 3],
@@ -68,6 +69,7 @@ function expectedFor(state, verified, previous) {
   const object = (ref, collection) => ({ path: `${CDN_PREFIX}objects/${ref.sha256}.json`, sha256: ref.sha256,
     bytes: ref.bytes, collection, ...(ref.partition && { partition: ref.partition, count: ref.count }) });
   const records = recordsOf(verified);
+  const legacyAliasBytes = Buffer.from(state.files[LEGACY_HOSTING_ALIAS]);
   return {
     status: 'SYNTHETIC', releaseSeq: manifest.releaseSeq, parent: manifest.parent,
     restoresReleaseSeq: manifest.restoresReleaseSeq ?? null, publishedAt: manifest.publishedAt,
@@ -76,6 +78,7 @@ function expectedFor(state, verified, previous) {
       manifest: pointer.manifest },
     manifest: { path: `${CDN_PREFIX}releases/${manifest.releaseSeq}-${pointer.manifest.sha256}.json`, ...pointer.manifest },
     alias: { path: ALIAS_PATH, sha256: sha256(verified.aliasBytes), bytes: verified.aliasBytes.length, trailingLf: true },
+    legacyAlias: { path: LEGACY_HOSTING_ALIAS, sha256: sha256(legacyAliasBytes), bytes: legacyAliasBytes.length },
     lookup: object(manifest.lookup, null),
     objects: Object.entries(manifest.collections).flatMap(([name, spec]) => spec.objects.map((ref) => object(ref, name))),
     collections: Object.fromEntries(Object.entries(manifest.collections).map(([name, spec]) =>
@@ -109,7 +112,7 @@ export function buildFixtureTree() {
       for (const marker of PROTECTED_MARKERS) {
         if (text.includes(marker)) throw new Error(`Protected canary reached public bytes: ${path}`);
       }
-      if (path === ALIAS_PATH || path === CDN_PREFIX + 'current.json') put(`${base}states/${seq}/${path}`, text);
+      if ([ALIAS_PATH, LEGACY_HOSTING_ALIAS, CDN_PREFIX + 'current.json'].includes(path)) put(`${base}states/${seq}/${path}`, text);
       else put(`${base}hosting/${path}`, text);
     }
     put(`${base}expected/${seq}.json`, doc(expectedFor(state, verified, previous)));
@@ -129,7 +132,8 @@ export function buildFixtureTree() {
     base: { pr: 370, sha: BASE_SHA }, contractVersion: CONTRACT_VERSION, sourceProfile: FIXTURE_PROFILE,
     partitionProfile: 'A', partitionBits: PROFILES.A, policyVersion: POLICY_VERSION,
     wire: { schemaVersion: 1, codecVersion: 1, requires: REQUIRES, cdnPrefix: CDN_PREFIX, alias: ALIAS_PATH,
-      jcs: 'RFC 8785, UTF-8, no BOM, no trailing LF (alias: exactly one trailing LF)', limits: LIMITS },
+      legacyAlias: LEGACY_HOSTING_ALIAS,
+      jcs: 'RFC 8785, UTF-8, no BOM, no trailing LF (V1 alias: exactly one trailing LF)', limits: LIMITS },
     chain: summary, generator: generatorIdentity(),
   }));
   const sums = [...out.keys()].sort().map((path) => `${sha256(out.get(path))}  ${path}`).join('\n') + '\n';

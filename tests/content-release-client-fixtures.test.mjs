@@ -5,7 +5,10 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { TextDecoder } from 'node:util';
 import * as canonicalApi from '../scripts/content/publisher/canonical.mjs';
+import { planHostingVersion, prepareHostingVersion, readBackHostingVersion } from '../scripts/content/publisher/hosting-version.mjs';
+import { LEGACY_HOSTING_ALIAS, V1_HOSTING_ALIAS, V1_HOSTING_PREFIX } from '../scripts/content/release-builder/format.mjs';
 import { verifyCandidateSync } from '../scripts/content/release-builder/verify.mjs';
+import { LEGACY_ONLY_PRAYER_IDS, runSyntheticChain } from '../scripts/content/client-fixtures/synthetic-chain.mjs';
 import {
   checkFixtureTree, FIXTURE_ROOT, PROTECTED_MARKERS, verifyState,
 } from '../scripts/content/client-fixtures/generate.mjs';
@@ -17,12 +20,12 @@ const sums = new Map(file('SHA256SUMS').toString('utf8').trimEnd().split('\n').m
   return [path, hash];
 }));
 const base = 'synthetic-c12a/';
-const cdn = 'content-release/v1/';
-// Pinned from docs/content-release-integration/HANDOFF.md (C1.2a, #362).
+const cdn = V1_HOSTING_PREFIX;
+// Final #370 uses distinct logical slots for the two typed period examples.
 const CHAIN = [
-  [1, 'e9c096210c617eccc8410c199ca55592304488bab18f5429e69def69c2cf6386', '349a434590dbcba207b9e57c3f7df179cd1aa6342d0e6b48037be494114ccb62'],
-  [2, '8b6bf186fa3521307d3f07e33f108c712772f0a0c5dabc01909ec25ebcfe6f18', 'ac0495d4eefd5306e3497e688215584719484565ccde31167abd122b315b290f'],
-  [3, '7249c008726f52f1ce5abcab460617ca94c4cba3c495e1b23a01156ec647aa6b', '349a434590dbcba207b9e57c3f7df179cd1aa6342d0e6b48037be494114ccb62'],
+  [1, '29c02b5d04cec9415701af65a573ca9d7cdc6e73a9061b673e3fbec8c204993e', 'c05dc723f76d99582131871f28a669d46824fd333c56155fa1d95363c21cbfa0'],
+  [2, '9c23b18bd57e1e958dfa27e4a88df5fcb78e73ecefeeceb68d246dfc45acba36', 'ed8cf53b75f6c4fb6ac6bb08eb32284b1dd26e7694ae526b3ade82eabd5b9802'],
+  [3, '286b86ec5a65cf76f72f634342bd1b35588e2d8c169af245053852d64a280af2', 'c05dc723f76d99582131871f28a669d46824fd333c56155fa1d95363c21cbfa0'],
 ];
 
 function stateFiles(seq) {
@@ -31,7 +34,8 @@ function stateFiles(seq) {
     if (path.startsWith(base + 'hosting/')) files[path.slice((base + 'hosting/').length)] = file(path).toString('utf8');
   }
   files[cdn + 'current.json'] = file(`${base}states/${seq}/${cdn}current.json`).toString('utf8');
-  files['public-prayers-v1.json'] = file(`${base}states/${seq}/public-prayers-v1.json`).toString('utf8');
+  files[V1_HOSTING_ALIAS] = file(`${base}states/${seq}/${V1_HOSTING_ALIAS}`).toString('utf8');
+  files[LEGACY_HOSTING_ALIAS] = file(`${base}states/${seq}/${LEGACY_HOSTING_ALIAS}`).toString('utf8');
   return files;
 }
 
@@ -82,7 +86,7 @@ test('SHA256SUMS covers every fixture file and matches', () => {
   assert.ok(sums.size >= 30);
 });
 
-test('synthetic chain matches the C1.2a handoff and the C3 verifier', () => {
+test('synthetic chain matches the final #370 pins and the C3 verifier', () => {
   let head;
   for (const [seq, manifestSha, contentVersion] of CHAIN) {
     const expected = JSON.parse(file(`${base}expected/${seq}.json`));
@@ -96,7 +100,7 @@ test('synthetic chain matches the C1.2a handoff and the C3 verifier', () => {
     for (const [name, rows] of Object.entries(independent.records)) {
       assert.deepEqual(Object.keys(rows).sort(), Object.keys(expected.recordHashes[name]).sort());
     }
-    const alias = file(`${base}states/${seq}/public-prayers-v1.json`);
+    const alias = file(`${base}states/${seq}/${V1_HOSTING_ALIAS}`);
     assert.equal(alias.at(-1), 10);
     assert.notEqual(alias.at(-2), 10);
     assert.equal(sha(alias), expected.alias.sha256);
@@ -119,7 +123,8 @@ test('lookup answers are fixed, period string and number forms stay separate', (
   const expect = {
     '["days","date","09.12"]': ['fixture-day'], '["days","date","10.12"]': [],
     '["days","feast","feast-fixture"]': ['fixture-feast'], '["days","period","advent",2,3]': ['fixture-numeric'],
-    '["days","period","advent","2","3"]': ['fixture-string'], '["days","period","advent",2,"3"]': [],
+    '["days","period","advent","2","3"]': [], '["days","period","advent",2,"3"]': [],
+    '["days","period","advent","2","4"]': ['fixture-string'], '["days","period","advent",2,4]': [],
     '["liturgicalProperTexts","date","09.12"]': ['fixture-proper'], '["readings","date","09.12"]': ['fixture-readings'],
     '["readings","feast","feast-fixture"]': ['fixture-readings'], '["readings","feast","fixture"]': ['fixture-vigil'],
     '["readings","dayId","fixture-day"]': ['fixture-readings'], '["readings","dayId","fixture-numeric"]': ['fixture-readings'],
@@ -148,12 +153,13 @@ function overlay(id) {
   for (const path of meta.removed) delete files[path];
   for (const path of Object.keys(meta.added)) files[path] = file(`negative/${id}/hosting/${path}`);
   if (meta.pointerOverride) files[cdn + 'current.json'] = file(`negative/${id}/${cdn}current.json`);
-  if (meta.aliasOverride) files['public-prayers-v1.json'] = file(`negative/${id}/public-prayers-v1.json`);
+  if (meta.aliasOverride) files[V1_HOSTING_ALIAS] = file(`negative/${id}/${V1_HOSTING_ALIAS}`);
   return { meta, files };
 }
 
 test('every negative vector trips exactly its named C3 check', () => {
-  assert.ok(negativeIndex.length >= 35);
+  assert.equal(negativeIndex.length, 54);
+  assert.equal(new Set(negativeIndex.map(({ id }) => id)).size, negativeIndex.length);
   for (const { id } of negativeIndex) {
     const { meta, files } = overlay(id);
     assert.equal(meta.publishable, false);
@@ -162,7 +168,7 @@ test('every negative vector trips exactly its named C3 check', () => {
     }
     const raw = Object.fromEntries(Object.entries(files).map(([path, value]) => [path, Buffer.isBuffer(value) ? value : Buffer.from(value)]));
     assert.throws(() => verifyCandidateSync({
-      pointerBytes: raw[cdn + 'current.json'], aliasBytes: raw['public-prayers-v1.json'], head: meta.head,
+      pointerBytes: raw[cdn + 'current.json'], aliasBytes: raw[V1_HOSTING_ALIAS], head: meta.head,
       read: (path) => raw[cdn + path] ?? Buffer.alloc(0), canonicalApi, partitionProfile: 'A',
     }), new RegExp(meta.expect.c3, 'u'), id);
   }
@@ -173,8 +179,66 @@ test('negative vectors without a head check are client-valid where the contract 
     const { files } = overlay(id);
     const raw = Object.fromEntries(Object.entries(files).map(([path, value]) => [path, Buffer.isBuffer(value) ? value : Buffer.from(value)]));
     // Parent is audit-only for readers: the wire itself verifies without a head.
-    verifyCandidateSync({ pointerBytes: raw[cdn + 'current.json'], aliasBytes: raw['public-prayers-v1.json'],
+    verifyCandidateSync({ pointerBytes: raw[cdn + 'current.json'], aliasBytes: raw[V1_HOSTING_ALIAS],
       read: (path) => raw[cdn + path] ?? Buffer.alloc(0), canonicalApi, partitionProfile: 'A' });
+  }
+});
+
+function hostingReleaseFiles(seq) {
+  const expected = JSON.parse(file(`${base}expected/${seq}.json`));
+  const immutable = [expected.manifest, expected.lookup, ...expected.objects]
+    .map(({ path }) => [path, file(`${base}hosting/${path}`)]);
+  const mutable = [expected.alias, expected.pointer].map(({ path }) => [path, file(`${base}states/${seq}/${path}`)]);
+  return Object.fromEntries([...immutable, ...mutable]);
+}
+
+test('Hosting plan retains the legacy alias and immutable bytes and reads back both exact aliases', async () => {
+  const legacy = file(`${base}states/1/${LEGACY_HOSTING_ALIAS}`);
+  for (const seq of [1, 2, 3]) {
+    const expected = JSON.parse(file(`${base}expected/${seq}.json`));
+    const retainedAlias = file(`${base}states/${seq}/${LEGACY_HOSTING_ALIAS}`);
+    assert.deepEqual(retainedAlias, legacy);
+    assert.deepEqual(expected.legacyAlias, { path: LEGACY_HOSTING_ALIAS, sha256: sha(legacy), bytes: legacy.length });
+  }
+  const baselineFiles = { ...hostingReleaseFiles(1), [LEGACY_HOSTING_ALIAS]: legacy };
+  const candidateFiles = hostingReleaseFiles(2);
+  const { plan: publisherPlan, approvedSha: publisherSha } = runSyntheticChain()[1].publisherApproval;
+  const { manifest, planSha256 } = planHostingVersion({
+    target: { siteId: 'demo-g1-fixtures', channel: 'preview' },
+    baselineVersion: 'version1', baselineFiles, candidateFiles, publisherPlan, publisherSha, partitionProfile: 'A',
+  });
+  const tree = prepareHostingVersion(manifest, planSha256, baselineFiles, candidateFiles, publisherPlan);
+  assert.deepEqual(tree[LEGACY_HOSTING_ALIAS], legacy);
+  assert.deepEqual(tree[V1_HOSTING_ALIAS], candidateFiles[V1_HOSTING_ALIAS]);
+  assert.notDeepEqual(tree[V1_HOSTING_ALIAS], baselineFiles[V1_HOSTING_ALIAS]);
+  for (const [path, bytes] of Object.entries(baselineFiles)) {
+    if (path.startsWith(cdn + 'objects/') || path.startsWith(cdn + 'releases/')) assert.deepEqual(tree[path], bytes, path);
+  }
+  const legacyCatalog = JSON.parse(legacy);
+  const v1Catalog = JSON.parse(tree[V1_HOSTING_ALIAS]);
+  const legacyIds = legacyCatalog.prayers.map(({ id }) => id);
+  const v1Ids = v1Catalog.prayers.map(({ id }) => id);
+  assert.deepEqual(legacyIds.filter((id) => !v1Ids.includes(id)), LEGACY_ONLY_PRAYER_IDS);
+  assert.deepEqual(legacyIds.filter((id) => !LEGACY_ONLY_PRAYER_IDS.includes(id)), v1Ids);
+  assert.deepEqual(legacyCatalog.categories.map(({ id }) => id), v1Catalog.categories.map(({ id }) => id));
+  const legacyCategory = legacyCatalog.categories.find(({ id }) => id === 'fixture-category');
+  const v1Category = v1Catalog.categories.find(({ id }) => id === 'fixture-category');
+  assert.deepEqual(legacyCategory.prayerIds, [...v1Category.prayerIds, ...LEGACY_ONLY_PRAYER_IDS]);
+
+  const versionId = 'version2';
+  const readBack = (changedPath) => readBackHostingVersion(manifest, planSha256, {
+    versionId,
+    observeVersion: async () => ({ ...manifest.target, versionId, contentPaths: Object.keys(tree) }),
+    readBytes: async (_target, path, { maxBytes }) => {
+      const bytes = Buffer.from(tree[path]);
+      assert.equal(bytes.length, maxBytes);
+      if (path === changedPath) bytes[bytes.length - 1] ^= 1;
+      return { status: 200, path, bytes, redirected: false };
+    },
+  });
+  assert.equal((await readBack()).status, 'bytes-verified');
+  for (const path of [LEGACY_HOSTING_ALIAS, V1_HOSTING_ALIAS]) {
+    await assert.rejects(readBack(path), /exact approved bytes/u);
   }
 });
 
@@ -222,7 +286,7 @@ function coverageState(profile, seq) {
     if (path.startsWith(prefix + 'hosting/')) files[path.slice((prefix + 'hosting/').length)] = file(path).toString('utf8');
   }
   files[cdn + 'current.json'] = file(`${prefix}states/${seq}/${cdn}current.json`).toString('utf8');
-  files['public-prayers-v1.json'] = file(`${prefix}states/${seq}/public-prayers-v1.json`).toString('utf8');
+  files[V1_HOSTING_ALIAS] = file(`${prefix}states/${seq}/${V1_HOSTING_ALIAS}`).toString('utf8');
   return files;
 }
 

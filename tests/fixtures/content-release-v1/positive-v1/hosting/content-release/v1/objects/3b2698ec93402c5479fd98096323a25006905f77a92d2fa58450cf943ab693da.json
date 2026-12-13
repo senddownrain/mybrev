@@ -1,0 +1,1 @@
+{"codecVersion":1,"collection":"days","docs":{"advent-w2-d4":{"_dayOfWeek":4,"_fromDayFields":["laudesHymn","vesperPr"],"_kind":"period","_periodType":"advent","_periodWeekNumber":2,"id":"advent-w2-d4","laudesAnt1":"\u00010","laudesAnt2":null,"laudesHymn":"<p>Гімн дня</p>","monday":"<p>Антыфон панядзелка</p>"}},"partition":"20","strings":["<p>Актуальны антыфон перыяду</p>"]}
