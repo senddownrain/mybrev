@@ -4,6 +4,24 @@ import test from 'node:test';
 import { checkContent, POLICY_VERSION } from '../src/utils/contentPolicy/node.mjs';
 import { cases } from './fixtures/html-content-policy.mjs';
 import { checkContent as checkWithoutBrowser } from '../src/utils/contentPolicy/web.mjs';
+import { checkDocumentContent } from '../src/utils/contentPolicy/documents.mjs';
+
+test('final C2 shares the Publisher policy while keeping editorial writes strict', () => {
+  const record = { laudesAnt1: '<p data-liturgical-presentation="" style="text-indent:18pt">Антыфон.</p>' };
+  assert.equal(POLICY_VERSION, 'c2.1-4');
+  assert.equal(checkDocumentContent('days', record, { stage: 'publish' }).ok, true);
+  assert.equal(checkDocumentContent('days', record, { stage: 'write' }).ok, false);
+  assert.equal(checkDocumentContent('days', { laudesAnt1: '<p>Антыфон.</p>' }, {
+    stage: 'write', policyVersion: 'c2.1-1',
+  }).ok, false);
+  const proper = { _schema: 2, _contentStatus: { hours: 'common-only' } };
+  assert.equal(checkDocumentContent('liturgicalProperTexts', proper, {
+    stage: 'publish', verifiedProperInheritance: true,
+  }).ok, true);
+  assert.equal(checkDocumentContent('liturgicalProperTexts', proper, {
+    stage: 'write', verifiedProperInheritance: true,
+  }).ok, false);
+});
 
 for (const fixture of cases) {
   test(fixture.name, () => {
