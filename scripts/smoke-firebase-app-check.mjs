@@ -5,6 +5,7 @@ import { createServer } from 'vite';
 const siteKey = 'local-test-enterprise-site-key';
 Object.assign(process.env, {
   VITE_FIREBASE_API_KEY: 'demo-key',
+  VITE_CONTENT_RELEASE_OPT_IN: '1',
   VITE_FIREBASE_PROJECT_ID: 'demo-app-check',
   VITE_FIREBASE_APP_ID: '1:123456789012:web:0000000000000000000000',
   VITE_FIREBASE_MESSAGING_SENDER_ID: '123456789012',
@@ -123,6 +124,27 @@ try {
   assert.deepEqual(onDemand, {
     presentBeforeToken: false, token: 'test-token-fire_app_check_mybrev-public-on-demand', widgetDelta: 1, exchangeDelta: 1,
   });
+
+  const publicV1 = await browser.newPage();
+  const backgroundAttestation = [];
+  await publicV1.addInitScript(() => localStorage.setItem('mybrev.contentRelease.mode', 'v1'));
+  await publicV1.route('**/*', (route) => {
+    const target = new URL(route.request().url());
+    if (target.hostname === '127.0.0.1') return route.continue();
+    if (/recaptcha|appcheck/u.test(target.href)) backgroundAttestation.push(target.hostname);
+    return route.abort();
+  });
+  await publicV1.goto(url);
+  const v1State = await publicV1.evaluate(async () => {
+    const { isContentReleaseV1 } = await import('/src/utils/contentRelease/activeMode.js');
+    const { getPriestAuth } = await import('/src/plugins/priestFirebase.js');
+    const auth = await getPriestAuth();
+    await auth.authStateReady();
+    return { v1: isContentReleaseV1(), savedUser: Boolean(auth.currentUser) };
+  });
+  assert.deepEqual(v1State, { v1: true, savedUser: false });
+  assert.deepEqual(backgroundAttestation, []);
+  await publicV1.close();
 
   const blocked = await browser.newPage();
   await blocked.route('**/*', (route) =>
