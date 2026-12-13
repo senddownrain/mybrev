@@ -13,7 +13,7 @@ export function fixtureInput(releaseSeq = 1, parent = null, restoresReleaseSeq) 
       _date: '09.12', laudesAnt1: updated ? ANT2 : ANT1, laudesPs1: '<p>Сінтэтычны псальм для праверкі дамовы.</p>',
     },
     'days/fixture-numeric': { _periodType: 'advent', _periodWeekNumber: 2, _dayOfWeek: 3, laudesAnt1: '<p>Antiphon</p>' },
-    'days/fixture-string': { _periodType: 'advent', _periodWeekNumber: '2', _dayOfWeek: '3', laudesAnt1: '<p>Older selector</p>' },
+    'days/fixture-string': { _periodType: 'advent', _periodWeekNumber: '2', _dayOfWeek: '4', laudesAnt1: '<p>Older selector</p>' },
     'days/fixture-feast': { _feast: 'feast-fixture', vesper1Hymn: '<p>First Vespers hymn</p>' },
     'days/office-for-dead': { laudesAnt1: '<p>Office for the Dead</p>' },
     'readings/fixture-readings': {

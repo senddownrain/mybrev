@@ -5,7 +5,7 @@ import {
   boundJson, budget, checkCanonical, COLLECTIONS, isSha, keys, LIMITS, objectPath, partitionOf,
   positive, PROFILES, releasePath, REQUIRES, requireValid,
 } from './format.mjs';
-import { makeLookup } from './lookup.mjs';
+import { makeLookup, validatePeriodDayIdentities } from './lookup.mjs';
 import { isDisabledCalendarDefinition, projectRecord, validateDependencies } from './schema.mjs';
 
 function reference(value, max, extras = []) {
@@ -100,6 +100,7 @@ function* verifyWire({
     requireValid(rows.size === spec.count && collectionDigest(rows, digest) === spec.digest, 'Collection digest or count mismatch');
     records[collection] = rows;
   }
+  if (records.days) validatePeriodDayIdentities(records.days);
   reference(manifest.lookup, LIMITS.object);
   const { raw: lookupBytes } = yield* load(objectPath(manifest.lookup.sha256), manifest.lookup);
   requireValid(lookupBytes.equals(Buffer.from(canonical(makeLookup(records, canonical)))), 'Lookup selector coverage or ID mismatch');

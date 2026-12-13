@@ -1,71 +1,50 @@
-# G1 · C3.1 — общие клиентские fixtures, lookup, контракт клиента
+# G1 FINAL READY · клиентский контракт V1
 
-Статус **SYNTHETIC, LOCAL ONLY**. Не FULL, не PUBLISHABLE. Ветка `architecture/content-release-v1-client-fixtures`, база #370 `architecture/content-release-v1-trusted-publisher`, builder `d6896e613bcf2bfd525ccb49cac8fcce4c70cb56` (содержит #362 `222a6663`), влит обычным merge. Builder, publisher и остальной код C1.2b не изменены.
-
-| Что | Значение |
+| Пин | Значение |
 | --- | --- |
-| Fixture SHA, финальный (импортировать по нему) | `44034a2a3115b9af32d465f34f1b09ff2de2798d` |
-| Заменённые SHA | `b0283478bba6d0a073f7e5b65ad3768fa8b4f6a3`, те же wire-байты, без `positive-v1`; `e82e29ef9c5f2771c2fe2f860b046dbbea20eff4`, те же wire-байты, прежний builder; `b14228b850bf86f3b248aa322dcf33f598adb418`, не импортировать: длины gzip зависели от сборки zlib |
-| Fixture SHA Wave 1 | `136eac8c9fd65589bdc7c0f7f315fe9243495a86`; цепочка `synthetic-c12a` с тех пор не менялась |
-| Первый checkpoint | `788e8d95cdef0fe36dc75ab4caf9081de2872422` (только `synthetic-c12a`, те же байты) |
-| `SHA256SUMS` sha256 | финальный `baae3b1e2f116d57ead9c41d40385e3b0c53fe799ee1939c39a899f191f5ef25`; Wave 1 `626713398ad0bb2766ee546c95f5ae392e9d5d66a382ab78075fd954f8cfc504` |
-| Policy / contract / codec / schema | `c2.1-1` / `content-release-v1` / 1 / 1, `requires {minReaderVersion 1, codecVersions [1], liturgyDataVersion 1}` |
-| Профиль | A (days 6, readings 5, properTexts/prayers 4, templates/ordoNotes 3, прочие 0); B только сравнение |
-| Генератор | `scripts/content/client-fixtures/*.mjs`, SHA-256 файлов в `FIXTURE.json` |
+| Fixture import SHA | `163fc9b470af1ca09628929c8559aaf4fc199351` |
+| SHA-256 файла `SHA256SUMS` | `485b13c2008668f66fbdd7d570cdd5cc2d694349706fc1cfc4b0069970f1e5fd` |
+| Точный #370 | `9c7174b73eb9b75c6535eb9766376b035ff31390`, влит обычным merge `f031dc15972e632480bb0e81577be550df2ed057` в G1 #367 |
+| Старт G1 | `f5e4afa720791a6a7574389492a7cc409b9598e1` |
+| Policy / contract | `c2.1-4` / `content-release-v1`, schema 1, Codec 1, `requires {minReaderVersion: 1, codecVersions: [1], liturgyDataVersion: 1}` |
 
-Состав и порядок использования — [README fixtures](../../tests/fixtures/content-release-v1/README.md).
+Импортировать `tests/fixtures/content-release-v1/` по одному fixture SHA из таблицы. В наборе 371 запись SHA-256 и 54 overlay-вектора. Все 51 прежних ожидаемых исхода сохранены. Три новых проверяют конфликт текущих period days, расхождение канонического ID со своим селектором и retired canonical ID. Синтетические `synthetic-c12a`, `coverage-v1` и `positive-v1` имеют `full: false`, `publishable: false`. Порядок импорта и монтирования описан в [README](../../tests/fixtures/content-release-v1/README.md).
 
-## Wave 2
+## VERIFIED CORPUS
 
-- [Норма чтения](CLIENT_CONTRACT.md) и 13 новых векторов. Выпуск `positive-v1` с новыми формами #370 оба клиента пока отвергают, таблица там же.
-- [Спорные формы источника](EDGE_CASES.md): golden для 4 диоцезов, решения P1–P3 по факту builder #370, остаток реестра на опубликованном bundle, отпечаток полного входа.
+В локально проверенной проекции 267 Proper, 821 чтение, 433 молитвы и 31 категория. В legacy-экспорте того же снимка 436 молитв и те же 31 категория. Разница в списках ID в точности равна трём отложенным молитвам. Число 436 относится к сохранённому локальному экспорту.
 
-| Потребитель | Что импортировано | Сверка |
-| --- | --- | --- |
-| G2 #368 `0cc27656` | 38 файлов | равны `788e8d95` 38/38; с `136eac8c` равны 35, отличаются только `FIXTURE.json`, `README.md`, `SHA256SUMS` |
-| G3 #191 `788f9f4f` | 280 файлов | равны `136eac8c` 280/280; три `source-synthetic-input` намеренно опущены |
-| G7 #366 `ca845c64` | байты G1 не импортированы | собственный прогон цепочки, закреплённые SHA manifest совпадают |
+- `contentVersion` A и B — `11d53edc48759ca00a57d76652ececc670c68c7bf15f3ffaba4c4de9cc971ac8`.
+- Lookup — 1824 селектора, 2663 связи, 360 period slots. SHA-256 — `eca63e7943de0826569fcc8e5e2671121d18394378f4d4aaad35462273ddbb92`.
+- Разрешённый локальный вход для G2/G3/G7 — `verified-public-projection.json` в защищённом каталоге вне Git. Проверенный SHA-256 файла — `1b9267917bda36d5d02b2d3f8b27c5618cb6293db0a5375f95e5347b5c0105e3`. Все 13 публичных коллекций сверены по числу записей и digest. Использовать для локальной сверки.
 
-Всем трём следует закрепить финальный Fixture SHA. Таблица — сверка прежних импортов.
+24 отложенных Proper, связанное чтение Лагишинской Богородицы и точечная замена витебского ID для чтения Баболі описаны в [дельте #370](../content-release-trusted-publisher/DELTA_HANDOFF_CORPUS.md). Синтетические варианты правил описаны в [EDGE_CASES](EDGE_CASES.md).
 
-Финальная правка: длины gzip убраны из `PROFILE_COMPARISON.json`; 35 камплет с ID приложения; записи Пальмовой нядзели перенесены на `holyweek` week 1, которую запрашивают движки. Прежние файлы генератор давал одинаковыми на Node 22.23.5 и 24.2.0; выпуск с `positive-v1` проверен только на Node 24.2.0 Homebrew.
+## Профиль A
 
-## Результаты
+A остаётся основным кандидатом. Он использует 6 бит для days, 5 для readings, 4 для Proper и prayers, 3 для templates и ordoNotes, 0 для остальных коллекций. В B значение days равно 5. Локальные оценки первого открытия Часов и 9-дневного окна используют штатную модель запросов benchmark для 10.12.2026 и Минско-Могилёвской епархии. Оценка правки одного поля включает pointer, manifest и один изменённый shard. Размеры gzip приведены в байтах, уровень 6.
 
-- `synthetic-c12a`: неизменённый C1.2a Publisher (SQLite) N→N+1→N+2; manifest SHA и contentVersion совпадают с таблицей C1.2a HANDOFF.
-- `coverage-v1`: 103 входных документа (91 публичная запись + 12 protected canaries) во всех 13 коллекциях через C3 builder + реальный C2; seq 2 = правка + удаление, seq 3 = `rollbackCandidate` (все SHA объектов seq 1, тот же contentVersion). A и B дают одинаковые contentVersion и записи, разные manifests.
-- 51 негативный вектор (38 Wave 1 + 13 Wave 2), каждый проверен против C3 verifier (ожидаемое сообщение, не просто отказ).
-- Ни один canary/protected ID не попадает в публичные байты (проверено по всем файлам, кроме `source-synthetic-input`, где они есть намеренно).
+| Сценарий | A | B |
+| --- | ---: | ---: |
+| Полный выпуск, gzip / shards | 11 358 313 / 150 | 10 491 292 / 118 |
+| Первые Часы, gzip / GET | 854 982 / 20 | 1 116 131 / 20 |
+| 9 дней Часы + Чытанні, gzip / GET | 3 559 245 / 52 | 4 700 328 / 49 |
+| Одно поле, gzip / GET | 141 510 / 3 | 213 920 / 3 |
+| Максимум shard, wire / gzip / decoded | 889 121 / 175 067 / 1 534 229 | 1 368 335 / 273 110 / 2 427 760 |
+| Shards свыше предупреждения 256 KiB gzip | 0 | 1 |
 
-## Lookup parity
+B выигрывает полную загрузку и число запросов 9-дневного окна. A сокращает трафик первого открытия, окна и обновления одного поля.
 
-`tests/content-release-lookup-parity.test.mjs` прогоняет реальный Web Ordo engine (`resolveRuntimeDay`, `planReadings`, `readingQueriesOfPlan`, `extraFixedDatesOf`, `dynamicFeastCodesOf`) на 29.11.2026–04.12.2027 × 4 диоцеза и строит те же Firestore-запросы, что `liturgicalDayService.js`/`readingsService.js` (B2). Все запросы отображаются ровно в 8 типов селекторов контракта (все 8 встречаются за год). На coverage-корпусе (A и B, seq 1–3) ответ lookup = объединение результатов Firestore-запросов с семантикой Firestore (строгий тип, `== null` только явный null, `_dayId ∪ _dayIds`).
+## Передача G2, G3, G7
 
-Требования к адаптерам (для G2/G3):
-1. Web days period: запрашивать **оба** селектора `[..,"w","d"]` и `[..,w,d]`, объединять по ID; порядок «строковый, затем числовой», первая подходящая запись — как `findPeriodDay` (`variants[0]`). Канонический ID читать напрямую из shard.
-2. Даты: обе формы `DD.MM` и `D.M`; `extraFixedDates` для переносов. Feast: обе формы `x` и `feast-x`.
-3. Readings week 0: план даёт `[0, null]` — оба селектора. Отбор `hasReadingDocumentContent`, `_place`, циклов, альтернатив остаётся у адаптера.
-4. **Расхождение Flutter (B3)**: локальный индекс приводит week/day к int (`'2'`≡`2`) и week `null`≡`0`. Для строк без смешанных типов результат объединения совпадает; смешанный кортеж (`'2'`, `3`) Web не находит, Flutter находит. C3 такие days без `_date` отвергает, с `_date` молча не индексирует по period. Flutter ставит полное поколение и может фильтровать локально — lookup ему не обязателен.
-5. `holyweek → lent` для камплеты — клиентское отображение (`useCompletorium`), селектора lookup нет; fixture содержит `lent-d1`…`lent-d7`.
-
-## Формы источника и реестр
-
-Builder #370 закрыл прежние пробелы `_obsolete`, `enabled:false`, readings без недели, смешанные типы days и `_fromDayFields`. Точные результаты и остаток по Flutter bundle (12 записей не проходят реестр, ещё 620 — политику текста C2) — [EDGE_CASES.md](EDGE_CASES.md). Значения `_kind` шаблонов, якоря и ранги сверяются на доверенном снимке.
-
-## Профиль A vs B
-
-Новый замер не делался (нет нового полного входа). Авторитетный — замер C3 по Flutter bundle `4829499c` (HANDOFF C3): полная загрузка A 10,45 MB gzip / 153 GET vs B 9,59 / 121; patch одного shard A 141 kB vs B 215 kB (3 GET); первое открытие Часов A 0,85 MB vs B 1,12 MB (20 GET); 9-дневное окно Часы+Чытанні A 3,62 MB / 53 GET vs B 4,78 MB / 50; наибольший shard A 1,51 MB раскрытый, B 2,38 MB и 1 shard > 256 KiB gzip. Синтетика G1 (`PROFILE_COMPARISON.json`) только подтверждает, что профиль меняет упаковку, а не логику.
-
-**Рекомендация: A.** Меньше cold/9-day/patch, нет предупреждений по gzip; B выигрывает только полную загрузку (Flutter full generation, ~0,86 MB и 32 GET). Профиль остаётся предварительным до полного согласованного входа.
+- **G2 Web #368.** Импортировать fixture SHA. Прогнать `positive-v1` и все overlays на установке и обновлении сохранённого поколения. Применить [финальный реестр и lookup](CLIENT_CONTRACT.md), включая типизированные запросы и проверку канонического ID перед использованием окна. Проверить холодный запуск и установленный кэш для `lookup-missing`.
+- **G3 Flutter #191.** Импортировать тот же SHA. Принять финальные формы `positive-v1`; проверять уникальность period slots по всей генерации перед активацией. Сохранить штатную обработку рангов, наследования, прямого ID и выбора чтений. Прогнать overlay-векторы и сверку разрешённой проекции реальным Dart-читателем.
+- **G7 #366 / #371.** Сверить profile A, SHA, размеры и namespace двух молитвенных файлов. В plan/readback сохранить baseline `/public-prayers-v1.json` и immutable-архив, а `/content-release/v1/public-prayers-v1.json` сверить с V1. Файлы pointer/manifest/objects проверять в той же наблюдаемой версии. Использовать синтетический сценарий с обоими URL и сверить разрешённую проекцию локально.
 
 ## Проверки
 
-```bash
-node scripts/content/client-fixtures/generate.mjs --check
-node --test tests/content-release-client-fixtures.test.mjs tests/content-release-client-edge-cases.test.mjs tests/content-release-client-positive.test.mjs tests/content-release-lookup-parity.test.mjs
-C3_INTEGRATION=1 node --test tests/content-publisher.test.mjs tests/content-release-builder.test.mjs tests/content-release-integration.test.mjs tests/trusted-content-writer.test.mjs docs/content-release/fixtures/verify.test.mjs
-```
+На Node `22.13.1` (ветка Node 22 в CI) и `24.24.0` прошли `generate.mjs --check`, проверка всех fixture hashes и 36 целевых тестов на каждой версии. SHA-256 из `SHA256SUMS` сверены также с Git blobs. Расширенный последовательный прогон Publisher, C3, C2 и Hosting на Node 22 прошёл 100/100. Холодные запуски CLI на Windows ранее упирались в 20-секундный таймаут теста.
 
-## NOT TESTED
+CI для #367 — **NOT RUN**. PR остаётся stacked на #370; штатный CI запускается для PR в `main`/`master`. Общая проверка запланирована в #371.
 
-Полный/реальный публичный корпус и lookup на нём; Flutter-движок (Dart) — сверен только по коду B3; реальные сетевые измерения, HTTP-сжатие и заголовки Hosting; Web IndexedDB state machine G2 на новых векторах; индексы Dart на спорных формах; доверенный полный вход C1.2b. Production reads/writes 0, deploy 0. Штатный CI (`ci.yml`) срабатывает только на PR в `main`, на stacked PR не запускается.
+**NOT TESTED в G1:** клиенты G2/G3 на финальном импорте, Dart, браузерный IndexedDB, реальные HTTP-заголовки, CDN latency и gzip в Hosting. Production reads/writes 0/0, deploy 0.

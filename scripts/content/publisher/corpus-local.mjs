@@ -1,18 +1,25 @@
 #!/usr/bin/env node
-import { resolve } from 'node:path';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { PRAYER_TEXT_FORMAT, renderPrayerMarkdown } from '../../../src/utils/prayerMarkdown.js';
+import { formatPlainReadingHtml, isReadingHtml } from '../../../src/utils/readingPlainHtml.mjs';
+import { buildPublicPrayerCatalog } from '../../../src/utils/publicPrayerCatalog.mjs';
 import { collectionDigest } from '../release-builder/builder.mjs';
-import { budget, COLLECTIONS, isId, positive } from '../release-builder/format.mjs';
+import { budget, COLLECTIONS, isId, LIMITS, positive } from '../release-builder/format.mjs';
 import { makeLookup } from '../release-builder/lookup.mjs';
 import { validateCapturedProjection } from '../release-builder/projection.mjs';
-import { canonical, digest, exactKeys, PublisherError, requireCondition } from './canonical.mjs';
+import { canonical, digest, exactKeys, PublisherError, requireCondition, sha256 } from './canonical.mjs';
 import { replayRawArchive } from './corpus-archive.mjs';
+import { compareCorpusProfiles } from './corpus-comparison.mjs';
+import { normalizeCapturedOffice } from './corpus-office-html.mjs';
+import { checkPrivateDirectory, writePrivate, writePrivateJson } from './corpus-private.mjs';
 import { verifyCorpusControls } from './corpus-read-plan.mjs';
 import { BARRIER_PATH } from './release-barrier.mjs';
 import { documentPolicy } from './v1-profile.mjs';
 
 const opaque = (kind, value) => ({ __firestoreType: kind, value });
+const LOCAL_PROJECTION_MILLISECONDS = 120_000;
 
 function decodeValue(entry, depth) {
   requireCondition(depth <= 20 && entry && Object.keys(entry).length === 1, 'Invalid Firestore value');
@@ -76,6 +83,22 @@ const importMetadata = {
   prayerCategories: ['addToNewPrayers', 'createdAt', 'updatedAt'],
 };
 
+// C2.2 verified the same parish and address at its new HTTPS home page.
+// Only rewrite a real Markdown link to the old home page, preserving its label.
+function parishHomePage(value, options) {
+  const legacy = /\]\((http:\/\/brest\.catholic\.by\/?)\)/gu;
+  if (typeof value !== 'string') return value;
+  const links = [...value.matchAll(legacy)];
+  if (links.length !== 1) return value;
+  const https = 'https://brestcatholic.by/';
+  const href = `href="${links[0][1]}"`;
+  const original = renderPrayerMarkdown(value, PRAYER_TEXT_FORMAT, options);
+  if (original.split(href).length !== 2) return value;
+  const updated = value.replace(legacy, `](${https})`);
+  return renderPrayerMarkdown(updated, PRAYER_TEXT_FORMAT, options) === original.replace(href, `href="${https}"`)
+    ? updated : value;
+}
+
 export function capturedSourceRow(collection, id, fields) {
   const data = stage('firestore-type', () => decodeFields(fields));
   requireCondition(isId(id) && (!Object.hasOwn(data, 'id') || data.id === id),
@@ -88,11 +111,30 @@ export function capturedSourceRow(collection, id, fields) {
   }
   if (collection === 'days' && row._feast === '') delete row._feast;
   for (const field of importMetadata[collection] ?? []) delete row[field];
+  if (collection === 'prayers' && row.textFormat === PRAYER_TEXT_FORMAT) {
+    const options = { verse: Array.isArray(row.tags) && row.tags.includes('Спевы') };
+    if (Object.hasOwn(row, 'text')) row.text = parishHomePage(row.text, options);
+    if (row.textVersions && Object.getPrototypeOf(row.textVersions) === Object.prototype) {
+      row.textVersions = Object.fromEntries(Object.entries(row.textVersions).map(([language, text]) =>
+        [language, parishHomePage(text, options)]));
+    }
+  }
   if (collection === 'liturgicalCalendarMeta') {
     delete row.counts;
     delete row.sourceSha256;
   }
   if (collection === 'readings') {
+    const gospel = row.gospel;
+    if (typeof gospel?.text === 'string' && !isReadingHtml(gospel.text) && Array.isArray(gospel.italicLines)) {
+      const { text, italicLines } = gospel;
+      const lines = text.split('\n');
+      if (italicLines.length && new Set(italicLines).size === italicLines.length
+        && italicLines.every((line) => typeof line === 'string' && line.length
+          && lines.indexOf(line) !== -1 && lines.indexOf(line) === lines.lastIndexOf(line))) {
+        row.gospel = { ...gospel, text: formatPlainReadingHtml(text, italicLines) };
+        delete row.gospel.italicLines;
+      }
+    }
     for (const field of ['psalm', 'alleluia']) {
       // Both readers treat null as no prose and keep the verses or verse.
       if (row[field]?.text !== null) continue;
@@ -110,13 +152,20 @@ export function capturedSourceRow(collection, id, fields) {
       row._calendarDate = iso;
     }
   }
-  return row;
+  return normalizeCapturedOffice(collection, row);
 }
 
-export async function validateArchivedCorpus(directory, rawSha256) {
+export async function validateArchivedCorpus(directory, rawSha256, { outputDirectory } = {}) {
+  const output = outputDirectory === undefined ? undefined : checkPrivateDirectory(outputDirectory);
+  if (output) {
+    const subpath = relative(resolve(directory), output);
+    requireCondition(isAbsolute(subpath) || subpath === '..' || subpath.startsWith(`..${sep}`),
+      'Output must be outside the immutable archive', 'private-output');
+  }
   const controlReads = {};
   const records = Object.fromEntries(COLLECTIONS.map((collection) => [collection, new Map()]));
   const exclusions = {};
+  const legacyRows = output && { prayers: [], prayerCategories: [] };
   const manifest = await replayRawArchive(directory, rawSha256, (step, { readTime, rows }) => {
     if (step.kind !== 'page') {
       for (const { path, exists, updateTime, fields } of rows) {
@@ -129,6 +178,9 @@ export async function validateArchivedCorpus(directory, rawSha256) {
     const guards = isSource ? null : exclusions[step.collection] ??= [];
     for (const { path, fields } of rows) {
       const id = path.slice(step.collection.length + 1);
+      if (legacyRows && Object.hasOwn(legacyRows, step.collection)) {
+        legacyRows[step.collection].push({ ...stage('firestore-type', () => decodeFields(fields)), id });
+      }
       const row = capturedSourceRow(step.collection, id, fields);
       if (isSource) records[step.collection].set(id, row);
       else guards.push(row);
@@ -147,27 +199,55 @@ export async function validateArchivedCorpus(directory, rawSha256) {
 
   const inputInventory = Object.fromEntries(COLLECTIONS.map((collection) => [collection, records[collection].size]));
   const { POLICY_VERSION, checkContent, checkDocument } = documentPolicy;
-  const spend = budget();
+  const projectionBudget = budget(LOCAL_PROJECTION_MILLISECONDS);
+  const spend = () => stage('projection-budget', projectionBudget);
   const check = (input, profile, options) => stage('content-policy', () => {
     spend();
     const result = checkContent(input, { ...options, profile, stage: 'publish', policyVersion: POLICY_VERSION });
     requireCondition(result?.ok && result.policyVersion === POLICY_VERSION, 'The C2 policy rejected a projected field', 'content-policy');
+    return result.checkedHtml;
   });
   const release = { catalogTagRevision: publicTags.revision, publishedAt: new Date(manifest.raw.readTime).toISOString() };
   const projected = validateCapturedProjection(records, exclusions, release, check, spend, checkDocument, stage);
   const lookupSha256 = stage('lookup-compatibility', () => digest(makeLookup(projected.records, canonical)));
   const projection = Object.fromEntries(Object.entries(projected.records).map(([collection, rows]) =>
     [collection, { documents: rows.size, sha256: stage('projection-hash', () => collectionDigest(rows, digest)) }]));
-  return { status: 'verified-corpus', publishable: false, rawSha256, approvedSha: manifest.approvedSha,
+  const receipt = { status: 'verified-corpus', publishable: false, rawSha256, approvedSha: manifest.approvedSha,
     readTime: manifest.raw.readTime, policyVersion: POLICY_VERSION, inputInventory, ...controls,
     guardInventory: Object.fromEntries(Object.entries(exclusions).map(([collection, rows]) => [collection, rows.length])),
     projection, lookupSha256, legacyTagMarkerPresent: Boolean(legacyTags) };
+  if (!output) return receipt;
+  const comparison = stage('profile-comparison', () => compareCorpusProfiles(projected, release));
+  const legacyAlias = stage('legacy-prayer-catalog', () => buildPublicPrayerCatalog({
+    prayers: legacyRows.prayers, categories: legacyRows.prayerCategories,
+    protectedPrayers: [...exclusions.priestProtectedPrayers, ...exclusions.protectedPrayers],
+    protectedCategories: [...exclusions.priestProtectedCategories, ...exclusions.protectedCategories],
+    tagRevision: release.catalogTagRevision,
+  }, release.publishedAt));
+  const legacyBytes = Buffer.from(JSON.stringify(legacyAlias) + '\n');
+  const v1Bytes = Buffer.from(canonical(projected.alias) + '\n');
+  requireCondition(legacyBytes.length <= LIMITS.alias && v1Bytes.length <= LIMITS.alias,
+    'Prayer catalog exceeds the output budget', 'prayer-catalog-budget');
+  const catalogs = {
+    legacy: { prayers: legacyAlias.prayers.length, bytes: legacyBytes.length, sha256: sha256(legacyBytes) },
+    v1: { prayers: projected.alias.prayers.length, bytes: v1Bytes.length, sha256: sha256(v1Bytes) },
+  };
+  const publicProjection = { schemaVersion: 1, policyVersion: POLICY_VERSION, publishedAt: release.publishedAt,
+    collections: Object.fromEntries(Object.entries(projected.records).map(([collection, rows]) => [collection, Object.fromEntries(rows)])) };
+  const report = { ...receipt, ...comparison, catalogs, publicProjectionSha256: stage('projection-hash', () => digest(publicProjection)) };
+  stage('private-output', () => {
+    writePrivateJson(join(output, 'verified-public-projection.json'), publicProjection);
+    writePrivate(join(output, 'legacy-public-prayers-v1.json'), legacyBytes);
+    writePrivate(join(output, 'v1-public-prayers-v1.json'), v1Bytes);
+    writePrivateJson(join(output, 'corpus-comparison.json'), report);
+  });
+  return report;
 }
 
 async function main() {
-  const { values } = parseArgs({ options: { archive: { type: 'string' }, 'raw-sha': { type: 'string' } } });
+  const { values } = parseArgs({ options: { archive: { type: 'string' }, 'raw-sha': { type: 'string' }, 'output-directory': { type: 'string' } } });
   requireCondition(values.archive && values['raw-sha'], 'Supply an archive and its exact SHA', 'local-arguments');
-  console.log(JSON.stringify(await validateArchivedCorpus(values.archive, values['raw-sha'])));
+  console.log(JSON.stringify(await validateArchivedCorpus(values.archive, values['raw-sha'], { outputDirectory: values['output-directory'] })));
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

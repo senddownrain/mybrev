@@ -2,12 +2,14 @@
 // state: replaced/added files plus the pointer and the client head to assume.
 // "Re-sealed" cases recompute every SHA up the chain so that exactly the named
 // check fails, not an earlier hash check. NEVER publishable.
-import { canonical, digest, sha256 } from '../publisher/canonical.mjs';
-import { collectionDigest, contentVersion } from '../release-builder/builder.mjs';
+import * as canonicalApi from '../publisher/canonical.mjs';
+import { collectionDigest, contentVersion, packProjection, releaseFields } from '../release-builder/builder.mjs';
 import { decodeShard, encodeShard } from '../release-builder/codec.mjs';
+import { budget, PROFILES, V1_HOSTING_ALIAS, V1_HOSTING_PREFIX } from '../release-builder/format.mjs';
 
-const CDN = 'content-release/v1/';
-const ALIAS = 'public-prayers-v1.json';
+const { canonical, digest, sha256 } = canonicalApi;
+const CDN = V1_HOSTING_PREFIX;
+const ALIAS = V1_HOSTING_ALIAS;
 const enc = (text) => Buffer.from(text, 'utf8');
 
 function stateOf(states, seq) {
@@ -43,6 +45,24 @@ const objectOf = (state, collection, index = 0) => {
   return { ref, value: JSON.parse(state.files[`${CDN}objects/${ref.sha256}.json`]) };
 };
 const lookupOf = (state) => JSON.parse(state.files[`${CDN}objects/${state.manifest.lookup.sha256}.json`]);
+
+// Pack the invalid rows without running the builder's source validation. The
+// lookup, partitions, digests and SHA chain still describe the mutated records.
+function periodOverlay(state, { id = 'fixture-string', ...patch }) {
+  const records = Object.fromEntries(Object.entries(state.manifest.collections).map(([name, spec]) =>
+    [name, new Map(spec.objects.flatMap((_, index) =>
+      Object.entries(decodeShard(objectOf(state, name, index).value, canonical))))]));
+  const row = records.days.get('fixture-string');
+  records.days.delete(row.id);
+  records.days.set(id, { ...row, ...patch, id });
+  const { releaseSeq, parent, publishedAt, catalogTagRevision } = state.manifest;
+  const release = releaseFields({ releaseSeq, parent, publishedAt, catalogTagRevision });
+  const bundle = packProjection(records, release, PROFILES.A, canonicalApi, budget());
+  const added = Object.fromEntries(Object.entries(bundle.objects).filter(([path]) => !Object.hasOwn(state.files, CDN + path))
+    .map(([path, text]) => [path, enc(text)]));
+  added[bundle.manifestPath] = enc(bundle.manifest);
+  return { added, pointer: enc(bundle.pointer) };
+}
 
 export function negativeCases(states) {
   const s1 = stateOf(states, 1);
@@ -202,11 +222,11 @@ export function negativeCases(states) {
       { client: 'reject', reason: 'oversized', c3: 'Invalid pointer bytes' }, { pointer: big });
   }
   const alias = states[1].files[ALIAS];
-  add('alias-no-lf', 'Alias without its trailing LF.', 2, head1,
+  add('alias-no-lf', 'V1 alias without its trailing LF.', 2, head1,
     { client: 'reject', reason: 'alias-bytes', c3: 'Invalid public alias bytes' }, { alias: enc(alias.slice(0, -1)) });
-  add('alias-crlf', 'Alias ending in CRLF.', 2, head1,
+  add('alias-crlf', 'V1 alias ending in CRLF.', 2, head1,
     { client: 'reject', reason: 'alias-bytes', c3: 'canonical JCS' }, { alias: enc(alias.slice(0, -1) + '\r\n') });
-  add('alias-diverges', 'Alias of release 1 served with release 2 (different publishedAt).', 2, head1,
+  add('alias-diverges', 'V1 alias of release 1 served with release 2 (different publishedAt).', 2, head1,
     { client: 'reject', reason: 'alias-projection', c3: 'Alias diverges' }, { alias: enc(states[0].files[ALIAS]) });
   resealed('parent-mismatch', 'Parent points to a SHA that is not the head. Client may install; publisher rejects.', s2, head1,
     { client: 'accept', reason: 'audit-only', c3: 'parent does not match' },
@@ -259,6 +279,15 @@ export function negativeCases(states) {
         return { ...m, collections, contentVersion: contentVersion(collections, m.catalogTagRevision, digest) };
       } });
   }
+  add('period-day-conflict', 'Two current days claim the same logical period slot with different tuple types.', 2, head1,
+    { client: 'reject', reason: 'period-day-conflict', c3: 'Conflicting period days' },
+    periodOverlay(s2, { _dayOfWeek: '3' }));
+  add('period-day-canonical-mismatch', 'A canonical ID disagrees with its own period selector.', 2, head1,
+    { client: 'reject', reason: 'period-day-canonical-mismatch', c3: 'Canonical period day conflicts with its selector' },
+    periodOverlay(s2, { id: 'advent-w2-d5' }));
+  add('period-day-retired-canonical', 'A retired day occupies a canonical ID that the reader could still resolve directly.', 2, head1,
+    { client: 'reject', reason: 'period-day-retired-canonical', c3: 'Retired canonical period day' },
+    periodOverlay(s2, { id: 'advent-w2-d4', _obsolete: true }));
   return cases;
 }
 

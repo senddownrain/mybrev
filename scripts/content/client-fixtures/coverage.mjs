@@ -1,30 +1,20 @@
-// G1 · C3.1 coverage chain through the unchanged C3 builder with the real C2
-// policy (same wiring as the C1.2a V1 profile): N, N+1 (one edit + one delete),
+// Coverage chain through the pinned C3 builder and trusted C2 policy:
+// N, N+1 (one edit + one delete),
 // N+2 compensation (rollbackCandidate). Profile A is the candidate; profile B
 // is built only for the comparison in PROFILE_COMPARISON.json.
 import * as canonicalApi from '../publisher/canonical.mjs';
 import { createReleaseBuilder } from '../release-builder/builder.mjs';
-import { objectPath } from '../release-builder/format.mjs';
+import { objectPath, V1_HOSTING_ALIAS, V1_HOSTING_PREFIX } from '../release-builder/format.mjs';
 import { compareReleases, parentOf, rollbackCandidate, verifyCandidateSync, verifyProjection } from '../release-builder/verify.mjs';
-import { assertDocumentContent } from '../../../src/utils/contentPolicy/documents.mjs';
-import * as policy from '../../../src/utils/contentPolicy/node.mjs';
+import { documentPolicy } from '../publisher/v1-profile.mjs';
 import { COVERAGE, COVERAGE_CANARY, COVERAGE_PROTECTED_IDS, coverageInput } from './coverage-corpus.mjs';
 
 const { canonical } = canonicalApi;
-const documentKinds = new Set(['days', 'liturgicalTemplates', 'liturgicalProperTexts', 'invitatoriums', 'completoriums',
-  'readings', 'prayers', 'prayerCategories']);
-export const CDN = 'content-release/v1/';
+export const CDN = V1_HOSTING_PREFIX;
 export const COVERAGE_PROFILES = Object.freeze(['A', 'B']);
 
 export function coverageBuilder(partitionProfile) {
-  return createReleaseBuilder({ canonicalApi, partitionProfile, policy: {
-    checkContent: policy.checkContent, POLICY_VERSION: policy.POLICY_VERSION,
-    checkDocument(collection, row) {
-      if (!documentKinds.has(collection)) return;
-      const result = assertDocumentContent(collection, row, { stage: 'publish', policyVersion: policy.POLICY_VERSION });
-      if (result?.ok !== true || result.policyVersion !== policy.POLICY_VERSION) throw new Error('C2 document policy rejected');
-    },
-  } });
+  return createReleaseBuilder({ canonicalApi, partitionProfile, policy: documentPolicy });
 }
 
 export function verifyBundle(bundle, partitionProfile, head) {
@@ -78,7 +68,7 @@ export function buildCoverage() {
         [`${dir}hosting/${CDN}releases/${seq}-${pointer.manifest.sha256}.json`, bundle.manifest],
         ...Object.entries(bundle.objects).map(([path, text]) => [`${dir}hosting/${CDN}${path}`, text]),
         [`${dir}states/${seq}/${CDN}current.json`, bundle.pointer],
-        [`${dir}states/${seq}/public-prayers-v1.json`, bundle.alias],
+        [`${dir}states/${seq}/${V1_HOSTING_ALIAS}`, bundle.alias],
       ];
       for (const [path, text] of publicFiles) {
         for (const marker of [COVERAGE_CANARY, ...COVERAGE_PROTECTED_IDS, 'closed-tag']) {
@@ -93,7 +83,7 @@ export function buildCoverage() {
         status: 'SYNTHETIC', partitionProfile: profile, releaseSeq: seq, parent: verified.manifest.parent,
         restoresReleaseSeq: verified.manifest.restoresReleaseSeq ?? null, contentVersion: verified.manifest.contentVersion,
         pointer: { sha256: canonicalApi.sha256(verified.pointerBytes), bytes: verified.pointerBytes.length },
-        manifest: pointer.manifest, alias: { sha256: canonicalApi.sha256(verified.aliasBytes), bytes: verified.aliasBytes.length },
+        manifest: pointer.manifest, alias: { path: V1_HOSTING_ALIAS, sha256: canonicalApi.sha256(verified.aliasBytes), bytes: verified.aliasBytes.length },
         lookup: verified.manifest.lookup, lookupEntries: lookup.entries,
         collections: Object.fromEntries(Object.entries(verified.manifest.collections).map(([name, spec]) =>
           [name, { count: spec.count, digest: spec.digest, objects: spec.objects }])),
@@ -108,7 +98,7 @@ export function buildCoverage() {
   }
   out.push([`${base}COVERAGE.json`, canonical(COVERAGE) + '\n']);
   out.push([`${base}PROFILE_COMPARISON.json`, canonical({ status: 'SYNTHETIC', note:
-    'Coverage corpus only; sizes are not representative of the production corpus. See HANDOFF for the bundle-based measurement.',
+    'Coverage corpus only; see HANDOFF for the verified-corpus measurements.',
   profiles: comparison }) + '\n']);
   return out;
 }
