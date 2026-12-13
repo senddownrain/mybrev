@@ -152,29 +152,38 @@ test('one barrier closes every connected writer for the whole publication', { sk
   const antiphon = '<p>Антыфон выпуску.</p>';
   const steps = [];
   let before;
-  await t.test('frozen window: G4 Admin SDK writers and editor clients are refused at every Publisher step', async () => {
+  await t.test('reserve, freeze and resume keep G4 writers and editor clients out of the window', async () => {
     assert.equal((await reference.sync()).seq, 1);
     before = await snapshot();
     const sealed = await publisher.planEmulatorRelease(db, clean, fixture, implementation, { task: { schemaVersion: 1,
       edits: [{ path: DAY, kind: 'set', field: 'laudesAnt1', value: antiphon }] } });
-    const receipt = await publisher.applyEmulatorRelease(db, clean, fixture, sealed.plan, sealed.approvedSha, {
-      apply: true, implementation,
+    const run = ({ resume = false, interruptAfter }) => publisher.applyEmulatorRelease(db, clean, fixture, sealed.plan, sealed.approvedSha, {
+      apply: true, implementation, resume,
       beforeCommit: async (step) => {
         const { owner, directWritesFrozen } = await barrier();
         if (!directWritesFrozen) { steps.push(`${step}:open`); return; }
         assert.deepEqual(owner, { approvedSha: sealed.approvedSha, releaseSeq: 2 });
         await expectClosed();
         steps.push(`${step}:closed`);
+        if (step === interruptAfter) throw new Error('test interruption after the Firestore commit');
       },
     });
+    await assert.rejects(run({ interruptAfter: 'op-0' }), code('unconfirmed'));
+    const interrupted = await snapshot();
+    assert.deepEqual(interrupted.barrier.owner, { approvedSha: sealed.approvedSha, releaseSeq: 2 });
+    assert.equal(interrupted.barrier.fence, before.barrier.fence + 1);
+    await expectClosed();
+    const receipt = await run({ resume: true });
     assert.equal(receipt.release.releaseSeq, 2);
+    assert.deepEqual((await snapshot()).baseline.documents[DAY].updateTime,
+      interrupted.baseline.documents[DAY].updateTime, 'resume does not repeat the committed write');
     assert.ok(steps.includes('op-0:closed') && steps.includes('manifest:closed') && steps.includes('head:closed'), steps.join());
   });
 
   await t.test('SAFE CONTENT PATCH readback: document, legacy index and current manifest agree', async () => {
     const after = await snapshot();
     assert.equal(after.barrier.owner, null);
-    assert.equal(after.barrier.fence, before.barrier.fence + 2, 'reserve and finalize');
+    assert.equal(after.barrier.fence, before.barrier.fence + 3, 'reserve, resume and finalize');
     assert.equal(after.barrier.revision, before.barrier.revision + 2, 'content and legacy manifest');
     const changed = Object.keys(after.baseline.documents).filter((path) =>
       JSON.stringify(after.baseline.documents[path]) !== JSON.stringify(before.baseline.documents[path]));

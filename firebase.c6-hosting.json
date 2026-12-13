@@ -109,6 +109,23 @@
         ]
       },
       {
+        "source": "/content-release/v1/public-prayers-v1.json",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json; charset=utf-8"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-cache, max-age=0, must-revalidate"
+          },
+          {
+            "key": "X-Content-Type-Options",
+            "value": "nosniff"
+          }
+        ]
+      },
+      {
         "source": "/content-release/v1/@(releases|objects)/*.json",
         "headers": [
           {

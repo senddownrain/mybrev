@@ -1,4 +1,4 @@
-// C6 candidate Hosting headers: active firebase.json + the two A1 cache rules.
+// C6 candidate Hosting headers for the mutable V1 files and immutable assets.
 // Used only by the local Hosting Emulator; firebase.json itself is unchanged.
 //   node scripts/c6/build-hosting-candidate.mjs [--check]
 import { readFile, writeFile } from 'node:fs/promises';
@@ -17,6 +17,7 @@ export function buildHosting(active) {
   const { hosting } = JSON.parse(active);
   return JSON.stringify({ hosting: { ...hosting, headers: [...hosting.headers,
     rule('/content-release/v1/current.json', HEADERS.pointer),
+    rule('/content-release/v1/public-prayers-v1.json', HEADERS.pointer),
     rule('/content-release/v1/@(releases|objects)/*.json', HEADERS.immutable),
   ] } }, null, 2) + '\n';
 }

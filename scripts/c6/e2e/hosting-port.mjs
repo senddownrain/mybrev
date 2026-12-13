@@ -38,7 +38,7 @@ export async function startHostingPort(initialTree, { spaFallback = false } = {}
       return;
     }
     const etag = '"' + createHash('sha256').update(bytes).digest('hex').slice(0, 32) + '"';
-    const pointerLike = path.endsWith('current.json') || !path.startsWith('content-release/');
+    const immutable = /^content-release\/v1\/(?:objects|releases)\//u.test(path);
     if (req.headers['if-none-match'] === etag) {
       res.writeHead(304, { ETag: etag });
       res.end();
@@ -46,7 +46,7 @@ export async function startHostingPort(initialTree, { spaFallback = false } = {}
     }
     res.writeHead(200, {
       'Content-Type': HEADERS.json,
-      'Cache-Control': pointerLike ? HEADERS.pointer : HEADERS.immutable,
+      'Cache-Control': immutable ? HEADERS.immutable : HEADERS.pointer,
       ETag: etag,
       'Content-Length': bytes.length,
     });

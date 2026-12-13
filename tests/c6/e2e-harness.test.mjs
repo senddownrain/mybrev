@@ -5,7 +5,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ALIAS, CLOSED_MARKERS, ROOT, SOURCE, canonicalApi, deployTree, runSyntheticChain } from '../../scripts/c6/e2e/chain.mjs';
+import { ALIAS, CLOSED_MARKERS, LEGACY_ALIAS, ROOT, SOURCE, canonicalApi, deployTree, runSyntheticChain } from '../../scripts/c6/e2e/chain.mjs';
 import { HEADERS, startHostingPort } from '../../scripts/c6/e2e/hosting-port.mjs';
 import { createReferenceClient } from '../../scripts/c6/e2e/reference-client.mjs';
 
@@ -37,9 +37,10 @@ test('no closed canary reaches any served byte of any release', () => {
   }
 });
 
-test('alias /public-prayers-v1.json is kept, LF-terminated, same catalog across releases', () => {
+test('the legacy alias retains baseline bytes and the V1 alias follows the release', () => {
   const aliases = releases.map((r) => r.files[ALIAS]);
   for (const bytes of aliases) assert.equal(bytes.at(-1), 0x0a);
+  for (const { files } of releases) assert.deepEqual(files[LEGACY_ALIAS], releases[0].files[LEGACY_ALIAS]);
   const strip = (b) => { const { publishedAt: _publishedAt, ...rest } = canonicalApi.parseCanonical(b.subarray(0, -1)); return rest; };
   assert.deepEqual(strip(aliases[2]), strip(aliases[0]));
 });

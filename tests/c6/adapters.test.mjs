@@ -6,7 +6,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { ALIAS, COVERAGE, POSITIVE, ROOT, canonicalApi, coverageTree, deployTree, fixtureTree, runSyntheticChain } from '../../scripts/c6/e2e/chain.mjs';
+import { ALIAS, COVERAGE, LEGACY_ALIAS, POSITIVE, ROOT, canonicalApi, coverageTree, deployTree, fixtureTree, runSyntheticChain } from '../../scripts/c6/e2e/chain.mjs';
 import { startHostingPort } from '../../scripts/c6/e2e/hosting-port.mjs';
 import { createReferenceClient } from '../../scripts/c6/e2e/reference-client.mjs';
 
@@ -223,6 +223,6 @@ test('G5 retention gate (#369) on the C6 chain: code-only deploy passes, pruned 
   assert.ok(gate(deployTree(releases, 2, [2])).some((line) => line.startsWith('missing retained')));
   assert.ok(gate(deployTree(releases, 1)).some((line) => line.startsWith('pointer seq regressed')));
   const noAlias = deployTree(releases);
-  delete noAlias[ALIAS];
+  delete noAlias[LEGACY_ALIAS];
   assert.ok(gate(noAlias).some((line) => line.includes('alias')));
 });

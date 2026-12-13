@@ -7,7 +7,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -53,7 +53,7 @@ test('direct-writer entrypoint is gated to demo- projects on loopback Emulators'
 
 test('no release workflow stages or deploys the direct-writer candidate', () => {
   const dir = join(repo, '.github/workflows');
-  const files = spawnSync('ls', [dir], { encoding: 'utf8' }).stdout.split('\n').filter((f) => f.endsWith('.yml') && f !== 'ci.yml'); // ci.yml tests the candidate on Emulators
+  const files = readdirSync(dir).filter((f) => f.endsWith('.yml') && f !== 'ci.yml'); // ci.yml tests the candidate on Emulators
   for (const file of files) {
     const text = readFileSync(join(dir, file), 'utf8');
     assert.doesNotMatch(text, /--direct-writer|direct-index/u, file);

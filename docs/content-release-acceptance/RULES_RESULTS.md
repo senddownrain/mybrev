@@ -80,28 +80,37 @@
 | 78 | barrier | malformed barrier fails closed: open flag with an owner | allow | deny | **changed** |
 | 79 | barrier | malformed barrier fails closed: unknown schemaVersion | allow | deny | **changed** |
 | 80 | barrier | malformed barrier fails closed: unknown field | allow | deny | **changed** |
-| 81 | barrier | malformed barrier fails closed: negative revision | allow | deny | **changed** |
-| 82 | barrier | barrier removed: editor writes resume | allow | allow |  |
-| 83 | access-v2 | active grant get protectedPrayers in allowed set | allow | allow |  |
-| 84 | access-v2 | active grant get protectedPrayers in other set | deny | deny |  |
-| 85 | access-v2 | get by ID of a missing protected doc | deny | deny |  |
-| 86 | access-v2 | index list limit 25 | allow | allow |  |
-| 87 | access-v2 | index list limit 100 (gateway max) | allow | allow |  |
-| 88 | access-v2 | index list limit 101 (over limit) | deny | deny |  |
-| 89 | access-v2 | index list with no limit | deny | deny |  |
-| 90 | access-v2 | index list of a set outside the profile | deny | deny |  |
-| 91 | access-v2 | revoked grant get protectedPrayers | deny | deny |  |
-| 92 | access-v2 | revoked grant list index | deny | deny |  |
-| 93 | access-v2 | revoked profile get protectedPrayers | deny | deny |  |
-| 94 | access-v2 | active grant whose code was later disabled keeps access (contract) | allow | allow |  |
-| 95 | access-v2 | disabled profile closes reads of its existing grants | deny | deny |  |
-| 96 | access-v2 | disabled profile closes its index list | deny | deny |  |
-| 97 | access-v2 | anonymous-auth without grant get protectedPrayers | deny | deny |  |
-| 98 | access-v2 | legacy priest grant reads priest set | allow | allow |  |
-| 99 | access-v2 | revoked legacy priest grant reads priest set | deny | deny |  |
-| 100 | access-v2 | admin lists protectedPrayers | allow | allow |  |
-| 101 | access-v2 | priestProtected* legacy list survives canonical mode (until D9) | allow | allow |  |
-| 102 | access-v2 | legacy catalog writes closed in canonical mode | deny | deny |  |
-| 103 | access-v2 | legacy public reads unaffected in canonical mode | allow | allow |  |
+| 81 | barrier | open barrier revision: zero | allow | allow |  |
+| 82 | barrier | open barrier revision: maximum safe integer | allow | allow |  |
+| 83 | barrier | open barrier revision: negative integer | allow | deny | **changed** |
+| 84 | barrier | open barrier revision: fractional | allow | deny | **changed** |
+| 85 | barrier | open barrier revision: above maximum safe integer | allow | deny | **changed** |
+| 86 | barrier | open barrier fence: zero | allow | allow |  |
+| 87 | barrier | open barrier fence: maximum safe integer | allow | allow |  |
+| 88 | barrier | open barrier fence: negative integer | allow | deny | **changed** |
+| 89 | barrier | open barrier fence: fractional | allow | deny | **changed** |
+| 90 | barrier | open barrier fence: above maximum safe integer | allow | deny | **changed** |
+| 91 | barrier | barrier removed: editor writes resume | allow | allow |  |
+| 92 | access-v2 | active grant get protectedPrayers in allowed set | allow | allow |  |
+| 93 | access-v2 | active grant get protectedPrayers in other set | deny | deny |  |
+| 94 | access-v2 | get by ID of a missing protected doc | deny | deny |  |
+| 95 | access-v2 | index list limit 25 | allow | allow |  |
+| 96 | access-v2 | index list limit 100 (gateway max) | allow | allow |  |
+| 97 | access-v2 | index list limit 101 (over limit) | deny | deny |  |
+| 98 | access-v2 | index list with no limit | deny | deny |  |
+| 99 | access-v2 | index list of a set outside the profile | deny | deny |  |
+| 100 | access-v2 | revoked grant get protectedPrayers | deny | deny |  |
+| 101 | access-v2 | revoked grant list index | deny | deny |  |
+| 102 | access-v2 | revoked profile get protectedPrayers | deny | deny |  |
+| 103 | access-v2 | active grant whose code was later disabled keeps access (contract) | allow | allow |  |
+| 104 | access-v2 | disabled profile closes reads of its existing grants | deny | deny |  |
+| 105 | access-v2 | disabled profile closes its index list | deny | deny |  |
+| 106 | access-v2 | anonymous-auth without grant get protectedPrayers | deny | deny |  |
+| 107 | access-v2 | legacy priest grant reads priest set | allow | allow |  |
+| 108 | access-v2 | revoked legacy priest grant reads priest set | deny | deny |  |
+| 109 | access-v2 | admin lists protectedPrayers | allow | allow |  |
+| 110 | access-v2 | priestProtected* legacy list survives canonical mode (until D9) | allow | allow |  |
+| 111 | access-v2 | legacy catalog writes closed in canonical mode | deny | deny |  |
+| 112 | access-v2 | legacy public reads unaffected in canonical mode | allow | allow |  |
 
-103 cases per variant, 18 differ (all expected). Firestore Emulator, project demo-c6-rules, synthetic data.
+112 cases per variant, 23 differ (all expected). Firestore Emulator, project demo-c6-rules, synthetic data.
