@@ -16,7 +16,7 @@ import { deleteApp, initializeApp } from 'firebase/app';
 import { connectFirestoreEmulator, doc, getDoc, getFirestore, setDoc, setLogLevel, updateDoc } from 'firebase/firestore/lite';
 import { deleteApp as deleteAdmin, initializeApp as initAdmin } from 'firebase-admin/app';
 import { FieldValue, getFirestore as adminFirestore } from 'firebase-admin/firestore';
-import { ROOT } from '../../scripts/c6/e2e/chain.mjs';
+import { ALIAS, ROOT } from '../../scripts/c6/e2e/chain.mjs';
 import { startHostingPort } from '../../scripts/c6/e2e/hosting-port.mjs';
 
 const repo = new URL('../../', import.meta.url);
@@ -152,6 +152,8 @@ test('one barrier closes every connected writer for the whole publication', { sk
   const antiphon = '<p>Антыфон выпуску.</p>';
   const steps = [];
   let before;
+  let forwardReceipt;
+  let web;
   await t.test('reserve, freeze and resume keep G4 writers and editor clients out of the window', async () => {
     assert.equal((await reference.sync()).seq, 1);
     before = await snapshot();
@@ -173,8 +175,8 @@ test('one barrier closes every connected writer for the whole publication', { sk
     assert.deepEqual(interrupted.barrier.owner, { approvedSha: sealed.approvedSha, releaseSeq: 2 });
     assert.equal(interrupted.barrier.fence, before.barrier.fence + 1);
     await expectClosed();
-    const receipt = await run({ resume: true });
-    assert.equal(receipt.release.releaseSeq, 2);
+    forwardReceipt = await run({ resume: true });
+    assert.equal(forwardReceipt.release.releaseSeq, 2);
     assert.deepEqual((await snapshot()).baseline.documents[DAY].updateTime,
       interrupted.baseline.documents[DAY].updateTime, 'resume does not repeat the committed write');
     assert.ok(steps.includes('op-0:closed') && steps.includes('manifest:closed') && steps.includes('head:closed'), steps.join());
@@ -206,12 +208,44 @@ test('one barrier closes every connected writer for the whole publication', { sk
     const { createContentReleaseClient } = await load('src/utils/contentRelease/client.mjs');
     const { createTransport } = await load('src/utils/contentRelease/transport.mjs');
     const { createMemoryStorage } = await load('tests/helpers/content-release-memory-storage.mjs');
-    const web = createContentReleaseClient({ transport: createTransport({ origin: hosting.base }), storage: createMemoryStorage(),
+    web = createContentReleaseClient({ transport: createTransport({ origin: hosting.base }), storage: createMemoryStorage(),
       channel: null, locks: { request: (_name, _options, run) => run({}) }, isOnline: () => true });
     const from = hosting.log.length;
     assert.equal((await web.update()).releaseSeq, 2);
     assert.equal((await (await web.open()).get('days', id)).laudesAnt1, antiphon);
     assert.deepEqual(hosting.log.slice(from).filter((path) => !path.startsWith(ROOT)), [], 'no fallback');
+  });
+
+  await t.test('approved compensation restores content at N+2 while keeping N and N+1 immutable', async () => {
+    const forwardFiles = files();
+    const forward = await snapshot();
+    const inverse = await publisher.planEmulatorRelease(db, clean, fixture, implementation,
+      { receiptSha: forwardReceipt.approvedSha });
+    const receipt = await publisher.applyEmulatorRelease(db, clean, fixture, inverse.plan, inverse.approvedSha,
+      { apply: true, implementation });
+    assert.equal(receipt.release.releaseSeq, 3);
+    assert.equal(receipt.release.restoresReleaseSeq, 1);
+    const restored = await snapshot();
+    assert.deepEqual(restored.baseline.documents[DAY].data, before.baseline.documents[DAY].data);
+    assert.equal(restored.barrier.revision, forward.barrier.revision + 2);
+    assert.equal(restored.barrier.fence, forward.barrier.fence + 2);
+    assert.equal(restored.baseline.controls['contentManifest/days'].data.version,
+      forward.baseline.controls['contentManifest/days'].data.version + 1);
+    const restoredFiles = { ...tree, ...forwardFiles, ...files() };
+    for (const [path, bytes] of [...Object.entries(tree), ...Object.entries(forwardFiles)]) {
+      if (path.startsWith(ROOT + 'objects/') || path.startsWith(ROOT + 'releases/')) {
+        assert.deepEqual(restoredFiles[path], bytes, path);
+      }
+    }
+    assert.deepEqual(JSON.parse(restoredFiles[ALIAS]).prayers, JSON.parse(tree[ALIAS]).prayers);
+    hosting.deploy(restoredFiles);
+    assert.deepEqual(await reference.sync(), { outcome: 'activated', seq: 3 });
+    const update = await web.update();
+    assert.equal(update.releaseSeq, 3);
+    assert.equal((await (await web.open()).get('days', DAY.split('/')[1])).laudesAnt1,
+      before.baseline.documents[DAY].data.laudesAnt1);
+    hosting.deploy({ ...restoredFiles, [ROOT + 'current.json']: forwardFiles[ROOT + 'current.json'] });
+    assert.equal((await web.update()).status, 'stale-ignored');
   });
 
   await t.test('after finalization every writer works again and advances the revision', async () => {
