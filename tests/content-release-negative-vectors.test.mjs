@@ -53,7 +53,7 @@ async function run(item, start) {
   return { outcome, objects, objectGets: objects.length, previous, storage, make, goOffline: () => { online = false; } };
 }
 
-test('index has the 51 shared vectors', () => assert.equal(VECTORS.length, 51));
+test('index has the 54 shared vectors', () => assert.equal(VECTORS.length, 54));
 
 for (const vector of VECTORS) {
   for (const start of statesOf(vector)) {
@@ -63,7 +63,7 @@ for (const vector of VECTORS) {
       assertOutcome(item, result);
       const active = await result.make().active();
       if (isAlias(item)) {
-        const bytes = new Uint8Array(await (await fetch(`${server.origin}/public-prayers-v1.json`)).arrayBuffer());
+        const bytes = new Uint8Array(await (await fetch(`${server.origin}/content-release/v1/public-prayers-v1.json`)).arrayBuffer());
         await assert.rejects(verifyAliasBytes(bytes, await result.make().open()),
           (error) => aliasCodes(item).includes(error.code));
       } else if (item.client === 'accept') {
@@ -92,7 +92,7 @@ test('valid alias bytes of each release verify against its generation', async ()
     const client = createContentReleaseClient({ transport: createTransport({ origin: server.origin }), storage,
       locks: null, channel: null, now: () => new Date(2026, 11, 10, 12) });
     await client.update();
-    const bytes = new Uint8Array(await (await fetch(`${server.origin}/public-prayers-v1.json`)).arrayBuffer());
+    const bytes = new Uint8Array(await (await fetch(`${server.origin}/content-release/v1/public-prayers-v1.json`)).arrayBuffer());
     await verifyAliasBytes(bytes, await client.open());
   }
 });

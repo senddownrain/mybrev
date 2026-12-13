@@ -1,6 +1,6 @@
 /**
  * Top-level public field allowlist per V1 collection, mirroring the C3 public
- * projection (`scripts/content/release-builder/schema.mjs` at #370 d6896e61).
+ * projection (`scripts/content/release-builder/schema.mjs` at #370 9c7174b7).
  * `_obsolete` and `_fromDayFields` are selection data the resolver needs;
  * `_obsoleteReason` and `_supersededBy` stay bookkeeping and are never public.
  * The reader rejects any other field (access, editorial or bookkeeping) in
@@ -26,7 +26,7 @@ const prayerFields = words('title type prayerType titleVersions text textVersion
   + 'tags categoryId categoryIds');
 
 export const PUBLIC_FIELDS = Object.freeze(Object.fromEntries(Object.entries({
-  days: ['id', ...dayMeta, ...daySelection, ...office],
+  days: ['id', ...dayMeta, ...daySelection, ...office, ...words('monday tuesday wednesday thursday friday saturday')],
   liturgicalTemplates: ['id', ...office, '_kind', 'title', '_schema', '_fieldRules', '_mainSection', '_seasonalVariants'],
   liturgicalProperTexts: ['id', ...dayMeta, ...daySelection, ...office, '_schema', '_celebrationId', '_legacyIds', '_contentStatus'],
   invitatoriums: ['id', ...officeNames.filter((key) => key.startsWith('invitatorium'))],
@@ -35,7 +35,7 @@ export const PUBLIC_FIELDS = Object.freeze(Object.fromEntries(Object.entries({
     + '_calendarDayOfWeek _place _rank _variant title year reading1 reading2 reading3 reading4 reading5 reading6 reading7 '
     + 'psalm psalm1 psalm2 psalm3 psalm4 psalm5 psalm6 psalm7 epistle alleluia gospel sequence massReadings _massReadingsRef')],
   liturgicalCalendarMeta: words('id revision schemaVersion notesRevision properTextsRevision templatesRevision publishedAt'),
-  liturgicalCelebrations: ['id', ...calendarFields, 'scope'],
+  liturgicalCelebrations: ['id', ...calendarFields, 'scope', 'validFrom', 'validUntil'],
   liturgicalDioceseOverrides: ['id', ...calendarFields, 'dioceseId', 'celebrationId', 'action', 'fallbackDaysRefs'],
   liturgicalYearOverrides: words('id year scope dioceseId targetCelebrationId action source status enabled originalDate '
     + 'effectiveDate computedDate from to rank color transferRule transferCase dateRule celebration'),

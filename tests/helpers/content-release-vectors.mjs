@@ -21,6 +21,8 @@ const REASONS = {
   'non-public-field': ['non-public-field'], 'unknown-field': ['non-public-field'], lookup: ['lookup', 'dangling-ref'],
   'collection-inventory': ['schema'], schema: ['schema'], oversized: ['oversize'],
   'alias-bytes': ['alias', 'jcs'], 'alias-projection': ['alias'],
+  'period-day-conflict': ['period-day-conflict'], 'period-day-canonical-mismatch': ['period-day-canonical-mismatch'],
+  'period-day-retired-canonical': ['period-day-retired-canonical'],
   'audit-only': ['activated'], 'compatible-metadata': ['activated'], 'stored-objects': ['activated'],
 };
 

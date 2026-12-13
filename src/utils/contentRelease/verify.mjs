@@ -1,3 +1,5 @@
+import { getPeriodDayDocumentId } from '../ordo/periods.js';
+import { canonicalPeriodDayId, validPeriodSelector } from './selectors.mjs';
 import { decodeShard } from './codec.mjs';
 import { PUBLIC_FIELDS } from './publicFields.mjs';
 import { partitionOf, sha256Hex } from './hash.mjs';
@@ -138,7 +140,7 @@ const SELECTOR_TYPES = Object.freeze({
   liturgicalProperTexts: { date: 1 },
   readings: { date: 1, feast: 1, dayId: 1, period: 3 },
 });
-const scalar = (value) => typeof value === 'string' || typeof value === 'number' || value === null;
+
 
 /**
  * Verify lookup bytes. Dangling references are detected structurally here
@@ -154,6 +156,7 @@ export async function verifyLookup(bytes, ref, manifest, { profile = PROFILE_A }
   const partitions = Object.fromEntries(LOOKUP_COLLECTIONS.map((name) => [name,
     new Set(manifest.collections[name].objects.map((item) => item.partition))]));
   let previous = null;
+  const periodDays = new Map();
   const hashed = new Map();
   for (const entry of value.entries) {
     check(Array.isArray(entry) && entry.length === 2 && Array.isArray(entry[0]) && Array.isArray(entry[1]), ERR.lookup,
@@ -161,13 +164,23 @@ export async function verifyLookup(bytes, ref, manifest, { profile = PROFILE_A }
     const [selector, ids] = entry;
     const [collection, type, ...values] = selector;
     check(Object.hasOwn(SELECTOR_TYPES, collection) && Object.hasOwn(SELECTOR_TYPES[collection], type)
-      && values.length === SELECTOR_TYPES[collection][type] && values.every(scalar), ERR.lookup, 'Unknown selector');
+      && values.length === SELECTOR_TYPES[collection][type]
+      && (type === 'period' ? validPeriodSelector(collection, values) : isId(values[0])), ERR.lookup, 'Unknown selector');
     const key = canonical(selector);
     check(previous === null || key > previous, ERR.lookup, 'Lookup selectors are unsorted or repeated');
     previous = key;
     check(ids.length > 0 && ids.every((id, i) => isId(id) && (i === 0 || id > ids[i - 1])), ERR.lookup,
       'Lookup IDs are not unique and sorted');
     for (const id of ids) {
+      if (collection === 'days' && type === 'period') {
+        const slot = getPeriodDayDocumentId(...values);
+        const canonicalId = canonicalPeriodDayId(id);
+        check(!canonicalId || canonicalId === slot, ERR.periodMismatch,
+          'Canonical day ID differs from its period lookup', { id, slot });
+        check(!periodDays.has(slot) || periodDays.get(slot) === id, ERR.periodConflict,
+          'Multiple day IDs claim the same period slot', { slot });
+        periodDays.set(slot, id);
+      }
       const memo = `${collection}\u0000${id}`;
       if (!hashed.has(memo)) hashed.set(memo, await partitionOf(id, profile[collection]));
       check(partitions[collection].has(hashed.get(memo)), ERR.dangling, 'Lookup references a missing partition',
@@ -175,7 +188,7 @@ export async function verifyLookup(bytes, ref, manifest, { profile = PROFILE_A }
     }
     index.set(key, ids);
   }
-  return index;
+  return { index, periodDays };
 }
 
 export { bytesEqual, utf8 };

@@ -22,6 +22,8 @@ const server = await createServer({
   },
   plugins: [{
     name: 'app-check-local-harness',
+    resolveId(id) { return id === '/__app_check_sdk.js' ? '\0app-check-sdk' : null; },
+    load(id) { return id === '\0app-check-sdk' ? 'export { initializeApp } from "firebase/app";' : null; },
     configureServer(vite) {
       vite.middlewares.use('/__app_check', (_req, res) => {
         res.setHeader('Content-Type', 'text/html');
@@ -103,6 +105,25 @@ try {
   assert.deepEqual(result.exchanges.sort(), result.names.map((name) => `fire_app_check_${name}`).sort());
   assert.equal(result.noKey, true);
 
+  const onDemand = await page.evaluate(async () => {
+    const { firebaseApp } = await import('/src/plugins/firebase.js');
+    const { initializeApp } = await import('/__app_check_sdk.js');
+    const { getClientAppCheckToken, initializeClientAppCheck } = await import('/src/plugins/firebaseAppCheck.js');
+    const app = initializeApp(firebaseApp.options, 'mybrev-public-on-demand');
+    const widgets = window.__widgets.length;
+    const exchanges = window.__exchanges.length;
+    initializeClientAppCheck(app, 'local-test-enterprise-site-key', { onDemand: true });
+    const presentBeforeToken = Boolean(document.getElementById('fire_app_check_' + app.name));
+    const token = await getClientAppCheckToken(app);
+    return {
+      presentBeforeToken, token, widgetDelta: window.__widgets.length - widgets,
+      exchangeDelta: window.__exchanges.length - exchanges,
+    };
+  });
+  assert.deepEqual(onDemand, {
+    presentBeforeToken: false, token: 'test-token-fire_app_check_mybrev-public-on-demand', widgetDelta: 1, exchangeDelta: 1,
+  });
+
   const blocked = await browser.newPage();
   await blocked.route('**/*', (route) =>
     new URL(route.request().url()).hostname === '127.0.0.1' ? route.continue() : route.abort());
@@ -112,7 +133,7 @@ try {
     const { getClientAppCheckToken } = await import('/src/plugins/firebaseAppCheck.js');
     return (await getClientAppCheckToken(firebaseApp)) === undefined;
   }), true);
-  console.log('App Check browser smoke: default, priest, editor, and blocked reCAPTCHA passed');
+  console.log('App Check browser smoke: default, priest, editor, public on-demand, and blocked reCAPTCHA passed');
 } finally {
   await browser?.close();
   await server.close();

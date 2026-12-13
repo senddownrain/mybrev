@@ -3,6 +3,9 @@
  * Each function returns the list of selectors whose ID union replaces the
  * corresponding Web query set. Values are kept exactly as the Web queries them.
  */
+import { getPeriodDayDocumentId, PERIOD_PHASES } from '../ordo/periods.js';
+import { check, ERR } from './format.mjs';
+
 const feastForms = (code) => {
   const normalized = String(code || '').replace(/^feast-/u, '');
   return [...new Set([normalized, `feast-${normalized}`])];
@@ -61,7 +64,7 @@ export const isRetired = (collection, row) => collection !== 'readings' && row._
 
 /**
  * Selectors a public record must be listed under (C3 lookup.mjs `selectorsFor`,
- * #370 d6896e61). Values are kept exactly as stored. A retired day or Proper has
+ * #370 9c7174b7). Values are kept exactly as stored. A retired day or Proper has
  * none: it stays readable by ID, but no date, feast or period finds it.
  */
 export function recordSelectors(collection, row) {
@@ -86,3 +89,35 @@ export function recordSelectors(collection, row) {
 
 /** The only current V1 record that legitimately has no lookup selector (C3 strict lookup). */
 export const SELECTORLESS_IDS = Object.freeze({ days: Object.freeze(['office-for-dead']) });
+
+export function canonicalPeriodDayId(id) {
+  const match = /^([a-z]+)-w(?:0|[1-9]\d?)-d[1-7]$/u.exec(id);
+  return match && Object.hasOwn(PERIOD_PHASES, match[1]) ? id : '';
+}
+
+const ordinal = (value, min, max, strings) => (typeof value === 'number' && Number.isSafeInteger(value)
+  || strings && typeof value === 'string' && /^(?:0|[1-9]\d*)$/u.test(value))
+  && Number(value) >= min && Number(value) <= max;
+
+export function validPeriodSelector(collection, [type, week, day]) {
+  const days = collection === 'days';
+  return typeof type === 'string' && Object.hasOwn(PERIOD_PHASES, type)
+    && (days ? typeof week === typeof day : week === null || typeof week === 'number')
+    && (week === null && !days || ordinal(week, 0, 34, days)) && ordinal(day, 1, 7, days);
+}
+
+export function periodDaySlot(row) {
+  const canonicalId = canonicalPeriodDayId(row.id);
+  check(!canonicalId || row._obsolete !== true, ERR.periodRetired, 'Retired canonical period day', { id: row.id });
+  if (row._obsolete === true) return '';
+  const coordinates = [row._periodType, row._periodWeekNumber, row._dayOfWeek];
+  const complete = coordinates.every((value) => value != null);
+  check(!complete || (!row._feast && validPeriodSelector('days', coordinates)), ERR.lookup,
+    'Invalid day period selector', { id: row.id });
+  check(complete || row._periodType == null || row._date != null || canonicalId, ERR.lookup,
+    'Incomplete day period selector', { id: row.id });
+  const slot = complete ? getPeriodDayDocumentId(...coordinates) : '';
+  check(!canonicalId || !slot || canonicalId === slot, ERR.periodMismatch,
+    'Canonical day ID differs from its period selector', { id: row.id, slot });
+  return canonicalId || slot;
+}

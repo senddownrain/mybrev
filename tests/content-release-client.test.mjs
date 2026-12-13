@@ -13,7 +13,7 @@ import {
   daysByDate, daysByFeast, daysByPeriod, properTextsByDate, readingsBySpec, windowDates,
 } from '../src/utils/contentRelease/selectors.mjs';
 import { createTransport } from '../src/utils/contentRelease/transport.mjs';
-import { prayerCatalogFromGeneration } from '../src/utils/contentRelease/prayerCatalog.mjs';
+import { prayerCatalogFromGeneration, verifyAliasBytes } from '../src/utils/contentRelease/prayerCatalog.mjs';
 import { resolveContentReleaseMode } from '../src/utils/contentRelease/mode.mjs';
 import { readPointer, verifyManifest } from '../src/utils/contentRelease/verify.mjs';
 import { createMemoryStorage } from './helpers/content-release-memory-storage.mjs';
@@ -30,9 +30,9 @@ const manifestOf = (seq) => {
 };
 const expectedOf = (seq) => JSON.parse(read(`expected/${seq}.json`));
 const recordsOf = (seq) => JSON.parse(read(`expected/${seq}.records.json`));
-// Pinned G1 final fixture: evening-v3/handoff/G1.md (synthetic-c12a identical to checkpoint 788e8d95).
-const G1_COMMIT = '44034a2a3115b9af32d465f34f1b09ff2de2798d';
-const G1_SHA256SUMS = 'baae3b1e2f116d57ead9c41d40385e3b0c53fe799ee1939c39a899f191f5ef25';
+// Pinned G1 final fixture import (see G1 HANDOFF.md).
+const G1_COMMIT = '163fc9b470af1ca09628929c8559aaf4fc199351';
+const G1_SHA256SUMS = '485b13c2008668f66fbdd7d570cdd5cc2d694349706fc1cfc4b0069970f1e5fd';
 // Window 09.12–17.12.2026 covers the fixture date 09.12.
 const NOW = () => new Date(2026, 11, 10, 12);
 
@@ -129,13 +129,14 @@ describe('G1 positive-v1: every shape the #370 builder adds', () => {
 });
 
 describe('pinned G1 fixture', () => {
-  test(`bytes are the G1 checkpoint ${G1_COMMIT.slice(0, 8)} (SHA256SUMS), imported, not re-derived`, () => {
+  test(`bytes are the G1 import ${G1_COMMIT.slice(0, 8)} (SHA256SUMS), imported, not re-derived`, () => {
     const sums = readFileSync(path.join(FIXTURE, '..', 'SHA256SUMS'));
     assert.equal(sha(sums), G1_SHA256SUMS);
     const fixture = JSON.parse(readFileSync(path.join(FIXTURE, '..', 'FIXTURE.json')));
-    assert.equal(fixture.base.sha, 'd6896e613bcf2bfd525ccb49cac8fcce4c70cb56');
+    assert.equal(fixture.base.sha, '9c7174b73eb9b75c6535eb9766376b035ff31390');
     const lines = sums.toString('utf8').trim().split('\n');
-    assert.ok(lines.length > 30);
+    assert.equal(lines.length, 371);
+    assert.equal(fixture.policyVersion, 'c2.1-4');
     for (const line of lines) {
       const [hash, file] = line.split(/\s+/u);
       assert.equal(sha(readFileSync(path.join(FIXTURE, '..', file))), hash, file);
@@ -173,11 +174,18 @@ describe('pinned G1 fixture', () => {
 
 describe('public prayer catalogue and mode', () => {
   for (const seq of [1, 2, 3]) {
-    test(`catalogue from generation ${seq} equals the same release's /public-prayers-v1.json alias`, async () => {
+    test(`catalogue from generation ${seq} equals the same release's /content-release/v1/public-prayers-v1.json alias`, async () => {
       server.setSeq(seq);
       await makeClient().update();
       const catalog = await prayerCatalogFromGeneration(await makeClient().open());
-      const aliasBytes = read(`states/${seq}/public-prayers-v1.json`);
+      const aliasBytes = read(`states/${seq}/content-release/v1/public-prayers-v1.json`);
+      await verifyAliasBytes(aliasBytes, await makeClient().open(), expectedOf(seq).alias);
+      const legacy = await fetch(new URL('/public-prayers-v1.json', server.origin));
+      const legacyBytes = Buffer.from(await legacy.arrayBuffer());
+      assert.equal(legacyBytes.length, expectedOf(seq).legacyAlias.bytes);
+      assert.equal(sha(legacyBytes), expectedOf(seq).legacyAlias.sha256);
+      const v1Ids = new Set(catalog.prayers.map((prayer) => prayer.id));
+      assert.equal(JSON.parse(legacyBytes).prayers.filter((prayer) => !v1Ids.has(prayer.id)).length, 3);
       assert.equal(aliasBytes.at(-1), 10);
       const { releaseSeq, contentVersion, ...legacyShape } = catalog;
       assert.equal(releaseSeq, seq);
@@ -243,7 +251,9 @@ describe('cold, warm and offline', () => {
     assert.equal(day.id, 'fixture-day');
     assert.match(day.laudesAnt1, /Першая версія/u);
     assert.deepEqual((await generation.query(daysByPeriod('advent', 2, 3))).map((row) => row.id),
-      ['fixture-numeric', 'fixture-string']);
+      ['fixture-numeric']);
+    assert.equal((await generation.periodDay('advent', 2, 3)).id, 'fixture-numeric');
+    assert.equal((await generation.periodDay('advent', '2', '4')).id, 'fixture-string');
     assert.deepEqual((await generation.query(daysByFeast('fixture'))).map((row) => row.id), ['fixture-feast']);
     assert.deepEqual((await generation.query(properTextsByDate('09.12'))).map((row) => row.id), ['fixture-proper']);
     assert.deepEqual((await generation.query(readingsBySpec({ field: '_dayIds', value: 'fixture-numeric' })))

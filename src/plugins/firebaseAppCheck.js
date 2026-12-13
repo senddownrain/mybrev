@@ -20,13 +20,28 @@ class BoundedReCaptchaEnterpriseProvider extends ReCaptchaEnterpriseProvider {
   }
 }
 
-export function initializeClientAppCheck(app, siteKey) {
+// The public V1 route uses Hosting. The Firebase SDK can still request
+// attestation when an authenticated or editor surface uses Firebase.
+class OnDemandReCaptchaEnterpriseProvider extends BoundedReCaptchaEnterpriseProvider {
+  initialize(app) {
+    this.start = () => super.initialize(app);
+  }
+
+  getToken() {
+    this.start?.();
+    this.start = undefined;
+    return super.getToken();
+  }
+}
+
+export function initializeClientAppCheck(app, siteKey, { onDemand = false } = {}) {
   const key = siteKey?.trim();
   if (!key) return undefined;
 
+  const Provider = onDemand ? OnDemandReCaptchaEnterpriseProvider : BoundedReCaptchaEnterpriseProvider;
   const appCheck = initializeAppCheck(app, {
-    provider: new BoundedReCaptchaEnterpriseProvider(key),
-    isTokenAutoRefreshEnabled: true,
+    provider: new Provider(key),
+    isTokenAutoRefreshEnabled: !onDemand,
   });
   appChecks.set(app, appCheck);
   return appCheck;
