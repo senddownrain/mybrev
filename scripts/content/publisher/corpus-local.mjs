@@ -100,7 +100,10 @@ function parishHomePage(value, options) {
 }
 
 export function capturedSourceRow(collection, id, fields) {
-  const data = stage('firestore-type', () => decodeFields(fields));
+  return normalizeCapturedSource(collection, id, stage('firestore-type', () => decodeFields(fields)));
+}
+
+export function normalizeCapturedSource(collection, id, data) {
   requireCondition(isId(id) && (!Object.hasOwn(data, 'id') || data.id === id),
     'The source ID does not meet the application contract', 'source-id');
   stage('firestore-type', () => canonical(data));

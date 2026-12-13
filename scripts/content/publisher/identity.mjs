@@ -23,6 +23,7 @@ export function v1Implementation(root, { emulator = false, discovery = false } =
     }
   }
   record(join(root, 'scripts/liturgy/lib/field-patch.mjs'));
+  record(join(root, 'scripts/backup-recovery/hosting-retention.mjs'));
   const lock = JSON.parse(record(join(root, lockPath)));
   const installed = new Set();
   function recordPackage(name, from) {

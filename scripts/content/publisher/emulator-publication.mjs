@@ -46,7 +46,7 @@ export async function planEmulatorRelease(db, store, fixture, implementation, { 
   return buildPlan(snapshot, task, implementation, undefined, null, profile);
 }
 
-function legacyChanges(plan) {
+export function legacyChanges(plan) {
   const baseline = plan.firestore.baseline;
   const current = baseline.controls[CURRENT].data;
   const documents = new Map(Object.entries(baseline.documents).map(([path, row]) => [path, { ...row.data }]));
@@ -55,6 +55,10 @@ function legacyChanges(plan) {
     conflict(index, 'Legacy manifest index is missing');
     return [collection, index];
   }));
+  if (!plan.operations.length) {
+    conflict(plan.release.releaseSeq === 1 && plan.release.parent === null, 'Only the initial release may omit a content patch');
+    return { documents, manifest: [] };
+  }
   const changes = plan.operations.map(({ path, fieldMask: [field], before, after }) => {
     const [collection, document] = path.split('/');
     const row = documents.get(path);
@@ -72,12 +76,17 @@ function legacyChanges(plan) {
   };
 }
 
-function exactObserved(row, expected, proof) {
-  uncertain(row.exists && same(sourceValue(row.data()), expected) && row.updateTime.isEqual(proof.updateTime),
+const writeSource = (row, mask) => mask && row.exists ? { ...sourceValue(row.data()), id: row.id } : sourceValue(row.data());
+
+function exactObserved(row, expected, proof, mask) {
+  uncertain(row.exists && same(writeSource(row, mask), expected) && row.updateTime.isEqual(proof.updateTime),
     'Committed bytes or ownership evidence changed');
 }
 
-function transport(db, plan, approvedSha, expected) {
+export function firestorePublicationTransport(db, plan, approvedSha, expected, {
+  headPath = HEAD_PATH, readSource = () => readPublisherSnapshot(db, EMULATOR_FIXTURE_SHA),
+  spend = () => {}, verifyHosting, checkPreparedHosting, reserveSha, canReserve = true,
+} = {}) {
   const journalRef = db.doc(journalPath(approvedSha));
   const owner = { approvedSha, releaseSeq: plan.release.releaseSeq };
   let window;
@@ -86,10 +95,12 @@ function transport(db, plan, approvedSha, expected) {
     if (window) return;
     window = await run(async (tx) => {
       const { ref, barrier } = await readReleaseBarrier(tx, db);
-      const [row, head] = await stored(tx, [journalRef, db.doc(HEAD_PATH)]);
+      spend(3, 0);
+      const [row, head] = await stored(tx, [journalRef, db.doc(headPath)]);
       if (row.exists) {
         const journal = sourceValue(row.data());
         uncertain(same(journal.owner, owner), 'Firestore journal belongs to another operation');
+        uncertain(journal.reserveSha === reserveSha, 'Firestore reservation approval changed');
         if (journal.finished) {
           uncertain(same(sourceValue(head.data()), journal.head), 'Finalized Firestore head differs');
           return journal;
@@ -98,12 +109,16 @@ function transport(db, plan, approvedSha, expected) {
         conflict(epoch >= journal.epoch, 'Local publisher epoch moved backwards');
         if (epoch === journal.epoch) return journal;
         const next = { ...journal, barrier: refenceBarrier(barrier, journal.barrier), epoch };
+        spend(0, 2, next);
         tx.set(ref, next.barrier);
         tx.set(journalRef, next);
         return next;
       }
-      conflict(same(sourceValue(head.data()), plan.release.parent), 'Firestore release parent changed');
-      const next = { owner, epoch, barrier: reserveBarrier(barrier, plan.firestore.barrier, owner), finished: false, head: null };
+      conflict(canReserve && same(head.exists ? sourceValue(head.data()) : null, plan.release.parent),
+        'Firestore reservation is absent or the release parent changed');
+      const next = { owner, epoch, barrier: reserveBarrier(barrier, plan.firestore.barrier, owner), finished: false, head: null,
+        ...(reserveSha && { reserveSha }) };
+      spend(0, 2, next);
       tx.set(ref, next.barrier);
       tx.create(journalRef, next);
       return next;
@@ -119,6 +134,7 @@ function transport(db, plan, approvedSha, expected) {
     const refs = writes.map(({ path }) => db.doc(path));
     window = await run(async (tx) => {
       const { ref, barrier } = await readReleaseBarrier(tx, db);
+      spend(3 + refs.length, 0);
       const [journalRow, proof, ...rows] = await stored(tx, [journalRef, proofRef, ...refs]);
       const journal = sourceValue(journalRow.data());
       const values = Object.fromEntries(writes.map(({ path, value }) => [path, value]));
@@ -126,17 +142,18 @@ function transport(db, plan, approvedSha, expected) {
       uncertain(same(journal, window), 'Firestore journal changed');
       if (proof.exists) {
         proofMatches(proof, step, values);
-        writes.forEach(({ value }, index) => exactObserved(rows[index], value, proof));
+        writes.forEach(({ value, mask }, index) => exactObserved(rows[index], value, proof, mask));
         return journal;
       }
+      spend(0, writes.length + 3, writes.map(({ value }) => value));
       writes.forEach(({ previous, path, value, mask }, index) => {
         const row = rows[index];
-        uncertain(row.exists && row.updateTime.isEqual(stamp(previous.updateTime)) && same(sourceValue(row.data()), previous.data),
+        uncertain(row.exists && row.updateTime.isEqual(stamp(previous.updateTime)) && same(writeSource(row, mask), previous.data),
           'Firestore field or updateTime precondition changed');
         const condition = { lastUpdateTime: row.updateTime };
         tx.update(db.doc(path), mask ? Object.fromEntries(mask.map((field) => [field, value[field]])) : value, condition);
       });
-      const next = { ...journal, barrier: advanceOwnedBarrier(barrier, journal.barrier) };
+      const next = { ...journal, barrier: writes.length ? advanceOwnedBarrier(barrier, journal.barrier) : journal.barrier };
       tx.create(proofRef, { step, owner, sha256: digest(values) });
       tx.set(ref, next.barrier);
       tx.set(journalRef, next);
@@ -151,16 +168,17 @@ function transport(db, plan, approvedSha, expected) {
   const groups = [...operationWrites.map((writes, index) => ['op-' + index, writes]), ['manifest', manifestWrites]];
 
   async function readback({ upTo, finalized }) {
-    const read = await readPublisherSnapshot(db, EMULATOR_FIXTURE_SHA);
+    const read = await readSource();
     if (!finalized) assertReleaseOwner(read.barrier, window.barrier);
     const wanted = structuredClone(plan.firestore.baseline);
     delete wanted.controls[BARRIER_PATH];
     delete read.baseline.controls[BARRIER_PATH];
     if (finalized) {
-      uncertain(same(read.baseline.controls[HEAD_PATH].data, window.head), 'Firestore head changed during readback');
-      wanted.controls[HEAD_PATH] = read.baseline.controls[HEAD_PATH];
+      uncertain(same(read.baseline.controls[headPath]?.data ?? null, window.head), 'Firestore head changed during readback');
+      wanted.controls[headPath] = read.baseline.controls[headPath];
     }
     for (const [step, writes] of groups.slice(0, upTo)) {
+      spend(1, 0);
       const proof = await db.doc(proofPath(approvedSha, step)).get();
       proofMatches(proof, step, Object.fromEntries(writes.map(({ path, value }) => [path, value])));
       for (const { path, value, mask } of writes) {
@@ -174,24 +192,43 @@ function transport(db, plan, approvedSha, expected) {
 
   return async (step, epoch) => {
     await bind(epoch);
+    if (step === 'reserve') {
+      uncertain(!window.finished, 'Cannot reserve a completed release');
+      await readback({ upTo: 0, finalized: false });
+      return;
+    }
     const groupIndex = groups.findIndex(([name]) => name === step);
     if (groupIndex !== -1) {
       // Check the whole frozen snapshot before the first effect. A lost
       // acknowledgement may already have durably committed this group.
+      if (groupIndex === 0) await checkPreparedHosting?.();
+      spend(1, 0);
       const proof = await db.doc(proofPath(approvedSha, step)).get();
       await readback({ upTo: groupIndex + Number(proof.exists), finalized: false });
       await record(step, groups[groupIndex][1]);
       return;
     }
     await readback({ upTo: groups.length, finalized: window.finished });
-    if (step === 'head' || window.finished) return;
+    if (step === 'head') {
+      await verifyHosting?.(true);
+      return;
+    }
+    const hosting = await verifyHosting?.(false);
+    if (verifyHosting) {
+      uncertain(hosting?.status === 'bytes-verified', 'Missing independent Hosting readback proof');
+      if (window.finished) uncertain(window.hostingSha === digest(hosting), 'Finalized Hosting proof changed');
+    }
+    if (window.finished) return;
     window = await run(async (tx) => {
       const { ref, barrier } = await readReleaseBarrier(tx, db);
-      const headRef = db.doc(HEAD_PATH);
+      spend(3, 0);
+      const headRef = db.doc(headPath);
       const [row, headRow] = await stored(tx, [journalRef, headRef]);
-      uncertain(same(sourceValue(row.data()), window) && same(sourceValue(headRow.data()), plan.release.parent),
+      uncertain(same(sourceValue(row.data()), window) && same(headRow.exists ? sourceValue(headRow.data()) : null, plan.release.parent),
         'Firestore publication changed before finalization');
-      const next = { ...window, finished: true, head: { releaseSeq: plan.release.releaseSeq, sha256: plan.artifacts.manifest.sha256 } };
+      const next = { ...window, finished: true, head: { releaseSeq: plan.release.releaseSeq, sha256: plan.artifacts.manifest.sha256 },
+        ...(hosting && { hostingSha: digest(hosting) }) };
+      spend(0, 3, next);
       tx.set(ref, finalizeBarrier(barrier, window.barrier));
       tx.set(headRef, next.head);
       tx.set(journalRef, next);
@@ -206,7 +243,7 @@ export async function applyEmulatorRelease(db, store, fixture, plan, approvedSha
     && same(binding.target, emulatorTarget(db)) && digest(binding.baseline) === binding.baselineSha, 'Invalid or wrong-target Firestore seal');
   const profile = emulatorProfile(fixture, binding);
   const expected = legacyChanges(plan);
-  const effect = transport(db, plan, approvedSha, expected);
+  const effect = firestorePublicationTransport(db, plan, approvedSha, expected);
   return publishWithTransport({ ...store, profile }, plan, approvedSha, {
     ...options,
     beforeCommit: async (step, epoch) => {

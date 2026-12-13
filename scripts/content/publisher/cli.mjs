@@ -181,7 +181,7 @@ async function runEmulator(command, input) {
     const { inspectEmulatorRetention } = await import('./emulator-retention.mjs');
     const store = openLocalStore(files.db, stateId, { profile });
     try {
-      return await inspectEmulatorRetention(store, join(ROOT, 'outputs', 'c12b', 'hosting-retention.mjs'),
+      return await inspectEmulatorRetention(store,
         { pins: input.pins?.split(',').map(Number) ?? [] });
     } finally {
       store.close();

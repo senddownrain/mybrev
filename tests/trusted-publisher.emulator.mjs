@@ -220,7 +220,7 @@ test('one Publisher commits a SAFE CONTENT PATCH, resumes a lost acknowledgement
   assert.deepEqual(await apply(sealed), receipt);
   assert.equal((await readPublisherSnapshot(db, fixtureSha)).baselineSha, restored.baselineSha);
   const { inspectEmulatorRetention } = await import('../scripts/content/publisher/emulator-retention.mjs');
-  const retention = await inspectEmulatorRetention(store, new URL('hosting-retention.mjs', root), { pins: [1] });
+  const retention = inspectEmulatorRetention(store, { pins: [1] });
   assert.deepEqual(retention.retained, [1, 2, 3]);
   assert.deepEqual(retention.gcDryRun, []);
 });
@@ -240,6 +240,95 @@ test('a direct change between plan and freeze blocks the first Firestore edit', 
   assert.deepEqual(after.baseline.documents[dayPath], before.baseline.documents[dayPath]);
   assert.equal(after.barrier.revision, before.barrier.revision);
   assert.equal(after.barrier.directWritesFrozen, true);
+});
+
+test('live Firestore profile proves bootstrap, resumes the same owner and compensates with a new sequence', async (t) => {
+  const db = await seed(t);
+  const { authorizeFirestore, createLivePublication, liveProfile, LIVE_HEAD, LIVE_LIMITS, planLiveRelease, readLiveSource } =
+    await import('../scripts/content/publisher/firestore-live.mjs');
+  const { digest: approvalDigest } = await import('../scripts/content/publisher/canonical.mjs');
+  const binding = { target: { projectId: db.projectId, databaseId: '(default)' }, principal: 'isolated-test-principal' };
+  const implementation = 'b'.repeat(64);
+  const read = () => readLiveSource(db, binding);
+  const dir = mkdtempSync(join(tmpdir(), 'c12c-live-'));
+  const path = join(dir, 'publisher.sqlite');
+  const baseline = { sha: 'a'.repeat(64) };
+  const first = await read();
+  const open = async (previous, fields) => openLocalStore(path, 'live-contract', {
+    create: true, profile: liveProfile(await read(), previous, fields, baseline),
+  });
+  let store = await open({ release: null, files: {} }, []);
+  t.after(() => {
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  let hosting;
+  const evaluate = (sealed) => {
+    const approval = phase => ({ phase, ...binding, planSha: sealed.approvedSha, implementation,
+      expiresAt: '2099-01-01T00:00:00.000Z', limits: LIVE_LIMITS });
+    const reserveApproval = approval('reserve');
+    const reserveSha = approvalDigest(reserveApproval);
+    const live = createLivePublication(db, store, sealed.plan, sealed.approvedSha, {
+      binding, implementation, checkPreparedHosting: async () => {},
+      verifyHosting: async (activate) => {
+        if (activate) hosting = sealed.approvedSha;
+        assert.equal(hosting, sealed.approvedSha);
+        return { status: 'bytes-verified', hosting };
+      },
+    });
+    return {
+      live, reserveApproval, reserveSha,
+      apply: (resume = false, beforeCommit) => {
+        const applyApproval = approval(resume ? 'resume' : 'apply');
+        return live.apply({ reserveApproval, reserveSha, applyApproval, applySha: approvalDigest(applyApproval), resume, beforeCommit });
+      },
+    };
+  };
+  const bootstrap = planLiveRelease(store, { schemaVersion: 1, edits: [] }, implementation);
+  assert.equal(bootstrap.plan.release.releaseSeq, 1);
+  assert.equal(bootstrap.plan.release.parent, null);
+  assert.deepEqual(bootstrap.plan.operations, []);
+  const initial = evaluate(bootstrap);
+  const scope = { ...binding, phase: 'reserve', planSha: bootstrap.approvedSha, implementation };
+  assert.throws(() => authorizeFirestore(initial.reserveApproval, initial.reserveSha, {
+    ...scope, target: { ...binding.target, databaseId: 'other' },
+  }), /target/u);
+  const wrongBudget = { ...initial.reserveApproval, limits: { ...LIVE_LIMITS, writes: LIVE_LIMITS.writes + 1 } };
+  assert.throws(() => authorizeFirestore(wrongBudget, approvalDigest(wrongBudget), scope), /budget/u);
+  await assert.rejects(initial.apply(), /reserved Firestore window/u);
+  await assert.rejects(initial.live.reserve(initial.reserveApproval, 'f'.repeat(64)), /approval/u);
+  await initial.live.reserve(initial.reserveApproval, initial.reserveSha);
+  await assert.rejects(initial.apply(false, (step) => { if (step === 'head') throw Error('lost response'); }), /unconfirmed/u);
+  assert.equal((await read()).barrier.directWritesFrozen, true);
+  const firstReceipt = await initial.apply(true);
+  assert.equal(firstReceipt.release.releaseSeq, 1);
+  const after = await read();
+  assert.deepEqual(after.baseline.documents, first.baseline.documents);
+  assert.deepEqual(after.baseline.controls['contentManifest/current'], first.baseline.controls['contentManifest/current']);
+  assert.equal(after.baseline.controls[LIVE_HEAD].data.releaseSeq, 1);
+  assert.equal(after.barrier.directWritesFrozen, false);
+
+  const fields = [{ path: dayPath, field: 'laudesAnt1' }];
+  const task = { schemaVersion: 1, edits: [{ ...fields[0], kind: 'set', value: '<p>Reviewed test antiphon</p>' }] };
+  store.close();
+  store = await open(bootstrap.candidate.cdn, fields);
+  const second = planLiveRelease(store, task, implementation);
+  const successor = evaluate(second);
+  await successor.live.reserve(successor.reserveApproval, successor.reserveSha);
+  const secondReceipt = await successor.apply();
+  assert.equal(secondReceipt.release.releaseSeq, 2);
+  assert.equal((await db.doc(dayPath).get()).get('laudesAnt1'), task.edits[0].value);
+
+  store.close();
+  store = await open(second.candidate.cdn, fields);
+  const third = planLiveRelease(store, undefined, implementation, secondReceipt.approvedSha);
+  const inverse = evaluate(third);
+  await inverse.live.reserve(inverse.reserveApproval, inverse.reserveSha);
+  const thirdReceipt = await inverse.apply();
+  assert.equal(thirdReceipt.release.releaseSeq, 3);
+  assert.equal(thirdReceipt.release.restoresReleaseSeq, 1);
+  assert.equal(thirdReceipt.artifacts.contentVersion, firstReceipt.artifacts.contentVersion);
+  assert.deepEqual((await read()).baseline.documents[dayPath].data, first.baseline.documents[dayPath].data);
 });
 
 test('CLI validates independent approval, applies the one-shard edit, and rejects production target IDs', async (t) => {

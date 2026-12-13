@@ -1,0 +1,289 @@
+import { gzipSync } from 'node:zlib';
+import { TextDecoder } from 'node:util';
+import { verifyDeployPreserves } from '../../backup-recovery/hosting-retention.mjs';
+import { validatePublicPrayerCatalog } from '../../../src/utils/publicPrayerCatalog.mjs';
+import { LEGACY_HOSTING_ALIAS, V1_HOSTING_PREFIX } from '../release-builder/format.mjs';
+import { digest, exactKeys, isSha, PublisherError, requireCondition, same, sha256 } from './canonical.mjs';
+import { hostingDescriptors, planHostingVersion, prepareHostingVersion, readBackHostingVersion, validHostingPath } from './hosting-version.mjs';
+
+const api = 'https://firebasehosting.googleapis.com/v1beta1/';
+const maxCalls = 85_000;
+const maxBytes = 2 * 1024 ** 3;
+const maxPages = 250;
+const maxFiles = 40_000;
+const maxFile = 32 * 1024 ** 2;
+const maxRun = 20 * 60_000;
+const maxResponse = 16 * 1024 ** 2;
+const resourceId = /^[a-zA-Z0-9_-]{1,128}$/u;
+const hostname = /^[a-z0-9-]+\.web\.app$/u;
+const fail = (ok, message) => requireCondition(ok, message, 'reconciliation-required');
+const staticPath = (path) => '/' + path.split('/').map(encodeURIComponent).join('/');
+const fileMap = (entries) => Object.fromEntries(entries.map(({ path, hash }) => [staticPath(path), hash]));
+
+export function createHostingTransport({ target, bearer, request = globalThis.fetch, now = Date.now }) {
+  requireCondition(exactKeys(target, ['siteId', 'channel']) && /^[a-z][a-z0-9-]{2,62}$/u.test(target.siteId)
+    && resourceId.test(target.channel) && typeof bearer === 'function', 'An exact Hosting target and credential provider are required');
+  const site = 'sites/' + target.siteId;
+  const channel = site + '/channels/' + target.channel;
+  const started = now();
+  let calls = 0;
+  let transferred = 0;
+  const spend = (bytes = 0) => {
+    transferred += bytes;
+    requireCondition(calls <= maxCalls && transferred <= maxBytes && now() - started < maxRun, 'Hosting transport budget exceeded', 'budget');
+  };
+  async function send(url, { method = 'GET', body, authenticated = true, max = maxResponse, contentType = 'application/json' } = {}) {
+    calls++;
+    spend(body?.length);
+    const signal = globalThis.AbortSignal.timeout(Math.max(1, Math.min(30_000, maxRun - (now() - started))));
+    const headers = { 'Cache-Control': 'no-cache' };
+    if (body) headers['Content-Type'] = contentType;
+    if (authenticated) {
+      const token = await bearer();
+      requireCondition(typeof token === 'string' && /^[A-Za-z0-9._~+/-]+=*$/u.test(token), 'Hosting credential unavailable');
+      headers.Authorization = 'Bearer ' + token;
+    }
+    // At most one call per action. An inconclusive mutation is reconciled by observation.
+    const response = await request(url, { method, body, headers, signal, redirect: 'manual', cache: 'no-store' });
+    fail(response.status >= 200 && response.status < 300 && !response.redirected, 'Unexpected Hosting response');
+    let size = 0;
+    const chunks = [];
+    if (response.body) {
+      for await (const chunk of response.body) {
+        size += chunk.length;
+        spend(chunk.length);
+        fail(size <= max, 'Hosting response byte limit exceeded');
+        chunks.push(Buffer.from(chunk));
+      }
+    }
+    return Buffer.concat(chunks, size);
+  }
+  async function json(path, method = 'GET', data) {
+    const bytes = await send(api + path, { method, body: data === undefined ? undefined : Buffer.from(JSON.stringify(data)) });
+    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  }
+  function versionPath(id) {
+    requireCondition(typeof id === 'string' && resourceId.test(id), 'Invalid Hosting version ID');
+    return site + '/versions/' + id;
+  }
+  async function inventory(id) {
+    const name = versionPath(id);
+    const version = await json(name);
+    fail(version.name === name && version.status === 'FINALIZED' && version.config && Object.getPrototypeOf(version.config) === Object.prototype,
+      'Expected an exact finalized Hosting version and its configuration');
+    const expectedCount = Number(version.fileCount);
+    fail(Number.isSafeInteger(expectedCount) && expectedCount > 0 && expectedCount <= maxFiles, 'Hosting version file count is unavailable');
+    const seen = new Map();
+    const tokens = new Set();
+    let token = '';
+    for (let page = 0; page < maxPages; page++) {
+      const query = new URLSearchParams({ status: 'ACTIVE', pageSize: '1000', ...(token && { pageToken: token }) });
+      const result = await json(name + '/files?' + query);
+      fail(Array.isArray(result.files) && result.files.length <= 1000, 'Invalid Hosting inventory page');
+      for (const item of result.files) {
+        const path = typeof item.path === 'string' && item.path.startsWith('/') ? item.path.slice(1) : '';
+        fail(validHostingPath(path) && !seen.has(path) && item.status === 'ACTIVE' && isSha(item.hash),
+          'Invalid, duplicate or incomplete Hosting inventory entry');
+        seen.set(path, item.hash);
+        fail(seen.size <= expectedCount, 'Hosting inventory exceeds the finalized file count');
+      }
+      token = result.nextPageToken ?? '';
+      fail(typeof token === 'string' && token.length <= 4096 && !tokens.has(token), 'Invalid or repeated Hosting pagination token');
+      if (!token) {
+        fail(seen.size === expectedCount, 'Hosting inventory is incomplete');
+        return { config: version.config, inventory: [...seen].sort(([a], [b]) => a < b ? -1 : Number(a > b))
+          .map(([path, hash]) => ({ path, hash })) };
+      }
+      tokens.add(token);
+    }
+    throw new PublisherError('budget', 'Hosting pagination budget exceeded');
+  }
+  async function observeHead() {
+    const value = await json(channel);
+    const release = value.release;
+    const prefix = site + '/versions/';
+    fail(value.name === channel && typeof release?.name === 'string'
+      && [site + '/releases/', channel + '/releases/'].some(parent =>
+        release.name.startsWith(parent) && resourceId.test(release.name.slice(parent.length)))
+      && release.version?.name?.startsWith(prefix), 'Hosting channel release identity is unavailable');
+    const versionId = release.version.name.slice(prefix.length);
+    versionPath(versionId);
+    const url = new URL(value.url);
+    fail(url.protocol === 'https:' && hostname.test(url.hostname) && url.origin === url.href.replace(/\/$/u, '')
+      && (target.channel !== 'live' || url.hostname === target.siteId + '.web.app'), 'Unexpected Hosting CDN origin');
+    return { ...target, versionId, releaseName: release.name, origin: url.origin };
+  }
+  async function assertHead(expected) {
+    fail(same(await observeHead(), expected), 'Hosting channel changed concurrently');
+  }
+  async function observe() {
+    const head = await observeHead();
+    const version = await inventory(head.versionId);
+    await assertHead(head);
+    return { head, ...version };
+  }
+  async function read(head, path, max = maxFile) {
+    requireCondition(validHostingPath(path), 'Invalid Hosting readback path');
+    return send(head.origin + staticPath(path), { authenticated: false, max });
+  }
+  async function readTree(observed) {
+    await assertHead(observed.head);
+    const files = Object.create(null);
+    for (const { path } of observed.inventory) files[path] = await read(observed.head, path);
+    hostingDescriptors(files);
+    await assertHead(observed.head);
+    return files;
+  }
+  async function uploadVersion(config, files) {
+    const descriptors = hostingDescriptors(files);
+    const gzip = new Map();
+    const entries = descriptors.map(({ path }) => {
+      const bytes = gzipSync(files[path], { level: 9 });
+      const hash = sha256(bytes);
+      gzip.set(hash, bytes);
+      return { path, hash };
+    });
+    const created = await json(site + '/versions', 'POST', { config });
+    const id = created.name?.slice((site + '/versions/').length);
+    const name = versionPath(id);
+    fail(created.name === name && created.status === 'CREATED', 'Hosting create returned an incompatible version');
+    for (let start = 0; start < entries.length; start += 1000) {
+      const files = fileMap(entries.slice(start, start + 1000));
+      const result = await json(name + ':populateFiles', 'POST', { files });
+      const required = result.uploadRequiredHashes ?? [];
+      fail(Array.isArray(required) && new Set(required).size === required.length
+        && required.every(hash => Object.values(files).includes(hash)), 'Hosting asked for unapproved upload hashes');
+      if (!required.length) continue;
+      const expected = 'https://upload-firebasehosting.googleapis.com/upload/' + name + '/files';
+      fail(result.uploadUrl === expected, 'Unexpected Hosting upload endpoint');
+      for (const hash of required) await send(expected + '/' + hash, { method: 'POST', body: gzip.get(hash),
+        contentType: 'application/octet-stream' });
+    }
+    const finalized = await json(name + '?update_mask=status', 'PATCH', { status: 'FINALIZED' });
+    fail(finalized.name === name && finalized.status === 'FINALIZED', 'Hosting version was not finalized');
+    const version = await inventory(id);
+    fail(same(version.inventory, entries) && same(version.config, config), 'Finalized Hosting inventory or config differs');
+    return id;
+  }
+  async function activate(expected, versionId, activationSha, observeOnly) {
+    const name = versionPath(versionId);
+    const message = 'publisher activation ' + activationSha;
+    // A previous response may have been lost. The release marker binds replay to this exact operation.
+    const current = await json(channel);
+    if (current.release?.version?.name === name && current.release.message === message) {
+      const observed = await observe();
+      fail(observed.head.releaseName === current.release.name && observed.head.versionId === versionId,
+        'Previously observed activation changed');
+      return observed;
+    }
+    fail(!observeOnly, 'The previous Hosting activation attempt has no matching published release');
+    await assertHead(expected);
+    const release = await json(channel + '/releases?' + new URLSearchParams({ versionName: name }), 'POST', { message });
+    fail(release.version?.name === name && release.message === message, 'Hosting acknowledgement is inconclusive');
+    const observed = await observe();
+    fail(observed.head.versionId === versionId && observed.head.releaseName === release.name, 'Hosting activation was superseded');
+    return observed;
+  }
+  return { target: { ...target }, observe, readTree, assertHead, inventory, uploadVersion, activate, read };
+}
+
+export function planLiveHosting({ observed, baselineFiles, candidateFiles, mode, publisherPlan, publisherSha, approvedLegacySha }) {
+  const { head, config, inventory } = observed;
+  const baseline = hostingDescriptors(baselineFiles);
+  const paths = inventory.map(({ path }) => path);
+  requireCondition(same(paths, baseline.map(({ path }) => path)), 'Hosting inventory does not cover the exact baseline bytes');
+  const target = { siteId: head.siteId, channel: head.channel };
+  requireCondition(['code-only', 'app-rollback', 'legacy-refresh', 'bootstrap', 'content'].includes(mode), 'An explicit Hosting release mode is required');
+  let files = candidateFiles;
+  let publication = null;
+  if (mode === 'bootstrap' || mode === 'content') {
+    const sealed = planHostingVersion({ target, baselineVersion: head.versionId, baselineFiles, candidateFiles,
+      publisherPlan, publisherSha, partitionProfile: 'A', baselineInventory: paths });
+    requireCondition((mode === 'bootstrap') === (sealed.manifest.parent === null), 'Hosting publication mode disagrees with observed baseline');
+    files = prepareHostingVersion(sealed.manifest, sealed.planSha256, baselineFiles, candidateFiles, publisherPlan);
+    publication = sealed;
+  }
+  const violations = verifyDeployPreserves({ previous: baselineFiles, candidate: files, mode, approvedLegacySha,
+    retained: { objects: new Set(), seqs: [] }, releases: [] });
+  requireCondition(violations.length === 0, 'Hosting preservation guard rejected the complete site tree');
+  validatePublicPrayerCatalog(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(files[LEGACY_HOSTING_ALIAS])));
+  const plan = { schemaVersion: 1, mode, baseline: head, baselineSha: digest({ baseline, inventory }), configSha: digest(config),
+    files: hostingDescriptors(files), publication: publication?.planSha256 ?? null, approvedLegacySha: approvedLegacySha ?? null };
+  return { plan, approvedSha: digest(plan), files, config, publication };
+}
+
+export async function prepareLiveHosting(transport, candidate, approvedSha) {
+  requireCondition(isSha(approvedSha) && digest(candidate.plan) === approvedSha
+    && same(transport.target, { siteId: candidate.plan.baseline.siteId, channel: candidate.plan.baseline.channel })
+    && digest(candidate.config) === candidate.plan.configSha
+    && same(hostingDescriptors(candidate.files), candidate.plan.files), 'Hosting preparation approval does not match exact bytes');
+  await transport.assertHead(candidate.plan.baseline);
+  return { planSha: approvedSha, versionId: await transport.uploadVersion(candidate.config, candidate.files) };
+}
+
+export async function verifyPreparedLiveHosting(transport, candidate, prepared) {
+  fail(prepared.planSha === candidate.approvedSha && digest(candidate.plan) === candidate.approvedSha
+    && same(transport.target, { siteId: candidate.plan.baseline.siteId, channel: candidate.plan.baseline.channel })
+    && same(hostingDescriptors(candidate.files), candidate.plan.files) && digest(candidate.config) === candidate.plan.configSha,
+  'Prepared Hosting plan differs');
+  const version = await transport.inventory(prepared.versionId);
+  fail(same(version.config, candidate.config) && same(version.inventory, candidate.plan.files.map(({ path }) =>
+    ({ path, hash: sha256(gzipSync(candidate.files[path], { level: 9 })) }))), 'Prepared Hosting version does not match approved bytes');
+  return version;
+}
+
+export async function activateLiveHosting(transport, candidate, prepared, approval, activationSha, {
+  markAttempt, observeOnly = false, now = Date.now(),
+} = {}) {
+  const { plan, approvedSha } = candidate;
+  requireCondition(isSha(activationSha) && digest(approval) === activationSha
+    && exactKeys(approval, ['planSha', 'versionId', 'exclusivityEvidenceSha', 'expiresAt'])
+    && isSha(approval.exclusivityEvidenceSha) && now < Date.parse(approval.expiresAt)
+    && approval.planSha === prepared.planSha && approval.planSha === approvedSha && approvedSha === digest(plan)
+    && same(transport.target, { siteId: plan.baseline.siteId, channel: plan.baseline.channel })
+    && approval.versionId === prepared.versionId && same(hostingDescriptors(candidate.files), plan.files)
+    && digest(candidate.config) === plan.configSha && typeof markAttempt === 'function',
+  'An exact separate Hosting activation approval and I1 evidence are required');
+  if (plan.publication) {
+    fail(candidate.publication?.planSha256 === plan.publication && digest(candidate.publication.manifest) === plan.publication,
+      'Missing sealed Publisher Hosting readback');
+  }
+  const preparedVersion = await verifyPreparedLiveHosting(transport, candidate, prepared);
+  const firstAttempt = !observeOnly && await markAttempt(activationSha) === true;
+  const observed = await transport.activate(plan.baseline, prepared.versionId, activationSha, !firstAttempt);
+  fail(observed.head.versionId === prepared.versionId && same(observed.inventory, preparedVersion.inventory)
+    && same(observed.config, candidate.config), 'Activated version inventory differs');
+  if (plan.publication) {
+    const sealed = candidate.publication;
+    fail(sealed?.planSha256 === plan.publication, 'Missing sealed Publisher Hosting readback');
+    await readBackHostingVersion(sealed.manifest, sealed.planSha256, {
+      versionId: prepared.versionId,
+      observeVersion: async () => {
+        const current = await transport.observe();
+        fail(same(current.head, observed.head), 'Hosting release changed during readback');
+        return { ...transport.target, versionId: current.head.versionId, contentPaths: current.inventory.map(({ path }) => path) };
+      },
+      readBytes: async (_target, path, { maxBytes }) => ({
+        status: 200, path, redirected: false, bytes: await transport.read(observed.head, path, maxBytes),
+      }),
+    });
+  } else {
+    const files = await transport.readTree(observed);
+    fail(same(hostingDescriptors(files), plan.files), 'Hosting readback byte descriptors differ');
+  }
+  return { status: 'bytes-verified', planSha: approvedSha, activationSha, head: observed.head };
+}
+
+export function carryHostingContent(previous, siteBuild, { mode, legacyCatalog, approvedLegacySha }) {
+  requireCondition(['code-only', 'app-rollback', 'legacy-refresh'].includes(mode), 'An explicit web release mode is required');
+  requireCondition(Object.keys(siteBuild).every(path => path !== LEGACY_HOSTING_ALIAS
+    && path !== V1_HOSTING_PREFIX.slice(0, -1) && !path.startsWith(V1_HOSTING_PREFIX)), 'Site build attempts to replace managed content');
+  const preserved = Object.fromEntries(Object.entries(previous).filter(([path]) =>
+    path === LEGACY_HOSTING_ALIAS || path.startsWith(V1_HOSTING_PREFIX)));
+  if (mode === 'legacy-refresh') {
+    requireCondition(Buffer.isBuffer(legacyCatalog) && isSha(approvedLegacySha)
+      && approvedLegacySha === sha256(legacyCatalog), 'A separately approved legacy catalog is required');
+    preserved[LEGACY_HOSTING_ALIAS] = legacyCatalog;
+  }
+  return { ...(mode === 'legacy-refresh' ? previous : siteBuild), ...preserved };
+}
