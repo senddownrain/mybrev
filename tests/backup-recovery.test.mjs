@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { assertIsolatedTarget, emulatorDocumentsBase, GuardError } from '../scripts/backup-recovery/guard.mjs';
 import { canonicalJson, digestDocuments, emulatorClient, toFields, verifySnapshot, SNAPSHOT_SCHEMA } from '../scripts/backup-recovery/snapshot.mjs';
 import { CANARY_MARK, CONTROL_PATH, V1_COLLECTIONS, planCompensation, publicProjection, syntheticCorpus } from '../scripts/backup-recovery/drill-model.mjs';
-import { retainedSet, verifyDeployPreserves, CDN_ROOT, ALIAS_PATH } from '../scripts/backup-recovery/hosting-retention.mjs';
+import { retainedSet, verifyDeployPreserves, CDN_ROOT, ALIAS_PATH, V1_ALIAS_PATH } from '../scripts/backup-recovery/hosting-retention.mjs';
 
 const ENV = { FIRESTORE_EMULATOR_HOST: '127.0.0.1:8089' };
 const SRC = { projectId: 'demo-b6-source' };
@@ -26,9 +26,13 @@ test('guard refuses the live project, non-demo ids, same db, remote hosts and cr
 test('emulator client never builds a non-emulator URL and refuses live ids', async () => {
   assert.throws(() => emulatorClient({ projectId: 'ibreviaryby' }, { env: ENV }), GuardError);
   const seen = [];
-  const client = emulatorClient(DST, { env: ENV, fetchImpl: async (url) => { seen.push(url); return { ok: true, status: 200, text: async () => '{}' }; } });
+  const client = emulatorClient(DST, { env: ENV, fetchImpl: async (url, options) => {
+    seen.push({ url, redirect: options.redirect });
+    return { ok: true, status: 200, text: async () => '{}' };
+  } });
   await client.getDoc('days/x');
-  assert.ok(seen.every((u) => u.startsWith('http://127.0.0.1:8089/')));
+  assert.deepEqual(seen, [{ url: `${client.base}/days/x`, redirect: 'error' }]);
+  assert.ok(client.base.startsWith('http://127.0.0.1:8089/'));
 });
 
 test('canonical digest is order independent, type exact and tamper evident', () => {
@@ -84,11 +88,14 @@ test('compensation plan: new seq, CAS everywhere, revoked docs never resurrected
 
 const sha = (b) => createHash('sha256').update(b).digest('hex');
 function tree(seq, objects) {
-  const t = { [ALIAS_PATH]: Buffer.from('{"prayers":[]}\n') };
+  const t = {
+    [ALIAS_PATH]: Buffer.from('{"prayers":[]}\n'),
+    [V1_ALIAS_PATH]: Buffer.from(JSON.stringify({ prayers: [], releaseSeq: seq }) + '\n'),
+  };
   const rel = Buffer.from(JSON.stringify({ seq, objects }));
   for (const o of objects) t[`${CDN_ROOT}/objects/${sha(o)}.json`] = o;
   t[`${CDN_ROOT}/releases/${seq}-${sha(rel)}.json`] = rel;
-  t[`${CDN_ROOT}/current.json`] = Buffer.from(JSON.stringify({ releaseSeq: seq, manifest: { sha256: sha(rel) }, schemaVersion: 1 }));
+  t[`${CDN_ROOT}/current.json`] = Buffer.from(JSON.stringify({ releaseSeq: seq, manifest: { sha256: sha(rel), bytes: rel.length }, schemaVersion: 1 }));
   return { t, release: { seq, sha256: sha(rel), objects: objects.map(sha) } };
 }
 
@@ -103,7 +110,7 @@ test('Hosting retention: last30 ∪ 90 days ∪ pins, GC is a dry-run list only'
   assert.equal(recent.seqs.length, 40);
 });
 
-test('code-only deploy must keep immutable bytes, pointer monotonic and alias', () => {
+test('Hosting deploy must keep immutable bytes, a monotonic pointer and both prayer aliases', () => {
   const a = Buffer.from('{"a":1}');
   const b = Buffer.from('{"b":2}');
   const prev = tree(1, [a]);
@@ -121,4 +128,21 @@ test('code-only deploy must keep immutable bytes, pointer monotonic and alias', 
   assert.ok(regress.some((x) => x.includes('regressed')));
   const mutated = { ...candidate, [`${CDN_ROOT}/objects/${sha(a)}.json`]: Buffer.from('{"a":2}') };
   assert.ok(verifyDeployPreserves({ previous: prev.t, candidate: mutated, retained, releases }).some((x) => x.includes('bytes changed')));
+
+  const check = (nextTree, previous = candidate) => verifyDeployPreserves({ previous, candidate: nextTree, retained, releases });
+  assert.deepEqual(check(candidate), []);
+  assert.deepEqual(verifyDeployPreserves({ previous: candidate, candidate, retained, releases, codeOnly: true }), []);
+  assert.ok(verifyDeployPreserves({ previous: prev.t, candidate, retained, releases, codeOnly: true })
+    .includes('code-only deploy must preserve the previous pointer sequence'));
+  const withoutV1Alias = { ...candidate };
+  delete withoutV1Alias[V1_ALIAS_PATH];
+  assert.ok(check(withoutV1Alias).includes(`alias /${V1_ALIAS_PATH} missing`));
+  assert.ok(check({ ...candidate, [V1_ALIAS_PATH]: prev.t[V1_ALIAS_PATH] }).includes(`alias /${V1_ALIAS_PATH} differs from published bytes`));
+  assert.ok(check({ ...candidate, [ALIAS_PATH]: candidate[V1_ALIAS_PATH] }, prev.t).includes(`alias /${ALIAS_PATH} differs from published bytes`));
+
+  const pointer = `${CDN_ROOT}/current.json`;
+  const malformed = Buffer.from('{"releaseSeq":"2"}');
+  assert.ok(check({ ...candidate, [pointer]: malformed }).includes('candidate current.json or its manifest is invalid'));
+  assert.ok(check(candidate, { ...candidate, [pointer]: Buffer.from('{') }).includes('previous current.json or its manifest is invalid'));
+  assert.ok(check({ ...candidate, ...tree(2, [a]).t }).includes('same seq 2 with different pointer bytes'));
 });
