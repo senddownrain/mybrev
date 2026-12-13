@@ -7,6 +7,8 @@ import { createHash } from 'node:crypto';
 
 export const CDN_ROOT = 'content-release/v1';
 export const ALIAS_PATH = 'public-prayers-v1.json';
+export const V1_ALIAS_PATH = `${CDN_ROOT}/${ALIAS_PATH}`;
+const POINTER_PATH = `${CDN_ROOT}/current.json`;
 const DAY_MS = 86_400_000;
 
 const hashBytes = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -31,9 +33,11 @@ export function retainedSet({ releases, pins = [], currentSeq, now, lastN = 30, 
 /**
  * Verify a candidate deploy (code-only or content) preserves every retained
  * immutable object and release byte-for-byte, keeps a monotonic pointer and
- * the legacy alias. Returns a list of violations (empty = pass).
+ * preserves the prayer aliases according to the release. Publisher verifies
+ * the approved V1 projection for each new sequence separately.
+ * Code-only deploys require the previous pointer and keep it byte-for-byte.
  */
-export function verifyDeployPreserves({ previous, candidate, retained, releases }) {
+export function verifyDeployPreserves({ previous, candidate, retained, releases, codeOnly = false }) {
   const violations = [];
   const relObject = (sha) => `${CDN_ROOT}/objects/${sha}.json`;
   for (const sha of retained.objects) {
@@ -49,19 +53,44 @@ export function verifyDeployPreserves({ previous, candidate, retained, releases 
     if (!bytes) violations.push(`missing retained release ${path}`);
     else if (hashBytes(bytes) !== r.sha256) violations.push(`release bytes changed ${path}`);
   }
-  const prevPtr = readPointer(previous);
-  const nextPtr = readPointer(candidate);
-  if (!nextPtr) violations.push('candidate has no current.json pointer');
-  else if (prevPtr && nextPtr.seq < prevPtr.seq) violations.push(`pointer seq regressed ${prevPtr.seq} -> ${nextPtr.seq}`);
-  else if (prevPtr && nextPtr.seq === prevPtr.seq && nextPtr.sha256 !== prevPtr.sha256) violations.push(`same seq ${nextPtr.seq} with different sha`);
-  if (!candidate[ALIAS_PATH]) violations.push(`legacy alias /${ALIAS_PATH} missing`);
+  const prevPtr = readPointer(previous, 'previous', violations);
+  const nextPtr = readPointer(candidate, 'candidate', violations);
+  if (!candidate[POINTER_PATH]) violations.push('candidate has no current.json pointer');
+  if (nextPtr && prevPtr && nextPtr.seq < prevPtr.seq) violations.push(`pointer seq regressed ${prevPtr.seq} -> ${nextPtr.seq}`);
+  const sameSeq = nextPtr && prevPtr && nextPtr.seq === prevPtr.seq;
+  if (sameSeq && !previous[POINTER_PATH].equals(candidate[POINTER_PATH])) {
+    violations.push(`same seq ${nextPtr.seq} with different pointer bytes`);
+  }
+  if (codeOnly && !sameSeq) violations.push('code-only deploy must preserve the previous pointer sequence');
+  verifyAlias(ALIAS_PATH, previous, candidate, true, violations);
+  verifyAlias(V1_ALIAS_PATH, previous, candidate, sameSeq, violations);
   return violations;
 }
 
-function readPointer(tree) {
-  const bytes = tree[`${CDN_ROOT}/current.json`];
+function verifyAlias(path, previous, candidate, preserve, violations) {
+  const bytes = candidate[path];
+  if (!Buffer.isBuffer(bytes) || !bytes.length) violations.push(`alias /${path} missing`);
+  else if (preserve && (!Buffer.isBuffer(previous[path]) || !previous[path].equals(bytes))) {
+    violations.push(`alias /${path} differs from published bytes`);
+  }
+}
+
+function readPointer(tree, label, violations) {
+  const bytes = tree[POINTER_PATH];
   if (!bytes) return null;
-  const ptr = JSON.parse(Buffer.from(bytes).toString('utf8'));
-  // A1 contract pointer: { releaseSeq, manifest: { sha256, bytes }, schemaVersion }.
-  return { seq: Number(ptr.releaseSeq), sha256: ptr.manifest?.sha256 };
+  try {
+    const ptr = Buffer.isBuffer(bytes) && JSON.parse(bytes.toString('utf8'));
+    if (ptr?.schemaVersion === 1 && Number.isSafeInteger(ptr.releaseSeq) && ptr.releaseSeq > 0
+      && typeof ptr.manifest?.sha256 === 'string' && /^[a-f0-9]{64}$/u.test(ptr.manifest.sha256)
+      && Number.isSafeInteger(ptr.manifest.bytes) && ptr.manifest.bytes > 0) {
+      const release = tree[`${CDN_ROOT}/releases/${ptr.releaseSeq}-${ptr.manifest.sha256}.json`];
+      if (Buffer.isBuffer(release) && release.length === ptr.manifest.bytes && hashBytes(release) === ptr.manifest.sha256) {
+        return { seq: ptr.releaseSeq };
+      }
+    }
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+  }
+  violations.push(`${label} current.json or its manifest is invalid`);
+  return null;
 }

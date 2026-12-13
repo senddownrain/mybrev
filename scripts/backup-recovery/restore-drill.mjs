@@ -26,7 +26,7 @@ export const PINNED = Object.freeze({
 async function wipe(client) {
   // Emulator-only helper: clears a demo-* project between runs. Guarded by emulatorClient.
   const url = `${client.base.replace(/\/v1\/projects\/.*/, '')}/emulator/v1/projects/${client.ref.projectId}/databases/${encodeURIComponent(client.ref.databaseId)}/documents`;
-  const response = await fetch(url, { method: 'DELETE' });
+  const response = await fetch(url, { method: 'DELETE', redirect: 'error' });
   if (!response.ok) throw new Error(`emulator wipe failed ${response.status}`);
 }
 

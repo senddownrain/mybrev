@@ -1,103 +1,77 @@
-# Действия владельца: backup и защита выпуска
+# G5 · Действия владельца
 
-Состояние на 12.12.2026. Это подготовка. Агент ничего из списка не выполнял. Каждый платный или необратимый шаг требует отдельного согласия.
+**Подготовлено 13.12.2026.** Строки ниже выполняются в порядке зависимостей. Владелец фиксирует каждое разрешение с exact target, SHA при наличии, identity исполнителя, лимитами и сроком. G7 получает статусы и ссылки на закрытые доказательства. Секреты, содержимое backup, закрытые тексты и подробный инфраструктурный инвентарь остаются в приватном хранилище владельца.
 
-## 1. Billing и backup
+| Шаг | Владелец | Codex после отдельного разрешения | Обязательный gate G7 |
+| --- | --- | --- | --- |
+| 1. Метаданные и бюджет | Разрешить read-only preflight, подтвердить billing plan/account, размер, квоту, окна, стоимость, ответственных и достаточность доступа. | Снять только согласованные метаданные, рассчитать объём и подготовить целевые команды. Анализ данных начать с локального snapshot manifest и snapshot API. Любые источник/объём production reads и snapshot refresh согласуются отдельно. | T1, B1 |
+| 2. Защита GitHub и ключи | Включить ruleset и production review, проверить/заменить секреты по §2, настроить два разных участника, принять права по §3. Утвердить точные изменения IAM и план возврата. | Проверить настройки по метаданным и результатам безопасного approval test. Подготовить отчёт о покрытии identities с закрытыми доказательствами. | T2, I1 |
+| 3. PITR, backup и drill | Утвердить оплачиваемые настройки, отдельный restore и временные роли. После результата отдельно решить, когда удалить named database. | Выполнить согласованные команды и readback только в пределах утверждённого доступа. Измерить RPO/RTO и проверить named target. | B1–B3 |
+| 4. RC и cutover | Принять точный RC #371, кандидаты Rules/Functions, план восстановления beta и окно. Разрешить отдельно Rules, переключение Functions, IAM/freeze и seed. Разрешение слияния в `main` — отдельное действие владельца. | Выполнить только утверждённые операции в порядке RUNBOOK §3, проверить open-save, групповые revisions, Access Sets и строгие writer настройки. Локальные проверки RC можно выполнить до облачных действий. | T1, I1–I3 |
+| 5. Выпуск профиля A | Утвердить sealed SHA/parent/seq, target, Hosting version plan и бюджеты. Назначить независимого reviewer. Отдельно разрешить reserve, а после свежего frozen baseline — LIVE APPLY и Hosting activation по утверждённому плану. | Проверить изоляцию, выполнить reserve и снять разрешённый baseline. После второго разрешения выполнить mutate, legacy SAFE CONTENT PATCH, readback и finalize. | P1–P3, H1–H2 |
+| 6. Smoke и выход из окна | Утвердить scope smoke, закрытие окна, восстановление конкретных доступов либо новый компенсационный план. | Провести один последовательный approved smoke, собрать закрытую квитанцию, перепроверить owner/fence и вернуть только одобренные маршруты. При сбое сохранить состояние для reconciliation. | H2, C1, R1 |
 
-**Тариф: UNKNOWN.** Прежний вывод «Spark» снят.
-- `freeTier: true` означает только, что база получает бесплатную квоту. Тариф это не доказывает.
-- В проекте развёрнута функция второго поколения `canonicalCatalog` (`europe-west1`). Для deploy функций нужен Blaze, значит, billing был включён в момент deploy. Текущее состояние это не доказывает.
+Все gate IDs определены в [RELEASE_GATE.md](RELEASE_GATE.md). WIF и полный отдельный staging остаются отложенными. План включает временную закрытую named database для проверки восстановления.
 
-| # | Шаг | Где |
-| --- | --- | --- |
-| 1 | Записать тариф, billing account, расходы за месяц и существующие budgets | Firebase Console → Usage and billing |
-| 2 | Записать размер базы и число документов | Firestore → Usage |
-| 3 | Создать budget. Предложение: 10 USD/мес сверх текущих расходов, уведомления 50/90/100 % | Cloud Billing → Budgets & alerts |
-| 4 | Отдельно согласиться на delete protection, PITR и daily backup | Команды ниже |
-| 5 | Отдельно согласиться на один restore и, после сверки, на удаление восстановленной базы | Команды ниже |
+## 1. Billing, PITR, backup и restore
 
-Budget alert только уведомляет и **не ограничивает** расходы ([документация](https://docs.cloud.google.com/billing/docs/how-to/budgets)).
+### Согласование расходов и ожидаемое восстановление
 
-### Оценка стоимости
+Подтвердить фактический Standard SKU для `nam5`, billing, GiB данных и индексов, GiB первого backup, число документов в согласованном объёме. Для первого цикла предлагается daily retention 14 дней, PITR 7 дней, delete protection, один scheduled backup restore, закрытая named database до 48 часов и первичный budget alert $10/мес дополнительных расходов с порогами 50/90/100%. Budget уведомляет, расходы ограничивает согласованный объём операций. Фактические суммы и уведомления подтвердить до включения. [Firestore pricing](https://cloud.google.com/firestore/pricing) · [Billing budgets](https://docs.cloud.google.com/billing/docs/how-to/budgets)
 
-Размер базы неизвестен. Цены `nam5` получить не удалось: в таблице [Firestore pricing](https://cloud.google.com/firestore/pricing) не был виден регион. Её значения похожи на почасовые; при пересчёте ×730 выходит около 0,15 USD/GiB-мес для PITR, 0,03 для backup и 0,20 USD/GiB за restore. Для запаса все цены ниже удвоены. Это ориентир, а не смета.
+Для предварительного лимита использовать $0.30/GiB-мес PITR + $0.06/GiB-мес на каждую хранимую daily копию + $0.40/GiB за одно restore. Это плановые ставки с запасом на основе публичного примера ($0.000205479/GiB-час PITR, $0.000041096/GiB-час backup, $0.20/GiB restore/clone), тариф `nam5` подтвердить по выбранному SKU и валюте. При стабильном размере ориентир $1.14/GiB-мес в steady state и $0.40/GiB разово. Для 0.25/1/5 GiB это примерно $0.39/$1.54/$7.70 в первом месяце с одним restore и консервативным полным набором из 14 копий. Сверх этого учесть named DB storage за часы хранения, оплачиваемые document/index reads, запросы к историческому источнику, egress/logs и возможный отдельно согласованный clone. У named DB нет free quota. [Тарификация хранения, restore и clone](https://cloud.google.com/firestore/pricing)
 
-| Размер базы | PITR 7 дней, в месяц | 14 daily backups, в месяц | Один restore | Первый месяц |
-| --- | --- | --- | --- | --- |
-| 0,25 GiB | 0,08 | 0,21 | 0,10 | ≈ 0,4 USD |
-| 1 GiB | 0,30 | 0,84 | 0,40 | ≈ 1,5 USD |
-| 5 GiB | 1,50 | 4,20 | 2,00 | ≈ 7,7 USD |
+Предлагаемый daily RPO составляет ≤ 24 ч по возрасту **последнего READY snapshot** с эскалацией при превышении. Время ежедневного запуска задаёт сервис. PITR RPO ≤ 1 мин по выбранной пригодной точке перед инцидентом, в пределах `earliestVersionTime` и накопленного окна, до 7 дней. Фактический RPO = разница UTC времени отсечения/инцидента и валидной точки. RTO ≤ 4 ч от разрешённого начала восстановления до проверенного доступного named target, включая LRO, индексы, Rules/IAM и сверку. Это цель первого измерения. Время подготовки и проведения компенсационного live-выпуска измерять отдельно. [PITR](https://docs.cloud.google.com/firestore/native/docs/use-pitr) · [Scheduled backup](https://docs.cloud.google.com/firestore/native/docs/backups)
 
-Расчёт: цена × размер, backup × 14 копий. Не учтены хранение восстановленной базы и reads при сверке: у второй базы нет бесплатной квоты. Delete protection — настройка базы, отдельной платы в прочитанной документации не указано. Перед согласием сверить цены `nam5` в калькуляторе.
+### Порядок операции
 
-### Точные параметры (НЕ выполнять без согласия)
+1. **Preflight.** По разрешению удостовериться в project, source `(default)`, `nam5`, edition и UID. Снять PITR/delete protection, `earliestVersionTime`, schedules/backups и статус billing. Если daily schedule уже есть, сначала сверить retention и согласовать update. Проверить новую named database по формату `restore-drill-YYYYMMDD-NN` и отсутствие предыдущего использования/Rules release. Подтвердить deny-all для web/mobile и отсутствие триггеров/приложений, обращающихся к target, включая wildcard routing и Eventarc. Проверить effective IAM проекта, включая inherited/broad roles, которые могут давать доступ независимо от ограниченного binding verifier. При недоказанной изоляции остановиться до restore.
+2. **Включение.** Владелец или одобренный исполнитель с утверждённым IAM выполняет только необходимые update/create. Проверить readback флагов и расписания. Дождаться READY, проверить `databaseUid`, `snapshotTime`, `expireTime`, возраст и размер. Для PITR записать `earliestVersionTime`, выбрать UTC минуту внутри доступного диапазона. Доступность семи дней оценивать после накопления окна.
+3. **Восстановление.** Согласовать точный backup resource и уникальную цель. Запустить ровно один restore по команде ниже. Зафиксировать UTC start, LRO name и terminal success. При потерянном ответе найти существующий LRO, целевую базу и их состояние до повтора. При ошибке, перепутанном target или превышении лимита остановиться.
+4. **Изоляция и приёмка.** Проверить ID/UID, location, edition, настройки encryption/indexes и состояние индексов. Неаутентифицированный и обычный аутентифицированный клиент получают deny. Verifier получает read-only только на named target. Проверка эффективных разрешений исключает create/update/delete и production access. Проверку клиентской записи провести через review Rules и разрешённую негативную пробу на named target, не отправляя привилегированный write. Горячие приложения, runtime identities и внешние triggers не обращаются к target. TTL policies и Rules проверяются отдельно. Новая неиспользованная база по умолчанию закрыта клиентам, это подтверждается проверкой. [Restore semantics](https://docs.cloud.google.com/firestore/docs/reference/rest/v1/projects.databases/restore) · [Rules после восстановления](https://docs.cloud.google.com/firestore/native/docs/backups)
+5. **Readback.** Согласовать read-only verifier, scope, лимиты запросов/документов/index reads/байтов/времени. Проверить полное покрытие согласованного дерева и подколлекций, typed fields, count и SHA-256 по путям/коллекциям, legacy manifests и control docs. Приватно подтвердить отсутствие protected данных в публичной проекции. Сравнить с независимым checkpoint на `snapshotTime`. Сохранять точные типы и значения ссылок. Если restore изменяет квалификатор базы по контракту, подтвердить ожидаемое преобразование отдельно и проверить полный путь каждой такой ссылки. `updateTime` фиксировать как операционную метаинформацию отдельно от digest полей. Подготовить контрольное чтение заранее. Исторический source сравнивать на API-совместимом `readTime` с отдельным согласием на production reads. Подходит также уже одобренный checkpoint с доказанной неизменностью согласованного scope на момент backup. `snapshotTime` не округлять для эквивалентности. При недоступной точной контрольной точке gate остаётся OPEN. Локальный drill намеренно откажет на облачном target. Облачный verifier требует отдельного review с фиксированным target, preflight, бюджетами и без write API. [Backup snapshotTime](https://docs.cloud.google.com/firestore/docs/reference/rest/v1/projects.locations.backups) · [Ограничения PITR read timestamp](https://docs.cloud.google.com/firestore/native/docs/use-pitr)
+6. **Закрытие.** PASS требует правильного изолированного target, terminal success, согласованного digest/count без расхождений, проверенных индексов, отказов клиента, наблюдаемого RPO/RTO в пределах согласованных SLO и отсутствия side effects в production. Отозвать временные доступы, зафиксировать закрытый отчёт. Владелец отдельно утверждает удаление точного named target и подтверждает его завершение. Если требуется доказать именно PITR clone, отдельный оплачиваемый запуск в другой новый ID с теми же gates. При первой приёмке можно подтвердить пригодность PITR точки отдельно разрешённым ограниченным чтением. SLO полноценного PITR clone остаётся неизмеренным до такого запуска.
+
+Команды к будущему утверждённому запуску (bash, подставить проверенные значения `PROJECT`, `BACKUP_RESOURCE`, `RESTORE_DB`, а для clone также `PITR_UTC_MINUTE` и `CLONE_DB`). ID назначения должен быть новый и отличаться от `(default)`.
 
 ```bash
-gcloud firestore databases update --project=ibreviaryby --database="(default)" --delete-protection
-```
-```bash
-gcloud firestore databases update --project=ibreviaryby --database="(default)" --enable-pitr
-```
-```bash
-gcloud firestore backups schedules create --project=ibreviaryby --database="(default)" --recurrence=daily --retention=14d
-```
-```bash
-gcloud firestore backups list --project=ibreviaryby --location=nam5
-```
-```bash
-gcloud firestore databases restore --project=ibreviaryby --source-backup=projects/ibreviaryby/locations/nam5/backups/BACKUP_ID --destination-database=restore-drill-20261212
+gcloud firestore databases update --project="$PROJECT" --database='(default)' --delete-protection --enable-pitr
+gcloud firestore databases describe --project="$PROJECT" --database='(default)'
+gcloud firestore backups schedules create --project="$PROJECT" --database='(default)' --recurrence=daily --retention=14d
+gcloud firestore backups schedules list --project="$PROJECT" --database='(default)'
+gcloud firestore backups list --project="$PROJECT" --location=nam5
+gcloud firestore databases restore --project="$PROJECT" --source-backup="$BACKUP_RESOURCE" --destination-database="$RESTORE_DB"
+gcloud firestore operations list --project="$PROJECT" --database="$RESTORE_DB"
+# Только при отдельном разрешении на PITR clone:
+gcloud firestore databases clone --project="$PROJECT" --source-database="projects/$PROJECT/databases/(default)" --snapshot-time="$PITR_UTC_MINUTE" --destination-database="$CLONE_DB"
 ```
 
-`BACKUP_ID` берётся из списка и должен быть в состоянии `READY`. Дату в ID базы заменить на день запуска. Параметры сверены с `--help` установленного gcloud; команды не запускались.
+Удаление выполняет владелец. Перед подтверждением сравнить approved project, exact DB ID/UID, отсутствие клиентов и закрытый статус приёмки. Не переносить настроенные для production Rules, TTL, credentials или приложения в restored database.
 
-Условия restore:
-- Цель — только новая база. `(default)` не указывать никогда.
-- Доступ — отдельный временный principal: `roles/datastore.viewer` с IAM condition `resource.name == "projects/ibreviaryby/databases/restore-drill-20261212"`. Restore запускает владелец. Principals с широкими ролями проекта всё равно увидят новую базу, поэтому сначала проверить IAM.
-- Rules в backup не входят. **До любой сверки** доказать, что клиентский запрос без входа к новой базе получает отказ. Если не получает, остановиться и закрыть доступ.
-- Сверка: число документов и digest по коллекциям, без вывода текстов. Полный проход стоит примерно один read на документ. Локальный guard облако не допускает, облачный read-only вариант требует отдельного review.
-- Записать время начала и конца: это первый реальный RTO. При ежедневной копии RPO — до 24 часов, с PITR — около минуты.
-- До restore проверить, что приложения и функции обращаются к `(default)`.
+## 2. Защита GitHub и проверка потенциального раскрытия
 
-### Что Firestore backup не покрывает
+### Правила выпуска
 
-| Объект | Сейчас сохраняется? | Что нужно |
-| --- | --- | --- |
-| Документы Firestore | **Нет** | PITR + daily backup |
-| Индексы | Частично, есть расхождение: на live 1 составной индекс (`days`), в `firestore.indexes.json` 6 других | Выгрузить live-конфигурацию и согласовать файл. **Не делать** deploy индексов из git до этого |
-| TTL policies | Нет, в backup не входят | Записать список политик |
-| Firestore Rules | В git. Совпадение с live UNKNOWN | Сравнить в Console |
-| Hosting | Да: release history live-канала, текущая version `8a0574b29aa4fb61` | Не менять retention. Код есть в git, каталог закреплён SHA-256 |
-| Публичный каталог | Только на Hosting | Хранить копию файла вне Firebase |
-| Auth | Нет | Решить, нужен ли защищённый export: он содержит персональные данные |
-| Storage | UNKNOWN. В коде Web, `functions/` и `functions-catalog/` обращений к SDK нет | Проверить bucket в Console |
-| Functions | Код в git. Соответствие live UNKNOWN | Записать revision и параметры |
-| App Check, API keys, IAM, домены | Нет | Записать настройки без секретов |
-| GitHub secrets | Нет, прочитать обратно нельзя | Хранить в менеджере паролей владельца |
+- Активный ruleset для `main` требует PR, независимое одобрение, dismiss stale approvals и одобрение последнего push другим участником. Запретить force push, удаление и bypass. В качестве required checks выбрать `Lint & Build`, `Draft publication Firestore emulator`, полный прогон Web и принятый G7 RC gate по точному SHA из правильного GitHub Actions source. Если полный прогон Web ещё не публикует отдельный стабильный check, сначала обеспечить его в принятом RC CI и только затем сделать required. Review затрагивает `.github/workflows/`, Rules, deploy config и release tooling. Изменения этих файлов требуют согласования ответственного за выпуск. [Правила ruleset](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets)
+- В `production` deployment policy допускает только ветку `main`. Включить required reviewer и prevent self-review, исключить теги и admin bypass. Ручной reviewed job проверяет точный `approved_sha == github.sha` на `refs/heads/main`, репозиторий и target/context до credentials. Отдельно проверять sealed plan SHA для content. Поток, который не выполняет точный SHA gate, остаётся выключенным. Исторически John Paul II и PR245 не имели обоих gate. `CONTENT_RELEASE_BARRIER_REQUIRED=1` настроить как environment variable и доказать, что PR245 отказывает execute/resume до credentials на принятом SHA. [Environment protection](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)
+- Reviewers проверяют, дождался ли запуск одобрения, невозможность self-review, отказ для ветки/tag, неправильного SHA и отсутствующего секрета в незащищённом workflow. Для настройки GitHub использовать безвредное задание без cloud credentials/production deploy, в том числе проверку фактической доступности environment protections на текущем тарифе. Исключить credentialed run из `pull_request_target` с непроверенным кодом, незащищённых reruns, reusable workflows и внешних CI. Проверить происхождение required checks и Actions permissions. Проверить семь известных credential consumers и добавления на RC. [Исторический список](https://github.com/senddownrain/mybrev/blob/a42a4d9005a3d7befc1d9ea642526b349cd9792a/docs/backup-recovery/OWNER_ACTIONS.md#потребители-ключа).
+- Секреты для выпуска — только в защищённом environment, без repository/organization эквивалента, доступного этому репозиторию. Использовать отдельные identities для Hosting, Publisher и Functions, и отдельный согласованный путь для Rules; избегать общего Firestore admin key. Сменить входы существующих jobs по принятым версиям до их включения. WIF остаётся отложенным.
 
-## 2. GitHub
+### Проверка и ротация только по метаданным
 
-Проверено 12.12: `main` не защищён, у `production` нет reviewers и ограничения веток. Доступ к репозиторию имеют двое: `senddownrain` (admin) и `glebanya13` (write).
+1. Владелец проверяет **метаданные** secret scopes и даты, IAM service account key IDs/status/created/disabled/exposure metadata, историю выдачи и audit events, GitHub alert metadata и source locations, список имён подозрительных файлов/артефактов и runs. Включить secret scanning/push protection при доступности. Настроить предоставление только редактированных сигналов/квитанций. Не открывать payload секрета или полного alert, содержимое key JSON, сырой лог/артефакт с подозрением; не печатать match, env или auth header. При отсутствии безопасного представления владельцу доступна метка «не подтверждено», а спорный credential рассматривается как потенциально раскрытый. [Secret scanning](https://docs.github.com/en/code-security/concepts/secret-security/secret-scanning) · [Compromised credentials](https://docs.cloud.google.com/docs/security/compromised-credentials)
+2. По отдельному решению владелец сопоставляет consumers с identities. Для подозреваемого ключа немедленно оценить blast radius, остановить связанные jobs/автоматы и утвердить containment. Старый секрет не переносить в environment. Создать новый ограниченный credential у владельца, поместить напрямую из доверенного хранилища в защищённый environment без передачи Codex, проверить использование через закрытую метаданную квитанцию и безвредный тест. В инциденте с активным раскрытием сначала закрыть старый доступ, даже если нужен перерыв.
+3. Отдельно утвердить удаление repo/org-копии, отключение старого ключа и отзыв write/deploy/impersonation для старого identity. Учесть выпущенные токены и in-flight операции по [RUNBOOK §2](RUNBOOK.md#2-доказуемая-изоляция-writers). Проверить effective deny и отсутствие повторной выдачи. Удаление старого ключа — после подтверждения безопасной замены и отдельного решения. Компрометированный credential не включать обратно. Записать только статус, дату, scope и ссылки на приватные доказательства. [Ротация и жизненный цикл](https://docs.cloud.google.com/iam/docs/best-practices-for-managing-service-account-keys)
 
-- [ ] **Ruleset для `main`:** PR и одно одобрение, сброс одобрения при новых коммитах, запрет force push и удаления, без bypass. Обязательные проверки: `Lint & Build`, `Draft publication Firestore emulator`, `Full web test suite`.
-- [ ] **Environment `production`:** ветка только `main`, required reviewer, **Prevent self-review**, без обхода для администраторов. Reviewers — оба участника: один запускает, другой одобряет.
-- [ ] **Ключ:** перенести `FIREBASE_SERVICE_ACCOUNT_IBREVIARYBY` из repository secrets в secrets среды `production`, затем удалить repository-копию. Пока она существует, новый workflow из любой ветки может прочитать ключ в обход `production`. Нужен исходный JSON у владельца: GitHub его не показывает.
-- [ ] Проверить после настройки: запуск без одобрения ждёт, запускающий не может одобрить сам себя.
-- [ ] Просмотреть Webhooks, GitHub Apps и IAM-роли этого service account.
+## 3. Временные роли и разрешения
 
-WIF #365 не включать. **Пока первые три пункта не выполнены, deploy заблокирован.**
+| Действие | Требуемый доступ |
+| --- | --- |
+| Billing/preflight | Наблюдатель с доступом к данным billing account, usage и quota метаданным. Создание budget/billing linkage и любые платные настройки — у владельца с соответствующими Billing правами. |
+| PITR и delete protection | Ограниченный администратор настроек базы: `datastore.databases.update`, `datastore.databases.list` и права чтения database metadata/operations для проверки. |
+| Scheduled backup | `roles/datastore.backupSchedulesAdmin` для настройки, `roles/datastore.backupsViewer` для метаданных backups или эквивалент с узким scope. |
+| Restore и опциональный clone | Временный `roles/datastore.restoreAdmin` для restore (backup lookup/restore, создание базы и LRO). Clone требует `datastore.databases.clone` и права на source/LRO по принятому пути. Удаление named DB — отдельно выданное `datastore.databases.delete` и изменение защиты только при необходимости и отдельном разрешении. |
+| Named target verification | Временный `roles/datastore.viewer` с условием `resource.name == "projects/PROJECT/databases/RESTORE_DB"` и коротким сроком. Убедиться, что проверяемый доступ действительно ограничен named DB и что широкие роли других principals перечислены и изолированы. Изменения deny-all Rules для named target выполняет утверждённый оператор Rules по точному ID. |
+| Cutover/Publisher | Разделить права владельца IAM/Rules, runtime SA Functions, временную идентичность Publisher с scoped Firestore CRUD и readback, и Hosting-исполнителя с доступом на подготовку/активацию утверждённой версии. Проверить точные permissions и реальный доступ на approved target по adapter до окна. |
 
-### Потребители ключа
-
-Все семь jobs уже привязаны к `environment: production`, поэтому перенос секрета в эту среду не требует правок YAML.
-
-| Workflow | Проверка approved SHA | Что меняет |
-| --- | --- | --- |
-| `deploy-firebase-hosting` | да | Hosting или Rules |
-| `basilicas-color-firestore-patch` | да | Firestore |
-| `high-priest-targeted-release` | да | Firestore |
-| `issue-198-approved-release` | да | Firestore / выпуск |
-| `release-xi-sunday-first-vespers` | да | Firestore / выпуск |
-| `john-paul-ii-firestore-patch` | **нет**, только ветка `main` | Firestore |
-| `pr245-reviewed-content` | **нет**, только `main` и SHA плана | Firestore |
-
-Последние два до исправления не запускать. Ещё 37 файлов в `scripts/` и функциях ссылаются на локальный `serviceAccountKey`. Тот ли это ключ и у кого есть копии, из репозитория не видно. Flutter-репозиторий этого секрета не имеет.
+При нужном security/audit доступе назначить отдельного наблюдателя и сократить время действия прав. Scoped condition на Firestore касается базы. Trusted adapter и barrier контролируют контракт записи. Проверить ограничения уровня продукта для Hosting и устроить организационную изоляцию там, где конкретный permission применяется на проект. [Firestore IAM permissions](https://docs.cloud.google.com/firestore/native/docs/security/iam) · [IAM по базе](https://docs.cloud.google.com/firestore/native/docs/manage-databases#configure-per-database-access-permissions)

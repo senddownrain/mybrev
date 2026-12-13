@@ -91,7 +91,7 @@ export function emulatorClient(ref, { env = process.env, fetchImpl = globalThis.
       throw new GuardError(`refusing non-emulator URL ${url}`);
     }
     requests += 1;
-    const response = await fetchImpl(url, { ...init, headers: { ...headers, ...(init.headers || {}) } });
+    const response = await fetchImpl(url, { ...init, redirect: 'error', headers: { ...headers, ...(init.headers || {}) } });
     const text = await response.text();
     const body = text ? JSON.parse(text) : {};
     if (!response.ok) {
