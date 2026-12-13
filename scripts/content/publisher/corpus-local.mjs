@@ -12,7 +12,6 @@ import { canonical, digest, exactKeys, PublisherError, requireCondition } from '
 import { replayRawArchive } from './corpus-archive.mjs';
 import { compareCorpusProfiles } from './corpus-comparison.mjs';
 import { normalizeCapturedOffice } from './corpus-office-html.mjs';
-import { normalizeLegacyPrayerAnchors } from './corpus-prayer-anchors.mjs';
 import { checkPrivateDirectory, writePrivateJson } from './corpus-private.mjs';
 import { verifyCorpusControls } from './corpus-read-plan.mjs';
 import { BARRIER_PATH } from './release-barrier.mjs';
@@ -112,11 +111,10 @@ export function capturedSourceRow(collection, id, fields) {
   for (const field of importMetadata[collection] ?? []) delete row[field];
   if (collection === 'prayers' && row.textFormat === PRAYER_TEXT_FORMAT) {
     const options = { verse: Array.isArray(row.tags) && row.tags.includes('Спевы') };
-    const normalize = (text) => normalizeLegacyPrayerAnchors(parishHomePage(text, options), options);
-    if (Object.hasOwn(row, 'text')) row.text = normalize(row.text);
+    if (Object.hasOwn(row, 'text')) row.text = parishHomePage(row.text, options);
     if (row.textVersions && Object.getPrototypeOf(row.textVersions) === Object.prototype) {
       row.textVersions = Object.fromEntries(Object.entries(row.textVersions).map(([language, text]) =>
-        [language, normalize(text)]));
+        [language, parishHomePage(text, options)]));
     }
   }
   if (collection === 'liturgicalCalendarMeta') {
@@ -201,6 +199,7 @@ export async function validateArchivedCorpus(directory, rawSha256, { outputDirec
     spend();
     const result = checkContent(input, { ...options, profile, stage: 'publish', policyVersion: POLICY_VERSION });
     requireCondition(result?.ok && result.policyVersion === POLICY_VERSION, 'The C2 policy rejected a projected field', 'content-policy');
+    return result.checkedHtml;
   });
   const release = { catalogTagRevision: publicTags.revision, publishedAt: new Date(manifest.raw.readTime).toISOString() };
   const projected = validateCapturedProjection(records, exclusions, release, check, spend, checkDocument, stage);

@@ -1,3 +1,4 @@
+import { parseFragment } from 'parse5';
 import { V2_CONTENT_FIELDS } from '../../../src/utils/accessSetsV2Policy.mjs';
 import { buildPublicPrayerCatalog, publicPrayerRows, validatePublicPrayerCatalog } from '../../../src/utils/publicPrayerCatalog.mjs';
 import { isPublishedPrayerContent } from '../../../src/utils/prayerCategoryComment.mjs';
@@ -9,9 +10,30 @@ import { accessFields, isDisabledCalendarDefinition, projectRecord, validateDepe
 import { validatePeriodDayIdentities } from './lookup.mjs';
 
 const knownStatus = new Set(['', 'published', 'draft', 'pending', 'review', 'rejected', 'archived']);
+// Editorial deferral for V1 only. Keep the legacy catalog and source untouched.
+const deferredV1PrayerIds = new Set([
+  'catholicby-yearcycle-100107',
+  'catholicby-yearcycle-100108',
+  'catholicby-yearcycle-100109',
+]);
 const byId = (rows) => new Map(rows.map((row) => [row.id, row]));
 const isIds = (value) => Array.isArray(value) && value.every(isId);
 const isTags = (value) => Array.isArray(value) && value.every((tag) => typeof tag === 'string' && tag.isWellFormed());
+
+function validateV1PrayerLinks(html) {
+  if (!html?.includes('/prayer/')) return;
+  const pending = [parseFragment(html)];
+  while (pending.length) {
+    const node = pending.pop();
+    const href = node.tagName === 'a' && node.attrs.find(({ name }) => name === 'href')?.value;
+    if (href && href.startsWith('/prayer/')) {
+      // The C2 check has already validated the local URL and its escape sequences.
+      requireValid(!deferredV1PrayerIds.has(decodeURIComponent(href.slice('/prayer/'.length))),
+        'V1 content links to a deferred prayer');
+    }
+    if (node.childNodes) pending.push(...node.childNodes);
+  }
+}
 
 function guardRows(snapshot) {
   const { guards } = snapshot;
@@ -91,8 +113,10 @@ function projectPrayers(records, guards, release, check) {
     }
   }
   const publicRows = publicPrayerRows({ prayers, categories, ...guards });
-  const allowedPrayers = publicRows.prayers.map((row) => projectRecord('prayers', row, check));
-  const allowedCategories = publicRows.categories.map((row) => projectRecord('prayerCategories', row, check));
+  const allowedPrayers = publicRows.prayers.filter(({ id }) => !deferredV1PrayerIds.has(id))
+    .map((row) => projectRecord('prayers', row, check));
+  const allowedCategories = publicRows.categories.map((row) => projectRecord('prayerCategories', row.prayerIds
+    ? { ...row, prayerIds: row.prayerIds.filter((id) => !deferredV1PrayerIds.has(id)) } : row, check));
   const publicCategoryIds = new Set(allowedCategories.map(({ id }) => id));
   const restrictedTags = new Set([...guards.protectedCategories, ...categories.filter(({ id }) => !publicCategoryIds.has(id))]
     .flatMap(({ tags }) => (tags ?? []).map(prayerTagNameKey)).filter(Boolean));
@@ -147,6 +171,10 @@ export function validateCapturedProjection(records, exclusions, release, check, 
 }
 
 function projectRecords(records, guards, release, check, spend, checkDocument, stage = (code, run) => run()) {
+  const checkProjectedField = (input, profile, options) => {
+    const html = check(input, profile, options);
+    stage('prayer-links', () => validateV1PrayerLinks(html));
+  };
   for (const collection of COLLECTIONS) {
     if (['prayers', 'prayerCategories'].includes(collection)) continue;
     for (const [id, row] of records[collection]) {
@@ -159,12 +187,12 @@ function projectRecords(records, guards, release, check, spend, checkDocument, s
       stage('source-schema', () => {
         requireValid(!withAccess && isPublishedPrayerContent(row) && row.enabled !== false,
           'Liturgical record is unpublished or has unexpected access metadata');
-        records[collection].set(id, projectRecord(collection, row, check));
+        records[collection].set(id, projectRecord(collection, row, checkProjectedField));
       });
     }
   }
   stage('calendar-control', () => requireValid(records.liturgicalCalendarMeta.has('current'), 'Missing current calendar metadata'));
-  const { alias, prayers, prayerCategories } = stage('prayer-projection', () => projectPrayers(records, guards, release, check));
+  const { alias, prayers, prayerCategories } = stage('prayer-projection', () => projectPrayers(records, guards, release, checkProjectedField));
   records.prayers = prayers;
   records.prayerCategories = prayerCategories;
   stage('source-dependencies', () => validateDependencies(records));

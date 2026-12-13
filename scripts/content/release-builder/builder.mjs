@@ -91,6 +91,7 @@ export function createReleaseBuilder({ canonicalApi, policy, partitionProfile } 
       spend();
       requireValid(result?.ok === true && result.policyVersion === POLICY_VERSION,
         `C2 policy rejected content at ${input.path}`);
+      return result.checkedHtml;
     };
     const { records, alias } = projectSnapshot({ documents, snapshot, release: normalized }, check, spend, policy.checkDocument);
     const { manifest, pointer, manifestPath, objects, warnings } = packProjection(records, normalized, PROFILES[partitionProfile], canonicalApi, spend);

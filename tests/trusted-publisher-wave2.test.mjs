@@ -12,6 +12,7 @@ import { documentPolicy, V1 } from '../scripts/content/publisher/v1-profile.mjs'
 import { createReleaseBuilder } from '../scripts/content/release-builder/builder.mjs';
 import { fixtureInput } from '../scripts/content/release-builder/fixture.mjs';
 import { verifyCandidateSync } from '../scripts/content/release-builder/verify.mjs';
+import { buildPublicPrayerCatalog } from '../src/utils/publicPrayerCatalog.mjs';
 
 const { digest } = canonicalApi;
 const sha = 'a'.repeat(64);
@@ -36,6 +37,48 @@ test('A/B comparison reads back identical projection and client lookup from both
   assert.equal(result.lookupParity.sha256, checked.manifest.lookup.sha256);
   assert.equal(result.comparison.A.contentVersion, result.comparison.B.contentVersion);
   assert.ok(result.lookupParity.periodSlots > 0);
+});
+
+test('V1 defers only the three named prayers and retains category membership and tags of other rows', () => {
+  const input = fixtureInput();
+  const category = input.documents['prayerCategories/fixture-category'].data;
+  const prayer = input.documents['prayers/fixture-prayer'].data;
+  const deferred = ['catholicby-yearcycle-100107', 'catholicby-yearcycle-100108', 'catholicby-yearcycle-100109'];
+  const records = deferred.map((id) => ({
+    id, title: 'Editorial fixture', text: '[Раздзел](#old-section)',
+    textFormat: 'mybrev-markdown', categoryId: category.id, tags: ['Дзень'],
+  }));
+  for (const data of records) {
+    input.documents[`prayers/${data.id}`] = { data, revision: 1 };
+    input.snapshot.inventory.prayers++;
+    category.prayerIds.push(data.id);
+  }
+  category.tags = ['Дзень'];
+  const source = structuredClone(input);
+  const candidate = verified(input);
+  assert.deepEqual(input, source);
+  const alias = JSON.parse(candidate.aliasBytes.toString('utf8'));
+  for (const id of deferred) {
+    assert.equal(candidate.records.prayers.has(id), false);
+    assert.equal(alias.prayers.some((row) => row.id === id), false);
+  }
+  assert.deepEqual(candidate.records.prayerCategories.get(category.id).prayerIds, [prayer.id]);
+  assert.deepEqual(alias.categories.find((row) => row.id === category.id).prayerIds, [prayer.id]);
+  assert.deepEqual(candidate.records.prayerCategories.get(category.id).tags, category.tags);
+  assert.deepEqual(candidate.records.prayers.get(prayer.id).prayerTagRefs, prayer.prayerTagRefs);
+  const legacy = buildPublicPrayerCatalog({ prayers: [prayer, ...records], categories: [category] });
+  assert.ok(deferred.every((id) => legacy.prayers.some((row) => row.id === id)));
+  assert.ok(deferred.every((id) => legacy.categories[0].prayerIds.includes(id)));
+
+  prayer.text = '[Захаваная малітва](/prayer/fixture-prayer)';
+  assert.ok(verified(input));
+  prayer.textVersions.be = '[Адкладзеная малітва](/prayer/%63atholicby-yearcycle-100107)';
+  assert.throws(() => verified(input), /V1 content links to a deferred prayer/u);
+  const otherId = 'catholicby-yearcycle-fixture-unlisted';
+  input.documents[`prayers/${otherId}`] = { data: { ...records[0], id: otherId }, revision: 1 };
+  input.snapshot.inventory.prayers++;
+  delete prayer.textVersions.be;
+  assert.throws(() => verified(input), /C2 policy rejected content/u);
 });
 
 test('calendar dependencies resolve reader-supported notes and exact Proper reading links', () => {
