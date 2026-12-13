@@ -248,7 +248,8 @@ test('actual manifest transaction adapter queues indexes before root, never retr
       assert.equal(options.maxAttempts, 1);
       const queued = [];
       const tx = { getAll: async (...refs) => { reads.push(refs.map(r => r.path)); return refs.map(r => snapshot(r.path)); },
-        get: async query => { assert.equal(query.projection, 'names-only'); return { docs: [...f.records.keys()].filter(n => n.startsWith(query.collection + '/')).map(snapshot) }; },
+        get: async query => { if (query.path === 'contentReleaseControl/writers') return snapshot(query.path);
+          assert.equal(query.projection, 'names-only'); return { docs: [...f.records.keys()].filter(n => n.startsWith(query.collection + '/')).map(snapshot) }; },
         set: (ref, data) => queued.push([ref.path, structuredClone(data)]) };
       const result = await callback(tx);
       for (const [name, data] of queued) f.manifests.set(name, { data, updateTime: { seconds: 200, nanoseconds: 12 } });

@@ -8,6 +8,7 @@ import { resolveAdminRole } from '../src/utils/adminAccess.js';
 import { createPrayerContentWriter } from '../src/utils/prayerContentWriter.mjs';
 import { canonicalPrayerContent, CONTENT_CONTROL, prayerStoragePlan } from '../src/utils/prayerStoragePlan.mjs';
 import { createCanonicalCatalogWriter } from './lib/access-sets-v2-writer.mjs';
+import { advanceReleaseBarrier, checkLegacyReleaseBarrier } from './lib/release-barrier.mjs';
 import { CATALOG_PATHS, CATALOG_ROLLOUT } from './lib/access-sets-v2-storage-plan.mjs';
 import { checkCreateOperations, digest, loadSacraments, prepareSacraments, publicInput, publicPath, simulateSacraments } from './lib/sacraments-import-plan.mjs';
 
@@ -44,7 +45,13 @@ function legacyWriter(db) {
     writer: createPrayerContentWriter({
       db,
       attempts: 1,
-      transact: (_, update) => db.runTransaction(update, { maxAttempts: 1 }),
+      transact: (_, update) => db.runTransaction(async (transaction) => {
+        const ticket = await checkLegacyReleaseBarrier(transaction, db);
+        const result = await update(transaction);
+        if (ticket) advanceReleaseBarrier(transaction, ticket);
+        updateReads(1);
+        return result;
+      }, { maxAttempts: 1 }),
       fs: {
         doc: (_, path) => db.doc(path),
         collection: (_, name) => db.collection(name),

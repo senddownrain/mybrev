@@ -27,15 +27,31 @@ export function validReleaseBarrier(value) {
  * The Admin SDK reruns a retried callback with the same Transaction object, so
  * each check replaces the ticket of the previous attempt.
  */
-export async function checkReleaseBarrier(tx, db) {
+async function acquireReleaseBarrier(tx, db, allowUnseeded = false) {
   tickets.delete(tx);
   const ref = db.doc(RELEASE_BARRIER_PATH);
-  const barrier = (await tx.get(ref)).data();
+  const snapshot = await tx.get(ref);
+  if (allowUnseeded && snapshot.exists === false) return null;
+  const barrier = snapshot.data();
   if (!validReleaseBarrier(barrier) || integer(barrier.revision) === Number.MAX_SAFE_INTEGER) throw new CatalogError('release-barrier-invalid');
   if (barrier.owner !== null) throw new CatalogError('release-writes-frozen');
   const ticket = Object.freeze({});
   tickets.set(tx, { ticket, ref, revision: integer(barrier.revision) });
   return ticket;
+}
+
+export function checkReleaseBarrier(tx, db) {
+  return acquireReleaseBarrier(tx, db);
+}
+
+// Only existing release paths use this bridge. Reading even a missing document
+// in the transaction makes the first seed serialize with every legacy commit.
+export function checkLegacyReleaseBarrier(tx, db, env = process.env) {
+  const required = env.CONTENT_RELEASE_BARRIER_REQUIRED;
+  if (required !== undefined && required !== '0' && required !== '1') {
+    throw new CatalogError('release-barrier-mode-invalid');
+  }
+  return acquireReleaseBarrier(tx, db, required !== '1');
 }
 
 /** Exactly once, after all reads, and only when the transaction really changes covered data. */

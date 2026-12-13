@@ -2,7 +2,7 @@
 // candidate are separate staged products. Local files only.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
@@ -94,8 +94,9 @@ test('installed packages import, and the candidate refuses to run outside the lo
   const modules = resolve(installed, '..');
   const run = (directory, code, env = {}) => JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', code], {
     cwd: directory, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env: { PATH: process.env.PATH, ...env } }).trim().split('\n').at(-1));
-  execFileSync('ln', ['-s', modules, join(regular, 'node_modules')]);
-  execFileSync('ln', ['-s', modules, join(candidate, 'node_modules')]);
+  const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+  symlinkSync(modules, join(regular, 'node_modules'), linkType);
+  symlinkSync(modules, join(candidate, 'node_modules'), linkType);
   const names = 'console.log(JSON.stringify(Object.keys(await import("./functions-catalog/ENTRY.mjs")).sort()))';
   assert.deepEqual(run(regular, names.replace('ENTRY', 'index')), ['canonicalCatalog']);
   assert.deepEqual(run(candidate, names.replace('ENTRY', 'direct-index')), ['patchOfficeText', 'patchReadingSetText', 'publishNovena',

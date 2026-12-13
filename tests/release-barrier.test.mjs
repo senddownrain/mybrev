@@ -14,7 +14,7 @@ import { createReadingSetTextPatch } from '../functions-catalog/reading-set-text
 import { createReadingSetsSave } from '../functions-catalog/reading-sets-save.mjs';
 import { createYearOverrideWrite } from '../functions-catalog/year-override-write.mjs';
 import { applyTrustedPlan, planUpdate, summarizePlan } from '../scripts/lib/trusted-admin-write.mjs';
-import { advanceReleaseBarrier, checkReleaseBarrier, RELEASE_BARRIER_PATH, validReleaseBarrier } from '../scripts/lib/release-barrier.mjs';
+import { advanceReleaseBarrier, checkLegacyReleaseBarrier, checkReleaseBarrier, RELEASE_BARRIER_PATH, validReleaseBarrier } from '../scripts/lib/release-barrier.mjs';
 import { POLICY_VERSION } from '../src/utils/contentPolicy/documents.mjs';
 import { buildSetsPayload } from '../src/utils/massReadingSetsEditor.js';
 import { createParsedReadingDraft } from '../src/utils/parsedReadingEditor.js';
@@ -50,6 +50,27 @@ test('a ticket is bound to its transaction attempt and is spent once', async () 
   advanceReleaseBarrier(tx, ticket);
   assert.throws(() => advanceReleaseBarrier(tx, ticket), invalid);
   assert.deepEqual(updates, [[RELEASE_BARRIER_PATH, { revision: 5 }]]);
+});
+
+test('pre-seed compatibility reads the missing document and never permits a bad existing barrier', async () => {
+  const db = { doc: (path) => path };
+  let state;
+  const reads = [];
+  const tx = { get: async (ref) => {
+    reads.push(ref);
+    return { exists: state !== undefined, data: () => state };
+  } };
+  assert.equal(await checkLegacyReleaseBarrier(tx, db, {}), null);
+  assert.deepEqual(reads, [RELEASE_BARRIER_PATH]);
+  await assert.rejects(checkLegacyReleaseBarrier(tx, db, { CONTENT_RELEASE_BARRIER_REQUIRED: '1' }),
+    { code: 'release-barrier-invalid' });
+  state = { directWritesFrozen: false };
+  await assert.rejects(checkLegacyReleaseBarrier(tx, db, { CONTENT_RELEASE_BARRIER_REQUIRED: '0' }),
+    { code: 'release-barrier-invalid' });
+  state = FROZEN_BARRIER;
+  await assert.rejects(checkLegacyReleaseBarrier(tx, db, {}), { code: 'release-writes-frozen' });
+  assert.throws(() => checkLegacyReleaseBarrier(tx, db, { CONTENT_RELEASE_BARRIER_REQUIRED: 'off' }),
+    { code: 'release-barrier-mode-invalid' });
 });
 
 test('release barrier on the Firestore Emulator', { skip: !localEmulator }, async (t) => {

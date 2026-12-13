@@ -53,6 +53,20 @@ jobs:
     environment: production
     timeout-minutes: 25
     steps:
+      - name: Gate historical execution before loading production credentials
+        if: inputs.mode == 'execute'
+        env:
+          RELEASE_SCOPE: ${{ inputs.release_scope }}
+          CONTENT_RELEASE_BARRIER_REQUIRED: ${{ vars.CONTENT_RELEASE_BARRIER_REQUIRED }}
+        run: |
+          if [ "$RELEASE_SCOPE" = proper-only ]; then
+            echo '::error::Proper-only publication completed and readback was verified in run 43736119244.'
+            exit 1
+          fi
+          case "$CONTENT_RELEASE_BARRIER_REQUIRED" in
+            0|'') ;;
+            *) echo '::error::Historical workflow execution is closed in C6 mode.'; exit 1 ;;
+          esac
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
@@ -150,6 +164,7 @@ jobs:
           RELEASE_SCOPE: ${{ inputs.release_scope }}
           COORDINATED_EVIDENCE: ${{ inputs.flutter_release_evidence_path }}
           EXPECTED_PLAN_SHA: ${{ inputs.plan_sha256 }}
+          CONTENT_RELEASE_BARRIER_REQUIRED: ${{ vars.CONTENT_RELEASE_BARRIER_REQUIRED || '0' }}
         run: |
           mkdir -p backups/pr245-release
           if [ "$RELEASE_SCOPE" = final-test-manifest ]; then

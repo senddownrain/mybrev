@@ -11,8 +11,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { applyPlan, documentPath, planFieldPatch, valueHash } from './lib/field-patch.mjs';
+import { advanceReleaseBarrier, checkLegacyReleaseBarrier, RELEASE_BARRIER_PATH } from '../lib/release-barrier.mjs';
+import { openOperatorFirestore } from '../lib/trusted-admin-write.mjs';
 
 const args = process.argv.slice(2);
 const arg = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
@@ -56,50 +58,63 @@ function offline(directory) {
 }
 
 async function live() {
-  const keyFile = arg('--service-account') || fail('--service-account is required');
+  const keyFile = arg('--service-account');
+  if (!keyFile && !process.env.FIRESTORE_EMULATOR_HOST) fail('--service-account is required');
   const apply = args.includes('--apply');
   if (apply && arg('--confirm') !== sha) fail(`--confirm must be the patch SHA-256 ${sha}`);
   const backupDir = apply ? (arg('--backup') || fail('--backup is required')) : null;
-  const { default: admin } = await import('firebase-admin');
-  const key = JSON.parse(fs.readFileSync(keyFile, 'utf8'));
-  if (key.project_id !== patch.project) fail(`Wrong project ${key.project_id}`);
-  const app = admin.initializeApp({ credential: admin.credential.cert(key) }, 'field-patch');
-  const db = app.firestore();
-  db.settings({ preferRest: true });
-  const refs = paths.map((item) => db.doc(item));
-  const read = (snapshots) => new Map(snapshots.map((snap, i) => [paths[i], snap.exists ? snap.data() : undefined]));
+  if (apply && paths.some((item) => item.split('/').filter(Boolean).join('/') === RELEASE_BARRIER_PATH)) {
+    fail('The release barrier cannot be changed by a field patch');
+  }
+  const { app, db, admin, projectId } = await openOperatorFirestore(keyFile, 'field-patch');
   try {
+    if (projectId !== patch.project) throw new Error(`Wrong project ${projectId}`);
+    db.settings({ preferRest: true });
+    const refs = paths.map((item) => db.doc(item));
+    const read = (snapshots) => new Map(snapshots.map((snap, i) => [paths[i], snap.exists ? snap.data() : undefined]));
     if (!apply) {
       const plan = planFieldPatch(patch, read(await db.getAll(...refs)));
       report(plan, { mode: 'live check', reads: paths.length, writes: 0 });
       if (plan.conflicts.length) process.exitCode = 2;
       return;
     }
+    let reads = 0;
     const plan = await db.runTransaction(async (transaction) => {
+      const ticket = await checkLegacyReleaseBarrier(transaction, db);
       const before = read(await transaction.getAll(...refs));
+      reads += paths.length + 1;
       const planned = planFieldPatch(patch, before);
-      if (planned.conflicts.length) return planned;
+      if (planned.conflicts.length || !planned.updates.size) return planned;
+      const calendar = 'liturgicalCalendarMeta/current';
+      const calendarFields = planned.updates.get(calendar);
+      if (calendarFields?.has('revision')) {
+        const revision = calendarFields.get('revision');
+        if (!Number.isSafeInteger(revision) || revision <= (before.get(calendar).revision ?? 0)) {
+          throw new Error('Calendar revision must advance, including on rollback');
+        }
+      }
       fs.mkdirSync(backupDir, { recursive: true });
-      fs.writeFileSync(path.join(backupDir, `before-${sha.slice(0, 12)}-${Date.now()}.json`),
-        JSON.stringify(Object.fromEntries(before), null, 1), { mode: 0o600 });
+      fs.writeFileSync(path.join(backupDir, `before-${sha.slice(0, 12)}-${Date.now()}-${randomUUID()}.json`),
+        JSON.stringify(Object.fromEntries(before), null, 1), { flag: 'wx', mode: 0o600 });
       for (const [item, fields] of planned.updates) {
         const data = Object.fromEntries([...fields].map(([field, value]) => [
           field, value === null ? admin.firestore.FieldValue.delete() : value,
         ]));
         // Clients accept a calendar publication by revision; stamp it like every earlier one.
-        if (item === 'liturgicalCalendarMeta/current') data.publishedAt = admin.firestore.FieldValue.serverTimestamp();
+        if (item === calendar) data.publishedAt = admin.firestore.FieldValue.serverTimestamp();
         transaction.update(db.doc(item), data);
       }
+      if (ticket) advanceReleaseBarrier(transaction, ticket);
       return planned;
     });
     if (plan.conflicts.length) {
-      report(plan, { mode: 'apply aborted', writes: 0 });
+      report(plan, { mode: 'apply aborted', reads, writes: 0 });
       process.exitCode = 2;
       return;
     }
     const after = read(await db.getAll(...refs));
     const mismatch = patch.changes.filter((change) => valueHash(after.get(documentPath(change))?.[change.field]) !== change.afterSha256);
-    report(plan, { mode: 'applied', reads: paths.length * 2, writes: plan.summary.documents, readbackMismatches: mismatch.map(documentPath) });
+    report(plan, { mode: 'applied', reads: reads + paths.length, writes: plan.summary.documents, readbackMismatches: mismatch.map(documentPath) });
     if (mismatch.length) process.exitCode = 3;
   } finally {
     await app.delete();

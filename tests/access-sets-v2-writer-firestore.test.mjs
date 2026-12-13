@@ -10,6 +10,8 @@ import { assertCatalogParity, planCanonicalCatalog } from '../scripts/lib/access
 import { catalogContentHash } from '../scripts/lib/access-sets-v2-content-values.mjs';
 import { createAccessSetsV2Gateway } from '../src/services/accessSetsV2Gateway.mjs';
 import { createAccessSetsCatalogSession } from '../src/services/accessSetsCatalogSession.mjs';
+import { RELEASE_BARRIER_PATH } from '../scripts/lib/release-barrier.mjs';
+import { barrierRevision, FROZEN_BARRIER, OPEN_BARRIER, seedReleaseBarrier } from './helpers/release-barrier-seed.mjs';
 
 const firestoreHost = process.env.FIRESTORE_EMULATOR_HOST;
 const authHost = process.env.FIREBASE_AUTH_EMULATOR_HOST;
@@ -107,6 +109,12 @@ test('S4 writer, mirror and reader use one real atomic Firestore commit', { skip
   assert.equal(review.planDigest, preimage.planDigest);
   assert.equal(review.writes, 7);
   assert.equal((await db.doc(pathControl).get()).data().version, 1n);
+  const barrier = db.doc(RELEASE_BARRIER_PATH);
+  await seedReleaseBarrier(db, FROZEN_BARRIER);
+  await assert.rejects(call(saveRequest(edits, review)), { code: 'release-writes-frozen' });
+  assert.equal((await preview(edits)).planDigest, review.planDigest);
+  assert.equal(await barrierRevision(db), 0n);
+  await barrier.delete(); // Pre-cutover canonical saves keep working with no seed.
 
   const failingDb = Object.create(db);
   failingDb.runTransaction = (run, options) => db.runTransaction((tx) => {
@@ -182,7 +190,12 @@ test('S4 writer, mirror and reader use one real atomic Firestore commit', { skip
   assert.deepEqual({ lists, indexReads, canonicalGets, peak }, { lists: 6, indexReads: 8, canonicalGets: 3, peak: 2 });
   t.diagnostic(`S4 synthetic server reads: ${lists} index queries, ${indexReads} index reads including empty queries, ${canonicalGets} distinct canonical gets, peak ${peak}`);
 
+  await seedReleaseBarrier(db, FROZEN_BARRIER);
+  await assert.rejects(writer.restore(manager.uid, preimage), { code: 'release-writes-frozen' });
+  assert.equal((await db.doc(pathControl).get()).data().version, 2n);
+  await seedReleaseBarrier(db, { ...OPEN_BARRIER, fence: 2 });
   await writer.restore(manager.uid, preimage);
+  assert.equal(await barrierRevision(db), 1n);
   assert.equal((await db.doc(pathControl).get()).data().version, 3n);
   assert.equal((await db.doc(mirrorPath).get()).data().text, old.text);
   assert.equal((await db.doc('protectedPrayers/new-mixed').get()).exists, false);
@@ -200,6 +213,7 @@ test('S4 writer, mirror and reader use one real atomic Firestore commit', { skip
   const maxReview = await preview(maxEdits);
   assert.equal(maxReview.writes + maxReview.extraWrites, 400);
   await call(saveRequest(maxEdits, maxReview));
+  assert.equal(await barrierRevision(db), 2n);
   assert.deepEqual(await call({ action: 'verify', expectedVersion: 4, afterDigest: maxReview.afterDigest }), { version: 4, parity: 'verified' });
 
   await mode('suspended');
@@ -254,6 +268,38 @@ test('S4 writer, mirror and reader use one real atomic Firestore commit', { skip
   assert.equal(Object.hasOwn((await publicCategory.get()).data(), 'comment'), false);
   assert.equal((await publicCategory.get()).data().order, 7n);
 
+  // The actual SDK retries with the same Transaction. Discard a full staged
+  // catalog attempt, including its revision update, before allowing commit.
+  const retryDb = Object.create(db);
+  retryDb.doc = db.doc.bind(db);
+  retryDb.collection = db.collection.bind(db);
+  const transactions = new Set();
+  let attempts = 0;
+  retryDb.runTransaction = (run, options) => db.runTransaction(async (tx) => {
+    transactions.add(tx);
+    const result = await run(tx);
+    attempts += 1;
+    if (attempts === 1) throw Object.assign(new Error('synthetic contention'), { code: 10 });
+    return result;
+  }, options);
+  const edit = [{ kind: 'categories', action: 'update', id: categoryId, patch: { order: 8 } }];
+  const retryReview = await preview(edit);
+  const beforeRetry = await barrierRevision(db);
+  const controlRef = db.doc(pathControl);
+  await controlRef.update({ lockUid: 'historical-migration-lock' });
+  await assert.rejects(call(saveRequest(edit, retryReview)), { code: 'canonical-writer-locked' });
+  assert.equal(await barrierRevision(db), beforeRetry);
+  assert.equal((await controlRef.get()).get('lockUid'), 'historical-migration-lock');
+  await controlRef.update({ lockUid: '' });
+  await call(saveRequest(edit, retryReview), manager.uid, createCanonicalCatalogWriter(retryDb));
+  assert.equal(attempts, 2);
+  assert.equal(transactions.size, 1);
+  assert.equal(await barrierRevision(db), beforeRetry + 1n);
+  const noop = await preview(edit);
+  assert.equal(noop.writes, 0);
+  await call(saveRequest(edit, noop));
+  assert.equal(await barrierRevision(db), beforeRetry + 1n);
+
   // Tag revision metadata is restricted by the same grants as the payload.
   const [publicMarker, priestMarker, marianMarker, registry] = [
     'priestContentControl/publicPrayerTags',
@@ -273,4 +319,44 @@ test('S4 writer, mirror and reader use one real atomic Firestore commit', { skip
   await db.doc('accessDeviceGrantsV2/' + v2Reader.uid).update({ status: 'revoked' });
   await assert.rejects(clientRead(v2Reader, marianMarker), { code: 'permission-denied' });
 
+  const commit = async (data) => {
+    const preview = await call({ action: 'preview', ...data });
+    return call({ action: 'save', ...data, expectedVersion: preview.version, planDigest: preview.planDigest });
+  };
+  const beforeTag = await barrierRevision(db);
+  const tagChange = await commit({ tagChange: { type: 'create', name: 'G4 synthetic' } });
+  const tagRestore = await writer.restoreTag(manager.uid, tagChange.committedVersion);
+  const restore = () => writer.restoreTag(manager.uid, tagChange.committedVersion, { apply: true, planDigest: tagRestore.planDigest });
+  await seedReleaseBarrier(db, { ...FROZEN_BARRIER, revision: beforeTag + 1n, fence: 3 });
+  await assert.rejects(restore(), { code: 'release-writes-frozen' });
+  await seedReleaseBarrier(db, { ...OPEN_BARRIER, revision: beforeTag + 1n, fence: 4 });
+  await restore();
+  assert.equal(await barrierRevision(db), beforeTag + 2n);
+  assert.equal((await controlRef.get()).get('version'), BigInt(tagChange.committedVersion + 1));
+  assert.equal((await db.doc(registry).get()).get('tags').length, 0);
+
+  const draftTag = 'G4 synthetic draft';
+  await commit({ tagChange: { type: 'create', name: draftTag } });
+  const draftRef = db.doc('prayerDrafts/g4-trusted');
+  await draftRef.set({ title: 'Synthetic G4 draft', text: 'Synthetic draft text', status: 'draft',
+    tags: [draftTag], source: 'Synthetic source', textFormat: 'mybrev-markdown', version: 1 });
+  const published = await commit({ draft: { id: draftRef.id, expectedVersion: 1, accessSets: ['priest'] } });
+  const [prayer, draft, draftAudit, revision] = await db.getAll(
+    db.doc('protectedPrayers/' + published.id), draftRef, draftRef.collection('audit').doc('publish-v2-2'), barrier,
+  );
+  assert.equal(draft.get('status'), 'published');
+  assert.equal(draftAudit.get('planDigest'), published.planDigest);
+  assert.equal(revision.get('revision'), beforeTag + 4n);
+  for (const written of [draft, draftAudit, revision]) assert.ok(prayer.updateTime.isEqual(written.updateTime));
+
+  const prepareImport = () => ({ edits: [{ kind: 'prayers', id: 'g4-import', action: 'create',
+    patch: { title: 'Synthetic G4 import', text: 'Synthetic import text', accessSets: [] } }], check() {} });
+  const importReview = await writer.importBatch(manager.uid, { action: 'preview' }, prepareImport);
+  const applyImport = () => writer.importBatch(manager.uid, saveRequest(undefined, importReview), prepareImport);
+  await seedReleaseBarrier(db, { ...FROZEN_BARRIER, revision: beforeTag + 4n, fence: 5 });
+  await assert.rejects(applyImport(), { code: 'release-writes-frozen' });
+  await seedReleaseBarrier(db, { ...OPEN_BARRIER, revision: beforeTag + 4n, fence: 6 });
+  await applyImport();
+  assert.equal(await barrierRevision(db), beforeTag + 5n);
+  assert.equal((await db.doc('prayers/g4-import').get()).get('title'), 'Synthetic G4 import');
 });
