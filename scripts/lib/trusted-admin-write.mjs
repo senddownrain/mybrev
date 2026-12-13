@@ -235,15 +235,20 @@ export async function openTrustedFirestore({ serviceAccount, confirmProject, exp
  * Connection for operator scripts whose project is named by the --service-account file.
  * With FIRESTORE_EMULATOR_HOST set, only a local demo-* emulator is accepted and no credential is read.
  */
-export async function openOperatorFirestore(serviceAccount, appName = `operator-write-${Date.now()}`) {
+export async function openOperatorFirestore(serviceAccount, appName = `operator-write-${Date.now()}`, { preferRest = false } = {}) {
   if (process.env.FIRESTORE_EMULATOR_HOST) {
     const { app, db, admin, target } = await openTrustedFirestore({ appName });
+    // The REST fallback tries ADC even against the emulator. Insecure gRPC
+    // uses FIRESTORE_EMULATOR_HOST directly and needs no credentials.
+    db.settings({ preferRest: false });
     return { admin, app, db, projectId: target.projectId };
   }
   const account = JSON.parse(await readFile(serviceAccount, 'utf8'));
   const { default: admin } = await import('firebase-admin');
   const app = admin.initializeApp({ credential: admin.credential.cert(account), projectId: account.project_id }, appName);
-  return { admin, app, db: admin.firestore(app), projectId: account.project_id };
+  const db = admin.firestore(app);
+  if (preferRest) db.settings({ preferRest: true });
+  return { admin, app, db, projectId: account.project_id };
 }
 
 const MAX_IMPORT_BYTES = 8_000_000; // Firestore accepts a commit of at most 10 MiB.

@@ -19,13 +19,14 @@ function fakeDb(r,{changedTime=false,conflict=false,policyRows=[]}={}) {
  const getAll=async(...refs)=>refs.map(ref=>snapshot(ref.path,records.get(ref.path)));
  return {writes,events,doc,getAll,collection:name=>({select:()=>({name}),limit:()=>({name})}),runTransaction:async(fn,options)=>{
   assert.equal(options.maxAttempts,1);const queued=[];
-  const result=await fn({getAll:async(...refs)=>{if(conflict)records.get('contentManifest/current').data.contentVersion++;return getAll(...refs);},get:async query=>query.name==='priestProtectedCategories'?{docs:policyRows.map(row=>({id:row.id,data:()=>row}))}:({docs:Object.entries(r.catalog).filter(([p])=>p.startsWith(query.name+'/')).map(([p,e])=>({ref:doc(p),updateTime:changedTime?{seconds:0,nanoseconds:0}:e.updateTime}))}),set:(ref,data)=>{assert(ref.path.startsWith('contentManifest/'));queued.push([ref.path,data]);}});
+  const result=await fn({getAll:async(...refs)=>{if(conflict)records.get('contentManifest/current').data.contentVersion++;return getAll(...refs);},
+    get:async query=>query.path==='contentReleaseControl/writers'?snapshot(query.path):query.name==='priestProtectedCategories'?{docs:policyRows.map(row=>({id:row.id,data:()=>row}))}:({docs:Object.entries(r.catalog).filter(([p])=>p.startsWith(query.name+'/')).map(([p,e])=>({ref:doc(p),updateTime:changedTime?{seconds:0,nanoseconds:0}:e.updateTime}))}),set:(ref,data)=>{assert(ref.path.startsWith('contentManifest/'));queued.push([ref.path,data]);}});
   for(const [name,data]of queued){writes.push(name);records.set(name,{data,updateTime:{seconds:1794945000,nanoseconds:1}});}return result;
  }};
 }
 test('same production transaction fence publishes only ten changed metadata docs and readbacks all seventeen',async()=>{
  const r=reviewed(),db=fakeDb(r);let state={};await executeReviewedManifest({db,reviewed:r,journal:u=>{state={...state,...u};}});
- assert.equal(db.writes.length,10);assert.equal(db.writes.at(-1),'contentManifest/current');assert.equal(state.state,'reviewed-manifest-readbacks-verified');assert.equal(Object.keys(state.manifestReceipt).length,17);assert.equal(state.liveDigestGate.projectedDocuments,4473);assert.equal(state.firebaseUsage.metadataDocumentReads,4473);assert.equal(state.firebaseUsage.manifestDocumentReads,34);
+ assert.equal(db.writes.length,10);assert.equal(db.writes.at(-1),'contentManifest/current');assert.equal(state.state,'reviewed-manifest-readbacks-verified');assert.equal(Object.keys(state.manifestReceipt).length,17);assert.equal(state.liveDigestGate.projectedDocuments,4473);assert.equal(state.firebaseUsage.metadataDocumentReads,4473);assert.equal(state.firebaseUsage.manifestDocumentReads,35);
  const count=db.writes.length;await executeReviewedManifest({db,reviewed:r,previous:{...state,planSha256:REVIEWED_PLAN_SHA},journal:u=>{state={...state,...u};}});assert.equal(db.writes.length,count);assert.equal(state.resumedManifest,true);
 });
 test('updateTime drift or root conflict stops without any queued write; no retries',async()=>{

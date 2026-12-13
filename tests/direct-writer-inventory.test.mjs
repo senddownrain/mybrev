@@ -112,25 +112,61 @@ test('emulator-only and candidate claims are backed by code', () => {
       assert.ok(!regularIndex.includes(module), `${item.path}: candidate must stay out of the regular package`);
       assert.match(text, /assertDocumentContent|POLICY_VERSION/u, `${item.path}: policy`);
     }
-    if (item.status === 'closed') assert.match(text, /no-go|apply-closed|refuseClosedApply\(import\.meta\.url\)/iu, `${item.path}: fail-closed apply`);
+    if (item.status === 'closed') assert.match(text, /no-go|apply-closed|copy-production-write-closed|refuseClosedApply\(import\.meta\.url\)/iu, `${item.path}: fail-closed apply`);
     if (item.status === 'barrier') assert.ok(/CONTENT_CONTROL|priestContentControl|prayerContentWriter|access-sets-v2-writer|prayerDraftActions|writer\.mutate/u.test(text), `${item.path}: barrier`);
   }
 });
 
-test('each path has exactly one disposition, backed by its code', () => {
+test('each path has exactly one disposition, with cloud activation separate from local evidence', () => {
   for (const item of present) {
     const text = read(item.path);
     assert.ok(Object.hasOwn(registry.dispositions, item.disposition), `${item.path}: disposition`);
     assert.ok(item.reason.length > 10, `${item.path}: reason`);
-    assert.equal(item.gate.startsWith('NO-GO'), item.disposition === 'blocked', `${item.path}: gate and disposition differ`);
+    const pending = ['blocked', 'rules-candidate'].includes(item.disposition) || item.status === 'transition';
+    assert.equal(item.gate.startsWith('NO-GO'), pending, `${item.path}: gate and disposition differ`);
+    if (item.disposition === 'rules-candidate') {
+      assert.equal(item.window, 'rules:c6-candidate');
+      assert.match(item.test, /c6-writer-compatibility\.test\.mjs/u);
+    }
     if (item.disposition === 'transaction') {
-      assert.match(text, /release-barrier\.mjs|trusted-admin-write\.mjs|apply-wave\.mjs|prayer-normalization-apply\.mjs/u, `${item.path}: no release barrier`);
+      // The draft helper queues writes only for its one enclosing caller.
+      const owner = item.path === 'scripts/lib/access-sets-v2-draft-publication.mjs'
+        ? read('scripts/lib/access-sets-v2-writer.mjs') : text;
+      if (owner !== text) {
+        const callers = sourceFiles().filter((file) => read(file).includes('from \'./access-sets-v2-draft-publication.mjs\''));
+        assert.deepEqual(callers, ['scripts/lib/access-sets-v2-writer.mjs']);
+        assert.match(owner, /if \(publication\) writeDraftPublication\(db, transaction, publication, uid, digest\);/u);
+      }
+      assert.match(owner, /release-barrier\.mjs|trusted-admin-write\.mjs|apply-wave\.mjs|prayer-normalization-apply\.mjs|access-sets-v2-writer\.mjs/u, `${item.path}: no release barrier`);
       // Nothing may commit around the barrier.
       assert.doesNotMatch(text, /\b(?:db|firestore)\.batch\(|bulkWriter\(|:commit['"`]/u, `${item.path}: write outside the barrier transaction`);
     }
     if (item.status === 'local-planner') assert.doesNotMatch(text, /firebase-admin|fetch\(|runTransaction|\.batch\(|:commit/u, `${item.path}: local files only`);
     if (item.disposition === 'closed') assert.equal(item.status, 'closed', `${item.path}: closure`);
   }
+});
+
+test('completed S5 mutations are refused before snapshot or credential access', () => {
+  for (const action of ['apply', 'restore']) {
+    const result = spawnSync(process.execPath, ['scripts/migrate-access-sets-v2-copy.mjs', action,
+      '--project', 'ibreviaryby', '--database', '(default)', '--snapshot', '/nonexistent',
+      '--production-approval', '/nonexistent'], { cwd: root, encoding: 'utf8', env: { PATH: process.env.PATH } });
+    assert.equal(result.status, 1, action);
+    assert.match(result.stderr, /copy-production-write-closed/u, action);
+  }
+});
+
+test('PR245 exact completed plan and the C6 execute switch refuse before sensitive inputs', () => {
+  const plan = 'docs/audits/liturgical-common-texts-2026-11/v4/publication-plan.json.gz';
+  const args = ['scripts/liturgy/future-publish-editorial-v3.mjs', '--mode', 'execute', '--plan', plan,
+    '--authorization', '/nonexistent', '--service-account', '/nonexistent', '--receipt', '/nonexistent'];
+  const proper = spawnSync(process.execPath, args, { cwd: root, encoding: 'utf8', env: { PATH: process.env.PATH } });
+  assert.equal(proper.status, 1);
+  assert.match(proper.stderr, /proper-only-apply-closed-after-readback/u);
+  const strict = spawnSync(process.execPath, [...args, '--coordinated-release', '/nonexistent'],
+    { cwd: root, encoding: 'utf8', env: { PATH: process.env.PATH, CONTENT_RELEASE_BARRIER_REQUIRED: '1' } });
+  assert.equal(strict.status, 1);
+  assert.match(strict.stderr, /legacy-editorial-apply-closed-in-c6/u);
 });
 
 test('closed one-time migrations refuse --apply before credentials or input are read', () => {

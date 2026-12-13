@@ -18,9 +18,18 @@ const allowed=['--mode','--plan','--authorization','--service-account','--receip
 if(args.length%2||args.some((v,i)=>i%2===0&&!allowed.includes(v))||new Set(args.filter((_,i)=>i%2===0)).size!==args.length/2)throw Error('Unknown/missing options');
 for(const name of allowed.slice(0,5))if(!get(name))throw Error('Missing '+name);
 const mode=get('--mode');if(!['preflight','execute'].includes(mode))throw Error('Invalid mode');
-const bytes=fs.readFileSync(get('--plan')),plan=JSON.parse(zlib.gunzipSync(bytes)),planSha256=editorialHash(bytes),authorization=JSON.parse(fs.readFileSync(get('--authorization')));
-validatePublicationPlan(plan);
 const coordinated=!!get('--coordinated-release');
+// This adapter uses REST commits outside the new Publisher transaction. G5
+// also has to deny older copies of the adapter access throughout the window.
+const barrierMode=process.env.CONTENT_RELEASE_BARRIER_REQUIRED;
+if(mode==='execute'&&barrierMode!==undefined&&barrierMode!=='0')throw Error('legacy-editorial-apply-closed-in-c6');
+const bytes=fs.readFileSync(get('--plan')),planSha256=editorialHash(bytes);
+// Proper-only readback in v4/PUBLICATION_RESULT.json, Actions run 43736119244.
+if(mode==='execute'&&!coordinated&&planSha256==='4a9aceb089a77ce50aeda1ba39dbf0a08f41130214cd77327fff032c753dd589'){
+ throw Error('proper-only-apply-closed-after-readback');
+}
+const plan=JSON.parse(zlib.gunzipSync(bytes)),authorization=JSON.parse(fs.readFileSync(get('--authorization')));
+validatePublicationPlan(plan);
 let releaseCompatibility,contract,baselineCatalog;
 if(coordinated){
  if(!get('--baseline-catalog'))throw Error('Coordinated hash/time catalog required');

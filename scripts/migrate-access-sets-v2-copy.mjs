@@ -37,13 +37,16 @@ async function main() {
   const [action = 'plan'] = positionals;
   if (values.help) {
     console.log('Usage: npm run db:access-sets-v2-copy -- [plan|backup|apply|verify|restore] --snapshot backups/NAME.json');
-    console.log('Remote actions also require --project PROJECT and --database DATABASE. Apply and restore require --approve-digest PLAN_SHA256.');
+    console.log('Production copy is complete. Apply and restore run only in a local demo emulator and require --approve-digest PLAN_SHA256.');
+    console.log('Connected actions also require --project PROJECT and --database DATABASE.');
     return;
   }
   if (positionals.length > 1 || !['plan', 'backup', 'apply', 'verify', 'restore'].includes(action)
     || !values.snapshot) fail('invalid-copy-arguments');
   const online = action !== 'plan';
   const { FIRESTORE_EMULATOR_HOST: emulator } = process.env;
+  if (['apply', 'restore'].includes(action) && (!/^(?:127\.0\.0\.1|localhost):[0-9]+$/u.test(emulator ?? '')
+    || !/^demo-[a-z0-9-]+$/u.test(values.project ?? ''))) fail('copy-production-write-closed');
   const file = await privateSnapshot(values.snapshot, action === 'backup');
   const backup = action === 'backup' ? null : JSON.parse(await readFile(file, 'utf8'));
   const match = backup && databasePattern.exec(backup.data?.database);
