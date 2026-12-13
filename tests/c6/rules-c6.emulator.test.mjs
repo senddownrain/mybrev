@@ -240,10 +240,22 @@ test(`C6 Rules matrix (${variant})`, { skip: !host || !variant }, async (t) => {
       ['open flag with an owner', { ...FROZEN_BARRIER, directWritesFrozen: false }],
       ['unknown schemaVersion', { ...OPEN_BARRIER, schemaVersion: 2 }],
       ['unknown field', { ...OPEN_BARRIER, extra: 1 }],
-      ['negative revision', { ...OPEN_BARRIER, revision: -1 }],
     ]) {
       await barrier(value);
       await check('barrier', `malformed barrier fails closed: ${label}`, () => setDoc(doc(editor, 'days/d1'), { title: 'race' }), onlyActive);
+    }
+    for (const field of ['revision', 'fence']) {
+      for (const [label, value, expected] of [
+        ['zero', 0, both(true)],
+        ['maximum safe integer', Number.MAX_SAFE_INTEGER, both(true)],
+        ['negative integer', -1, onlyActive],
+        ['fractional', 0.5, onlyActive],
+        // A BigInt puts an integerValue on the wire, even above the JS safe range.
+        ['above maximum safe integer', BigInt(Number.MAX_SAFE_INTEGER) + 1n, onlyActive],
+      ]) {
+        await barrier({ ...OPEN_BARRIER, [field]: value });
+        await check('barrier', `open barrier ${field}: ${label}`, () => setDoc(doc(editor, 'days/d1'), { title: 'boundary' }), expected);
+      }
     }
     await barrier(null);
     await check('barrier', 'barrier removed: editor writes resume', () => setDoc(doc(editor, 'days/d1'), { title: 'after' }), both(true));

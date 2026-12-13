@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ALIAS, ROOT, deployTree, runSyntheticChain } from './e2e/chain.mjs';
+import { ALIAS, LEGACY_ALIAS, ROOT, deployTree, runSyntheticChain } from './e2e/chain.mjs';
 import { HEADERS } from './e2e/hosting-port.mjs';
 
 const self = fileURLToPath(import.meta.url);
@@ -21,19 +21,26 @@ if (process.env.C6_HOSTING_PROBE) {
   const rows = {};
   for (const [name, path] of Object.entries({
     pointer: ROOT + 'current.json', release: Object.keys(files).find((p) => p.startsWith(ROOT + 'releases/')),
-    object, missing: `${ROOT}objects/${'0'.repeat(64)}.json`, alias: ALIAS,
+    object, missingObject: `${ROOT}objects/${'0'.repeat(64)}.json`,
+    missingManifest: `${ROOT}releases/9-${'0'.repeat(64)}.json`,
+    legacyAlias: LEGACY_ALIAS, v1Alias: ALIAS,
   })) {
     const response = await fetch(`http://127.0.0.1:15390/${path}`, { redirect: 'manual' });
     const bytes = Buffer.from(await response.arrayBuffer());
     rows[name] = { status: response.status, type: response.headers.get('content-type'),
-      cache: response.headers.get('cache-control'), exact: files[path] ? bytes.equals(files[path]) : null };
+      cache: response.headers.get('cache-control'), nosniff: response.headers.get('x-content-type-options'),
+      shell: bytes.includes('<title>shell</title>'), exact: files[path] ? bytes.equals(files[path]) : null };
   }
   console.table(rows);
   if (process.env.C6_HOSTING_PROBE === 'candidate') {
-    const ok = rows.pointer.cache === HEADERS.pointer && rows.missing.status === 404
+    const v1Files = ['pointer', 'release', 'object', 'v1Alias'];
+    const ok = ['pointer', 'v1Alias'].every((name) => rows[name].cache === HEADERS.pointer)
+      && ['missingObject', 'missingManifest'].every((name) => rows[name].status === 404 && !rows[name].shell)
       && ['release', 'object'].every((name) => rows[name].cache === HEADERS.immutable)
-      && ['pointer', 'release', 'object'].every((name) => rows[name].type === HEADERS.json)
-      && ['pointer', 'release', 'object', 'alias'].every((name) => rows[name].status === 200 && rows[name].exact);
+      && v1Files.every((name) => rows[name].type === HEADERS.json && rows[name].nosniff === 'nosniff')
+      && rows.legacyAlias.cache === 'public, max-age=300, s-maxage=1800'
+      && rows.legacyAlias.type === HEADERS.json
+      && [...v1Files, 'legacyAlias'].every((name) => rows[name].status === 200 && rows[name].exact);
     if (!ok) process.exit(1);
   }
 } else {

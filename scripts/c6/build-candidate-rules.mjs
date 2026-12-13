@@ -6,8 +6,8 @@
 //   node scripts/c6/build-candidate-rules.mjs --check  # fail if stale
 //
 // The candidate adds one writer barrier for public V1 editorial content:
-// `contentReleaseControl/writers`. It is written only by the trusted Publisher
-// through the Admin SDK (IAM, not Rules). A missing document, or a valid open
+// `contentReleaseControl/writers`. The trusted Publisher and coordinated
+// writers update it through the Admin SDK. A missing document, or a valid open
 // barrier, keeps today's editor behaviour, so the candidate is backward
 // compatible until the barrier is used. Anything else fails closed. Path and
 // schema belong to C1.2b (#370 REVISION_BARRIER.md); this file adds no marker.
@@ -20,8 +20,8 @@ const activePath = root + 'firestore.rules';
 const candidatePath = root + 'rules-candidates/c6/firestore.candidate.rules';
 
 const BARRIER_FUNCTIONS = `    // BEGIN C6 CANDIDATE — not deployed. One barrier for direct writes to public
-    // V1 editorial content and legacy patch indexes. Only the trusted Publisher
-    // (Admin SDK, closed by IAM) writes contentReleaseControl/writers. A missing
+    // V1 editorial content and legacy patch indexes. The trusted Publisher and
+    // coordinated writers update contentReleaseControl/writers via Admin SDK. A missing
     // document or a valid open C1.2b barrier keeps the current editor paths.
     function publicationFrozenCollection(name) {
       return name in [
@@ -38,7 +38,9 @@ const BARRIER_FUNCTIONS = `    // BEGIN C6 CANDIDATE — not deployed. One barri
         && barrier.data.keys().hasOnly(['schemaVersion', 'revision', 'fence', 'directWritesFrozen', 'owner'])
         && barrier.data.schemaVersion == 1
         && barrier.data.revision is int && barrier.data.revision >= 0
+        && barrier.data.revision <= 9007199254740991
         && barrier.data.fence is int && barrier.data.fence >= 0
+        && barrier.data.fence <= 9007199254740991
         && barrier.data.directWritesFrozen == false && barrier.data.owner == null);
     }
     // END C6 CANDIDATE
