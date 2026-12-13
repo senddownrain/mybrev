@@ -80,10 +80,9 @@ async function main() {
   const bytes = fs.readFileSync(arg('--patch'));
   const patch = JSON.parse(bytes);
   const apply = args.includes('--apply');
-  const { app, db, projectId } = await openOperatorFirestore(arg('--service-account'), 'patch-manifest');
+  const { app, db, projectId } = await openOperatorFirestore(arg('--service-account'), 'patch-manifest', { preferRest: true });
   try {
     check(projectId === patch.project, 'Wrong Firebase project');
-    db.settings({ preferRest: true });
     const paths = [...new Set(patch.changes.map(documentPath))];
     const names = [...new Set(patch.changes.map((change) => change.collection))].sort();
     const refs = [...paths.map((p) => db.doc(p)), db.doc('contentManifest/current'), ...names.map((n) => db.doc(`contentManifest/${n}`))];

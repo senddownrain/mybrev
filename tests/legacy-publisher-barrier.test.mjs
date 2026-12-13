@@ -25,7 +25,10 @@ test('three legacy publishers preserve missing-barrier releases and rollbacks, t
   const work = await mkdtemp(join(tmpdir(), 'g4-publishers-'));
   t.after(() => Promise.all([deleteApp(app), rm(work, { recursive: true, force: true })]));
   const launch = (path, args, mode = '0') => exec(process.execPath, [fileURLToPath(new URL('../' + path, import.meta.url)), ...args], {
-    cwd: work, timeout: 50_000, env: { ...process.env, GCLOUD_PROJECT: projectId, CONTENT_RELEASE_BARRIER_REQUIRED: mode },
+    cwd: work, timeout: 50_000, env: {
+      ...process.env, GCLOUD_PROJECT: projectId, CONTENT_RELEASE_BARRIER_REQUIRED: mode,
+      GOOGLE_APPLICATION_CREDENTIALS: join(work, 'absent-adc.json'), FIRESTORE_PREFER_REST: 'true',
+    },
   });
   const normal = (mode) => launch('scripts/content/publish-manifest.mjs', ['--collection', 'days', '--apply'], mode);
   const backup = join(work, 'backup');

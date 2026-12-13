@@ -73,6 +73,25 @@ test('pre-seed compatibility reads the missing document and never permits a bad 
     { code: 'release-barrier-mode-invalid' });
 });
 
+test('safe counter ceiling permits open-state reads and rejects only an overflowing writer bump', async () => {
+  const max = Number.MAX_SAFE_INTEGER;
+  const updates = [];
+  const db = { doc: (path) => path };
+  let state = { ...OPEN_BARRIER, revision: max - 1, fence: BigInt(max) };
+  const tx = { get: async () => ({ data: () => state }), update: (ref, value) => updates.push([ref, value]) };
+  advanceReleaseBarrier(tx, await checkReleaseBarrier(tx, db));
+  assert.deepEqual(updates, [[RELEASE_BARRIER_PATH, { revision: max }]]);
+  state = { ...state, revision: max };
+  const ticket = await checkReleaseBarrier(tx, db);
+  assert.throws(() => advanceReleaseBarrier(tx, ticket), { code: 'release-barrier-invalid' });
+  assert.throws(() => advanceReleaseBarrier(tx, ticket), { code: 'release-barrier-ticket-invalid' });
+  assert.equal(updates.length, 1);
+  for (const field of ['revision', 'fence']) {
+    const invalid = { ...state, [field]: BigInt(max) + 1n };
+    assert.equal(validReleaseBarrier(invalid), false);
+  }
+});
+
 test('release barrier on the Firestore Emulator', { skip: !localEmulator }, async (t) => {
   const app = initializeApp({ projectId }, `barrier-${Date.now()}`);
   const db = getFirestore(app);

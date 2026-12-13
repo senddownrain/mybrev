@@ -141,9 +141,8 @@ async function main() {
     if (!process.env.FIRESTORE_EMULATOR_HOST && !fs.existsSync(options.serviceAccount)) {
       throw new Error('Service-account key not found (or pass --snapshot for an analysis).');
     }
-    ({ app, db: firestore } = await openOperatorFirestore(options.serviceAccount, 'content-manifest'));
     // REST goes through an HTTPS proxy where gRPC streams drop.
-    firestore.settings({ preferRest: true });
+    ({ app, db: firestore } = await openOperatorFirestore(options.serviceAccount, 'content-manifest', { preferRest: true }));
   }
   const buildPlan = async (transaction) => {
     const read = (ref) => transaction ? transaction.get(ref) : ref.get();

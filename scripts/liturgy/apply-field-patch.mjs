@@ -66,10 +66,9 @@ async function live() {
   if (apply && paths.some((item) => item.split('/').filter(Boolean).join('/') === RELEASE_BARRIER_PATH)) {
     fail('The release barrier cannot be changed by a field patch');
   }
-  const { app, db, admin, projectId } = await openOperatorFirestore(keyFile, 'field-patch');
+  const { app, db, admin, projectId } = await openOperatorFirestore(keyFile, 'field-patch', { preferRest: true });
   try {
     if (projectId !== patch.project) throw new Error(`Wrong project ${projectId}`);
-    db.settings({ preferRest: true });
     const refs = paths.map((item) => db.doc(item));
     const read = (snapshots) => new Map(snapshots.map((snap, i) => [paths[i], snap.exists ? snap.data() : undefined]));
     if (!apply) {

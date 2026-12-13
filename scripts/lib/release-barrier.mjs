@@ -33,7 +33,7 @@ async function acquireReleaseBarrier(tx, db, allowUnseeded = false) {
   const snapshot = await tx.get(ref);
   if (allowUnseeded && snapshot.exists === false) return null;
   const barrier = snapshot.data();
-  if (!validReleaseBarrier(barrier) || integer(barrier.revision) === Number.MAX_SAFE_INTEGER) throw new CatalogError('release-barrier-invalid');
+  if (!validReleaseBarrier(barrier)) throw new CatalogError('release-barrier-invalid');
   if (barrier.owner !== null) throw new CatalogError('release-writes-frozen');
   const ticket = Object.freeze({});
   tickets.set(tx, { ticket, ref, revision: integer(barrier.revision) });
@@ -59,6 +59,7 @@ export function advanceReleaseBarrier(tx, ticket) {
   const granted = tickets.get(tx);
   if (!ticket || granted?.ticket !== ticket) throw new CatalogError('release-barrier-ticket-invalid');
   tickets.delete(tx);
+  if (granted.revision === Number.MAX_SAFE_INTEGER) throw new CatalogError('release-barrier-invalid');
   tx.update(granted.ref, { revision: granted.revision + 1 });
 }
 
