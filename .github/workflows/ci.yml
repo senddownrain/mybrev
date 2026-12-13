@@ -193,6 +193,9 @@ jobs:
               "node --test tests/c6/rules-c6.emulator.test.mjs"
           done
 
+      - name: C6 Hosting headers, both prayer aliases and 404 (Hosting emulator)
+        run: node scripts/c6/run-hosting-headers.mjs
+
       # These suites skip silently without an Emulator, so every step also
       # requires "skipped 0". Steps wait for the PR that brings their files.
       - name: C2.3 release barrier, reading sets and operator apply (Firestore emulator)
