@@ -5,6 +5,7 @@
 | Компонент | Закреплённый SHA | HANDOFF |
 | --- | --- | --- |
 | C1.2b · [#370](https://github.com/senddownrain/mybrev/pull/370) | `9c7174b73eb9b75c6535eb9766376b035ff31390` | [Контракт и дельта корпуса](https://github.com/senddownrain/mybrev/blob/9c7174b73eb9b75c6535eb9766376b035ff31390/docs/content-release-trusted-publisher/DELTA_HANDOFF_CORPUS.md) |
+| C1.2c · [#370](https://github.com/senddownrain/mybrev/pull/370) | `97a6028a4cb64a87b7f804945c3f218280a08914` | [Live adapters и bootstrap](../content-release-trusted-publisher/LIVE_HANDOFF.md) |
 | G1 · [#367](https://github.com/senddownrain/mybrev/pull/367) | `b854969020e4ec9ede24a744969974cae282aac3` | [Fixtures и профиль A](https://github.com/senddownrain/mybrev/blob/b854969020e4ec9ede24a744969974cae282aac3/docs/content-release-client-fixtures/HANDOFF.md) |
 | G2 · [#368](https://github.com/senddownrain/mybrev/pull/368) | `dbc79a170364609b1e92f5c65817e62e0c991c84` | Локальный HANDOFF G2 → G7 и [CI компонента](https://github.com/senddownrain/mybrev/actions/runs/49121685488) |
 | G3 · Flutter [#191](https://github.com/senddownrain/ibreviarybyapp/pull/191) | `a35a404016d132b3d351f46ab7f2d49bb555443c` | [Flutter HANDOFF](https://github.com/senddownrain/ibreviarybyapp/blob/a35a404016d132b3d351f46ab7f2d49bb555443c/docs/content-release-client/HANDOFF.md) |

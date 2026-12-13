@@ -77,10 +77,15 @@ function verifyProfile(profile, fixtureSha) {
 export async function readPublisherSnapshot(db, fixtureSha) {
   const target = emulatorTarget(db);
   requireCondition(isSha(fixtureSha), 'A pinned synthetic fixture SHA is required');
-  const deadline = Date.now() + LIMITS.deadlineMs;
+  return readTransactionalSource(db, { target, fixtureSha, headPath: HEAD_PATH, limits: LIMITS });
+}
+
+export async function readTransactionalSource(db, { target, fixtureSha, headPath, limits, spend = () => {} }) {
+  const deadline = Date.now() + limits.deadlineMs;
   return db.runTransaction(async (tx) => {
-    const paths = [BARRIER_PATH, PROFILE_PATH, HEAD_PATH, ...Object.values(CONTROL_PATHS), 'contentManifest/current',
+    const paths = [BARRIER_PATH, ...(fixtureSha ? [PROFILE_PATH] : []), headPath, ...Object.values(CONTROL_PATHS), 'contentManifest/current',
       ...COLLECTIONS.map((name) => 'contentManifest/' + name)];
+    spend(paths.length);
     const controlRows = await tx.getAll(...paths.map((path) => db.doc(path)));
     const tick = controlRows[0].readTime;
     const controls = {};
@@ -91,30 +96,57 @@ export async function readPublisherSnapshot(db, fixtureSha) {
     const get = (path) => controls[path]?.data;
     const barrier = barrierOf(get(BARRIER_PATH));
     const profile = get(PROFILE_PATH);
-    verifyProfile(profile, fixtureSha);
-    requireCondition(exactKeys(get(HEAD_PATH), ['releaseSeq', 'sha256'])
-      && positive(get(HEAD_PATH).releaseSeq) && isSha(get(HEAD_PATH).sha256), 'Missing isolated release head');
+    if (fixtureSha) verifyProfile(profile, fixtureSha);
+    const head = get(headPath);
+    requireCondition((!fixtureSha && head === undefined) || (exactKeys(head, ['releaseSeq', 'sha256'])
+      && positive(head.releaseSeq) && isSha(head.sha256)), 'Missing or invalid release head');
     const { access, accessMode, publicTags, legacyTags } = CONTROL_PATHS;
     requireCondition(positive(get(access)?.version) && get(access)?.lockUid === ''
-      && get(accessMode)?.mode === 'canonical' && positive(get(publicTags)?.revision)
-      && positive(get(legacyTags)?.revision) && get('contentManifest/current')?.schemaVersion === 1,
+      && (fixtureSha ? get(accessMode)?.mode === 'canonical'
+        : get(accessMode) === undefined || ['canonical', 'legacy', 'suspended'].includes(get(accessMode).mode))
+      && positive(get(publicTags)?.revision)
+      && ((!fixtureSha && get(legacyTags) === undefined) || positive(get(legacyTags)?.revision))
+      && get('contentManifest/current')?.schemaVersion === 1,
     'Missing or incompatible grouped revisions or legacy manifest');
     const documents = {};
     const guards = {};
     const inventory = {};
-    let remaining = LIMITS.documents;
+    if (!fixtureSha) {
+      const current = get('contentManifest/current');
+      requireCondition(current.collections && Object.getPrototypeOf(current.collections) === Object.prototype
+        && Object.keys(current.collections).length <= 40, 'Invalid legacy index inventory');
+      const extra = Object.keys(current.collections).map(name => {
+        requireCondition(isId(name), 'Invalid legacy collection name');
+        return 'contentManifest/' + name;
+      }).filter(path => !paths.includes(path));
+      if (extra.length) {
+        spend(extra.length);
+        const rows = await tx.getAll(...extra.map(path => db.doc(path)));
+        rows.forEach((row, i) => { proveReadTime(tick, row.readTime); controls[extra[i]] = observed(row); });
+      }
+    }
+    let remaining = limits.documents;
     const scan = async (name, projection) => {
-      advanceDeadline(deadline);
-      const base = db.collection(name).orderBy('__name__').limit(remaining + 1);
-      const response = await tx.get(projection ? base.select(...projection) : base);
-      proveReadTime(tick, response.readTime);
-      requireCondition(response.size <= remaining, 'Snapshot document budget exceeded', 'budget');
-      remaining -= response.size;
-      return response.docs.map((row) => {
-        proveReadTime(tick, row.readTime);
-        requireCondition(isId(row.id), 'Invalid snapshot document ID');
-        return [row.id, observed(row)];
-      });
+      const rows = [];
+      let cursor;
+      for (;;) {
+        advanceDeadline(deadline);
+        const size = Math.min(limits.pageSize ?? remaining + 1, remaining + 1);
+        const ordered = db.collection(name).orderBy('__name__');
+        const base = (cursor ? ordered.startAfter(cursor) : ordered).limit(size);
+        spend(size);
+        const response = await tx.get(projection ? base.select(...projection) : base);
+        proveReadTime(tick, response.readTime);
+        requireCondition(response.size <= remaining, 'Snapshot document budget exceeded', 'budget');
+        remaining -= response.size;
+        for (const row of response.docs) {
+          proveReadTime(tick, row.readTime);
+          requireCondition(isId(row.id), 'Invalid snapshot document ID');
+          rows.push([row.id, observed(row)]);
+        }
+        if (response.size < size) return rows;
+        cursor = response.docs.at(-1).id;
+      }
     };
     for (const name of COLLECTIONS) {
       const rows = await scan(name);
@@ -126,13 +158,13 @@ export async function readPublisherSnapshot(db, fixtureSha) {
     }
     for (const name of PRAYER_EXPORT_GUARDS) {
       const rows = await scan(name, name.endsWith('Categories') ? ['tags', 'prayerIds'] : []);
-      requireCondition(rows.length === profile.guardInventory[name], 'Incomplete synthetic exclusion source');
+      requireCondition(!fixtureSha || rows.length === profile.guardInventory[name], 'Incomplete synthetic exclusion source');
       guards[name] = rows;
     }
     const baseline = { controls, documents, guards, inventory };
-    boundJson(baseline, LIMITS.bytes);
+    boundJson(baseline, limits.bytes);
     advanceDeadline(deadline);
-    return { target, fixtureSha, method: 'firestore-read-only-transaction', readTime: timestamp(tick),
+    return { target, ...(fixtureSha && { fixtureSha }), method: 'firestore-read-only-transaction', readTime: timestamp(tick),
       barrier, baseline, baselineSha: digest(baseline) };
   }, { readOnly: true });
 }

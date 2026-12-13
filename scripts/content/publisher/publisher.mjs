@@ -3,7 +3,7 @@ import { canonical, digest, parseCanonical, PublisherError, requireCondition, sa
 import { FIXTURE, withLegacyManifest } from './profile.mjs';
 import { readSnapshot } from './local-store.mjs';
 import {
-  afterOperation, buildPlan, editsFromPlan, INTEGRATIONS, preparePlan, validateApproval,
+  afterOperation, editsFromPlan, INTEGRATIONS, preparePlan, validateApproval,
 } from './plan.mjs';
 
 const journalKey = (sha) => 'journal/' + sha;
@@ -31,12 +31,17 @@ function compensationFor(tx, snapshot, previousSha, profile) {
 }
 
 export function buildRollback(store, previousSha, implementation, services = INTEGRATIONS) {
+  const { candidate: _candidate, ...sealed } = prepareRollback(store, previousSha, implementation, services);
+  return sealed;
+}
+
+export function prepareRollback(store, previousSha, implementation, services = INTEGRATIONS) {
   requireCondition(typeof previousSha === 'string' && /^[a-f0-9]{64}$/u.test(previousSha), 'A receipt SHA is required');
   return store.read((tx) => {
     const { profile } = store;
     const snapshot = readSnapshot(tx, store.stateId, profile);
     const { source, approval } = compensationFor(tx, snapshot, previousSha, profile);
-    return buildPlan(snapshot, taskFrom(source.plan, 'before', profile), implementation, services, approval, profile);
+    return preparePlan(snapshot, taskFrom(source.plan, 'before', profile), implementation, services, approval, profile);
   });
 }
 

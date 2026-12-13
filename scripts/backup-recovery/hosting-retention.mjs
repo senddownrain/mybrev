@@ -37,8 +37,50 @@ export function retainedSet({ releases, pins = [], currentSeq, now, lastN = 30, 
  * the approved V1 projection for each new sequence separately.
  * Code-only deploys require the previous pointer and keep it byte-for-byte.
  */
-export function verifyDeployPreserves({ previous, candidate, retained, releases, codeOnly = false }) {
+export function verifyDeployPreserves({ previous, candidate, retained, releases, codeOnly = false,
+  mode = codeOnly ? 'code-only' : 'retain', approvedLegacySha }) {
   const violations = [];
+  const inV1 = (path) => path.startsWith(CDN_ROOT + '/') || path === CDN_ROOT;
+  const oldV1 = Object.keys(previous).filter(inV1);
+  const newV1 = Object.keys(candidate).filter(inV1);
+  if (!['code-only', 'app-rollback', 'legacy-refresh', 'bootstrap', 'content', 'retain'].includes(mode)) {
+    return ['unknown release mode'];
+  }
+  const preserveV1 = ['code-only', 'app-rollback', 'legacy-refresh'].includes(mode);
+  if (mode === 'legacy-refresh') {
+    if (!Buffer.isBuffer(candidate[ALIAS_PATH]) || hashBytes(candidate[ALIAS_PATH]) !== approvedLegacySha) {
+      violations.push('legacy refresh differs from separately approved bytes');
+    }
+    const unchanged = Object.keys(previous).filter(path => path !== ALIAS_PATH);
+    if (Object.keys(candidate).filter(path => path !== ALIAS_PATH).length !== unchanged.length
+      || unchanged.some(path => !Buffer.isBuffer(candidate[path]) || !previous[path].equals(candidate[path]))) {
+      violations.push('legacy refresh must preserve all other site files');
+    }
+  } else {
+    verifyAlias(ALIAS_PATH, previous, candidate, true, violations);
+  }
+  if (preserveV1) {
+    if (newV1.length !== oldV1.length || oldV1.some(path =>
+      !Buffer.isBuffer(candidate[path]) || !previous[path].equals(candidate[path]))) {
+      violations.push('release must preserve the complete V1 namespace byte-for-byte');
+    }
+    if (!oldV1.length) return violations;
+  }
+  if (mode === 'bootstrap') {
+    if (oldV1.length) violations.push('bootstrap requires an empty previous V1 namespace');
+    for (const [path, bytes] of Object.entries(previous)) {
+      if (!Buffer.isBuffer(candidate[path]) || !bytes.equals(candidate[path])) violations.push(`bootstrap changed site file ${path}`);
+    }
+    if (Object.keys(candidate).some(path => !inV1(path) && !Object.hasOwn(previous, path))) {
+      violations.push('bootstrap added a file outside V1');
+    }
+  }
+  if (mode === 'content' && !oldV1.length) violations.push('content release requires an existing V1 namespace');
+  for (const path of oldV1.filter(path => /^content-release\/v1\/(?:objects|releases)\//u.test(path))) {
+    if (!Buffer.isBuffer(candidate[path]) || !previous[path].equals(candidate[path])) {
+      violations.push(`published immutable path differs ${path}`);
+    }
+  }
   const relObject = (sha) => `${CDN_ROOT}/objects/${sha}.json`;
   for (const sha of retained.objects) {
     const path = relObject(sha);
@@ -61,8 +103,12 @@ export function verifyDeployPreserves({ previous, candidate, retained, releases,
   if (sameSeq && !previous[POINTER_PATH].equals(candidate[POINTER_PATH])) {
     violations.push(`same seq ${nextPtr.seq} with different pointer bytes`);
   }
-  if (codeOnly && !sameSeq) violations.push('code-only deploy must preserve the previous pointer sequence');
-  verifyAlias(ALIAS_PATH, previous, candidate, true, violations);
+  if (preserveV1 && !sameSeq) violations.push(mode === 'code-only'
+    ? 'code-only deploy must preserve the previous pointer sequence' : 'release must preserve the previous pointer sequence');
+  if (mode === 'bootstrap' && nextPtr?.seq !== 1) violations.push('bootstrap requires sequence 1');
+  if (mode === 'content' && prevPtr && nextPtr && nextPtr.seq <= prevPtr.seq) {
+    violations.push('content release requires a newer sequence');
+  }
   verifyAlias(V1_ALIAS_PATH, previous, candidate, sameSeq, violations);
   return violations;
 }

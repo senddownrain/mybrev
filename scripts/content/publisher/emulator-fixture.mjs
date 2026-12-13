@@ -17,8 +17,6 @@ const PINS = [
     'b14228b850bf86f3b248aa322dcf33f598adb418:tests/fixtures/content-release-v1/SHA256SUMS'],
   ['g4-release-barrier.mjs', 'bbcaa53abefd3f956f3f05f0a5a77f5607f5efdde00a4f9f6512e1f8d3a8949a',
     'e9eab5c1dae8e827615382d27a3dcdaaeaca22f9:scripts/lib/release-barrier.mjs'],
-  ['hosting-retention.mjs', '57c055452b99339b05d5d39f1e41a088f119fd717ea8936542ed3a683c49161b',
-    '4aeecd920187c1173277dafa64692817138ccb45:scripts/backup-recovery/hosting-retention.mjs'],
   ['legacy-hosting-alias.json', '8eb3c389240fd3643373a7ad3b4dfc135e3b07c2d69ebe9b983947eb1bf69e7f',
     '163fc9b470af1ca09628929c8559aaf4fc199351:tests/fixtures/content-release-v1/synthetic-c12a/states/1/public-prayers-v1.json'],
 ];

@@ -64,9 +64,9 @@ function bundleFor(legacy, release) {
   return builder.buildArtifacts({ documents: legacy.documents, snapshot: sourceOf(legacy), release });
 }
 
-function verifyFiles(files, head) {
+export function verifyV1Files(files, head, maxFiles = limits.files) {
   requireCondition(files && Object.hasOwn(files, pointerPath) && Object.hasOwn(files, aliasPath)
-    && Object.keys(files).length <= limits.files, 'Missing or excessive V1 artifacts');
+    && Object.keys(files).length <= maxFiles, 'Missing or excessive V1 artifacts');
   for (const text of Object.values(files)) {
     requireCondition(typeof text === 'string' && text.isWellFormed(), 'Invalid V1 artifact bytes');
   }
@@ -85,6 +85,7 @@ function verifyFiles(files, head) {
   };
   return { verified, artifacts };
 }
+const verifyFiles = verifyV1Files;
 
 function prepare(legacy, release) {
   const bundle = bundleFor(legacy, release);
@@ -110,7 +111,12 @@ function prepare(legacy, release) {
 
 // Only the active pointer and alias are mutable. A single SQLite transaction
 // checks existing immutable bytes, then updates both and records ownership.
-function writeCdn(tx, { release, files }) {
+export function writeV1Cdn(tx, { release, files }, maxFiles = limits.files) {
+  if (release === null) {
+    requireCondition(exactKeys(files, []) && tx.get('cdn') === null, 'Invalid empty V1 generation');
+    tx.set('cdn', { release: null });
+    return;
+  }
   const { [pointerPath]: pointer, [aliasPath]: alias, ...immutable } = files;
   for (const [path, text] of Object.entries(immutable)) {
     const key = 'immutable/' + path;
@@ -120,14 +126,14 @@ function writeCdn(tx, { release, files }) {
     if (previous === null) tx.set(key, text);
   }
   const head = { release, pointer, alias, paths: Object.keys(immutable).sort() };
-  const stored = loadFiles(tx, head);
+  const stored = loadFiles(tx, head, maxFiles);
   requireCondition(same(stored, files), 'Stored V1 candidate differs from the computed bytes', 'reconciliation-required');
-  checked(() => verifyFiles(stored, release.parent), 'reconciliation-required');
+  checked(() => verifyV1Files(stored, release.parent, maxFiles), 'reconciliation-required');
   tx.set('cdn', head);
 }
 
-function loadFiles(tx, head) {
-  requireCondition(Array.isArray(head?.paths) && head.paths.length <= limits.files
+function loadFiles(tx, head, maxFiles) {
+  requireCondition(Array.isArray(head?.paths) && head.paths.length <= maxFiles
     && new Set(head.paths).size === head.paths.length && head.paths.every((path) =>
       typeof path === 'string' && /^content-release\/v1\/(?:objects\/[a-f0-9]{64}|releases\/[1-9]\d*-[a-f0-9]{64})\.json$/u.test(path)),
   'Invalid archive index for the active V1 head', 'reconciliation-required');
@@ -135,9 +141,10 @@ function loadFiles(tx, head) {
   return { ...files, [pointerPath]: head.pointer, [aliasPath]: head.alias };
 }
 
-function readCdn(tx) {
+export function readV1Cdn(tx, maxFiles = limits.files) {
   const head = tx.get('cdn');
-  return { release: head?.release, files: loadFiles(tx, head) };
+  if (head?.release === null) return { release: null, files: {} };
+  return { release: head?.release, files: loadFiles(tx, head, maxFiles) };
 }
 
 export const V1 = Object.freeze({
@@ -187,8 +194,8 @@ export const V1 = Object.freeze({
     };
   },
   build: (legacy, release) => checked(() => prepare(legacy, release)),
-  writeCdn,
-  readCdn,
+  writeCdn: writeV1Cdn,
+  readCdn: readV1Cdn,
   compare: compareV1Releases,
   readback(cdn, legacy) {
     return checked(() => {

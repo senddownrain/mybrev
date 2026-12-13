@@ -15,11 +15,49 @@ on:
           - hosting
           - firestore-rules
       published_catalog_sha256:
-        description: Optional reviewed SHA-256 to reuse the published public catalog (Hosting only)
+        description: Reviewed exact bytes for an explicit legacy catalog refresh
+        type: string
+      legacy_catalog_run_id:
+        description: Run containing the reviewed legacy-catalog artifact
+        type: string
+      rollback_build_run_id:
+        description: Run containing the reviewed previous Web build
+        type: string
+      hosting_mode:
+        description: Hosting release mode
+        default: code-only
+        type: choice
+        options: [code-only, app-rollback, legacy-refresh]
+      hosting_phase:
+        description: Hosting operation
+        default: plan
+        type: choice
+        options: [plan, prepare, activate]
+      hosting_baseline_version:
+        description: Observed baseline Hosting version ID
+        type: string
+      hosting_baseline_release:
+        description: Observed baseline Hosting release resource
+        type: string
+      hosting_plan_sha:
+        description: Reviewed exact Hosting plan SHA-256
+        type: string
+      hosting_prepared_version:
+        description: Finalized version ID for a separately approved activation
+        type: string
+      hosting_activation_sha:
+        description: Separate activation SHA-256
+        type: string
+      hosting_i1_sha:
+        description: Evidence SHA-256 for exclusive activation authority
+        type: string
+      hosting_activation_expires:
+        description: Activation approval expiry in UTC
         type: string
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: firebase-hosting-production
@@ -56,7 +94,7 @@ jobs:
         run: npm ci
 
       - name: Build web
-        if: inputs.target == 'hosting'
+        if: inputs.target == 'hosting' && inputs.hosting_mode == 'code-only'
         env:
           VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
           VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
@@ -85,7 +123,7 @@ jobs:
           npm run build
 
       - name: Verify build output
-        if: inputs.target == 'hosting'
+        if: inputs.target == 'hosting' && inputs.hosting_mode == 'code-only'
         run: |
           test -s dist/prayer-source-policy.json
           node --input-type=module -e "import fs from 'node:fs'; import {PRAYER_SOURCE_POLICY_VERSION} from './src/utils/prayerSource.mjs'; const p=JSON.parse(fs.readFileSync('dist/prayer-source-policy.json')); if(p.version!==PRAYER_SOURCE_POLICY_VERSION)process.exit(1)"
@@ -101,42 +139,63 @@ jobs:
             echo "::error::Set FIREBASE_SERVICE_ACCOUNT_IBREVIARYBY in GitHub Actions secrets."
             exit 1
           fi
+          umask 077
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-service-account.json"
           echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/firebase-service-account.json" >> "$GITHUB_ENV"
 
-      # Generate only the allowlisted public catalog from the source of truth.
-      # This reads three collections ONCE per deployment, not per visitor;
-      # a quota error fails the release before any Hosting changes.
-      - name: Export public prayers to Hosting
-        if: inputs.target == 'hosting' && inputs.published_catalog_sha256 == ''
-        run: |
-          node scripts/export-public-prayers-hosting.mjs --live --project ibreviaryby --out dist/public-prayers-v1.json
-          node scripts/verify-public-prayers-hosting.mjs dist/public-prayers-v1.json
+      - name: Load separately reviewed legacy catalog bytes
+        if: inputs.target == 'hosting' && inputs.hosting_mode == 'legacy-refresh'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: legacy-catalog
+          path: ${{ runner.temp }}/reviewed-legacy
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.legacy_catalog_run_id }}
 
-      # A code-only release may carry forward the exact public catalog already on Hosting.
-      - name: Reuse the published public prayer catalog
-        if: inputs.target == 'hosting' && inputs.published_catalog_sha256 != ''
-        env:
-          HOSTING_PUBLISHED_CATALOG_SHA256: ${{ inputs.published_catalog_sha256 }}
-        run: |
-          set -euo pipefail
-          if [[ ! "$HOSTING_PUBLISHED_CATALOG_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
-            echo '::error::Provide the reviewed lowercase SHA-256 of the published catalog.'
-            exit 1
-          fi
-          curl --fail --silent --show-error --max-time 30 \
-            https://ibreviaryby.web.app/public-prayers-v1.json --output dist/public-prayers-v1.json
-          node scripts/verify-public-prayers-hosting.mjs dist/public-prayers-v1.json
-          printf 'HOSTING_PUBLISHED_CATALOG_SHA256=%s\n' "$HOSTING_PUBLISHED_CATALOG_SHA256" >> "$GITHUB_ENV"
+      - name: Load reviewed previous Web build
+        if: inputs.target == 'hosting' && inputs.hosting_mode == 'app-rollback'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: hosting-web-build
+          path: ${{ runner.temp }}/reviewed-web
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.rollback_build_run_id }}
+
+      - name: Retain the reviewed Web build for future application rollback
+        if: inputs.target == 'hosting' && inputs.hosting_mode == 'code-only' && inputs.hosting_phase == 'activate'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: hosting-web-build
+          path: dist/
+          if-no-files-found: error
 
       - name: Deploy Firestore Rules only
         if: inputs.target == 'firestore-rules'
         run: npx --yes firebase-tools@15.28.1 deploy --only firestore:rules --project ibreviaryby --non-interactive
 
-      - name: Deploy Hosting only
+      - name: Verify the full tree and run the approved Hosting phase
         if: inputs.target == 'hosting'
-        run: npx --yes firebase-tools@15.28.1 deploy --only hosting --project ibreviaryby --non-interactive
+        env:
+          HOSTING_PHASE: ${{ inputs.hosting_phase }}
+          HOSTING_MODE: ${{ inputs.hosting_mode }}
+          HOSTING_BASELINE_VERSION: ${{ inputs.hosting_baseline_version }}
+          HOSTING_BASELINE_RELEASE: ${{ inputs.hosting_baseline_release }}
+          HOSTING_PLAN_SHA: ${{ inputs.hosting_plan_sha }}
+          HOSTING_PREPARED_VERSION: ${{ inputs.hosting_prepared_version }}
+          HOSTING_ACTIVATION_SHA: ${{ inputs.hosting_activation_sha }}
+          HOSTING_I1_SHA: ${{ inputs.hosting_i1_sha }}
+          HOSTING_ACTIVATION_EXPIRES: ${{ inputs.hosting_activation_expires }}
+          HOSTING_LEGACY_SHA: ${{ inputs.published_catalog_sha256 }}
+          HOSTING_PRINCIPAL: ${{ vars.HOSTING_RELEASE_PRINCIPAL }}
+          HOSTING_APPROVED_RUN_ID: ${{ vars.HOSTING_APPROVED_RUN_ID }}
+        run: |
+          if [[ "$HOSTING_PHASE" == activate ]]; then
+            [[ "$HOSTING_APPROVED_RUN_ID" == "$GITHUB_RUN_ID" && "$GITHUB_RUN_ATTEMPT" == 1 ]]
+          fi
+          build=dist
+          if [[ "$HOSTING_MODE" == app-rollback ]]; then build="$RUNNER_TEMP/reviewed-web"; fi
+          HOSTING_LEGACY_FILE="$RUNNER_TEMP/reviewed-legacy/public-prayers-v1.json" node scripts/content/publisher/hosting-workflow.mjs "$build"
 
       - name: Clean up credentials
         if: always()
-        run: rm -f "$RUNNER_TEMP/firebase-service-account.json"
+        run: rm -f "$RUNNER_TEMP/firebase-service-account.json" "$RUNNER_TEMP/reviewed-legacy/public-prayers-v1.json"

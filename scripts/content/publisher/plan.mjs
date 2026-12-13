@@ -27,15 +27,16 @@ function validateSnapshot(snapshot, services, profile) {
   const artifacts = profile.validateSource(legacy, cdn, services);
   requireCondition(Number.isSafeInteger(legacy.revision) && legacy.revision > 0
     && same(legacy.manifest, withLegacyManifest(legacy, profile).manifest), 'Legacy manifest baseline disagrees with snapshot');
+  const first = profile.bootstrapRelease === true && cdn.release === null && lastReservedSeq === 0;
   requireCondition(Object.keys(legacy.documents).length <= profile.limits.documents
-    && Number.isSafeInteger(cdn.release.releaseSeq) && cdn.release.releaseSeq > 0
-    && Number.isSafeInteger(lastReservedSeq) && lastReservedSeq >= cdn.release.releaseSeq,
+    && (first || (Number.isSafeInteger(cdn.release?.releaseSeq) && cdn.release.releaseSeq > 0
+    && Number.isSafeInteger(lastReservedSeq) && lastReservedSeq >= cdn.release.releaseSeq)),
   'Invalid CDN sequence baseline');
   return artifacts;
 }
 
-function planOperations(changes, documents, profile) {
-  requireCondition(Array.isArray(changes) && changes.length > 0 && changes.length <= profile.limits.operations,
+function planOperations(changes, documents, profile, first) {
+  requireCondition(Array.isArray(changes) && (changes.length > 0 || first) && changes.length <= profile.limits.operations,
     'Operation count exceeds the fixture budget or is empty');
   const paths = new Set();
   const operations = changes.map((edit) => {
@@ -89,8 +90,10 @@ export function preparePlan(snapshot, task, implementation, services = INTEGRATI
     && isSha(implementation), 'Invalid task schema or implementation identity');
   const baseArtifacts = validateSnapshot(snapshot, services, profile);
   const { legacy, cdn, lastReservedSeq, stateId } = snapshot;
-  const operations = planOperations(task.edits, legacy.documents, profile);
-  if (!operations.length) {
+  const first = profile.bootstrapRelease === true && cdn.release === null;
+  requireCondition(!first || (Array.isArray(task.edits) && !task.edits.length && !compensation), 'Initial V1 publication must preserve the legacy source');
+  const operations = planOperations(task.edits, legacy.documents, profile, first);
+  if (!operations.length && !first) {
     requireCondition(!compensation, 'Compensation has no eligible legacy change');
     return { noChange: true };
   }
@@ -99,7 +102,7 @@ export function preparePlan(snapshot, task, implementation, services = INTEGRATI
     expected.documents[operation.path] = afterOperation(expected.documents[operation.path], operation);
     profile.advance(expected);
   }
-  const compatibilityParent = { releaseSeq: cdn.release.releaseSeq, sha256: baseArtifacts.manifest.sha256 };
+  const compatibilityParent = first ? null : { releaseSeq: cdn.release.releaseSeq, sha256: baseArtifacts.manifest.sha256 };
   const release = profile.release({ compatibilityParent, lastReservedSeq, compensation, legacy: expected });
   requireCondition(Number.isSafeInteger(release.releaseSeq) && Number.isSafeInteger(expected.revision)
     && Object.values(expected.documents).every(({ revision }) => Number.isSafeInteger(revision)), 'Fixture revision exhausted');
