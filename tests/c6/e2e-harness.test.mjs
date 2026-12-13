@@ -5,6 +5,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
 import { ALIAS, CLOSED_MARKERS, LEGACY_ALIAS, ROOT, SOURCE, canonicalApi, deployTree, runSyntheticChain } from '../../scripts/c6/e2e/chain.mjs';
 import { HEADERS, startHostingPort } from '../../scripts/c6/e2e/hosting-port.mjs';
 import { createReferenceClient } from '../../scripts/c6/e2e/reference-client.mjs';
@@ -14,16 +15,24 @@ const { releases } = chain;
 const pointerOf = (i) => canonicalApi.parseCanonical(releases[i].files[ROOT + 'current.json']);
 const objectsOf = (i) => Object.keys(releases[i].files).filter((p) => p.startsWith(ROOT + 'objects/')).sort();
 
-test('pinned source is the synthetic #362 chain N → N+1 → N+2', () => {
+test('synthetic publisher chain N → N+1 → N+2 matches the pinned fixture', () => {
   assert.equal(SOURCE.sha, '222a6663c4e65cbfc6fb47f16df8299971fa7570');
   assert.deepEqual(releases.map((_, i) => pointerOf(i).releaseSeq), [1, 2, 3]);
   assert.deepEqual(releases.map((r) => r.legacyRevision), [1, 2, 3]);
-  // Same bytes as the C1.2a HANDOFF table and the G1 wire fixture checkpoint 788e8d95.
-  assert.deepEqual(releases.map((_, i) => pointerOf(i).manifest.sha256), [
-    'e9c096210c617eccc8410c199ca55592304488bab18f5429e69def69c2cf6386',
-    '8b6bf186fa3521307d3f07e33f108c712772f0a0c5dabc01909ec25ebcfe6f18',
-    '7249c008726f52f1ce5abcab460617ca94c4cba3c495e1b23a01156ec647aa6b',
-  ]);
+  const states = new URL('../fixtures/content-release-v1/synthetic-c12a/states/', import.meta.url);
+  if (existsSync(states)) {
+    for (const [i, { files }] of releases.entries()) {
+      const path = `${i + 1}/${ROOT}current.json`;
+      assert.deepEqual(files[ROOT + 'current.json'], readFileSync(new URL(path, states)), path);
+    }
+  } else {
+    // The standalone G7 branch starts at C1.2a, before the G1 fixture import.
+    assert.deepEqual(releases.map((_, i) => pointerOf(i).manifest.sha256), [
+      'e9c096210c617eccc8410c199ca55592304488bab18f5429e69def69c2cf6386',
+      '8b6bf186fa3521307d3f07e33f108c712772f0a0c5dabc01909ec25ebcfe6f18',
+      '7249c008726f52f1ce5abcab460617ca94c4cba3c495e1b23a01156ec647aa6b',
+    ]);
+  }
   assert.equal(releases[2].receipt.release.restoresReleaseSeq, 1);
   assert.deepEqual(objectsOf(2), objectsOf(0), 'compensation restores every object SHA of N');
   assert.notDeepEqual(objectsOf(1), objectsOf(0));
