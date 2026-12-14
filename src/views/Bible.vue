@@ -229,6 +229,7 @@ import {
   getBibleBook, getBibleSourceLabel, getParallelBibleBook,
 } from '@/constants/bible.js';
 import { fetchBibleBook } from '@/services/bibleService.js';
+import { firestoreErrorCode } from '@/utils/firestoreErrors.mjs';
 import { trackFeature } from '@/utils/trackFeature';
 import {
   bibleVerseKey, loadBibleHighlights, loadBibleLanguage, loadBibleLocation,
@@ -390,9 +391,13 @@ async function loadCurrentBook(force = false) {
     await scrollToRequestedVerse();
   } catch (loadError) {
     if (currentRequest !== requestId.value) return;
-    error.value = navigator.onLine === false
-      ? 'Няма сеткі, а гэтая кніга яшчэ не захавана на прыладзе.'
-      : (loadError?.message || 'Праверце злучэнне і паспрабуйце яшчэ раз.');
+    if (navigator.onLine === false) {
+      error.value = 'Няма сеткі, а гэтая кніга яшчэ не захавана на прыладзе.';
+    } else if (firestoreErrorCode(loadError) === 'deadline-exceeded') {
+      error.value = 'Не ўдалося загрузіць кнігу своечасова. Праверце злучэнне і паспрабуйце яшчэ раз.';
+    } else {
+      error.value = loadError?.message || 'Праверце злучэнне і паспрабуйце яшчэ раз.';
+    }
   } finally {
     if (currentRequest === requestId.value) loading.value = false;
   }
