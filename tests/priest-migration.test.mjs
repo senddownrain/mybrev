@@ -7,6 +7,7 @@ import { initializeApp,deleteApp } from 'firebase-admin/app';
 import { getFirestore,Timestamp,GeoPoint } from 'firebase-admin/firestore';
 import { contentCollections,encode,priestMigrationPlan,migrationOperations } from '../scripts/migrate-priest-access.mjs';
 import { prayerStoragePlan } from '../src/utils/prayerStoragePlan.mjs';
+import { barrierRevision, FROZEN_BARRIER, seedReleaseBarrier } from './helpers/release-barrier-seed.mjs';
 async function snapshot(directory,map){await mkdir(directory,{recursive:true});const manifest={schemaVersion:1,projectId:'demo-rules',collections:{}};for(const [name,rows] of map){manifest.collections[name]={file:`${name}.json`,documentCount:rows.length};await writeFile(`${directory}/${name}.json`,JSON.stringify({schemaVersion:1,collectionPath:name,documents:rows.map(({id,...data})=>({id,data:encode(data)}))}));}await writeFile(`${directory}/manifest.json`,JSON.stringify(manifest));}
 test('incomplete snapshot fails readiness and dry-run never assumes missing categories empty',async()=>{
  const dir='reports/priest-access/migration-incomplete';await snapshot(dir,new Map([['prayers',[{id:'x',text:'PRIVATE',priestOnly:true}]]]));
@@ -43,11 +44,15 @@ test('emulator migration: full backup, large phased transfer, interruption/resum
   await db.doc('priestContentControl/state').set({version:0,lockUid:'',updatedAt:new Date()});
   await snapshot(directory,map);const {report}=await priestMigrationPlan([directory]);assert.equal(report.missingCollections.length,0);assert.equal(report.atomic,false);
   const args=['scripts/migrate-priest-access.mjs','--snapshot',directory,'--service-account',account,'--apply','--protected-rules-confirmed','--approve-digest',report.digest,'--allow-maintenance'];
+  await seedReleaseBarrier(db,FROZEN_BARRIER);
+  const frozen=spawnSync(process.execPath,args,{env:process.env,encoding:'utf8'});assert.equal(frozen.status,1);assert.match(frozen.stderr,/release-writes-frozen/);
+  assert.equal((await db.doc('priestContentControl/state').get()).data().lockUid,'');await seedReleaseBarrier(db);
   const stopped=spawnSync(process.execPath,[...args,'--test-stop-after-batch'],{env:process.env,encoding:'utf8'});assert.equal(stopped.status,1,stopped.stdout+stopped.stderr);assert.match(stopped.stderr,/TEST interruption/);
   const state=(await db.doc('priestContentControl/state').get()).data();assert.ok(state.lockUid);assert.equal(state.migrationStep,200);
   const backup=`backups/priest-access/${state.lockUid}.json`;const resumed=spawnSync(process.execPath,[...args,'--resume',backup],{env:process.env,encoding:'utf8'});assert.equal(resumed.status,0,resumed.stdout+resumed.stderr);
   assert.equal((await db.collection('prayers').get()).size,0);assert.equal((await db.collection('priestProtectedPrayers').get()).size,550);assert.equal((await db.doc('priestProtectedPrayers/p-1').get()).data().priestOnly,false);assert.equal((await db.doc('priestContentControl/state').get()).data().lockUid,'');
   const preserved=(await db.doc('priestProtectedPrayers/p-0').get()).data();assert.equal(preserved.createdAt.nanoseconds,123456000);assert.equal(preserved.sourceRef.path,'prayers/p-1');assert.equal(preserved.location.latitude,53.9);assert.equal(preserved.blob.toString(),'unchanged');
+  assert.equal(await barrierRevision(db),(await db.doc('priestContentControl/state').get()).data().version);
   const stale=spawnSync(process.execPath,args,{env:process.env,encoding:'utf8'});assert.equal(stale.status,1);assert.match(stale.stderr,/differs from snapshot/);
  }finally{await deleteApp(app);}
 });

@@ -135,14 +135,15 @@ test('version drift is rejected even if a later edit reverted the document to id
 });
 
 test('real SDK validates locale FieldPath and updateTime overload without any remote commit', async () => {
-  const { Firestore, FieldPath, Timestamp } = await import('@google-cloud/firestore');
+  const { Firestore, FieldPath, Timestamp, Transaction } = await import('@google-cloud/firestore');
   const db = new Firestore({ projectId: 'demo-prayer-stage2-no-network' });
-  const originalBatch = db.batch.bind(db);
   let localCommits = 0;
-  db.batch = () => {
-    const batch = originalBatch();
-    batch.commit = async () => { localCommits += 1; return []; };
-    return batch;
+  // The real Transaction validates the overload; the barrier read and the commit stay local.
+  db.runTransaction = async (write) => {
+    const transaction = new Transaction(db, 'local-test');
+    transaction.get = async () => ({ data: () => ({ schemaVersion: 1, revision: 0, fence: 0, directWritesFrozen: false, owner: null }) });
+    await write(transaction);
+    localCommits += 1;
   };
   try {
     await firestorePrayerAdapter(db, { firestore: { FieldPath } }).commit([{ id: 'fixture', updateTime: Timestamp.fromMillis(1),

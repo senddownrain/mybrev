@@ -8,7 +8,7 @@ import { canonicalJson } from '../content/lib/app-content.mjs';
 import { expandApprovedEditorial } from './lib/editorial-policy.mjs';
 import { editorialHash } from './lib/editorial-responsories.mjs';
 import { buildFirestoreWrite } from './audit-doxologies.mjs';
-import { validatePublicationPlan,boundPublicationWrites } from './lib/editorial-publication.mjs';
+import { assertEditorialContent,boundPublicationWrites } from './lib/editorial-publication.mjs';
 const args=process.argv.slice(2);if(args.length!==4||args[0]!=='--snapshot'||args[2]!=='--advent-baseline')throw Error('Usage: --snapshot <local-existing> --advent-baseline <two-documents-and-manifest>');
 const root='docs/audits/liturgical-common-texts-2026-11',out=root+'/v4';
 const gz=f=>JSON.parse(zlib.gunzipSync(fs.readFileSync(f))),write=(name,v)=>fs.writeFileSync(out+'/'+name,zlib.gzipSync(JSON.stringify(v)+'\n',{level:9}));
@@ -50,7 +50,7 @@ for(const name of [...new Set(fields.filter(f=>f.contentStatus==='ready').map(f=
 const selected=documents.filter(d=>d.document.startsWith('liturgicalProperTexts/'));
 const summary={state:'compatible-subset-ready; execute requires one fresh preflight',readyDocuments:selected.length,readyFields:selected.reduce((n,d)=>n+d.fields.length,0),contentReadyDocuments:documents.length,contentReadyFields:fields.filter(f=>f.contentStatus==='ready').length,heldUnresolvedFields:fields.filter(f=>f.contentStatus==='held').length,supersededAdventFields:fields.filter(f=>f.contentStatus==='superseded-advent').length,heldReleaseFields:fields.filter(f=>f.contentStatus==='ready'&&f.status==='held').length,heldFields:fields.filter(f=>f.status==='held').length,previousReadyFields:8153,ownerApprovedExceptions:10,sourceEditorPending:0,deliveryPolicy:compatibility.policy,manifestWrites:0,productionWrites:0,freshLivePreflight:false};
 const plan={schema:3,network:false,summary,compatibility,documents:selected,fields:fields.filter(f=>f.status==='ready'),inputs:{v3PlanSha256:editorialHash(fs.readFileSync(root+'/v3/publication-plan.json.gz')),ownerProofSha256:editorialHash(fs.readFileSync(out+'/source-proofs.json.gz'))}};
-validatePublicationPlan(plan);
+plan.policyVersion=assertEditorialContent(plan);
 const batches=boundPublicationWrites(selected.map(d=>({plan:d,write:buildFirestoreWrite(entries.get(d.document).data,d)})));summary.batches=batches.map(b=>({writes:b.length,bytes:Buffer.byteLength(JSON.stringify({writes:b.map(i=>i.write)}))}));
 write('publication-plan.json.gz',plan);write('full-content-plan.json.gz',{schema:3,network:false,summary:{...summary,readyDocuments:documents.length,readyFields:summary.contentReadyFields},documents,fields});write('held-fields.json.gz',fields.filter(f=>f.status==='held'));
 fs.writeFileSync(out+'/publication-summary.json',JSON.stringify({...summary,planSha256:editorialHash(fs.readFileSync(out+'/publication-plan.json.gz'))},null,2)+'\n');

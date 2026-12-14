@@ -119,7 +119,7 @@ import { useRoute } from 'vue-router';
 import PrayerMarkdownEditor from '@/components/prayers/PrayerMarkdownEditor.vue';
 import { useAdminPrayerCatalog } from '@/composables/useAdminPrayerCatalog';
 import { effectivePrayerAccess, inheritedPrayerAccess, prayerAccessLabel } from '@/utils/prayerAccessPresentation.mjs';
-import { renderPrayerMarkdown } from '@/utils/prayerMarkdown';
+import { prayerHtml } from '@/utils/contentPolicy/web.mjs';
 import { DRAFT_ORIGINS, DRAFT_REASON_LABELS, DRAFT_STATUS_LABELS, draftSourceNotice, draftSourcePatch, findDuplicateCandidates, normalizeDraftStatus, publishBlockers, targetPrayerIdFor } from '@/utils/prayerDraftModel.mjs';
 import { getDraftActions } from '@/services/prayerDraftService';
 
@@ -154,8 +154,8 @@ const categoryNames = computed(() => {
 });
 const merged = computed(() => ({ ...draft.value, ...form.value }));
 const sourceNotice = computed(() => draftSourceNotice(merged.value));
-const sourceHtml = computed(() => renderPrayerMarkdown(sourceNotice.value));
-const previewHtml = computed(() => renderPrayerMarkdown(form.value.text, 'mybrev-markdown', { verse: form.value.tags?.includes('Спевы') }));
+const sourceHtml = computed(() => prayerHtml(sourceNotice.value, 'source'));
+const previewHtml = computed(() => prayerHtml(form.value.text, 'prayer', 'mybrev-markdown', { verse: form.value.tags?.includes('Спевы') }));
 const duplicates = computed(() => findDuplicateCandidates(form.value.title, prayers.value || []).filter((item) => item.id !== draft.value?.targetPrayerId));
 const hasExactDuplicate = computed(() => duplicates.value.some((item) => item.kind === 'exact'));
 const blockers = computed(() => publishBlockers(merged.value));

@@ -1,33 +1,49 @@
 import { getToken, initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
+import { boundedAttestation } from './boundedAttestation';
 
 const appChecks = new WeakMap();
 
 class BoundedReCaptchaEnterpriseProvider extends ReCaptchaEnterpriseProvider {
-  async getToken() {
+  constructor(siteKey) {
+    super(siteKey);
     // The SDK waits for the Enterprise script. A blocked script must let SDK
     // requests proceed without attestation during the monitoring rollout.
-    let timer;
-    try {
-      return await Promise.race([
-        super.getToken(),
-        new Promise((_, reject) => {
-          timer = setTimeout(() => reject(new Error('App Check attestation timed out')), 8000);
-        }),
-      ]);
-    } finally {
-      clearTimeout(timer);
-    }
+    this.attest = boundedAttestation(() => super.getToken(), {
+      onLateToken: () => this.onLateToken?.(),
+    });
+  }
+
+  getToken() {
+    return this.attest();
   }
 }
 
-export function initializeClientAppCheck(app, siteKey) {
+// The public V1 route uses Hosting. The Firebase SDK can still request
+// attestation when an authenticated or editor surface uses Firebase.
+class OnDemandReCaptchaEnterpriseProvider extends BoundedReCaptchaEnterpriseProvider {
+  initialize(app) {
+    this.start = () => super.initialize(app);
+  }
+
+  getToken() {
+    this.start?.();
+    this.start = undefined;
+    return super.getToken();
+  }
+}
+
+export function initializeClientAppCheck(app, siteKey, { onDemand = false } = {}) {
   const key = siteKey?.trim();
   if (!key) return undefined;
 
+  const Provider = onDemand ? OnDemandReCaptchaEnterpriseProvider : BoundedReCaptchaEnterpriseProvider;
+  const provider = new Provider(key);
   const appCheck = initializeAppCheck(app, {
-    provider: new BoundedReCaptchaEnterpriseProvider(key),
-    isTokenAutoRefreshEnabled: true,
+    provider,
+    isTokenAutoRefreshEnabled: !onDemand,
   });
+  // Hand a token that arrived after the limit to the SDK and its listeners.
+  provider.onLateToken = () => { getToken(appCheck).catch(() => {}); };
   appChecks.set(app, appCheck);
   return appCheck;
 }

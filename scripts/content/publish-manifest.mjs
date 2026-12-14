@@ -49,6 +49,8 @@ import {
 import { readCollections } from './build-app-bundle.mjs';
 import { recordMigration } from '../liturgy/lib/migration-report.mjs';
 import { CONTENT_CONTROL } from '../../src/utils/prayerStoragePlan.mjs';
+import { advanceReleaseBarrier, checkLegacyReleaseBarrier } from '../lib/release-barrier.mjs';
+import { openOperatorFirestore } from '../lib/trusted-admin-write.mjs';
 
 export const MANIFEST_COLLECTION = 'contentManifest';
 const ROOT = process.cwd();
@@ -121,10 +123,11 @@ export function planManifest(described, published, now = Date.now(), {partial=fa
     if (!same) changed.push(name);
     collections[name] = { digest: item.digest, count: item.count, bytes: item.bytes, version: same ? before.version : (before?.version || 0) + 1 };
   }
+  const contentVersion = changed.length ? Math.max(now, Number(published?.contentVersion ?? 0) + 1) : published.contentVersion;
   const current = {
     schemaVersion: CONTENT_SCHEMA_VERSION,
-    contentVersion: changed.length ? now : published.contentVersion,
-    publishedAt: changed.length ? new Date(now).toISOString() : published.publishedAt,
+    contentVersion,
+    publishedAt: changed.length ? new Date(contentVersion).toISOString() : published.publishedAt,
     collections,
   };
   return { current, changed };
@@ -135,15 +138,14 @@ async function main() {
   let firestore = null;
   let app = null;
   if (!options.snapshots.length) {
-    if (!fs.existsSync(options.serviceAccount)) throw new Error('Service-account key not found (or pass --snapshot for an analysis).');
-    const [{ default: admin }, credentials] = await Promise.all([import('firebase-admin'), fs.promises.readFile(options.serviceAccount, 'utf8')]);
-    const serviceAccount = JSON.parse(credentials);
-    app = admin.initializeApp({ credential: admin.credential.cert(serviceAccount), projectId: serviceAccount.project_id }, `content-manifest-${Date.now()}`);
-    firestore = admin.firestore(app);
+    if (!process.env.FIRESTORE_EMULATOR_HOST && !fs.existsSync(options.serviceAccount)) {
+      throw new Error('Service-account key not found (or pass --snapshot for an analysis).');
+    }
     // REST goes through an HTTPS proxy where gRPC streams drop.
-    firestore.settings({ preferRest: true });
+    ({ app, db: firestore } = await openOperatorFirestore(options.serviceAccount, 'content-manifest', { preferRest: true }));
   }
-  try {
+  const buildPlan = async (transaction) => {
+    const read = (ref) => transaction ? transaction.get(ref) : ref.get();
     const described = {};
     const invalid = [];
     let sourceRevision;
@@ -153,19 +155,19 @@ async function main() {
       const includesPrayers = PRAYER_DEPENDENT_COLLECTIONS.some((name) => selected.includes(name));
       const readNames = [...new Set([...selected, ...(includesPrayers ? ['prayers', 'prayerCategories', ...PRAYER_EXPORT_GUARDS] : [])])];
       let scopedReads = 0;
-      const before = includesPrayers ? (await firestore.doc(CONTENT_CONTROL).get()).data() : null;
+      const before = includesPrayers ? (await read(firestore.doc(CONTENT_CONTROL))).data() : null;
       for (const name of readNames) {
         console.log(`reading ${name}…`);
         const collection = firestore.collection(name);
         const query = options.expectedAdditions ? collection.limit(2501 - scopedReads) : collection;
-        const snapshot = await query.get();
+        const snapshot = await read(query);
         scopedReads += Math.max(1, snapshot.size);
         if (options.expectedAdditions) assert.ok(scopedReads <= 2500, 'Scoped content read budget exceeded');
         const docs = snapshot.docs.map((doc) => storedDocument(doc.id, doc.data()));
         collections.set(name, docs);
       }
       if (includesPrayers) {
-        const after = (await firestore.doc(CONTENT_CONTROL).get()).data();
+        const after = transaction ? before : (await read(firestore.doc(CONTENT_CONTROL))).data();
         if (before?.lockUid || after?.lockUid || before?.version !== after?.version) {
           throw new Error('Prayer storage changed during manifest generation');
         }
@@ -184,7 +186,7 @@ async function main() {
         described[name] = describeDocuments(docs);
       }
     }
-    const published = firestore ? (await firestore.collection(MANIFEST_COLLECTION).doc('current').get()).data() || null : null;
+    const published = firestore ? (await read(firestore.collection(MANIFEST_COLLECTION).doc('current'))).data() || null : null;
     // Collections not in the published manifest yet stay out of it until the
     // app release that bundles them: the patch of the others is published.
     const heldBack = heldBackCollections(described, published, options);
@@ -198,7 +200,7 @@ async function main() {
     const diffs = [];
     for (const name of changed) {
       const previous = published && firestore
-        ? (await firestore.collection(MANIFEST_COLLECTION).doc(name).get()).data() || null
+        ? (await read(firestore.collection(MANIFEST_COLLECTION).doc(name))).data() || null
         : null;
       diffs.push(diffCollection(name, described[name], previous));
     }
@@ -223,8 +225,28 @@ async function main() {
       patchSha = createHash('sha256').update(JSON.stringify({ sourceRevision, published: published.contentVersion,
         collections: options.collections.map((name) => [name, described[name].digest]) })).digest('hex');
       assert.ok(!options.expectedPatchSha || options.expectedPatchSha === patchSha, 'Manifest preview is stale');
-      console.log('SAFE CONTENT PATCH fingerprint: ' + patchSha);
     }
+    return { described, published, current, changed, classification, decision, invalid, diffs, patchSha, sourceRevision };
+  };
+  try {
+    const plan = options.apply ? await firestore.runTransaction(async (transaction) => {
+      const ticket = await checkLegacyReleaseBarrier(transaction, firestore);
+      const planned = await buildPlan(transaction);
+      if (!planned.changed.length || !planned.decision.publish) return planned;
+      const manifest = firestore.collection(MANIFEST_COLLECTION);
+      for (const name of planned.changed) {
+        const item = planned.described[name];
+        transaction.set(manifest.doc(name), {
+          collection: name, digest: item.digest, version: planned.current.collections[name].version,
+          hashes: item.hashes, sizes: item.sizes,
+        });
+      }
+      transaction.set(manifest.doc('current'), planned.current);
+      if (ticket) advanceReleaseBarrier(transaction, ticket);
+      return planned;
+    }, { maxAttempts: 1 }) : await buildPlan();
+    const { published, current, changed, classification, decision, invalid, diffs, patchSha, sourceRevision } = plan;
+    if (patchSha) console.log('SAFE CONTENT PATCH fingerprint: ' + patchSha);
     console.log(invalid.length
       ? `INVALID DOCUMENTS (${invalid.length}):\n${invalid.slice(0, 20).map((item) => `  ${item.collection}/${item.id}: ${item.reason}`).join('\n')}\n`
       : 'validation: OK');
@@ -258,27 +280,7 @@ async function main() {
     if (decision.loud) {
       console.warn(`\n${'!'.repeat(72)}\n!! PUBLISHING ${classification.verdict} AS A PATCH (explicit override)\n!! Every app downloads it over the network.\n${'!'.repeat(72)}\n`);
     }
-    // Collection documents first: `current` never points to a digest whose
-    // hashes are not readable yet.
-    const collectionData = (name) => {
-      const item = described[name];
-      return {
-        collection: name, digest: item.digest, version: current.collections[name].version, hashes: item.hashes, sizes: item.sizes,
-      };
-    };
     const manifest = firestore.collection(MANIFEST_COLLECTION);
-    if (patchSha) {
-      await firestore.runTransaction(async (transaction) => {
-        const [previous, control] = await transaction.getAll(manifest.doc('current'), firestore.doc(CONTENT_CONTROL));
-        assert.equal(previous.data()?.contentVersion, published.contentVersion, 'Manifest version changed');
-        assert.ok(!control.data()?.lockUid && (control.data()?.version ?? 0) === sourceRevision, 'Catalog revision changed');
-        for (const name of changed) transaction.set(manifest.doc(name), collectionData(name));
-        transaction.set(manifest.doc('current'), current);
-      }, { maxAttempts: 1 });
-    } else {
-      for (const name of changed) await manifest.doc(name).set(collectionData(name));
-      await manifest.doc('current').set(current);
-    }
     const check = (await manifest.doc('current').get()).data();
     if (check.contentVersion !== current.contentVersion) throw new Error('Verification failed: current was not written.');
     recordMigration(ROOT, {

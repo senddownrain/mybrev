@@ -277,10 +277,11 @@ import PrayerMarkdownEditor from '@/components/prayers/PrayerMarkdownEditor.vue'
 import DevotionalOfficeReader from '@/components/prayers/DevotionalOfficeReader.vue';
 import { devotionalOfficeProfile } from '@/utils/devotionalOffice';
 import { MASS_RITUAL } from '@/utils/massRitual';
+import { checkContent, prayerHtml } from '@/utils/contentPolicy/web.mjs';
 import {
   prayerMarkdownToPlainText,
+  isPrayerLegacyHtml,
   prayerTextFields,
-  renderPrayerMarkdown,
   toPrayerMarkdown,
   PRAYER_TEXT_FORMAT,
 } from '@/utils/prayerMarkdown';
@@ -318,8 +319,8 @@ const isSubmitting = computed(() => saving.value || copying.value);
 const loadingPrayer = computed(() => isEditMode.value && isLoading.value && !hydrated.value);
 const plainText = computed(() => prayerMarkdownToPlainText(form.value.text, PRAYER_TEXT_FORMAT));
 const plainTextLength = computed(() => plainText.value.length);
-const previewHtml = computed(() => renderPrayerMarkdown(form.value.text, PRAYER_TEXT_FORMAT, { verse: form.value.tags?.includes('Спевы') }));
-const previewSourceHtml = computed(() => renderPrayerMarkdown(form.value.source.trim()));
+const previewHtml = computed(() => prayerHtml(form.value.text, 'prayer', PRAYER_TEXT_FORMAT, { verse: form.value.tags?.includes('Спевы') }));
+const previewSourceHtml = computed(() => prayerHtml(form.value.source.trim(), 'source'));
 const textError = computed(() => {
   if (!saveAttempted.value) return '';
   const result = validatePrayerText(form.value.text);
@@ -360,20 +361,24 @@ const hydrateForm = () => {
     return;
   }
 
+  const originalText = prayer.text || prayer.textVersions?.be || prayer.textVersions?.ru
+    || Object.values(prayer.textVersions || {})[0] || '';
+  if (isPrayerLegacyHtml(originalText, prayer.textFormat)) {
+    const result = checkContent({ type: 'html', value: originalText, path: 'text' }, {
+      profile: 'prayer', stage: 'write',
+    });
+    if (!result.ok) {
+      loadError.value = 'Тэкст малітвы змяшчае непадтрыманае фарматаванне і патрабуе праверкі.';
+      return;
+    }
+  }
   form.value = {
     title: prayer.title
       || prayer.titleVersions?.be
       || prayer.titleVersions?.ru
       || Object.values(prayer.titleVersions || {})[0]
       || '',
-    text: toPrayerMarkdown(
-      prayer.text
-        || prayer.textVersions?.be
-        || prayer.textVersions?.ru
-        || Object.values(prayer.textVersions || {})[0]
-        || '',
-      prayer.textFormat,
-    ),
+    text: toPrayerMarkdown(originalText, prayer.textFormat),
     source: prayer.source || '',
     tags: [...(prayer.tags || [])],
     verified: prayer.verified === true,

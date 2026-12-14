@@ -11,23 +11,25 @@
 </template>
 
 <script setup>
-import { computed, ref, watchPostEffect } from 'vue';
+import { computed, ref, useId, watchPostEffect } from 'vue';
 import { useSettingsStore } from '@/stores/settings';
 import { usePsalmody } from '@/composables/usePsalmody';
 import { decoratePsalmody } from '@/utils/psalmodyDisplay';
+import { readerHtml } from '@/utils/contentPolicy/web.mjs';
 
 const props = defineProps({ html: { type: String, default: '' }, interactive: { type: Boolean, default: true } });
 const settings = useSettingsStore();
 const psalmody = usePsalmody();
 const rootElement = ref(null);
+const anchorScope = `c21-${useId()}`;
 const displayedHtml = computed(() => {
   const root = document.createElement('div');
-  root.innerHTML = props.html;
+  root.innerHTML = readerHtml(props.html, 'liturgical');
   decoratePsalmody(root, {
     mode: settings.psalmodyMode,
     interactive: props.interactive,
   });
-  return root.innerHTML;
+  return readerHtml(root.innerHTML, 'liturgical', { psalmody: true, anchorScope });
 });
 watchPostEffect(() => {
   const side = psalmody?.dimmedSide.value;

@@ -4,6 +4,7 @@ import { sourceForSave } from '../src/utils/prayerSource.mjs';
 
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
+import { checkDocumentContent, POLICY_VERSION } from '../src/utils/contentPolicy/documents.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
@@ -140,6 +141,11 @@ export async function buildImportPlan({ archive, marianSource }) {
 
 function sha256(value) { return createHash('sha256').update(value).digest('hex'); }
 
+export function prayerImportDiagnostics(prayers) {
+  return prayers.flatMap((prayer, index) => checkDocumentContent('prayers', prayer, { stage: 'publish' })
+    .diagnostics.map(diagnostic => ({ ...diagnostic, index })));
+}
+
 async function applyPlan(prayers, serviceAccountPath) {
   const [{ default: admin }, serviceAccountText] = await Promise.all([import('firebase-admin'), fs.readFile(serviceAccountPath, 'utf8')]);
   const app = admin.initializeApp({ credential: admin.credential.cert(JSON.parse(serviceAccountText)) });
@@ -163,16 +169,22 @@ async function main() {
   const options = parseArgs(process.argv.slice(2));
   if (options.help) return printHelp();
   const prayers = await buildImportPlan(options);
+  const diagnostics = prayerImportDiagnostics(prayers);
   const report = {
     generatedAt: new Date().toISOString(), mode: options.apply ? 'apply' : 'dry-run', analysisSource: 'local-supplied-markdown',
     archive: options.archive, marianSource: options.marianSource, collection: COLLECTION,
     plannedDocuments: prayers.length,
+    policyVersion: POLICY_VERSION,
+    eligible: diagnostics.length === 0,
+    diagnostics,
     documents: prayers.map(({ id, source, title, tags, text }) => ({ id, source, title, tags, textSha256: sha256(text), textLength: text.length })),
   };
-  if (options.apply) Object.assign(report, await applyPlan(prayers, options.serviceAccount));
+  if (options.apply && report.eligible) Object.assign(report, await applyPlan(prayers, options.serviceAccount));
   await fs.mkdir(path.dirname(options.report), { recursive: true });
   await fs.writeFile(options.report, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
-  console.log(JSON.stringify({ reportPath: options.report, plannedDocuments: report.plannedDocuments, created: report.created?.length ?? 0, skippedExisting: report.skippedExisting?.length ?? 0 }, null, 2));
+  console.log(JSON.stringify({ reportPath: options.report, plannedDocuments: report.plannedDocuments, eligible: report.eligible,
+    created: report.created?.length ?? 0, skippedExisting: report.skippedExisting?.length ?? 0 }, null, 2));
+  if (!report.eligible) process.exitCode = 1;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main().catch((error) => { console.error(error); process.exitCode = 1; });

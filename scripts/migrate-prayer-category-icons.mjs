@@ -17,6 +17,9 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { openFirestoreSnapshot } from './lib/firestore-snapshot.mjs';
 import { SEED_CATEGORY_ICON_KEYS, isValidCategoryIconKey, suggestCategoryIconKey } from '../src/constants/prayerCategoryIcons.js';
+import { refuseClosedApply } from './lib/closed-apply.mjs';
+
+refuseClosedApply(import.meta.url);
 
 export const CATEGORY_COLLECTIONS = ['prayerCategories', 'priestProtectedCategories'];
 const CONTROL_DOC = 'priestContentControl/state';

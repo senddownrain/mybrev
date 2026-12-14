@@ -71,6 +71,16 @@ export const NOTE_CELEBRATION_ALIASES = Object.freeze({
   'naradzhenne-pana': 'nativity-lord',
 });
 
+/** Relative note selectors can refer to these computed dates. */
+export const NOTE_DATE_ANCHORS = Object.freeze({
+  divinemercy: 'divineMercySunday',
+  eastersunday: 'easterSunday',
+  'easter-sunday': 'easterSunday',
+  holythursday: 'holyThursday',
+  goodfriday: 'goodFriday',
+  holysaturday: 'holySaturday',
+});
+
 function nthWeekdayMatches(iso, selector) {
   const { month, day } = parseIso(iso);
   if (selector.month && Number(selector.month) !== month) return false;

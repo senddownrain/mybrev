@@ -24,6 +24,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { openFirestoreSnapshot } from '../lib/firestore-snapshot.mjs';
+import { commitImport, openOperatorFirestore } from '../lib/trusted-admin-write.mjs';
 import { setCalendarDefinitions } from '../../src/utils/ordo/definitions.js';
 import {
   TRANSFER_CASES, TRANSFER_DIOCESES, buildTransferOverrideTargets, planTransferOverrides,
@@ -59,6 +60,7 @@ function parseArgs(argv) {
     else if (arg === '--snapshot') options.snapshot = path.resolve(value());
     else if (arg === '--no-snapshot') options.snapshot = null;
     else if (arg === '--service-account') options.serviceAccount = path.resolve(value());
+    else if (arg === '--backup-dir') options.backupDir = path.resolve(value());
     else if (arg === '--output') options.output = path.resolve(value());
     else if (arg === '--doc') options.doc = path.resolve(value());
     else if (arg === '--no-doc') options.doc = null;
@@ -79,15 +81,6 @@ async function readSnapshot(directory) {
   const snapshot = await openFirestoreSnapshot(directory);
   const entries = await snapshot.collectionEntries(COLLECTION);
   return entries ? entries.map(({ id, data }) => ({ id, data: strip(data) })) : null;
-}
-
-async function openFirestore(serviceAccountPath) {
-  const [{ default: admin }, credentials] = await Promise.all([
-    import('firebase-admin'), fs.promises.readFile(serviceAccountPath, 'utf8'),
-  ]);
-  const serviceAccount = JSON.parse(credentials);
-  const app = admin.initializeApp({ credential: admin.credential.cert(serviceAccount), projectId: serviceAccount.project_id }, `ordo-transfers-${Date.now()}`);
-  return { admin, app, firestore: admin.firestore(app), projectId: serviceAccount.project_id };
 }
 
 const formatDate = (iso) => (iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}` : '—');
@@ -148,12 +141,15 @@ export async function main(argv = process.argv.slice(2)) {
 
   let connection = null;
   let existing;
+  const updateTimes = new Map();
   let existingSource = 'bundled definitions';
   try {
     if (options.live) {
-      if (!fs.existsSync(options.serviceAccount)) throw new Error('Service-account key not found; --live needs it.');
-      connection = await openFirestore(options.serviceAccount);
+      if (!process.env.FIRESTORE_EMULATOR_HOST && !fs.existsSync(options.serviceAccount)) throw new Error('Service-account key not found; --live needs it.');
+      const { db, ...opened } = await openOperatorFirestore(options.serviceAccount);
+      connection = { ...opened, firestore: db };
       const snapshot = await connection.firestore.collection(COLLECTION).get();
+      snapshot.docs.forEach((doc) => updateTimes.set(doc.id, doc.updateTime));
       existing = snapshot.docs.map((doc) => ({ id: doc.id, data: strip(doc.data()) }));
       existingSource = `Firestore ${connection.projectId} (live, read-only until --apply)`;
     } else {
@@ -205,13 +201,11 @@ export async function main(argv = process.argv.slice(2)) {
     console.log(`backup: ${path.relative(ROOT, backupPath)}`);
     const now = admin.firestore.FieldValue.serverTimestamp();
     const writes = plan.operations.filter((item) => item.action === 'create' || item.action === 'update');
-    const batch = firestore.batch();
-    writes.forEach((item) => {
+    await commitImport(firestore, writes.map((item) => {
       const { id: _id, ...data } = normalizeYearOverride(item.record);
-      const ref = firestore.collection(COLLECTION).doc(item.id);
-      batch.set(ref, { ...data, updatedAt: now, ...(item.action === 'create' ? { createdAt: now } : {}) }, { merge: item.action === 'update' });
-    });
-    if (writes.length) await batch.commit();
+      return { ref: firestore.collection(COLLECTION).doc(item.id), op: 'set', options: { merge: item.action === 'update' },
+        data: { ...data, updatedAt: now, ...(item.action === 'create' ? { createdAt: now } : {}) }, updateTime: updateTimes.get(item.id) ?? null };
+    }));
     const result = { written: writes.length, ids: writes.map((item) => item.id) };
     fs.writeFileSync(options.output.replace(/\.json$/, '-result.json'), `${JSON.stringify(result, null, 1)}\n`);
     console.log(JSON.stringify(result));

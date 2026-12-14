@@ -5,6 +5,7 @@ import {
 import { normalizePrayerSourceFields } from '../../src/utils/prayerSource.mjs';
 import { catalogError, validAccessSetList, validCatalogId } from '../../src/utils/accessSetsV2Policy.mjs';
 import { assertCatalogParity } from './access-sets-v2-storage-plan.mjs';
+import { assertDocumentContent } from '../../src/utils/contentPolicy/documents.mjs';
 
 const fail = (code) => { throw catalogError(code); };
 const fields = new Set(['title', 'text', 'tags', 'source', 'priestOnly']);
@@ -54,6 +55,10 @@ export async function prepareDraftPublication(db, tx, snapshot, input) {
   }
   const { sourceDraftId: _sourceDraftId, priestOnly, ...payload } =
     buildPrayerFromDraft({ ...data, id: input.id }, { existing, editorSource: true });
+  // The draft's published state and the projected prayer can differ, especially
+  // on replacement. Check both even when the target needs no document write.
+  assertDocumentContent('prayers', data, { stage: 'publish' });
+  assertDocumentContent('prayers', { ...existing, ...payload }, { stage: 'publish' });
   const accessSets = input.accessSets ?? existing?.accessSets ?? (priestOnly ? ['priest'] : []);
   return {
     ref, saved, version: input.expectedVersion + 1, id,

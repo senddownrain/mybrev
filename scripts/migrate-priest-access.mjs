@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openFirestoreSnapshot } from './lib/firestore-snapshot.mjs';
 import { canonicalPrayerContent,prayerStoragePlan,PRAYER_STORAGE,CONTENT_CONTROL,MAX_ATOMIC_CONTENT_WRITES } from '../src/utils/prayerStoragePlan.mjs';
+import { writeWithReleaseBarrier } from './lib/release-barrier.mjs';
 
 export const contentCollections=Object.entries(PRAYER_STORAGE).flat();
 // Lossless private backup representation, shared by snapshot comparison/resume.
@@ -94,7 +95,7 @@ async function main(){
    backup={schemaVersion:2,projectId:account.project_id,nonce:randomUUID(),maintenance,policy,original:encode(ordered(original)),operations:encode(migrationOperations(original,analysis.plan,maintenance)),
     settings:encode((await db.collection('priestAccess').get()).docs.map(d=>({id:d.id,data:d.data()}))),grants:encode((await db.collection('priestDeviceGrants').get()).docs.map(d=>({id:d.id,data:d.data()})))};
    await mkdir('backups/priest-access',{recursive:true});backupPath=path.resolve('backups/priest-access',`${backup.nonce}.json`);await writeFile(backupPath,JSON.stringify(backup),{flag:'wx'});
-   await db.runTransaction(async tx=>{const current=await tx.get(control);const actual=await readCollections(tx);if(current.data()?.lockUid||digest(ordered(actual))!==analysis.report.sourceDigest)throw new Error('Concurrent change; backup retained, no migration writes.');
+   await writeWithReleaseBarrier(db,async tx=>{const current=await tx.get(control);const actual=await readCollections(tx);if(current.data()?.lockUid||digest(ordered(actual))!==analysis.report.sourceDigest)throw new Error('Concurrent change; backup retained, no migration writes.');
     tx.set(control,{version:(current.data()?.version||0)+1,lockUid:backup.nonce,updatedAt:admin.firestore.FieldValue.serverTimestamp(),migrationStep:0});});
   }
   console.log(`Private backup: ${backupPath}. On failure keep lock and resume this exact file; never copy it into public/.`);
@@ -104,7 +105,7 @@ async function main(){
   while(state.migrationStep<backup.operations.length){let end=state.migrationStep,bytes=0;
    const max=backup.maintenance?200:MAX_ATOMIC_CONTENT_WRITES;
    while(end<backup.operations.length&&end-state.migrationStep<max){const size=Buffer.byteLength(JSON.stringify(backup.operations[end]));if(size>7000000)throw new Error('Oversized document; lock retained.');if(end>state.migrationStep&&bytes+size>7000000)break;bytes+=size;end++;}
-   await db.runTransaction(async tx=>{const current=await tx.get(control);if(current.data().lockUid!==backup.nonce||current.data().migrationStep!==state.migrationStep)throw new Error('Concurrent migration runner; stop.');
+   await writeWithReleaseBarrier(db,async tx=>{const current=await tx.get(control);if(current.data().lockUid!==backup.nonce||current.data().migrationStep!==state.migrationStep)throw new Error('Concurrent migration runner; stop.');
     for(const op of backup.operations.slice(state.migrationStep,end)){const ref=db.doc(`${op.collection}/${op.id}`);if(op.type==='delete')tx.delete(ref);else tx.set(ref,decode(op.data,db,admin));}
     tx.set(control,{...current.data(),version:current.data().version+1,migrationStep:end,updatedAt:admin.firestore.FieldValue.serverTimestamp()});});
    state=(await control.get()).data();console.log(`Applied ${state.migrationStep}/${backup.operations.length} operations.`);
@@ -112,7 +113,7 @@ async function main(){
   }
   const final=await readCollections();if(digest(ordered(final))!==digest(ordered(simulate(backup.original,backup.operations,backup.operations.length))))throw new Error('Post-verification failed; lock retained.');
   const verify=prayerStoragePlan(final);if(verify.operations.length)throw new Error('Storage separation verification failed; lock retained.');
-  await db.runTransaction(async tx=>{const current=await tx.get(control);if(current.data().lockUid!==backup.nonce)throw new Error('Migration lock changed');tx.set(control,{version:current.data().version+1,lockUid:'',updatedAt:admin.firestore.FieldValue.serverTimestamp()});});
+  await writeWithReleaseBarrier(db,async tx=>{const current=await tx.get(control);if(current.data().lockUid!==backup.nonce)throw new Error('Migration lock changed');tx.set(control,{version:current.data().version+1,lockUid:'',updatedAt:admin.firestore.FieldValue.serverTimestamp()});});
   console.log('Verified and unlocked. IDs/own flags preserved; registry and activation settings untouched. Deploy final public-compatible rules only after independent review.');
   console.log('Next: npm run content:manifest; only SAFE CONTENT PATCH may use -- --apply. Mass/schema changes require content:app-release and owner review.');
  } finally{await app.delete();}
