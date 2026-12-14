@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import * as canonicalApi from '../scripts/content/publisher/canonical.mjs';
-import { activateLiveHosting, carryHostingContent, createHostingTransport, planLiveHosting, prepareLiveHosting } from '../scripts/content/publisher/hosting-live.mjs';
+import { activateLiveHosting, carryHostingContent, createHostingTransport, planLiveHosting, prepareLiveHosting, verifyPreparedLiveHosting } from '../scripts/content/publisher/hosting-live.mjs';
 import { documentPolicy } from '../scripts/content/publisher/v1-profile.mjs';
 import { createReleaseBuilder } from '../scripts/content/release-builder/builder.mjs';
 import { fixtureInput } from '../scripts/content/release-builder/fixture.mjs';
@@ -24,7 +24,8 @@ function fakeHosting() {
     files: Object.fromEntries(Object.entries(original).map(([path, bytes]) => ['/' + path, hashed(bytes)])) }]]);
   let release = { name: 'sites/demo-hosting/channels/live/releases/base', version: { name: versions.get('base').name } };
   let next = 0;
-  const behavior = { lose: false, incomplete: false, wrongTarget: false, requests: 0, posts: 0 };
+  const behavior = { lose: false, incomplete: false, wrongTarget: false, requests: 0, posts: 0,
+    omitPreparedFileCount: false, fileCountOffset: 0, wrongFileHash: false };
   const reply = (data, status = 200) => new globalThis.Response(data === undefined ? null
     : Buffer.isBuffer(data) ? data : JSON.stringify(data), { status });
   const port = createHostingTransport({ target, bearer: async () => 'token',
@@ -71,14 +72,45 @@ function fakeHosting() {
       if (suffix === '/files') {
         const paths = sorted(version.files);
         const start = Number(searchParams.get('pageToken'));
-        const files = paths.slice(start, start + 4).map(path => ({ path, hash: version.files[path], status: 'ACTIVE' }));
+        const files = paths.slice(start, start + 4).map(path => ({
+          path, hash: behavior.wrongFileHash && path === paths[0] ? '0'.repeat(64) : version.files[path], status: 'ACTIVE',
+        }));
         return reply({ files, ...(start + files.length < paths.length && !behavior.incomplete && { nextPageToken: String(start + files.length) }) });
       }
       if (options.method === 'PATCH') version.status = 'FINALIZED';
-      return reply({ ...version, fileCount: String(Object.keys(version.files).length) });
+      const omit = behavior.omitPreparedFileCount && release.version.name !== version.name;
+      return reply({ ...version, ...(!omit && { fileCount: String(Object.keys(version.files).length + behavior.fileCountOffset) }) });
     } });
   return { port, behavior };
 }
+
+test('Unreleased FINALIZED versions use the sealed count and still verify all pages and hashes', async () => {
+  const { port, behavior } = fakeHosting();
+  const observed = await port.observe();
+  const baselineFiles = await port.readTree(observed);
+  const siteBuild = Object.fromEntries([...Array(8).keys()].map(n => ['assets/' + n + '.js', Buffer.from(String(n))]));
+  siteBuild['index.html'] = Buffer.from('updated site');
+  const candidateFiles = carryHostingContent(baselineFiles, siteBuild, { mode: 'code-only' });
+  const candidate = planLiveHosting({ observed, baselineFiles, candidateFiles, mode: 'code-only' });
+  behavior.omitPreparedFileCount = true;
+  const prepared = await prepareLiveHosting(port, candidate, candidate.approvedSha);
+  await assert.rejects(port.inventory(prepared.versionId), /count is unavailable/u);
+  assert.deepEqual((await verifyPreparedLiveHosting(port, candidate, prepared)).inventory,
+    candidate.plan.files.map(({ path }) => ({ path, hash: hashed(candidate.files[path]) })));
+
+  behavior.incomplete = true;
+  await assert.rejects(verifyPreparedLiveHosting(port, candidate, prepared), /inventory is incomplete/u);
+  await assert.rejects(prepareLiveHosting(port, candidate, candidate.approvedSha), /inventory is incomplete/u);
+  behavior.incomplete = false;
+  behavior.wrongFileHash = true;
+  await assert.rejects(verifyPreparedLiveHosting(port, candidate, prepared), /approved bytes/u);
+  behavior.wrongFileHash = false;
+  behavior.omitPreparedFileCount = false;
+  await verifyPreparedLiveHosting(port, candidate, prepared);
+  behavior.fileCountOffset = 1;
+  await assert.rejects(verifyPreparedLiveHosting(port, candidate, prepared), /count differs/u);
+  assert.equal(behavior.posts, 0);
+});
 
 function releaseCandidate(seq, parent, restoresReleaseSeq) {
   const fixture = fixtureInput(seq, parent, restoresReleaseSeq);

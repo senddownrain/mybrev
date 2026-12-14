@@ -91,13 +91,19 @@ export function createHostingTransport({ target, bearer, request = globalThis.fe
     requireCondition(typeof id === 'string' && resourceId.test(id), 'Invalid Hosting version ID');
     return site + '/versions/' + id;
   }
-  async function inventory(id) {
+  async function inventory(id, preparedFileCount) {
     const name = versionPath(id);
     const version = await json(name);
     fail(version.name === name && version.status === 'FINALIZED' && version.config && Object.getPrototypeOf(version.config) === Object.prototype,
       'Expected an exact finalized Hosting version and its configuration');
-    const expectedCount = Number(version.fileCount);
+    // Hosting can omit fileCount until a FINALIZED version has been released.
+    // Only a prepared version with a sealed inventory has an exact fallback.
+    const declaredCount = version.fileCount;
+    fail(declaredCount === undefined || (typeof declaredCount === 'number'
+      || (typeof declaredCount === 'string' && /^\d+$/u.test(declaredCount))), 'Invalid Hosting version file count');
+    const expectedCount = declaredCount === undefined ? preparedFileCount : Number(declaredCount);
     fail(Number.isSafeInteger(expectedCount) && expectedCount > 0 && expectedCount <= maxFiles, 'Hosting version file count is unavailable');
+    fail(preparedFileCount === undefined || expectedCount === preparedFileCount, 'Hosting version file count differs from the approved inventory');
     const seen = new Map();
     const tokens = new Set();
     let token = '';
@@ -186,7 +192,7 @@ export function createHostingTransport({ target, bearer, request = globalThis.fe
     }
     const finalized = await json(name + '?update_mask=status', 'PATCH', { status: 'FINALIZED' });
     fail(finalized.name === name && finalized.status === 'FINALIZED', 'Hosting version was not finalized');
-    const version = await inventory(id);
+    const version = await inventory(id, entries.length);
     fail(same(version.inventory, entries) && same(version.config, config), 'Finalized Hosting inventory or config differs');
     return id;
   }
@@ -253,7 +259,7 @@ export async function verifyPreparedLiveHosting(transport, candidate, prepared) 
     && same(transport.target, { siteId: candidate.plan.baseline.siteId, channel: candidate.plan.baseline.channel })
     && same(hostingDescriptors(candidate.files), candidate.plan.files) && digest(candidate.config) === candidate.plan.configSha,
   'Prepared Hosting plan differs');
-  const version = await transport.inventory(prepared.versionId);
+  const version = await transport.inventory(prepared.versionId, candidate.plan.files.length);
   fail(same(version.config, candidate.config) && same(version.inventory, candidate.plan.files.map(({ path }) =>
     ({ path, hash: sha256(gzipSync(candidate.files[path], { level: 9 })) }))), 'Prepared Hosting version does not match approved bytes');
   return version;
