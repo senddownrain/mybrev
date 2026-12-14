@@ -143,7 +143,7 @@ async function main() {
           await live.reserve(request.reserveApproval, request.reserveSha);
           return { status: 'reserved', publisherSha: release.approvedSha };
         }
-        return live.apply({ reserveApproval: request.reserveApproval, reserveSha: request.reserveSha,
+        return await live.apply({ reserveApproval: request.reserveApproval, reserveSha: request.reserveSha,
           applyApproval: request.applyApproval, applySha: request.applySha, resume: phase === 'resume' });
       } finally {
         store.close();
