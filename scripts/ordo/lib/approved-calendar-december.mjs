@@ -4,7 +4,7 @@ import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {APPROVED_OPERATIONS_HASH, SOURCE_HASH, exactHash} from '../publish-approved-calendar.mjs';
 import {calendarHash} from '../plan-approved-calendar.mjs';
-import {createApprovedRest, encodeFirestoreValue, RELEASE_COLLECTIONS} from './approved-calendar-rest.mjs';
+import {encodeFirestoreValue, RELEASE_COLLECTIONS} from './approved-calendar-rest.mjs';
 const IDS=['liturgicalCelebrations/sv-juan-diego','liturgicalCelebrations/our-lady-guadalupe','liturgicalCalendarMeta/current'];
 const fail=message=>{throw Error(message);};
 const check=(value,message)=>{if(!value)fail(message);};
@@ -50,7 +50,5 @@ export async function runDecember(opts,repo){
  const out=path.resolve(opts['--out']);check(out!==repo&&!out.startsWith(repo+path.sep),'Private output outside repository required');
  const bytes=fs.readFileSync(opts['--plan']),plan=JSON.parse(bytes),baseline=JSON.parse(fs.readFileSync(opts['--baseline']));validateDecemberPlan(plan,baseline);
  if(!opts['--live']){save(out+'/DRY_RUN.json',{status:'passed',writes:3,planBinarySha256:binarySha(bytes),firebaseReads:0,firebaseWrites:0});console.log('DECEMBER_LOCAL_DRY_RUN PASS: exactly three writes; no Firebase access');return;}
- check(opts['--apply']&&opts['--confirm-hash']===binarySha(bytes),'Exact December binary plan SHA and explicit apply required');check(!fs.existsSync(out+'/APPLY_ATTEMPT.private.json'),'Previous December attempt exists; reconcile read-only, never retry');
- const transport=createApprovedRest({allowCommit:true,releasePhase:'december-3'});
- try{const published=await applyDecemberPlan({plan,baseline,transport,recordAttempt:v=>save(out+'/APPLY_ATTEMPT.private.json',v,true)});save(out+'/PRESTATE.private.json',published.before);save(out+'/POSTSTATE.private.json',published.after);save(out+'/COMMIT_RESPONSE.private.json',published.result);save(out+'/PUBLICATION_MANIFEST.json',published.manifest);save(out+'/ROLLBACK_BLUEPRINT.private.json',{requiresSeparateOwnerDecision:true,revision:6,operations:plan.operations.map((o,i)=>({document:o.document,updateTime:published.result.writeResults[i].updateTime,fields:i<2?{enabled:true}:{revision:6},...(i===2?{publishedAtTransform:'REQUEST_TIME'}:{})}))});console.log('PUBLISHED_AND_VERIFIED: revision5; two enabled fields and metadata; no deletes');}finally{save(out+'/REQUEST_LEDGER.json',transport.ledger);}
+ fail('apply-closed: revision 5 is published and later revisions exist; only the local dry run is kept');
 }

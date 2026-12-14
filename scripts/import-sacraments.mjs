@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { cert, deleteApp, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
@@ -8,6 +10,7 @@ import { resolveAdminRole } from '../src/utils/adminAccess.js';
 import { createPrayerContentWriter } from '../src/utils/prayerContentWriter.mjs';
 import { canonicalPrayerContent, CONTENT_CONTROL, prayerStoragePlan } from '../src/utils/prayerStoragePlan.mjs';
 import { createCanonicalCatalogWriter } from './lib/access-sets-v2-writer.mjs';
+import { advanceReleaseBarrier, checkLegacyReleaseBarrier } from './lib/release-barrier.mjs';
 import { CATALOG_PATHS, CATALOG_ROLLOUT } from './lib/access-sets-v2-storage-plan.mjs';
 import { checkCreateOperations, digest, loadSacraments, prepareSacraments, publicInput, publicPath, simulateSacraments } from './lib/sacraments-import-plan.mjs';
 
@@ -44,9 +47,15 @@ function legacyWriter(db) {
     writer: createPrayerContentWriter({
       db,
       attempts: 1,
-      transact: (_, update) => db.runTransaction(update, { maxAttempts: 1 }),
+      transact: (_, update) => db.runTransaction(async (transaction) => {
+        const ticket = await checkLegacyReleaseBarrier(transaction, db);
+        const result = await update(transaction);
+        if (ticket) advanceReleaseBarrier(transaction, ticket);
+        updateReads(1);
+        return result;
+      }, { maxAttempts: 1 }),
       fs: {
-        doc: (_, path) => db.doc(path),
+        doc: (_, ...segments) => db.doc(segments.join('/')),
         collection: (_, name) => db.collection(name),
         getDocFromServer: async (ref) => { updateReads(1); return ref.get(); },
         getDocsFromServer: async (ref) => {
@@ -71,7 +80,7 @@ function legacySummary(prepared, operations, version) {
   };
 }
 
-async function runLegacy(db, uid, bundle, approved, preview) {
+export async function runLegacy(db, uid, bundle, approved, preview) {
   const legacy = legacyWriter(db);
   if (!preview) {
     const { collections, version } = await legacy.writer.readState();
@@ -113,7 +122,7 @@ async function runLegacy(db, uid, bundle, approved, preview) {
   return { ...result, committedVersion: result.version + Number(Boolean(result.writes)), reads: legacy.reads + extraReads };
 }
 
-async function readback(db, bundle, receipt) {
+export async function readback(db, bundle, receipt) {
   const approved = sourceSummary(receipt);
   const refs = [...approved.placements.map(({ id }) => db.doc('prayers/' + id)),
     ...approved.categories.map(({ id }) => db.doc('prayerCategories/' + id))];
@@ -189,4 +198,6 @@ async function main() {
   }
 }
 
-main().catch((error) => { console.error(error.message); process.exitCode = 1; });
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+  main().catch((error) => { console.error(error.message); process.exitCode = 1; });
+}

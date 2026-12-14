@@ -5,6 +5,7 @@ import './styles/main.scss'
 import { restoreCalendarCache } from '@/utils/ordoCalendarCache'
 import { removeLegacyStorageKeys } from '@/utils/legacyStorageCleanup'
 import { observeFirstPrayerText } from '@/utils/afterContentPaint'
+import { isContentReleaseV1 } from '@/utils/contentRelease/activeMode.js'
 import { rememberLegacyCalendarKey } from '@/utils/publicContentCache'
 import { scheduleSentryInit } from './plugins/sentry'
 import router from '@/router'
@@ -41,7 +42,20 @@ Promise.all([router.isReady(), calendarReady]).then(() => {
 
 observeFirstPrayerText(() => {
   releaseStartupWork()
-  if (import.meta.env.VITE_ENABLE_EXTENDED_CACHE_WARMUP !== 'false') {
+  if (isContentReleaseV1()) {
+    // V1: one pointer check after first text; installs or extends the verified
+    // nine-day window. Legacy mode never loads this code or requests the CDN.
+    runAfterLoadAndIdle(() => {
+      import('./utils/contentRelease/index.js')
+        .then(({ updateContentRelease }) => {
+          updateContentRelease()
+          window.addEventListener('online', () => updateContentRelease())
+        })
+        .catch(error => console.warn('[content release] skipped:', error.message))
+    }, { delay: 3000, idleTimeout: 8000 })
+  }
+  // The V1 release installs its own nine-day window; the Firestore warmup is legacy only.
+  if (!isContentReleaseV1() && import.meta.env.VITE_ENABLE_EXTENDED_CACHE_WARMUP !== 'false') {
     runAfterLoadAndIdle(() => {
       import('./utils/extendedCacheWarmup')
         .then(({ warmupExtendedDateWindow }) => warmupExtendedDateWindow())

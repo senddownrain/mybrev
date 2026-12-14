@@ -18,8 +18,9 @@ import { getDocOfflineAware, getDocsOfflineAware } from '@/utils/firestoreRead';
 import { createReadSession } from '@/utils/contentCache';
 import { createCalendarRevalidator, CALENDAR_CHECK_INTERVAL } from '@/utils/ordoRevalidation';
 import { isContentOnline, publicContentCache } from '@/utils/publicContentCache';
+import { isContentReleaseV1 } from '@/utils/contentRelease/activeMode.js';
 import { logger } from '@/utils/logger';
-import { CALENDAR_SCHEMA_VERSION, getBundledCalendarDefinitions, normalizeCalendarDefinitions } from '@/utils/ordo/definitions';
+import { CALENDAR_SCHEMA_VERSION, getBundledCalendarDefinitions, getCalendarDefinitions, normalizeCalendarDefinitions } from '@/utils/ordo/definitions';
 import { selectNotesSource } from '@/utils/ordoCalendarSource';
 import {
   CALENDAR_CACHE_KEY, NOTES_CACHE_KEY, YEAR_OVERRIDES_CACHE_KEY, applyCachedCalendar,
@@ -109,6 +110,7 @@ export function serializableOverride(item) {
  * resolved calendar of each date.
  */
 async function refreshCalendarNow(options = {}) {
+  if (isContentReleaseV1()) return refreshReleaseCalendar();
   try {
     // Read the publication barrier before its yearly records, then apply once.
     await publicContentCache.read(CALENDAR_CACHE_KEY, loadCalendar, options);
@@ -120,6 +122,18 @@ async function refreshCalendarNow(options = {}) {
   const changed = applyCachedCalendar();
   if (typeof window !== 'undefined') window.dispatchEvent(new window.Event('ordo-publication-checked'));
   return changed;
+}
+
+/** V1 mode: the calendar arrives with the release; a failed update keeps the installed one. */
+async function refreshReleaseCalendar({ update = true } = {}) {
+  const [{ updateContentRelease }, { restoreReleaseCalendar }] = await Promise.all([
+    import('@/utils/contentRelease/index.js'), import('@/utils/contentRelease/liturgical.js'),
+  ]);
+  const before = getCalendarDefinitions();
+  if (update) await updateContentRelease();
+  await restoreReleaseCalendar();
+  if (typeof window !== 'undefined') window.dispatchEvent(new window.Event('ordo-publication-checked'));
+  return getCalendarDefinitions() !== before;
 }
 
 /** Year overrides straight from the server (admin page). */
@@ -134,6 +148,13 @@ export async function fetchYearOverridesFresh() {
  * caller falls back to the bundled chunk).
  */
 export async function loadPublishedOrdoNotes(bundledRevision = 0) {
+  if (isContentReleaseV1()) {
+    const release = await (await import('@/utils/contentRelease/liturgical.js')).openLiturgicalRelease();
+    const meta = await release.get(CALENDAR_COLLECTIONS.meta, 'current');
+    if (selectNotesSource({ bundledRevision, meta }) !== 'firestore') return null;
+    const notes = await release.all(CALENDAR_COLLECTIONS.notes);
+    return notes.length ? notes : null;
+  }
   const calendar = publicContentCache.peek(CALENDAR_CACHE_KEY);
   if (selectNotesSource({ bundledRevision, meta: calendar?.meta }) !== 'firestore') return null;
   const revision = Number(calendar.meta.notesRevision);
@@ -152,7 +173,7 @@ export const refreshCalendarDefinitions = createCalendarRevalidator({ run: refre
 export function startCalendarRevalidation() {
   const check = () => {
     if (document.visibilityState === 'hidden') return;
-    if (publicContentCache.peekFresh(CALENDAR_CACHE_KEY) && publicContentCache.peekFresh(YEAR_OVERRIDES_CACHE_KEY)) {
+    if (!isContentReleaseV1() && publicContentCache.peekFresh(CALENDAR_CACHE_KEY) && publicContentCache.peekFresh(YEAR_OVERRIDES_CACHE_KEY)) {
       window.dispatchEvent(new window.Event('ordo-publication-checked'));
       return;
     }
@@ -162,7 +183,15 @@ export function startCalendarRevalidation() {
   window.addEventListener('online', check);
   document.addEventListener('visibilitychange', check);
   check();
+  let stopRelease = () => {};
+  if (isContentReleaseV1()) {
+    // Another tab activated a release: adopt its calendar without a request.
+    import('@/utils/contentRelease/index.js').then(({ getContentReleaseClient }) => {
+      stopRelease = getContentReleaseClient().subscribe(() => refreshReleaseCalendar({ update: false }).catch(() => {}));
+    }).catch(() => {});
+  }
   return () => {
+    stopRelease();
     clearInterval(timer);
     window.removeEventListener('online', check);
     document.removeEventListener('visibilitychange', check);

@@ -1,0 +1,1 @@
+{"codecVersion":1,"collection":"liturgicalOrdoNotes","docs":{"note-not":{"id":"note-not","scope":{"dioceseIds":["minsk-mohilev","vitebsk"],"level":"diocese"},"selector":{"selector":{"dayOfWeek":1,"period":"ordinary","type":"period-day","week":33},"type":"not"},"text":"Не ў нядзелю."}},"partition":"05","strings":[]}

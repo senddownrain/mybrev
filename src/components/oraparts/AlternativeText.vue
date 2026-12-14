@@ -6,7 +6,7 @@
       :key="`note-${noteIndex}`"
       class="alternative-reference"
       role="note"
-      v-html="note.html"
+      v-html="note"
     ></div>
     <div v-if="showPicker && options.length > 1" class="alternative-picker mb-5">
       <div class="alternative-picker__label">{{ ariaLabel }}</div>
@@ -49,7 +49,8 @@
 <script setup>
 import { formatOfficeReadingPresentation } from '@/utils/officeReadingPresentation';
 import { vReaderProse } from '@/directives/readerProse';
-import { computed, getCurrentInstance, nextTick, ref, watch } from 'vue';
+import { computed, getCurrentInstance, nextTick, ref, useId, watch } from 'vue';
+import { readerHtml } from '@/utils/contentPolicy/web.mjs';
 import { formatIntercessions, getLiturgicalAlternatives, omitTrailingPaterNoster, normalizeGospelAntiphonColor } from '@/utils/liturgicalAlternatives';
 import { markAntiphonLabel } from '@/utils/liturgicalHtml';
 import { formatPsalmOpening, addOpeningAntiphonFlexa } from '@/utils/psalmOpening';
@@ -77,10 +78,14 @@ const activeIndex = computed(() => {
 });
 const instanceId = `alternative-${getCurrentInstance()?.uid ?? 0}`;
 
-const allOptions = computed(() => getLiturgicalAlternatives(props.text, props.kind));
+const anchorScope = `c21-${useId()}`;
+const allOptions = computed(() => getLiturgicalAlternatives(readerHtml(props.text, 'liturgical'), props.kind));
 // Reference sentences of the volume are shown as a note; a text that is only a reference stays one reading.
 const hasChoices = computed(() => allOptions.value.some((option) => !option.reference));
-const notes = computed(() => (hasChoices.value ? allOptions.value.filter((option) => option.reference) : []));
+const notes = computed(() => (hasChoices.value
+  ? allOptions.value.filter(option => option.reference).map((option, index) =>
+    readerHtml(option.html, 'liturgical', { anchorScope: `${anchorScope}-n${index}` }))
+  : []));
 const options = computed(() => (hasChoices.value ? allOptions.value.filter((option) => !option.reference) : allOptions.value));
 watch(options, (list) => emit('options', list.length), { immediate: true });
 
@@ -99,15 +104,16 @@ const displayedHtml = computed(() => {
   }
   if (props.highlightAntiphonLabel) formatted = markAntiphonLabel(formatted);
   // Only the opening antiphon directly before its psalm gets †.
-  if (props.followingPsalmHtml && formatPsalmOpening(props.followingPsalmHtml, html) !== props.followingPsalmHtml) {
+  const followingPsalm = readerHtml(props.followingPsalmHtml, 'liturgical');
+  if (followingPsalm && formatPsalmOpening(followingPsalm, html) !== followingPsalm) {
     formatted = addOpeningAntiphonFlexa(formatted);
   }
   if (props.highlightAntiphonLabel) {
     const root = document.createElement('div');
-    root.innerHTML = formatted;
+    root.innerHTML = readerHtml(formatted, 'liturgical');
     formatted = keepCadenceWithWord(root).innerHTML;
   }
-  return formatted;
+  return readerHtml(formatted, 'liturgical', { anchorScope });
 });
 
 watch(() => props.text, () => {

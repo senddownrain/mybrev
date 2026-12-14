@@ -68,14 +68,20 @@ function rubricPlugin(md) {
   md.renderer.rules.rubric_close = () => '</aside>\n';
 }
 
-const markdown = new MarkdownIt({
+const markdownOptions = {
   html: false,
   linkify: false,
   typographer: false,
   // Prayer and litany sources use intentional single line breaks for
   // invocations and responses. CommonMark soft breaks would collapse them.
   breaks: true,
-}).use(rubricPlugin);
+};
+const markdown = new MarkdownIt(markdownOptions).use(rubricPlugin);
+// Inspection only. Recognize rejected link destinations and raw HTML so the
+// publication check can diagnose them before the normal renderer escapes them.
+const policyMarkdown = new MarkdownIt({ ...markdownOptions, html: true }).use(rubricPlugin);
+policyMarkdown.validateLink = () => true;
+export const inspectPrayerMarkdown = source => policyMarkdown.parse(source, {});
 
 function createTurndown({ emphasisAsRubric = false } = {}) {
   const turndown = new TurndownService({
@@ -354,13 +360,17 @@ export function htmlToPrayerMarkdown(value = '', options = {}) {
   return normalizePrayerMarkdown(createTurndown(options).turndown(String(value)));
 }
 
+export function isPrayerLegacyHtml(source, format = '', options = {}) {
+  if (format === PRAYER_TEXT_FORMAT || !looksLikeHtml(source)) return false;
+  const knownHtml = format === 'html' || format === 'legacy-html' || options.emphasisAsRubric;
+  const richRoot = /^\s*</.test(source) && markdown.parse(source, {})[0]?.type !== 'code_block';
+  return Boolean(knownHtml || richRoot);
+}
+
 export function toPrayerMarkdown(value = '', format = '', options = {}) {
   if (!value) return '';
   const source = String(value).replace(/\r\n?/g, '\n');
-  if (format === PRAYER_TEXT_FORMAT) return source;
-  const knownHtml = format === 'html' || format === 'legacy-html' || options.emphasisAsRubric;
-  const richRoot = /^\s*</.test(source) && markdown.parse(source, {})[0]?.type !== 'code_block';
-  return looksLikeHtml(source) && (knownHtml || richRoot) ? htmlToPrayerMarkdown(source, options) : source;
+  return isPrayerLegacyHtml(source, format, options) ? htmlToPrayerMarkdown(source, options) : source;
 }
 
 // Markdown-it retains the physical line number but trims indentation from

@@ -1,0 +1,11 @@
+{
+  "firestore": {
+    "rules": "rules-candidates/c6/firestore.candidate.rules"
+  },
+  "emulators": {
+    "firestore": { "port": 18489, "websocketPort": 18490 },
+    "hub": { "port": 14810 },
+    "logging": { "port": 14910 },
+    "ui": { "enabled": false }
+  }
+}

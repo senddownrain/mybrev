@@ -88,7 +88,9 @@ export function bindCanonicalCatalogCallable({ onCall, options, loadHandler, Htt
         durationMs: Math.round(performance.now() - started),
         ...(backendCode && { backendCode }), ...(exception && { exception }),
       });
-      throw new HttpsError(code, reason, { requestId, stage, step, commitUncertain });
+      const diagnostics = error instanceof CatalogError && error.code === 'content-policy-rejected'
+        ? error.diagnostics : undefined;
+      throw new HttpsError(code, reason, { requestId, stage, step, commitUncertain, ...(diagnostics && { diagnostics }) });
     }
   });
 }

@@ -4,6 +4,9 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openFirestoreSnapshot } from './lib/firestore-snapshot.mjs';
+import { refuseClosedApply } from './lib/closed-apply.mjs';
+
+refuseClosedApply(import.meta.url);
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DEFAULT_SNAPSHOT = path.join(ROOT, 'backups', 'firestore-snapshot');

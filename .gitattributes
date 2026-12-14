@@ -3,3 +3,6 @@
 branding/source/pwa-bookmark.svg text eol=lf
 # The generated source allowlist is checked byte for byte.
 firestore.rules text eol=lf
+# Candidate configurations are checked byte for byte against generated output.
+rules-candidates/c6/firestore.candidate.rules text eol=lf
+firebase.c6-hosting.json text eol=lf

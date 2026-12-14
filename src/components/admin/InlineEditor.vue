@@ -38,12 +38,10 @@
 
       <!-- Режим Редактирования -->
       <div v-if="isEditing" class="pa-2">
-        <quill-editor
+        <CheckedQuillEditor
           v-model:content="editableContent"
-          contentType="html"
-          theme="snow"
-          toolbar="essential"
         />
+        <p v-if="saveBlocked" class="text-error text-body-2" role="status">Поле не захавана. Праверце фарматаванне.</p>
         <v-card-actions class="px-1 pb-1">
           <v-spacer></v-spacer>
           <v-btn @click="cancelEditing" variant="text" size="small">Адмяніць</v-btn>
@@ -55,10 +53,9 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue';
-import { QuillEditor } from '@vueup/vue-quill';
-import { sanitizeEditorPreviewHtml } from '@/utils/editorHtml';
-import '@vueup/vue-quill/dist/vue-quill.snow.css';
+import { computed, ref, useId } from 'vue';
+import CheckedQuillEditor from './CheckedQuillEditor.vue';
+import { checkContent, readerHtml } from '@/utils/contentPolicy/web.mjs';
 
 // Используем defineModel для удобной двусторонней привязки (v-model)
 const modelValue = defineModel();
@@ -93,20 +90,27 @@ defineEmits(['source-action']);
 
 const isEditing = ref(false);
 const editableContent = ref('');
+const saveBlocked = ref(false);
+const anchorScope = `c21-${useId()}`;
 const previewValue = computed(() => (
   props.displayValue === undefined ? modelValue.value : props.displayValue
 ));
 
-// The preview renders stored HTML with v-html: formatting only, never scripts or handlers.
-const safePreview = computed(() => sanitizeEditorPreviewHtml(previewValue.value));
+const safePreview = computed(() => readerHtml(previewValue.value, 'liturgical', { anchorScope }));
 
 const startEditing = () => {
   // Копируем текущее значение во временную переменную для редактирования
   editableContent.value = modelValue.value || props.editSeed;
+  saveBlocked.value = false;
   isEditing.value = true;
 };
 
 const saveContent = () => {
+  const result = checkContent({ type: 'html', value: editableContent.value, path: 'text' }, {
+    profile: 'liturgical', stage: 'write',
+  });
+  saveBlocked.value = !result.ok;
+  if (saveBlocked.value) return;
   // Обновляем основную модель (v-model)
   modelValue.value = editableContent.value;
   isEditing.value = false;

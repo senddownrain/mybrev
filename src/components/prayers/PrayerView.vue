@@ -73,7 +73,8 @@ import { vReaderProse } from '@/directives/readerProse';
 import FeedbackPrompt from '@/components/common/FeedbackPrompt.vue';
 import { prayerFeedbackLink } from '@/utils/feedbackContext';
 import '@/styles/prayer-reading.css';
-import { ref, shallowRef, computed, watch, nextTick, onUnmounted, onMounted } from 'vue';
+import { ref, shallowRef, computed, watch, nextTick, onUnmounted, onMounted, useId } from 'vue';
+import { legacyPrayerInput, prayerHtml as checkedPrayerHtml, readerHtml } from '@/utils/contentPolicy/web.mjs';
 import { useRoute, useRouter } from 'vue-router';
 import { usePrayers } from '@/composables/usePrayers';
 import { useNotifier } from '@/composables/useNotifier';
@@ -81,7 +82,6 @@ import { useUiStore } from '@/stores/ui';
 import { logger } from '@/utils/logger';
 import {
   prayerMarkdownToPlainText,
-  renderPrayerMarkdown,
 } from '@/utils/prayerMarkdown';
 import {
   MASS_LANGUAGE_STORAGE_KEY,
@@ -158,7 +158,7 @@ const massVariantPrayer = computed(() => {
 const textPrayer = computed(() => massVariantPrayer.value || prayer.value);
 const officeProfile = computed(() => (
   !isMassOrder.value && prayer.value
-    ? devotionalOfficeProfile(prayer.value, getText(prayer.value), prayer.value.textFormat)
+    ? devotionalOfficeProfile(prayer.value, legacyPrayerInput(getText(prayer.value), prayer.value.textFormat), prayer.value.textFormat)
     : null
 ));
 const warnedOfficeIds = new Set();
@@ -197,15 +197,17 @@ const displaySource = computed(() => {
 // equal liturgical elements look the same in every language.
 const massDocument = computed(() => (
   isMassOrder.value
-    ? buildMassDocument(displayText.value, massVariant.value, textPrayer.value?.textFormat)
+    ? buildMassDocument(legacyPrayerInput(displayText.value, textPrayer.value?.textFormat), massVariant.value, textPrayer.value?.textFormat)
     : { blocks: [], sections: [] }
 ));
+const anchorScope = `c21-${useId()}`;
 const prayerHtml = computed(() => (
   isMassOrder.value
-    ? renderMassBlocks(massDocument.value.blocks, massVariant.value)
-    : renderPrayerMarkdown(displayText.value, textPrayer.value?.textFormat, { verse: textPrayer.value?.tags?.includes('Спевы') })
+    ? readerHtml(renderMassBlocks(massDocument.value.blocks, massVariant.value), 'prayer', { mass: true, anchorScope })
+    : checkedPrayerHtml(displayText.value, 'prayer', textPrayer.value?.textFormat,
+      { verse: textPrayer.value?.tags?.includes('Спевы') }, anchorScope)
 ));
-const sourceHtml = computed(() => renderPrayerMarkdown(displaySource.value));
+const sourceHtml = computed(() => checkedPrayerHtml(displaySource.value, 'source', '', undefined, `${anchorScope}-source`));
 const massSections = computed(() => massDocument.value.sections);
 const massSectionIds = computed(() => massSections.value.map(section => section.sectionId));
 
@@ -301,7 +303,8 @@ async function copyText() {
   }
 
   const title = displayTitle.value;
-  const plainText = prayerMarkdownToPlainText(displayText.value, textPrayer.value?.textFormat);
+  const format = textPrayer.value?.textFormat;
+  const plainText = prayerMarkdownToPlainText(legacyPrayerInput(displayText.value, format), format);
 
   const textToCopy = `${title}\n\n${plainText}`;
 

@@ -18,6 +18,7 @@ import { createDraftActions } from '../src/utils/prayerDraftActions.mjs';
 import { createPrayerContentWriter } from '../src/utils/prayerContentWriter.mjs';
 import { corpusOf, litanyEntry, SOURCES } from './helpers/prayer-import-fixture.mjs';
 import { readFileSync } from 'node:fs';
+import { seedReleaseBarrier } from './helpers/release-barrier-seed.mjs';
 
 const emulator = process.env.FIRESTORE_EMULATOR_HOST;
 const SOURCES_JSON = JSON.parse(readFileSync(new URL('../scripts/prayer-import/sources.json', import.meta.url), 'utf8'));
@@ -33,6 +34,7 @@ describe('imported drafts vs Firestore rules (emulator)', { skip: !emulator }, (
   before(async () => {
     for (const name of ['prayers', 'priestProtectedPrayers', 'prayerDrafts', 'priestContentControl', 'admins', 'priestDeviceGrants']) await admin.recursiveDelete(admin.collection(name));
     await admin.doc('admins/plain').set({ role: 'admin' });
+    await seedReleaseBarrier(admin);
     await admin.doc('priestContentControl/state').set({ version: 1, lockUid: '', updatedAt: new Date() });
     await admin.doc('priestDeviceGrants/priest').set({ uid: 'priest', status: 'active' });
     dir = mkdtempSync(path.join(os.tmpdir(), 'compat-'));

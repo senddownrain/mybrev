@@ -7,6 +7,7 @@ import { applyPublicPrayerTagProjection, PUBLIC_PRAYER_TAG_REVISION } from '@/ut
 import { db } from '@/plugins/firebase';
 import { withFirestoreQuota } from '@/utils/firestoreErrors.mjs';
 import { canReadPrayerCatalog, prayerCatalogAccess } from './prayerCatalogAccess';
+import { isContentReleaseV1 } from '@/utils/contentRelease/activeMode.js';
 
 let editorGeneration;
 let editorReads = new Map();
@@ -40,6 +41,13 @@ export function getPublicPrayerContent({ checkRevision = false } = {}) {
 }
 
 async function loadPublic(checkRevision) {
+  // Content Release V1: the verified generation is the only public source for
+  // this surface. No Firestore list or tag-marker read, no hidden fallback.
+  if (isContentReleaseV1()) {
+    const { readContentReleasePrayerCatalog, updateContentRelease } = await import('@/utils/contentRelease/index.js');
+    if (checkRevision) await updateContentRelease();
+    return publicPrayerRows(await readContentReleasePrayerCatalog());
+  }
   if (navigator.onLine === false) {
     await publicContentCache.prime([PRAYER_PUBLIC_CACHE_KEY]);
     // Upgrade fallback for previously cached public prayers.

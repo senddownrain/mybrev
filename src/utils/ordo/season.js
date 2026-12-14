@@ -10,14 +10,7 @@ import {
 } from './dates.js';
 import { COUNTRY_RULES, computeYearAnchors } from './movableFeasts.js';
 
-export const PERIOD_PHASES = Object.freeze({
-  advent: ['advent-weekdays', 'dec17-24'],
-  christmas: ['octave', 'before-epiphany', 'after-epiphany'],
-  lent: ['ash-days', 'lent-weeks'],
-  holyweek: ['palm-sunday', 'holy-week', 'triduum'],
-  easter: ['octave', 'before-ascension', 'after-ascension', 'pentecost'],
-  ordinary: ['before-lent', 'after-pentecost'],
-});
+export { PERIOD_PHASES } from './periods.js';
 
 /** Christmas week I begins on the first Sunday after 25 December (as in MyBrev). */
 function christmasWeek(iso, christmas) {

@@ -177,6 +177,7 @@ export function normalizeCalendarDefinitions(raw = {}) {
 const BUNDLED = normalizeCalendarDefinitions(snapshot);
 let active = BUNDLED;
 let epoch = 0;
+let lastEpoch = epoch;
 const listeners = new Set();
 
 export const getBundledCalendarDefinitions = () => BUNDLED;
@@ -196,25 +197,60 @@ export function onCalendarDefinitionsChange(listener) {
  * overrides can be refreshed without re-reading the whole calendar.
  */
 export function setCalendarDefinitions(raw) {
-  if (!raw) {
-    active = BUNDLED;
-  } else {
-    if (raw.schemaVersion !== undefined && Number(raw.schemaVersion) !== CALENDAR_SCHEMA_VERSION) return active;
-    if (raw.revision !== undefined && Number(raw.revision) < active.revision) return active;
-    const next = normalizeCalendarDefinitions({
-      schemaVersion: raw.schemaVersion ?? active.schemaVersion,
-      revision: raw.revision ?? active.revision,
-      publishedAt: raw.publishedAt ?? active.publishedAt,
-      celebrations: raw.celebrations ?? active.celebrations,
-      dioceseOverrides: raw.dioceseOverrides ?? active.dioceseOverrides,
-      yearOverrides: raw.yearOverrides ?? active.yearOverrides,
-    });
-    if (next.warnings.length || !next.celebrations.length) return active;
-    active = next;
-  }
-  epoch += 1;
+  const next = raw ? mergedDefinitions(raw, active) : BUNDLED;
+  return next ? activate(next) : active;
+}
+
+/** `raw` over `base`, or null when it is unsupported, older or invalid. */
+function mergedDefinitions(raw, base) {
+  if (raw.schemaVersion !== undefined && Number(raw.schemaVersion) !== CALENDAR_SCHEMA_VERSION) return null;
+  if (raw.revision !== undefined && Number(raw.revision) < base.revision) return null;
+  const next = normalizeCalendarDefinitions({
+    schemaVersion: raw.schemaVersion ?? base.schemaVersion,
+    revision: raw.revision ?? base.revision,
+    publishedAt: raw.publishedAt ?? base.publishedAt,
+    celebrations: raw.celebrations ?? base.celebrations,
+    dioceseOverrides: raw.dioceseOverrides ?? base.dioceseOverrides,
+    yearOverrides: raw.yearOverrides ?? base.yearOverrides,
+  });
+  return next.warnings.length || !next.celebrations.length ? null : next;
+}
+
+function activate(next) {
+  active = next;
+  epoch = ++lastEpoch;
   listeners.forEach((listener) => listener(active));
   return active;
+}
+
+const overBundled = (raw) => (raw && mergedDefinitions(raw, BUNDLED)) || BUNDLED;
+
+/**
+ * Content Release V1: the calendar of one release over the bundled snapshot,
+ * independent of what was active before (a compensating release may restore an
+ * older calendar). No epoch change when nothing differs.
+ */
+export function replaceCalendarDefinitions(raw) {
+  const next = overBundled(raw);
+  const content = ({ revision, celebrations, dioceseOverrides, yearOverrides }) => JSON.stringify(
+    [revision, celebrations, dioceseOverrides, yearOverrides],
+  );
+  return content(next) === content(active) ? active : activate(next);
+}
+
+/**
+ * Run SYNCHRONOUS engine work with other definitions (a staged release) under
+ * its own cache epoch. The live calendar and its listeners are not touched.
+ */
+export function withCalendarDefinitions(raw, run) {
+  const previous = [active, epoch];
+  active = overBundled(raw);
+  epoch = ++lastEpoch;
+  try {
+    return run();
+  } finally {
+    [active, epoch] = previous;
+  }
 }
 
 function overrideToLayerRecords(override) {

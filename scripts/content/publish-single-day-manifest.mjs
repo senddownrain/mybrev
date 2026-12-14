@@ -11,6 +11,9 @@ import { fileURLToPath } from 'node:url';
 import admin from 'firebase-admin';
 import { CONTENT_SCHEMA_VERSION, collectionDigest, documentHash, storedDocument, validateCollection } from './lib/app-content.mjs';
 import { TARGET, SOURCE, FEAST, VESPER_FIELDS } from '../liturgy/lib/ordinary-friday-vespers.mjs';
+import { refuseClosedApply } from '../lib/closed-apply.mjs';
+
+refuseClosedApply(import.meta.url);
 
 function assertThat(condition, message) {
   if (!condition) throw new Error(message);

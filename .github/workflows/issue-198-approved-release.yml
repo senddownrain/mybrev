@@ -22,6 +22,10 @@ jobs:
     environment: production
     timeout-minutes: 50
     steps:
+      - name: Close the historical production release route
+        run: |
+          echo 'Use deploy-firebase-hosting.yml for an approved Hosting release.'
+          exit 1
       - name: Verify the exact production ref and approved SHA
         env:
           APPROVED_SHA: ${{ inputs.approved_sha }}
@@ -105,9 +109,6 @@ jobs:
           test "$VITE_FIREBASE_PROJECT_ID" = ibreviaryby
           npm run build
           test -s dist/index.html
-
-      - name: Deploy Firebase Hosting
-        run: npx --yes firebase-tools@15.28.1 deploy --only hosting --project ibreviaryby --non-interactive
 
       - name: Install Chromium for mobile and desktop visual QA
         run: npx --no-install playwright-core install --with-deps chromium

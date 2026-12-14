@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { canonicalJson, collectionDigest, describeDocuments, storedDocument, validateCollection } from '../../content/lib/app-content.mjs';
 import { planManifest, publicationDecision } from '../../content/publish-manifest.mjs';
+import { advanceReleaseBarrier, checkLegacyReleaseBarrier } from '../../lib/release-barrier.mjs';
 import { editorialHash } from './editorial-responsories.mjs';
 import { buildFirestoreWrite } from '../audit-doxologies.mjs';
 import { validatePublicationPlan, serverTime, preparePublicationResume, executePreparedPublication } from './editorial-publication.mjs';
@@ -381,6 +382,7 @@ export async function publishCoordinatedManifest(db, { catalog, manifests, contr
  const refs=[...collections.map(n=>'contentManifest/'+n),'contentManifest/current'];
  const mapDocs=docs=>new Map(docs.filter(d=>d.exists).map(d=>[d.ref.path,{data:d.data(),updateTime:{seconds:d.updateTime.seconds,nanoseconds:d.updateTime.nanoseconds}}]));
    const result=await db.runTransaction(async tx=>{
+    const ticket=await checkLegacyReleaseBarrier(tx,db);onReads('manifestDocumentReads',1);
     const fresh=mapDocs(await tx.getAll(...refs.map(n=>db.doc(n))));onReads('manifestDocumentReads',refs.length);
     for(const name of refs)if(valueSha256(fresh.get(name)||null)!==valueSha256(manifests.get(name)||null))throw Error('Manifest CAS baseline changed: '+name);
     const metadata=[];
@@ -399,6 +401,7 @@ export async function publishCoordinatedManifest(db, { catalog, manifests, contr
     // Queue indexes first and current last, in ONE atomic transaction. No
     // reader can observe current pointing at an uncommitted collection index.
     for(const name of writeDocuments)tx.set(db.doc(name),planned.payloads[name]);
+    if(ticket&&writeDocuments.length)advanceReleaseBarrier(tx,ticket);
     return {...planned,liveDigestGate};
    },{maxAttempts:1});
  await journal({state:'coordinated-manifest-commit-acknowledged'});

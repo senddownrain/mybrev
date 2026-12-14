@@ -31,6 +31,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { planCollection } from './import-calendar.mjs';
+import { commitImport, openOperatorFirestore } from '../lib/trusted-admin-write.mjs';
 import { recordMigration } from '../liturgy/lib/migration-report.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -124,7 +125,8 @@ export async function readScopedState({ firestore, templates }) {
   const live = snaps.filter((doc) => doc.exists).map((doc) => ({ id: doc.id, data: doc.data() }));
   const metaSnap = await firestore.collection('liturgicalCalendarMeta').doc('current').get();
   reads.push({ collection: 'liturgicalCalendarMeta', documentsRequested: 1, via: 'doc(current).get()' });
-  return { templates: live, days: [], meta: metaSnap.exists ? metaSnap.data() : null, reads };
+  const updateTimes = new Map([...snaps, metaSnap].filter((doc) => doc.exists).map((doc) => [doc.ref.path, doc.updateTime]));
+  return { state: { templates: live, days: [], meta: metaSnap.exists ? metaSnap.data() : null, reads }, updateTimes };
 }
 
 const TARGET_COLLECTIONS = Object.freeze({ 'proper-texts': 'liturgicalProperTexts', days: 'days' });
@@ -189,13 +191,9 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   let connection = null;
   if (deps.connect && !options.offline) {
     connection = await deps.connect(); // tests: a mock Firestore, never the network
-  } else if (!options.offline && fs.existsSync(options.serviceAccount)) {
-    const [{ default: admin }, credentials] = await Promise.all([
-      import('firebase-admin'), fs.promises.readFile(options.serviceAccount, 'utf8'),
-    ]);
-    const serviceAccount = JSON.parse(credentials);
-    const app = admin.initializeApp({ credential: admin.credential.cert(serviceAccount), projectId: serviceAccount.project_id }, `ordo-feasts-${Date.now()}`);
-    connection = { admin, app, firestore: admin.firestore(app), projectId: serviceAccount.project_id };
+  } else if (!options.offline && (process.env.FIRESTORE_EMULATOR_HOST || fs.existsSync(options.serviceAccount))) {
+    const { db, ...opened } = await openOperatorFirestore(options.serviceAccount);
+    connection = { ...opened, firestore: db };
   } else if (options.apply) {
     throw new Error('Service-account key not found; cannot apply.');
   } else if (!options.offline) {
@@ -204,21 +202,24 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
 
   try {
     let existing = null;
+    let updateTimes = new Map();
     if (connection) {
       const { firestore } = connection;
       if (options.ids) {
         // Scoped template import: only the allowlisted documents and the meta document are read (see readScopedState).
-        existing = await readScopedState({ firestore, templates: targets.templates });
+        ({ state: existing, updateTimes } = await readScopedState({ firestore, templates: targets.templates }));
       } else {
-        const templates = (await firestore.collection('liturgicalTemplates').get()).docs.map((doc) => ({ id: doc.id, data: doc.data() }));
+        const seen = (doc) => { updateTimes.set(doc.ref.path, doc.updateTime); return { id: doc.id, data: doc.data() }; };
+        const templates = (await firestore.collection('liturgicalTemplates').get()).docs.map(seen);
         // Only the documents this import touches are read: targets and legacy copies.
         const ids = [...targets.feasts.map((item) => item.id), ...(options.target === 'days' ? targets.legacyIds : [])];
         const days = [];
         for (let index = 0; index < ids.length; index += 300) {
           const snapshots = await firestore.getAll(...ids.slice(index, index + 300).map((id) => firestore.collection(feastsCollection).doc(id)));
-          snapshots.filter((doc) => doc.exists).forEach((doc) => days.push({ id: doc.id, data: doc.data() }));
+          snapshots.filter((doc) => doc.exists).forEach((doc) => days.push(seen(doc)));
         }
         const meta = await firestore.collection('liturgicalCalendarMeta').doc('current').get();
+        if (meta.exists) seen(meta);
         existing = { templates, days, meta: meta.exists ? meta.data() : null };
       }
       const stamp = new Date().toISOString().replace(/[:.]/g, '-');
@@ -275,18 +276,19 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     const { firestore, admin } = connection;
     const importedAt = admin.firestore.FieldValue.serverTimestamp();
     const writes = [];
+    const add = (ref, write) => writes.push({ ref, updateTime: updateTimes.get(ref.path) ?? null, ...write });
     const push = (plan, list, collection) => {
       const byId = new Map(list.map((item) => [item.id, item.data]));
       plan.operations.filter((item) => ['create', 'update', 'set'].includes(item.action))
-        .forEach((item) => writes.push((batch) => batch.set(firestore.collection(collection).doc(item.id), { ...byId.get(item.id), importedAt })));
+        .forEach((item) => add(firestore.collection(collection).doc(item.id), { op: 'set', data: { ...byId.get(item.id), importedAt } }));
     };
     if (options.only !== 'feasts') push(plans.templates, targets.templates, 'liturgicalTemplates');
     if (options.only !== 'templates') {
       push(plans.feasts, targets.feasts, feastsCollection);
       if (options.markObsolete) {
-        obsolete.filter((item) => !item.alreadyObsolete).forEach((item) => writes.push((batch) => batch.update(
-          firestore.collection('days').doc(item.id), { _obsolete: true, _obsoleteReason: 'replaced-by-sparse-document', _obsoleteAt: importedAt },
-        )));
+        obsolete.filter((item) => !item.alreadyObsolete).forEach((item) => add(
+          firestore.collection('days').doc(item.id), { op: 'update', data: { _obsolete: true, _obsoleteReason: 'replaced-by-sparse-document', _obsoleteAt: importedAt } },
+        ));
       }
     }
     // Publication revisions: clients and audits see that the source changed.
@@ -298,7 +300,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
       revisions.properTextsRevision = Number(before.properTextsRevision || 0) + 1;
     }
     if (Object.keys(revisions).length) {
-      writes.push((batch) => batch.set(firestore.collection('liturgicalCalendarMeta').doc('current'), revisions, { merge: true }));
+      add(firestore.collection('liturgicalCalendarMeta').doc('current'), { op: 'set', data: revisions, options: { merge: true } });
     }
     if (options.ids) {
       const allowed = new Set(targets.templates.map((item) => item.id));
@@ -307,12 +309,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     }
     const failures = [];
     let committed = 0;
-    for (let index = 0; index < writes.length; index += 200) {
-      const batch = firestore.batch();
-      const slice = writes.slice(index, index + 200);
-      slice.forEach((write) => write(batch));
-      try { await batch.commit(); committed += slice.length; } catch (error) { failures.push(String(error.message || error)); break; }
-    }
+    try { await commitImport(firestore, writes); committed = writes.length; } catch (error) { failures.push(String(error.message || error)); }
     record('apply', {
       templates: { revisionBefore: before.templatesRevision ?? null, revisionAfter: revisions.templatesRevision ?? before.templatesRevision ?? null, failures },
       feasts: { revisionBefore: before.properTextsRevision ?? null, revisionAfter: revisions.properTextsRevision ?? before.properTextsRevision ?? null, failures },

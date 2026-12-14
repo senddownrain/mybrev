@@ -1,0 +1,80 @@
+export const cases = [
+  {
+    name: 'day comment',
+    profile: 'liturgical',
+    value: '<p style="text-align: center;"><span style="color: #ff0000;">Рубрыка †</span><br>Тэкст&nbsp;дня</p>',
+    ok: true,
+  },
+  {
+    name: 'Office variant and response',
+    profile: 'liturgical',
+    value: '<div data-alternative-title="Або"><p data-liturgical-heading>Рэспансорый</p><p data-office-response><span data-office-speaker>Н.</span> Адказ</p></div>',
+    ok: true,
+  },
+  {
+    name: 'structured reading',
+    profile: 'reading',
+    value: '<p class="reading-rubric">Рубрыка</p><p>Радок<sup>1</sup><br><em>Варыянт</em></p>',
+    ok: true,
+  },
+  {
+    name: 'links scoped to one fragment',
+    profile: 'prayer',
+    value: '<h2 id="content-intro">Уступ</h2><p><a href="#content-intro">Уступ</a> <a href="/prayer/ABC-123">Малітва</a> <a href="/prayer/%D0%BC%D0%B0%D0%BB%D1%96%D1%82%D0%B2%D0%B0">Назва</a> <a href="https://example.org/">Крыніца</a></p>',
+    ok: true,
+  },
+  {
+    name: 'prayer with semantic markup',
+    profile: 'prayer', type: 'markdown',
+    value: '# Малітва\n\n:::rubric\nУсе ўстаюць.\n:::\n\nН. Пане, благаславі ✠ нас.\n&nbsp; Другі радок.\n\n---\n\nЗаключэнне.',
+    ok: true,
+  },
+  {
+    name: 'foreign element and inert event attribute',
+    profile: 'liturgical',
+    value: '<p onclick="">Тэкст</p><svg></svg>',
+    ok: false, code: 'attribute-disallowed',
+  },
+  {
+    name: 'historical HTTP URL with entity',
+    profile: 'prayer',
+    value: '<p><a href="htt&#112;://brest.catholic.by/">Крыніца</a></p>',
+    ok: false, code: 'url-legacy-http',
+  },
+  {
+    name: 'unsupported styles and UI markers',
+    profile: 'liturgical',
+    value: '<p aria-pressed="true" data-psalm-side="A" style="color: blue;">Тэкст</p>',
+    ok: false, code: 'style-disallowed',
+  },
+  {
+    name: 'unverified anchor',
+    profile: 'prayer',
+    value: '<p><a href="#content-missing">Спасылка</a></p>',
+    ok: false, code: 'anchor-missing',
+  },
+  {
+    name: 'duplicate attributes',
+    profile: 'liturgical',
+    value: '<p class="rubric" class="rubric">Тэкст</p>',
+    ok: false, code: 'html-parse-error',
+  },
+  {
+    name: 'document wrapper',
+    profile: 'liturgical',
+    value: '<html><body><p>Тэкст</p></body></html>',
+    ok: false, code: 'element-disallowed',
+  },
+  {
+    name: 'Markdown raw HTML',
+    profile: 'prayer', type: 'markdown',
+    value: 'Малітва <span>тэкст</span>',
+    ok: false, code: 'markdown-raw-html',
+  },
+  {
+    name: 'Markdown external image',
+    profile: 'prayer', type: 'markdown',
+    value: '![Узор](https://example.invalid/picture.png)',
+    ok: false, code: 'markdown-image',
+  },
+];

@@ -30,7 +30,7 @@ import { planReadings, selectReadingDocuments } from '../src/utils/ordo/runtime.
 import { massReadingSetsOf, passionToPlainText, sectionsForCycle } from '../src/utils/massReadingSets.js';
 import { buildSetsPayload, createSetsDraft, linkedProjectionUpdates, markupToPassion, passionToMarkup, sanitizeSetsDraft } from '../src/utils/massReadingSetsEditor.js';
 import { buildParsedReadingPayload, createParsedReadingDraft } from '../src/utils/parsedReadingEditor.js';
-import { sanitizeEditorPreviewHtml } from '../src/utils/editorHtml.js';
+import { checkContent } from '../src/utils/contentPolicy/node.mjs';
 import { resolveReadingsScreen } from '../src/utils/readingsScreen.js';
 import { sparseUpdatePayload } from '../src/utils/liturgicalEditorSources.js';
 import { canonicalJson, collectionDigest } from '../scripts/content/lib/app-content.mjs';
@@ -482,12 +482,12 @@ test('sets editor: a linked projection follows its set; a non-projected legacy m
 });
 
 test('InlineEditor preview is sanitized (formatting survives, scripts/handlers/frames/unsafe URLs do not); cancel never writes the model', () => {
-  const dirty = '<p style="color: #ff0000; position: fixed; background: url(x)">A <b>b</b><script>alert(1)</script><img src=x onerror=alert(1)><a href="javascript:alert(1)">l</a><a href="https://catholic.by/x">ok</a></p><iframe src="//evil"></iframe>';
-  const clean = sanitizeEditorPreviewHtml(dirty);
-  assert.ok(/<p style="color: #ff0000">/.test(clean));
-  assert.ok(!/script|iframe|onerror|javascript:|<img|position|url\(/i.test(clean), clean);
-  assert.ok(/<a href="https:\/\/catholic\.by\/x" rel="noopener noreferrer" target="_blank">ok<\/a>/.test(clean));
-  assert.equal(sanitizeEditorPreviewHtml('plain text'), 'plain text');
+  const dirty = '<p style="position: fixed"><span style="color: #ff0000">A</span> <b>b</b><script></script><img src="/fixture" onerror=""><a href="http://example.invalid/">l</a><a href="https://catholic.by/x">ok</a></p><iframe></iframe>';
+  const result = checkContent({ type: 'html', value: dirty, path: 'text' }, { profile: 'liturgical', stage: 'render' });
+  assert.equal(result.ok, false);
+  assert.match(result.checkedHtml, /<span style="color: #ff0000">A<\/span>/);
+  assert.doesNotMatch(result.checkedHtml, /<script|<iframe|onerror|href="http:|<img|position/i);
+  assert.match(result.checkedHtml, /<a href="https:\/\/catholic\.by\/x">ok<\/a>/);
   const vue = fs.readFileSync(path.join(ROOT, 'src', 'components', 'admin', 'InlineEditor.vue'), 'utf8');
   assert.match(vue, /v-html="safePreview"/);
   assert.ok(!/v-html="previewValue"/.test(vue));

@@ -1,0 +1,313 @@
+import { Firestore, Timestamp } from '@google-cloud/firestore';
+import { OFFICE_CONTENT_FIELDS } from '../../../src/constants/officeFields.js';
+import { collectionDigest, documentHash, storedDocument } from '../lib/app-content.mjs';
+import { packProjection, releaseFields } from '../release-builder/builder.mjs';
+import { budget, COLLECTIONS, objectPath, PROFILES, releasePath, V1_HOSTING_PREFIX } from '../release-builder/format.mjs';
+import { parentOf, readPointer } from '../release-builder/verify.mjs';
+import * as canonicalApi from './canonical.mjs';
+import { normalizeCapturedSource } from './corpus-local.mjs';
+import { isCorpusTarget } from './corpus-read-plan.mjs';
+import { firestorePublicationTransport, legacyChanges } from './emulator-publication.mjs';
+import { CONTROL_PATHS, readTransactionalSource } from './emulator-snapshot.mjs';
+import { validateCapturedProjection } from '../release-builder/projection.mjs';
+import { preparePlan, validateApproval } from './plan.mjs';
+import { withLegacyManifest } from './profile.mjs';
+import { prepareRollback, publishWithTransport, verifyAgainstSnapshot } from './publisher.mjs';
+import { readSnapshot } from './local-store.mjs';
+import { documentPolicy, readV1Cdn, V1, verifyV1Files, writeV1Cdn } from './v1-profile.mjs';
+
+const { canonical, digest, exactKeys, isSha, requireCondition, same } = canonicalApi;
+export const LIVE_PROFILE = 'v1-trusted-firestore';
+export const LIVE_HEAD = 'contentReleaseControl/head';
+const configs = new WeakMap();
+const MiB = 1024 ** 2;
+const prefix = V1_HOSTING_PREFIX;
+const pointerPath = prefix + 'current.json';
+const firestoreLimits = Object.freeze({ documents: 6500, pageSize: 400, bytes: 128 * MiB, deadlineMs: 120_000 });
+export const LIVE_LIMITS = Object.freeze({
+  ...V1.limits, documents: firestoreLimits.documents, operations: 4, snapshotBytes: 240 * MiB, planBytes: 160 * MiB,
+  artifactBytes: 96 * MiB, files: 1024, releases: Number.MAX_SAFE_INTEGER, millisecondsPerRun: 20 * 60_000,
+  readUnits: 550_000, sdkReadAttempts: 5, writes: 100, transactionBytes: 8 * MiB,
+});
+const legacyGuard = 'v1-trusted-guards';
+const fieldCollections = new Set(['days', 'liturgicalProperTexts', 'liturgicalTemplates', 'invitatoriums']);
+const conflict = (ok, message) => requireCondition(ok, message, 'conflict');
+
+export function authorizeFirestore(envelope, approvedSha, { phase, target, principal, planSha, implementation, now = Date.now() }) {
+  requireCondition(isSha(approvedSha) && digest(envelope) === approvedSha
+    && exactKeys(envelope, ['phase', 'target', 'principal', 'planSha', 'implementation', 'limits', 'expiresAt'])
+    && envelope.phase === phase && same(envelope.target, target) && envelope.principal === principal
+    && isSha(planSha) && envelope.planSha === planSha && isSha(implementation) && envelope.implementation === implementation
+    && same(envelope.limits, LIVE_LIMITS) && now < Date.parse(envelope.expiresAt), 'Wrong Firestore target, approval, identity or budget');
+}
+
+export function publisherFirestore({ target, principal, credential }) {
+  requireCondition(isCorpusTarget(target) && !process.env.FIRESTORE_EMULATOR_HOST
+    && credential?.type === 'service_account' && credential.project_id === target.projectId
+    && credential.client_email === principal && typeof credential.private_key === 'string',
+  'Expected the reviewed project and a matching explicit service account credential');
+  const db = new Firestore({ ...target, credentials: { client_email: principal, private_key: credential.private_key },
+    useBigInt: true, maxIdleChannels: 0, clientConfig: { interfaces: { 'google.firestore.v1.Firestore': {
+      retry_codes: { never: [] },
+      methods: Object.fromEntries(['BeginTransaction', 'BatchGetDocuments', 'RunQuery', 'Commit', 'Rollback']
+        .map(method => [method, { timeout_millis: 30_000, retry_codes_name: 'never', retry_params_name: 'default' }])),
+    } } } });
+  configs.set(db, Object.freeze({ target: { ...target }, principal }));
+  return db;
+}
+
+function accounting(now = Date.now) {
+  const started = now();
+  let readUnits = 0;
+  let writes = 0;
+  return (reads, changes = 0, payload) => {
+    // The pinned SDK can reconnect a streaming read up to five times even
+    // when the transaction callback and GAPIC commit have no retries.
+    readUnits += reads * LIVE_LIMITS.sdkReadAttempts;
+    writes += changes;
+    requireCondition(readUnits <= LIVE_LIMITS.readUnits && writes <= LIVE_LIMITS.writes
+      && now() - started <= LIVE_LIMITS.millisecondsPerRun
+      && (payload === undefined || Buffer.byteLength(canonical(payload)) <= LIVE_LIMITS.transactionBytes),
+    'Firestore publication budget exhausted', 'budget');
+  };
+}
+
+function assertBoundClient(db, binding) {
+  const live = configs.get(db);
+  requireCondition(binding && isCorpusTarget(binding.target) && db.projectId === binding.target.projectId
+    && db.databaseId === binding.target.databaseId && (live ? same(live, binding)
+      : /^127\.0\.0\.1:[0-9]+$/u.test(process.env.FIRESTORE_EMULATOR_HOST ?? '') && db.projectId.startsWith('demo-c12b-')),
+  'Firestore client does not match the reviewed target and principal');
+}
+
+export async function readLiveSource(db, binding = configs.get(db), spend = accounting()) {
+  assertBoundClient(db, binding);
+  const result = await readTransactionalSource(db, { target: binding.target, headPath: LIVE_HEAD, limits: firestoreLimits, spend });
+  const current = result.baseline.controls['contentManifest/current'].data;
+  const legacyDrift = {};
+  for (const [collection, spec] of Object.entries(current.collections)) {
+    const index = result.baseline.controls['contentManifest/' + collection]?.data;
+    requireCondition(index?.hashes && index?.sizes && index.version === spec.version
+      && Object.keys(index.hashes).length === spec.count && exactKeys(index.sizes, Object.keys(index.hashes))
+      && index.digest === spec.digest && collectionDigest(index.hashes) === index.digest,
+    'Legacy manifest index and current disagree');
+    if (COLLECTIONS.includes(collection)) {
+      legacyDrift[collection] = Object.entries(index.hashes).filter(([id, hash]) => {
+        const row = result.baseline.documents[collection + '/' + id];
+        return !row || documentHash(storedDocument(id, row.data)) !== hash;
+      }).length;
+    }
+  }
+  return { ...result, legacyDrift, principal: binding.principal };
+}
+
+function trustedArtifacts(legacy, release) {
+  release = releaseFields(release);
+  const records = Object.fromEntries(COLLECTIONS.map(collection => [collection, new Map()]));
+  const spend = budget(180_000);
+  for (const [path, { data }] of Object.entries(legacy.documents)) {
+    const [collection, id] = path.split('/');
+    records[collection].set(id, normalizeCapturedSource(collection, id, data));
+    spend();
+  }
+  const { POLICY_VERSION, checkContent, checkDocument } = documentPolicy;
+  const check = (input, profile, options) => {
+    spend();
+    const result = checkContent(input, { ...options, profile, stage: 'publish', policyVersion: POLICY_VERSION });
+    requireCondition(result?.ok && result.policyVersion === POLICY_VERSION, 'The C2 policy rejected public content');
+    return result.checkedHtml;
+  };
+  const { records: projected, alias } = validateCapturedProjection(records, legacy.guards.exclusions,
+    release, check, spend, checkDocument, (_code, run) => run());
+  const bundle = packProjection(projected, release, PROFILES.A, canonicalApi, spend);
+  const files = {
+    [pointerPath]: bundle.pointer, [prefix + bundle.manifestPath]: bundle.manifest,
+    [prefix + 'public-prayers-v1.json']: canonical(alias) + '\n',
+    ...Object.fromEntries(Object.entries(bundle.objects).map(([path, text]) => [prefix + path, text])),
+  };
+  const { artifacts } = verifyV1Files(files, release.parent, LIVE_LIMITS.files);
+  return { cdn: { release, files }, artifacts, bytes: Object.values(files).reduce((sum, text) => sum + Buffer.byteLength(text), 0) };
+}
+
+function legacyOf(read, profile) {
+  const { baseline, readTime, barrier } = read;
+  const revision = Math.max(1, barrier.revision);
+  return withLegacyManifest({
+    revision,
+    source: { profile: LIVE_PROFILE, readTime: new Timestamp(readTime.seconds, readTime.nanoseconds).toDate().toISOString() },
+    documents: Object.fromEntries(Object.entries(baseline.documents).map(([path, row]) => [path, { revision, data: row.data }])),
+    guards: {
+      version: legacyGuard, accessRevision: baseline.controls[CONTROL_PATHS.access].data.version,
+      tagRevision: baseline.controls[CONTROL_PATHS.publicTags].data.revision,
+      exclusions: Object.fromEntries(Object.entries(baseline.guards).map(([name, rows]) =>
+        [name, rows.map(([id, { data }]) => ({ ...data, id }))])),
+    },
+  }, profile);
+}
+
+export function hostingCdn(observation, siteFiles, read) {
+  const paths = Object.keys(siteFiles).sort();
+  requireCondition(same(paths, observation.inventory.map(({ path }) => path)), 'Hosting baseline inventory is incomplete');
+  const firestoreHead = read.baseline.controls[LIVE_HEAD]?.data ?? null;
+  if (!Object.hasOwn(siteFiles, pointerPath)) {
+    conflict(firestoreHead === null && !paths.some(path => path.startsWith(prefix) || path === prefix.slice(0, -1)),
+      'Hosting is not a proven legacy-only baseline');
+    return { release: null, files: {} };
+  }
+  const pointer = readPointer(siteFiles[pointerPath], canonicalApi.parseCanonical);
+  const manifestPath = prefix + releasePath(pointer.releaseSeq, pointer.manifest.sha256);
+  const manifest = canonicalApi.parseCanonical(siteFiles[manifestPath]);
+  const release = { releaseSeq: manifest.releaseSeq, parent: manifest.parent, publishedAt: manifest.publishedAt,
+    catalogTagRevision: manifest.catalogTagRevision,
+    ...(manifest.restoresReleaseSeq && { restoresReleaseSeq: manifest.restoresReleaseSeq }) };
+  const objects = [...Object.values(manifest.collections).flatMap(({ objects }) => objects), manifest.lookup];
+  const files = Object.fromEntries([pointerPath, manifestPath, prefix + 'public-prayers-v1.json',
+    ...objects.map(({ sha256 }) => prefix + objectPath(sha256))].map(path => {
+    requireCondition(Buffer.isBuffer(siteFiles[path]), 'Missing object from observed Hosting generation');
+    const text = siteFiles[path].toString('utf8');
+    requireCondition(Buffer.from(text).equals(siteFiles[path]), 'Invalid UTF-8 in the Hosting generation');
+    return [path, text];
+  }));
+  const { verified } = verifyV1Files(files, release.parent, LIVE_LIMITS.files);
+  conflict(same(parentOf(verified), firestoreHead), 'Hosting and Firestore published heads disagree');
+  return { release, files };
+}
+
+export function liveProfile(read, cdn, fields, hostingBaseline) {
+  requireCondition(Array.isArray(fields) && fields.length <= LIVE_LIMITS.operations
+    && hostingBaseline && isSha(hostingBaseline.sha), 'A bounded task and exact Hosting baseline are required');
+  for (const { path, field } of fields) {
+    requireCondition(fieldCollections.has(path.split('/')[0]) && OFFICE_CONTENT_FIELDS.includes(field)
+      && typeof read.baseline.documents[path]?.data[field] === 'string', 'Only existing scoped Office text fields are eligible for SAFE CONTENT PATCH');
+  }
+  const profile = {
+    ...V1, name: LIVE_PROFILE, schemaVersion: 4, storeVersion: 4, guardVersion: legacyGuard,
+    bootstrapRelease: true, limits: LIVE_LIMITS,
+    seal: Object.freeze({ ...V1.seal, storeVersion: 4, sourceProfile: LIVE_PROFILE, firestore: read, hostingBaseline }),
+    fields: Object.freeze(Object.fromEntries(fields.map(({ path, field }) => [path, field]))),
+    isStateId: (id) => typeof id === 'string' && /^live-[a-z0-9][a-z0-9-]{0,40}$/u.test(id),
+    validateValue(_path, value) {
+      requireCondition(typeof value === 'string' && value.isWellFormed() && Buffer.byteLength(value) <= 128 * 1024,
+        'Live Office text patch exceeds approved bounds');
+    },
+    bootstrap(stateId) {
+      return { stateId, legacy: legacyOf(read, profile), cdn, lastReservedSeq: cdn.release?.releaseSeq ?? 0 };
+    },
+    validateSource(legacy, previous) {
+      if (previous.release === null) {
+        requireCondition(exactKeys(previous.files, []) && !read.baseline.controls[LIVE_HEAD], 'Invalid initial V1 baseline');
+        return {};
+      }
+      const { artifacts } = verifyV1Files(previous.files, previous.release.parent, LIVE_LIMITS.files);
+      const expected = trustedArtifacts(legacy, previous.release);
+      conflict(same(artifacts, expected.artifacts), 'Current Firestore projects differently from the published generation');
+      return artifacts;
+    },
+    compare: undefined,
+    release({ compatibilityParent, lastReservedSeq, legacy, compensation }) {
+      return { releaseSeq: lastReservedSeq + 1, parent: compatibilityParent,
+        publishedAt: new Date(Date.parse(legacy.source.readTime) + (lastReservedSeq + 1) * 1000).toISOString(),
+        catalogTagRevision: legacy.guards.tagRevision,
+        ...(compensation && { restoresReleaseSeq: compensation.restoresReleaseSeq }),
+      };
+    },
+    build: trustedArtifacts,
+    writeCdn: (tx, generation) => writeV1Cdn(tx, generation, LIVE_LIMITS.files),
+    readCdn: (tx) => readV1Cdn(tx, LIVE_LIMITS.files),
+    readback: (generation) => verifyV1Files(generation.files, generation.release.parent, LIVE_LIMITS.files).artifacts,
+    compensation(tx, historical) {
+      const { artifacts } = verifyV1Files(historical.files, historical.release.parent, LIVE_LIMITS.files);
+      for (const [path, value] of Object.entries(historical.files).filter(([path]) => /\/(objects|releases)\//u.test(path))) {
+        conflict(tx.get('immutable/' + path) === value, 'Compensation lost durable historical bytes');
+      }
+      return { contentVersion: artifacts.contentVersion, objects: artifacts.objects };
+    },
+  };
+  return Object.freeze(profile);
+}
+
+export function planLiveRelease(store, task, implementation, previousSha) {
+  const snapshot = store.read(tx => readSnapshot(tx, store.stateId, store.profile));
+  const expected = store.profile.bootstrap(store.stateId);
+  const contents = ({ documents, guards }) => ({
+    documents: Object.fromEntries(Object.entries(documents).map(([path, row]) => [path, row.data])), guards,
+  });
+  conflict(same(snapshot.cdn, expected.cdn) && same(contents(snapshot.legacy), contents(expected.legacy)),
+    'Local journal generation differs from the observed Firestore and Hosting baseline');
+  conflict(store.profile.seal.firestore.barrier.owner === null, 'Firestore already has a reserved release');
+  const result = previousSha ? prepareRollback(store, previousSha, implementation)
+    : preparePlan(snapshot, task, implementation, undefined, null, store.profile);
+  if (result.plan) legacyChanges(result.plan);
+  return result;
+}
+
+export function rebuildLiveRelease(store, plan, planSha, implementation) {
+  const snapshot = store.read(tx => readSnapshot(tx, store.stateId, store.profile));
+  const previous = store.read(tx => tx.get('journal/' + planSha));
+  if (previous) return verifyAgainstSnapshot(previous.baseline, plan, planSha, implementation, undefined, undefined,
+    previous.compensation, store.profile);
+  if (plan.compensates === null) return verifyAgainstSnapshot(snapshot, plan, planSha, implementation, undefined, undefined, null, store.profile);
+  const rebuilt = prepareRollback(store, plan.compensates, implementation);
+  requireCondition(rebuilt.approvedSha === planSha, 'Compensation differs from the approved historical operation');
+  return rebuilt.candidate;
+}
+
+export function createLivePublication(db, store, plan, approvedSha, {
+  implementation, checkPreparedHosting, verifyHosting, binding = configs.get(db),
+}) {
+  assertBoundClient(db, binding);
+  const source = plan.firestore;
+  conflict(binding && same(binding.target, source?.target) && binding.principal === source?.principal
+    && source.method === 'firestore-read-only-transaction' && digest(source.baseline) === source.baselineSha
+    && same(source, store.profile.seal.firestore), 'Invalid or wrong-target Firestore seal');
+  validateApproval(plan, approvedSha, store.stateId, implementation, store.profile);
+  requireCondition(typeof checkPreparedHosting === 'function' && typeof verifyHosting === 'function',
+    'A sealed Hosting candidate and independent readback are required');
+  const context = { ...binding, planSha: approvedSha, implementation };
+  const expected = legacyChanges(plan);
+  const port = (reserveSha, canReserve, spend) => {
+    return firestorePublicationTransport(db, plan, approvedSha, expected, { headPath: LIVE_HEAD, spend,
+      reserveSha, canReserve, readSource: () => readLiveSource(db, binding, reads => spend(reads, 0)),
+      checkPreparedHosting, verifyHosting });
+  };
+  return Object.freeze({
+    async reserve(approval, sha) {
+      authorizeFirestore(approval, sha, { ...context, phase: 'reserve' });
+      conflict(!store.read(tx => tx.get('journal/' + approvedSha)), 'Release already started locally');
+      await verifyAgainstSnapshotForReserve(store, plan, approvedSha, implementation);
+      await checkPreparedHosting();
+      await port(sha, true, accounting())('reserve', 0);
+    },
+    async apply({ reserveApproval, reserveSha, applyApproval, applySha, resume = false, beforeCommit }) {
+      authorizeFirestore(reserveApproval, reserveSha, { ...context, phase: 'reserve' });
+      authorizeFirestore(applyApproval, applySha, { ...context, phase: resume ? 'resume' : 'apply' });
+      const localJournal = store.read(tx => tx.get('journal/' + approvedSha));
+      conflict(resume ? Boolean(localJournal) : !localJournal, 'An existing live release requires an independently approved resume');
+      const spend = accounting();
+      const read = await readLiveSource(db, binding, spend);
+      conflict(same(read.barrier.owner, { approvedSha, releaseSeq: plan.release.releaseSeq })
+        || (resume && read.barrier.owner === null
+          && same(read.baseline.controls[LIVE_HEAD]?.data ?? null,
+            { releaseSeq: plan.release.releaseSeq, sha256: plan.artifacts.manifest.sha256 })),
+        'Live apply requires a reserved Firestore window for the exact release');
+      const effect = port(reserveSha, false, spend);
+      return publishWithTransport(store, plan, approvedSha, {
+        apply: true, resume, implementation,
+        beforeCommit: async (step, epoch) => {
+          authorizeFirestore(applyApproval, applySha, { ...context, phase: resume ? 'resume' : 'apply' });
+          await effect(step, epoch);
+          await beforeCommit?.(step, epoch);
+        },
+      });
+    },
+  });
+}
+
+async function verifyAgainstSnapshotForReserve(store, plan, sha, implementation) {
+  if (plan.compensates !== null) {
+    conflict(prepareRollback(store, plan.compensates, implementation).approvedSha === sha, 'Compensation plan is stale');
+    return;
+  }
+  const snapshot = store.read(tx => readSnapshot(tx, store.stateId, store.profile));
+  verifyAgainstSnapshot(snapshot, plan, sha, implementation, undefined, undefined, null, store.profile);
+}

@@ -1,6 +1,7 @@
 import { collection, query, where } from 'firebase/firestore';
 import { db } from '@/plugins/firebase';
 import { getDocsOfflineAware } from '@/utils/firestoreRead';
+import { readingsBySpec } from '@/utils/contentRelease/selectors.mjs';
 import { logger } from '@/utils/logger';
 import {
   hasReadingDocumentContent,
@@ -51,7 +52,10 @@ export async function getReadingsForDate(mDate, context, plan, options = {}) {
     return snapshot.docs.map((d) => ({ id: d.id, ...d.data() })).filter(hasReadingDocumentContent);
   }
   const specs = readingQueriesOfPlan(plan, { dayId: options.dayId || '' });
+  const release = options.readSession?.release;
   const results = await Promise.all(specs.map(async (spec) => {
+    // Content Release V1: the pinned generation is the only source of this read.
+    if (release) return (await release.query(readingsBySpec(spec))).filter(hasReadingDocumentContent);
     const q = firestoreQuery(spec);
     return q ? queryDocs(q) : [];
   }));

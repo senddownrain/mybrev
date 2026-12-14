@@ -19,6 +19,8 @@ import {
   CONTENT_SCHEMA_VERSION, classifyPatch, collectionDigest, diffCollection, documentHash, storedDocument, validateCollection,
 } from './lib/app-content.mjs';
 import { documentPath, valueHash } from '../liturgy/lib/field-patch.mjs';
+import { advanceReleaseBarrier, checkLegacyReleaseBarrier } from '../lib/release-barrier.mjs';
+import { openOperatorFirestore } from '../lib/trusted-admin-write.mjs';
 
 const check = (value, message) => { if (!value) throw new Error(message); };
 
@@ -77,20 +79,18 @@ async function main() {
   const arg = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
   const bytes = fs.readFileSync(arg('--patch'));
   const patch = JSON.parse(bytes);
-  const key = JSON.parse(fs.readFileSync(arg('--service-account'), 'utf8'));
-  check(key.project_id === patch.project, 'Wrong Firebase project');
   const apply = args.includes('--apply');
-  const { default: admin } = await import('firebase-admin');
-  const app = admin.initializeApp({ credential: admin.credential.cert(key), projectId: key.project_id }, 'patch-manifest');
-  const db = admin.firestore(app);
-  db.settings({ preferRest: true });
-  const paths = [...new Set(patch.changes.map(documentPath))];
-  const names = [...new Set(patch.changes.map((change) => change.collection))].sort();
-  const refs = [...paths.map((p) => db.doc(p)), db.doc('contentManifest/current'), ...names.map((n) => db.doc(`contentManifest/${n}`))];
-  // A held-back collection has no index document; every other reference must exist.
-  let reads = 0;
+  const { app, db, projectId } = await openOperatorFirestore(arg('--service-account'), 'patch-manifest', { preferRest: true });
   try {
+    check(projectId === patch.project, 'Wrong Firebase project');
+    const paths = [...new Set(patch.changes.map(documentPath))];
+    const names = [...new Set(patch.changes.map((change) => change.collection))].sort();
+    const refs = [...paths.map((p) => db.doc(p)), db.doc('contentManifest/current'), ...names.map((n) => db.doc(`contentManifest/${n}`))];
+    // A held-back collection has no index document; every other reference must exist.
+    let reads = 0;
     const plan = await db.runTransaction(async (transaction) => {
+      const ticket = apply ? await checkLegacyReleaseBarrier(transaction, db) : null;
+      if (apply) reads += 1;
       const snapshots = await transaction.getAll(...refs);
       reads += refs.length;
       const published = snapshots[paths.length].data()?.collections || {};
@@ -105,6 +105,7 @@ async function main() {
       if (apply && planned.changed) {
         for (const [name, index] of planned.nextIndexes) transaction.set(db.doc(`contentManifest/${name}`), index);
         transaction.set(db.doc('contentManifest/current'), planned.nextCurrent);
+        if (ticket) advanceReleaseBarrier(transaction, ticket);
       }
       return planned;
     });

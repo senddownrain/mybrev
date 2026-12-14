@@ -5,7 +5,7 @@
  */
 import { prayerTagEntries } from '../prayerTags.mjs';
 import { EXCLUDED, NOVENA_SCHEMA_VERSION, validateDefinition } from './core.mjs';
-import { LITURGICAL_EVENTS, SCHEDULE_TYPES, isCivilDate } from './calendar.mjs';
+import { LITURGICAL_EVENTS, SCHEDULE_TYPES, isCivilDate } from './scheduleFields.mjs';
 
 export const NOVENA_COLLECTION = 'novenaDefinitions';
 export const NOVENA_DRAFTS_COLLECTION = 'novenaDrafts';
