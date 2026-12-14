@@ -4,6 +4,7 @@ import { getDocOfflineAware, getDocsOfflineAware } from '@/utils/firestoreRead';
 import { createReadSession } from '@/utils/contentCache';
 import { publicContentCache, publicContentKey } from '@/utils/publicContentCache';
 import { afterContentPaint } from '@/utils/afterContentPaint';
+import { isContentReleaseV1 } from '@/utils/contentRelease/activeMode.js';
 
 const CHECK_INTERVAL = 60 * 60 * 1000;
 const FULL_READ_INTERVAL = 24 * CHECK_INTERVAL;
@@ -48,6 +49,12 @@ function readStaticResource(key, collectionName, read, options) {
   });
 }
 
+/** V1 mode: the pinned release reader; editors (`editor: true`) keep reading Firestore. */
+async function releaseFor({ session, editor } = {}) {
+  if (!isContentReleaseV1() || editor) return null;
+  return (await import('@/utils/contentRelease/liturgical.js')).pinnedRelease(session);
+}
+
 const publicDocument = (snapshot) => ({ id: snapshot.id, ...snapshot.data() });
 const readCollection = (collectionName, session) => getDocsOfflineAware(collection(db, collectionName), session)
   .then((snapshot) => snapshot.docs.map(publicDocument));
@@ -60,6 +67,8 @@ export async function getStaticCollection(collectionName, options = {}) {
   if (!['invitatoriums', 'completoriums'].includes(collectionName)) {
     throw new Error('Unsupported public static collection');
   }
+  const release = await releaseFor(options);
+  if (release) return release.all(collectionName);
   if (options.bypassCache) {
     const session = createReadSession();
     const items = await readCollection(collectionName, session);
@@ -78,6 +87,8 @@ export async function getStaticCollection(collectionName, options = {}) {
  * Sunday, week I psalter. Returned by id for Office assembly.
  */
 export async function getLiturgicalTemplates(options = {}) {
+  const release = await releaseFor(options);
+  if (release) return new Map((await release.all('liturgicalTemplates')).map((item) => [item.id, item]));
   const entry = await loadStaticCollection('liturgicalTemplates', options);
   if (!entry.complete && options.session) options.session.complete = false;
   if (!entry.complete && options.requireFresh) throw new Error('Не атрымалася абнавіць агульныя тэксты.');
@@ -85,6 +96,8 @@ export async function getLiturgicalTemplates(options = {}) {
 }
 
 export async function getLiturgicalTemplate(id, session) {
+  const release = await releaseFor({ session });
+  if (release) return release.get('liturgicalTemplates', id);
   const entry = await readStaticResource(publicContentKey('static-template', id), 'liturgicalTemplates', async (readSession) => {
     const snapshot = await getDocOfflineAware(doc(db, 'liturgicalTemplates', id), readSession);
     return snapshot.exists() ? publicDocument(snapshot) : null;
@@ -94,9 +107,21 @@ export async function getLiturgicalTemplate(id, session) {
 }
 
 export const getInvitatoriums = (options) => getStaticCollection('invitatoriums', options);
-export const getCompletoriums = (options) => getStaticCollection('completoriums', options);
 
-export async function getCompletoriumById(id, options) {
-  const items = await getCompletoriums(options);
-  return items.find((item) => item.id === id) || null;
+export async function getCompletoriumById(id, options = {}) {
+  const name = 'completoriums';
+  const release = await releaseFor(options);
+  if (release) return release.get(name, id);
+  const fromLegacy = (items) => items.find((item) => item.id === id);
+  const entry = await readStaticResource(publicContentKey('static-completorium', id), name, async (session) => {
+    const snapshot = await getDocOfflineAware(doc(db, name, id), session);
+    return snapshot.exists() ? publicDocument(snapshot) : null;
+  }, {
+    ...options,
+    legacyKey: publicContentKey('static', name),
+    acceptCached: ({ data }) => !Array.isArray(data) || Boolean(fromLegacy(data)),
+    revalidateInBackground: options.requireFresh ? undefined : afterContentPaint,
+  });
+  if (options.requireFresh && !entry.complete) throw new Error('Не атрымалася абнавіць агульныя тэксты.');
+  return Array.isArray(entry.data) ? fromLegacy(entry.data) : entry.data;
 }

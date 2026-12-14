@@ -37,7 +37,9 @@ function harness({online=true,saved=new Map(),check=async()=>{},onPrivate=()=>{}
   onLegacyRead(grant);
   if (!grant.active) prayerCatalogAccess.invalidate();
  };
- const bindings={...firestoreErrors,publicContentCache:cache,publicContentKey:(n,v=1)=>`${n}:${v}`,prayerCatalogAccess,publicPrayerRows,permittedPrayerContent,navigator,collection:(_db,name)=>name,getDocsFromServer,db:{}};
+ const bindings={...firestoreErrors,publicContentCache:cache,publicContentKey:(n,v=1)=>`${n}:${v}`,prayerCatalogAccess,publicPrayerRows,permittedPrayerContent,navigator,collection:(_db,name)=>name,getDocsFromServer,db:{},
+  // Default build mode: Content Release V1 off, legacy public catalogue path under test.
+  isContentReleaseV1:()=>false};
  const getContent=new Function(...Object.keys(bindings),`${source}\nreturn getPrayerContent;`)(...Object.values(bindings)); return {getContent,saved,access};
 }
 test('private texts stay in memory; public content survives offline restart',async()=> {

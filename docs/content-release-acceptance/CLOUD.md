@@ -2,11 +2,13 @@
 
 Локальная приёмка и CI дают право рассматривать кандидат к выпуску. Каждую операцию с облаком утверждает владелец отдельно по точному SHA, цели и бюджету. Статусы ниже относятся к этой приёмке.
 
-## Технические блокеры LIVE
+## C1.2c · локальная реализация
 
-- **Firestore Publisher.** CLI принимает локальные профили и `v1-isolated-firestore-emulator`. В RC отсутствует интегрированный live-транспорт для reserve, mutate, транзакционных proofs, Firestore readback, resume и finalize. Read-only сбор корпуса решает отдельную задачу. [CLI Publisher](https://github.com/senddownrain/mybrev/blob/9c7174b73eb9b75c6535eb9766376b035ff31390/scripts/content/publisher/cli.mjs)
-- **Firebase Hosting.** `planHostingVersion` и `prepareHostingVersion` проверяют байты контентного namespace. `readBackHostingVersion` требует внедрённых `observeVersion` и `readBytes`. Живой адаптер определения version ID и inventory, полной подготовки/активации и readback в контуре Publisher отсутствует. В штатном release workflow отсутствует обязательный вызов `verifyDeployPreserves` для полного дерева. [Hosting version](https://github.com/senddownrain/mybrev/blob/9c7174b73eb9b75c6535eb9766376b035ff31390/scripts/content/publisher/hosting-version.mjs)
-- **Первый V1 bootstrap.** `planHostingVersion` проверяет V1 pointer/manifest/alias в baseline до подготовки следующего поколения. Для первого выпуска нужен отдельно принятый путь с доказанным отсутствием V1 pointer и предыдущего parent, точной исходной Hosting-версией и сохранением корневого legacy-алиаса. Локальный прогон 1 → 2 использовал готовый V1 baseline. [RUNBOOK G5](https://github.com/senddownrain/mybrev/blob/4aeecd920187c1173277dafa64692817138ccb45/docs/backup-recovery/RUNBOOK.md)
+- **Firestore.** Общая state machine использует live transport с отдельными approval, транзакционными proofs, проверкой замороженного источника, resume и finalize.
+- **Hosting.** Штатный workflow проверяет полное дерево через G5. Adapter использует полный inventory, точные bytes и независимую активацию. Для повторной попытки требуется наблюдение подтверждённого release.
+- **Bootstrap.** Первый выпуск seq 1 с null parent проверен без фиктивной правки legacy. Проверены следующий выпуск и компенсация новым seq.
+
+[Операторский HANDOFF C1.2c](../content-release-trusted-publisher/LIVE_HANDOFF.md). Clouds **NOT TESTED**. Gates ниже остаются условиями последующей облачной приёмки.
 
 ## Обязательные gates G5
 
@@ -22,10 +24,10 @@ OPEN означает, что владелец ещё не закрыл gate. NO
 | I1 · Изоляция writers | NOT TESTED | OPEN | Сверить 83 пути G4 и дополнения RC. Закрыть старые Functions, SDK/REST, S5 и PR245 execute/resume/rollback. Учесть in-flight, повторы, выпущенные токены и эксклюзивность Hosting. |
 | I2 · Rules и writers | PASS | OPEN | Подтвердить совместимое включение с границами счётчиков, отсутствие seed, open и freeze. Отдельно доказать изоляцию путей, обходящих Rules. |
 | I3 · Cutover | PASS, Emulator | OPEN | Один seed с `exists:false` и строгий флаг для принятых Functions, CLI и PR245. Проверить Access Sets V2, групповые ревизии и полный legacy manifest. Зафиксировать запас по документам, запросу, операциям и времени транзакции. |
-| P1 · Sealed approval | PASS для преемника V1 | OPEN | Закрыть блокеры live-транспорта и bootstrap. Одобрить Git SHA, оба sealed плана, exact target, parent, seq, оба alias descriptors и бюджеты. |
+| P1 · Sealed approval | PASS локально для bootstrap и преемника V1 | OPEN | Одобрить Git SHA, оба sealed плана, exact target, parent, seq, оба alias descriptors и бюджеты. |
 | P2 · Freeze и baseline | PASS, Emulator | OPEN | Reserve сверяет revision/fence и owner. После freeze подтвердить единый readTime, состав, updateTimes, guards, legacy и proof до первой записи. |
 | P3 · Apply и журнал | PASS, Emulator | OPEN | Утвердить apply отдельно. Сверить CAS, proofs, legacy SAFE CONTENT PATCH, полный Firestore и Hosting readback до finalize. Проверить resume с новым fence и сохранение freeze при ошибке. |
-| H1 · Hosting preflight | PASS для локального namespace | OPEN | Принять полный site tree, версию для отката приложения, сохранность старых immutable путей и обоих алиасов. Подключить проверку к штатному release job. |
+| H1 · Hosting preflight | PASS для полного дерева через тестовый транспорт | OPEN | Принять полный site tree, версию для отката приложения, сохранность старых immutable путей и обоих алиасов. Проверить штатный release job в отдельно согласованном окне. |
 | H2 · Hosting readback | PASS, Emulator | OPEN | Прочитать одну наблюдаемую версию до и после, сверить inventory и SHA/size двух алиасов, pointer, manifest и объектов. Проверить CDN headers, ETag/304, gzip, Brotli при наличии, 404 без SPA и latency. |
 | C1 · Клиенты | PASS, Web и Dart | OPEN | Подтвердить обычное чтение с 0 запросов Firestore/App Check и реальную аттестацию защищённого доступа. Native Android/iOS acceptance и реальный App Check имеют статус NOT TESTED. |
 | R1 · Rollback | PASS в цепочке Emulator | OPEN | Подтвердить штатное восстановление Hosting и компенсацию новым seq, с legacy и групповыми ревизиями и закрытым отозванным доступом. Cloud rollback имеет статус NOT TESTED. |
@@ -37,6 +39,6 @@ Hosting Emulator с POSIX-нормализацией вернул `immutable` т
 1. Владелец и G5 сверяют итоговый CI, точные пины, reviewed target, бюджеты и план восстановления. Для выпуска готовят отдельно одобренный SHA по пути штатного релиза.
 2. Закрывают gates восстановления и ключей. Проверяют полный legacy manifest, фиксируют согласованный baseline Firestore и версию Hosting для восстановления. Готовят совместимые writers и проверенный forward/rollback. Отдельным reviewed release вводят candidate Rules до создания барьера и подтверждают совместимость открытого пути.
 3. Останавливают и дожидаются завершения старых writers, изолируют PR245 и операторские копии. В изолированном окне создают seed и включают `CONTENT_RELEASE_BARRIER_REQUIRED=1` для закреплённых writers и среды PR245. Проверяют отказ PR245 до доступа к credentials и open/freeze для редакторов, Access Sets V2 и Admin SDK writers.
-4. После закрытия технических блокеров запечатывают оба плана и отдельно утверждают reserve. Publisher закрывает окно и сверяет полный frozen baseline. Для mutate и Hosting activation требуется отдельное решение. После SAFE CONTENT PATCH сверяют документ, индексы и `contentManifest/current`, затем наблюдаемую Hosting-версию, immutable-архив и оба алиаса. Только подтверждённый readback разрешает finalize.
+4. Запечатывают оба плана и отдельно утверждают reserve. Publisher закрывает окно и сверяет полный frozen baseline. Для mutate и Hosting activation требуется отдельное решение. После SAFE CONTENT PATCH сверяют документ, индексы и `contentManifest/current`, затем наблюдаемую Hosting-версию, immutable-архив и оба алиаса. Только подтверждённый readback разрешает finalize.
 5. При сбое сохраняют журнал, proof, owner и fence. Resume допускается для того же SHA и seq после установления владения. Компенсация использует отдельный проверенный план с новым seq и актуальными preconditions.
 6. После CDN, App Check и native acceptance владелец отдельно разрешает включение V1. Web и Flutter начинают со штатного legacy по умолчанию. [G5 OWNER_ACTIONS](https://github.com/senddownrain/mybrev/blob/4aeecd920187c1173277dafa64692817138ccb45/docs/backup-recovery/OWNER_ACTIONS.md)

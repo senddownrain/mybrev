@@ -58,9 +58,11 @@ export function createContentCacheStorage(name, indexedDB) {
     return state;
   }
 
-  async function open(preferExisting) {
+  async function open(preferExisting, openTimeoutMs) {
     const state = connect();
     const remaining = (budget) => state.startedAt + budget - Date.now();
+    // A store that is the only copy of its data waits longer than a cache does.
+    if (openTimeoutMs) return waitForOpen(state.promise, openTimeoutMs);
     try {
       return await waitForOpen(state.promise, remaining(OPEN_BUDGET_MS));
     } catch (error) {
@@ -87,7 +89,58 @@ export function createContentCacheStorage(name, indexedDB) {
       };
     });
   }
+  // Several reads/writes in ONE transaction: IndexedDB commits all or nothing.
+  async function batch(mode, operation, { preferExisting, openTimeoutMs, timeoutMs = 500 } = {}) {
+    const db = await open(preferExisting, openTimeoutMs);
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction('entries', mode);
+      let result;
+      const timeout = setTimeout(() => {
+        try { transaction.abort(); } catch { /* Already finished. */ }
+        reject(new Error('Content cache transaction timed out'));
+      }, timeoutMs);
+      transaction.oncomplete = () => { clearTimeout(timeout); resolve(result); };
+      transaction.onabort = () => {
+        clearTimeout(timeout);
+        reject(transaction.error || new Error('Content cache transaction aborted'));
+      };
+      try {
+        operation(transaction.objectStore('entries'), (value) => { result = value; });
+      } catch (error) {
+        try { transaction.abort(); } catch { /* Already finished. */ }
+        clearTimeout(timeout);
+        reject(error);
+      }
+    });
+  }
+  const parse = (value) => (value === undefined ? undefined : JSON.parse(value));
   return {
+    async getMany(keys, options) {
+      return batch('readonly', (store, done) => {
+        const values = {};
+        for (const key of keys) {
+          const request = store.get(key);
+          request.onsuccess = () => { if (request.result !== undefined) values[key] = parse(request.result); };
+        }
+        done(values);
+      }, options);
+    },
+    setMany: (entries, options) => batch('readwrite', (store) => {
+      for (const [key, value] of entries) store.put(JSON.stringify(value), key);
+    }, options),
+    deleteMany: (keys, options) => batch('readwrite', (store) => {
+      for (const key of keys) store.delete(key);
+    }, options),
+    /** Compare-and-set: write `entries` only if accept(current value of key) in the same transaction. */
+    commitIf: (key, accept, entries, options) => batch('readwrite', (store, done) => {
+      done(false);
+      const request = store.get(key);
+      request.onsuccess = () => {
+        if (!accept(parse(request.result))) return;
+        for (const [entryKey, value] of entries) store.put(JSON.stringify(value), entryKey);
+        done(true);
+      };
+    }, options),
     async get(key, { preferExisting } = {}) {
       const value = await execute('readonly', (store) => store.get(key), preferExisting);
       return value === undefined ? undefined : JSON.parse(value);

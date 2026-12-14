@@ -1,0 +1,1 @@
+{"codecVersion":1,"collection":"liturgicalDioceseOverrides","docs":{"fixture-diocese":{"action":"modify","celebrationId":"fixture-celebration","dateRule":{"day":10,"month":12,"type":"fixed"},"dioceseId":"pinsk","id":"fixture-diocese","rank":"solemnitas"}},"partition":"00","strings":[]}

@@ -100,6 +100,8 @@
     "test:import": "node --test tests/prayer-import-converter.test.mjs tests/prayer-import-plan.test.mjs tests/prayer-import-editorial.test.mjs tests/prayer-import-bog.test.mjs tests/prayer-import-plan-hash.test.mjs && firebase emulators:exec --only firestore --project demo-rules \"node --test --test-concurrency=1 tests/prayer-import-apply.test.mjs tests/prayer-import-drafts-compat.test.mjs\"",
     "import:bog:plan": "node scripts/prayer-import/bog-import.mjs plan",
     "import:canon:plan": "node scripts/prayer-import/canon-import.mjs plan",
+    "test:backup-recovery": "node --test tests/backup-recovery.test.mjs",
+    "test:backup-drill": "firebase emulators:exec --only firestore --project demo-b6-source \"node scripts/backup-recovery/restore-drill.mjs\"",
     "test:rules": "firebase emulators:exec --only firestore --project demo-rules \"node tests/firestore-rules/rules-emulator.mjs\"",
     "test:emergency-rules": "node scripts/prepare-firestore-emergency.mjs && firebase emulators:exec --config .firebase/finops/firebase.json --only auth,firestore --project demo-rules \"node tests/firestore-rules/rules-emulator.mjs --emergency && node --test tests/access-sets-v2-rules.test.mjs\"",
     "content:app-bundle": "node scripts/content/build-app-bundle.mjs",

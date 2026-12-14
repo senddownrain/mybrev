@@ -1,4 +1,34 @@
 import { prayerPlanHash, portablePrayerValue, writePrayerPlanUpdates } from './prayer-normalization-plan.mjs';
+import { checkDocumentContent, POLICY_VERSION } from '../../src/utils/contentPolicy/documents.mjs';
+import { writeWithReleaseBarrier } from './release-barrier.mjs';
+
+const LANGUAGE_CONTEXT_FIELDS = ['text', 'textVersions', 'textFormat', 'textFormatVersion', 'tags'];
+
+/**
+ * C2.3: the final language fields (text/textVersions with their format context)
+ * must pass the shared content policy before any write. A restore whose payload
+ * would fail the policy is refused: restoring policy-rejected bytes is a
+ * controlled-compensation decision that this tool does not take.
+ */
+export function assertPrayerFinalPolicy(documents, { restore = false } = {}) {
+  const rejected = [];
+  for (const document of documents) {
+    const final = restore ? portablePrayerValue(document.before) : writePrayerPlanUpdates(document.before, document.updates);
+    const record = Object.fromEntries(LANGUAGE_CONTEXT_FIELDS.filter(field => Object.hasOwn(final, field)).map(field => [field, final[field]]));
+    const result = checkDocumentContent('prayers', record, { stage: 'write', policyVersion: POLICY_VERSION });
+    if (!result.ok) rejected.push({ id: document.id, diagnostics: result.diagnostics.slice(0, 10) });
+  }
+  if (rejected.length) {
+    const code = restore ? 'prayer-restore-policy-rejected' : 'prayer-normalization-policy-rejected';
+    const error = new Error(code + ': ' + (restore
+      ? 'restored payload would fail content policy ' + POLICY_VERSION + '; no writes performed. Controlled compensation is a separate owner decision.'
+      : 'final language fields fail content policy ' + POLICY_VERSION + '; no writes performed.') + ' IDs: ' + rejected.map(item => item.id).join(', '));
+    error.code = code;
+    error.rejected = rejected;
+    throw error;
+  }
+  return { policyVersion: POLICY_VERSION, checkedDocuments: documents.length };
+}
 
 const same = (a, b) => prayerPlanHash(a) === prayerPlanHash(b);
 const valueAt = (data, update) => update.locale === null || update.locale === undefined ? data[update.field] : data.textVersions?.[update.locale];
@@ -9,6 +39,7 @@ const existsAt = (data, update) => update.locale === null || update.locale === u
 export async function applyPrayerNormalization(documents, adapter, { planHash, batchSize = 10, persist, journal = null, restore = false } = {}) {
   if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 40) throw new Error('Batch size must be 1..40.');
   if (typeof persist !== 'function') throw new Error('A durable private journal/backup writer is required.');
+  assertPrayerFinalPolicy(documents, { restore });
   if (journal && journal.planHash !== planHash) throw new Error('Journal belongs to another plan/selection.');
   if (journal && (journal.schemaVersion !== 2 || journal.mode !== (restore ? 'restore' : 'apply')
     || !Array.isArray(journal.completed) || !Array.isArray(journal.inFlight)
@@ -103,17 +134,17 @@ export function firestorePrayerAdapter(db, admin) {
       return result;
     },
     async commit(patches) {
-      const batch = db.batch();
-      for (const patch of patches) {
-        const args = [];
-        for (const update of patch.updates) {
-          const fieldPath = update.locale === null || update.locale === undefined
-            ? new admin.firestore.FieldPath(update.field) : new admin.firestore.FieldPath('textVersions', update.locale);
-          args.push(fieldPath, update.remove ? admin.firestore.FieldValue.delete() : update.value);
+      await writeWithReleaseBarrier(db, (tx) => {
+        for (const patch of patches) {
+          const args = [];
+          for (const update of patch.updates) {
+            const fieldPath = update.locale === null || update.locale === undefined
+              ? new admin.firestore.FieldPath(update.field) : new admin.firestore.FieldPath('textVersions', update.locale);
+            args.push(fieldPath, update.remove ? admin.firestore.FieldValue.delete() : update.value);
+          }
+          tx.update(db.collection('prayers').doc(patch.id), ...args, { lastUpdateTime: patch.updateTime });
         }
-        batch.update(db.collection('prayers').doc(patch.id), ...args, { lastUpdateTime: patch.updateTime });
-      }
-      await batch.commit();
+      });
     },
   };
 }

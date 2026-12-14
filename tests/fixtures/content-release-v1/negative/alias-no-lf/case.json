@@ -1,0 +1,1 @@
+{"added":{},"aliasOverride":true,"base":"synthetic-c12a/states/2","description":"V1 alias without its trailing LF.","expect":{"c3":"Invalid public alias bytes","client":"reject","reason":"alias-bytes"},"head":{"releaseSeq":1,"sha256":"29c02b5d04cec9415701af65a573ca9d7cdc6e73a9061b673e3fbec8c204993e"},"id":"alias-no-lf","pointerOverride":false,"publishable":false,"removed":[]}

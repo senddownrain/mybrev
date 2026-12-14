@@ -6,6 +6,9 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { isFromDayReference } from '../src/constants/days.js';
 import { openFirestoreSnapshot } from './lib/firestore-snapshot.mjs';
+import { refuseClosedApply } from './lib/closed-apply.mjs';
+
+refuseClosedApply(import.meta.url);
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const defaults = {

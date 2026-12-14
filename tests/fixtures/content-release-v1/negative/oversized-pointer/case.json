@@ -1,0 +1,1 @@
+{"added":{},"aliasOverride":false,"base":"synthetic-c12a/states/2","description":"current.json above the 4 KiB limit.","expect":{"c3":"Invalid pointer bytes","client":"reject","reason":"oversized"},"head":{"releaseSeq":1,"sha256":"29c02b5d04cec9415701af65a573ca9d7cdc6e73a9061b673e3fbec8c204993e"},"id":"oversized-pointer","pointerOverride":true,"publishable":false,"removed":[]}

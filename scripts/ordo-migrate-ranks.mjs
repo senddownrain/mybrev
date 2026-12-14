@@ -18,6 +18,9 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { buildRankMigrationPlan, indexEvidence } from './lib/ordo-data-followups.mjs';
 import { defaultSourceDirectory, loadAnalysisSource, loadEvidenceFiles } from './lib/ordo-analysis-source.mjs';
+import { refuseClosedApply } from './lib/closed-apply.mjs';
+
+refuseClosedApply(import.meta.url);
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const CONFIRM_TOKEN = 'ordo-migrate-ranks';

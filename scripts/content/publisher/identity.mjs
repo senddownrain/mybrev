@@ -5,7 +5,7 @@ import { digest, requireCondition, sha256 } from './canonical.mjs';
 const isSource = (file) => /\.(?:[cm]?js|json)$/u.test(file);
 const lockPath = 'package-lock.json';
 
-export function v1Implementation(root) {
+export function v1Implementation(root, { emulator = false, discovery = false } = {}) {
   const hashes = {};
   const nameOf = (file) => relative(root, file).split(sep).join('/');
   const record = (file) => {
@@ -23,6 +23,7 @@ export function v1Implementation(root) {
     }
   }
   record(join(root, 'scripts/liturgy/lib/field-patch.mjs'));
+  record(join(root, 'scripts/backup-recovery/hosting-retention.mjs'));
   const lock = JSON.parse(record(join(root, lockPath)));
   const installed = new Set();
   function recordPackage(name, from) {
@@ -45,5 +46,14 @@ export function v1Implementation(root) {
     for (const dependency of Object.keys(pinned.dependencies ?? {})) recordPackage(dependency, path);
   }
   for (const name of ['parse5', 'markdown-it', 'turndown', 'moment']) recordPackage(name, root);
+  if (discovery) recordPackage('google-auth-library', root);
+  if (emulator) {
+    const pinnedPath = 'node_modules/@google-cloud/firestore';
+    const pkg = JSON.parse(record(join(root, pinnedPath, 'package.json')));
+    requireCondition(pkg.version === lock.packages[pinnedPath]?.version, 'Firestore SDK differs from the lockfile');
+    for (const file of ['index.js', 'transaction.js', 'document-reader.js', 'write-batch.js', 'serializer.js']) {
+      record(join(root, pinnedPath, 'build/src', file));
+    }
+  }
   return digest({ node: process.version, hashes });
 }

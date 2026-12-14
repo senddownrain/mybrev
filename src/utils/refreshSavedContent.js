@@ -1,13 +1,15 @@
+import { isContentReleaseV1 } from './contentRelease/activeMode.js';
 import { publicContentCache, isContentOnline, requestContentRefresh } from './publicContentCache.js';
 
 /** Explicit user action. Refresh only previously saved resources, never a full DB audit. */
 export async function refreshSavedContent() {
   if (!isContentOnline()) throw new Error('Для абнаўлення патрэбны інтэрнэт. Захаваныя тэксты даступныя без сеткі.');
+  if (isContentReleaseV1()) return refreshRelease();
   const { refreshCalendarDefinitions } = await import('../services/ordoCalendarService.js');
   await refreshCalendarDefinitions({ fresh: true, revalidate: true });
   const keys = await publicContentCache.keys();
   requestContentRefresh();
-  const [{ useLiturgicalStore }, { getStaticCollection, getLiturgicalTemplates }, { getPublicPrayerContent }] = await Promise.all([
+  const [{ useLiturgicalStore }, staticContent, { getPublicPrayerContent }] = await Promise.all([
     import('../stores/liturgical.js'),
     import('../services/staticLiturgicalService.js'), import('../services/prayerContentService.js'),
   ]);
@@ -27,9 +29,10 @@ export async function refreshSavedContent() {
             ...options, dayId, includeAlternatives, diocese: readingsDiocese,
           }); break;
           case 'static':
-            if (value === 'liturgicalTemplates') await getLiturgicalTemplates(options);
-            else await getStaticCollection(value, options);
+            if (value === 'liturgicalTemplates') await staticContent.getLiturgicalTemplates(options);
+            else await staticContent.getStaticCollection(value, options);
             break;
+          case 'static-completorium': await staticContent.getCompletoriumById(value, options); break;
           case 'prayer-content':
           case 'prayers': await getPublicPrayerContent(); break;
           case 'songs': await (await import('../services/songService.js')).getSavedSongs(options); break;
@@ -45,4 +48,18 @@ export async function refreshSavedContent() {
     }));
   }
   return { refreshed, failed };
+}
+
+/** V1 mode: one release check covers all liturgical texts and prayers; only songs are outside it. */
+async function refreshRelease() {
+  const { updateContentRelease } = await import('./contentRelease/index.js');
+  const { status } = await updateContentRelease();
+  if (status === 'failed' || status === 'reader-update-required') return { refreshed: 0, failed: 1 };
+  await (await import('./contentRelease/liturgical.js')).restoreReleaseCalendar();
+  const songsSaved = (await publicContentCache.keys()).some((key) => JSON.parse(key)[0] === 'songs');
+  if (!songsSaved) return { refreshed: 1, failed: 0 };
+  try {
+    await (await import('../services/songService.js')).getSavedSongs({ fresh: true, requireFresh: true });
+    return { refreshed: 2, failed: 0 };
+  } catch { return { refreshed: 1, failed: 1 }; }
 }

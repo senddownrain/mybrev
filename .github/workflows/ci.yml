@@ -51,6 +51,9 @@ jobs:
       - name: Sunday first Vespers and cache release regression tests
         run: node --test tests/liturgical-vespers.test.mjs tests/content-cache.test.mjs
 
+      - name: Content Release V1 Web reader against the pinned G1 fixture (local server, offline)
+        run: node --test tests/content-release-client.test.mjs tests/content-release-negative-vectors.test.mjs tests/content-release-retired.test.mjs
+
       - name: Coordinated PR255 release, recovery and test-app safeguards (offline)
         run: node --test tests/reviewed-manifest.test.mjs tests/coordinated-release.test.mjs tests/flutter-baseline-reconciliation.test.mjs tests/firestore-release-recovery.test.mjs
 
@@ -68,6 +71,9 @@ jobs:
 
       - name: Lint
         run: npm run lint
+
+      - name: Publisher Hosting HTTP and recovery contracts
+        run: node --test tests/publisher-hosting-live.test.mjs tests/backup-recovery.test.mjs
 
       - name: Shared feedback Worker security, CORS, rate-limit regressions (offline)
         run: node --test workers/feedback/test/*.test.mjs
@@ -125,6 +131,9 @@ jobs:
 
       - name: Public content cache, staged warmup and quota regressions (offline)
         run: node --test tests/content-cache.test.mjs tests/firestore-warmup.test.mjs tests/extended-cache-warmup.test.mjs
+
+      - name: Web Firestore read limits and offline compatibility
+        run: node --test tests/firestore-client-read-guard.test.mjs tests/completorium-firestore-reads.test.mjs tests/access-sets-v2-catalog.test.mjs
 
       - name: Ordinary Friday Vespers repair regressions (offline)
         run: node --test tests/ordinary-friday-vespers.test.mjs
@@ -252,6 +261,11 @@ jobs:
           npx --yes firebase-tools@15.28.1 emulators:exec --config firebase.s4-catalog.json
           --only auth,firestore --project demo-s4-catalog
           "node --test --test-concurrency=1 tests/access-sets-v2-writer-firestore.test.mjs tests/prayer-tag-writer-firestore.test.mjs"
+
+      - name: C2.3 trusted direct writer candidates (Firestore emulator, current Rules)
+        run: >
+          npx --yes firebase-tools@15.28.1 emulators:exec --only firestore --project demo-direct-writer
+          "node --test --test-concurrency=1 tests/direct-writer-hardening.test.mjs tests/reading-set-text-patch.test.mjs tests/year-override-write.test.mjs tests/admin-sdk-writer-guards.test.mjs tests/novena-draft.test.mjs tests/parsed-reading-save.test.mjs tests/office-batch-save.test.mjs tests/legacy-publisher-barrier.test.mjs tests/sacraments-legacy-import.test.mjs"
 
       - name: Prayer tag visibility under slow and failed responses
         env:

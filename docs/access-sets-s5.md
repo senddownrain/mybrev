@@ -1,5 +1,7 @@
 # Access Sets V2 · Copy Migration S5
 
+Копирование в production завершено 26 ноября 2026 года. Сохранённые apply и отдельный verify подтвердили парность 108 созданных документов. Выпуск canonical связан с тем же planDigest. Исторический порядок ниже описывает выполненный выпуск. Текущий CLI допускает `apply` и `restore` только в локальном demo-эмуляторе. Для восстановления в production нужен отдельный reviewed план по текущему состоянию и сохранённым квитанциям.
+
 S5 опирается на [контракт S1](access-sets-contract.md) и [writer S4](access-sets-s4.md). База разработки — [Draft PR #323](https://github.com/senddownrain/mybrev/pull/323) на SHA 8f8c33c07fbbf3e0f69d167f0494e6cf133a57f4.
 
 ## Что переносится

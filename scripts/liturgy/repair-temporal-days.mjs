@@ -23,15 +23,14 @@ import { openFirestoreSnapshot } from '../lib/firestore-snapshot.mjs';
 import { snapshotDirectory } from './lib/snapshot-content.mjs';
 import { recordMigration } from './lib/migration-report.mjs';
 import { withTemporalImports } from './lib/hours-source-imports.mjs';
+import { writeWithReleaseBarrier } from '../lib/release-barrier.mjs';
+import { openOperatorFirestore } from '../lib/trusted-admin-write.mjs';
+import { assertDocumentContent } from '../../src/utils/contentPolicy/documents.mjs';
 
 const ROOT = process.cwd();
 const PLAN = path.join(ROOT, 'reports', 'liturgy', 'temporal-days-repair-plan.json');
-async function apply(plan, serviceAccountPath) {
-  const { default: admin } = await import('firebase-admin');
-  const serviceAccount = JSON.parse(fs.readFileSync(serviceAccountPath, 'utf8'));
-  const app = admin.initializeApp({ credential: admin.credential.cert(serviceAccount) }, `repair-${Date.now()}`);
-  const db = app.firestore();
-  const backupDir = path.join(ROOT, 'backups', 'temporal-days-repair');
+export async function applyRepairs(plan, serviceAccountPath, { backupDir = path.join(ROOT, 'backups', 'temporal-days-repair') } = {}) {
+  const { app, db } = await openOperatorFirestore(serviceAccountPath);
   fs.mkdirSync(backupDir, { recursive: true });
   const result = { update: 0, unchanged: 0, conflicts: [], failures: [] };
   try {
@@ -40,18 +39,20 @@ async function apply(plan, serviceAccountPath) {
     const backupFile = path.join(backupDir, `${new Date().toISOString().replace(/[:.]/g, '-')}.json`);
     fs.writeFileSync(backupFile, `${JSON.stringify(snapshots.map((snap) => ({ id: snap.id, data: snap.data() })), null, 2)}\n`);
     result.backup = path.relative(ROOT, backupFile);
-    const batch = db.batch();
+    const writes = [];
     plan.repairs.forEach((item, index) => {
-      const live = snapshots[index].data() || {};
+      if (!snapshots[index].exists) { result.conflicts.push({ id: item.id, fields: Object.keys(item.fields), reason: 'document is missing' }); return; }
+      const live = snapshots[index].data();
       // Only fields that are still empty in Firestore (somebody may have edited since).
       const fields = Object.fromEntries(Object.entries(item.fields).filter(([field]) => isEmpty(live[field])));
       const skipped = Object.keys(item.fields).filter((field) => !(field in fields));
       if (skipped.length) result.conflicts.push({ id: item.id, fields: skipped, reason: 'no longer empty' });
       if (!Object.keys(fields).length) { result.unchanged += 1; return; }
-      batch.update(refs[index], fields);
-      result.update += 1;
+      assertDocumentContent('days', { ...live, ...fields }, { stage: 'write' });
+      writes.push([refs[index], fields, { lastUpdateTime: snapshots[index].updateTime }]);
     });
-    await batch.commit();
+    if (writes.length) await writeWithReleaseBarrier(db, (tx) => writes.forEach((write) => tx.update(...write)));
+    result.update = writes.length;
   } catch (error) {
     result.failures.push(String(error.message || error));
   } finally {
@@ -80,7 +81,7 @@ async function main() {
     return;
   }
   const index = process.argv.indexOf('--service-account');
-  const result = await apply(plan, index > 0 ? process.argv[index + 1] : path.join(ROOT, 'patchs', 'serviceAccountKey.json'));
+  const result = await applyRepairs(plan, index > 0 ? process.argv[index + 1] : path.join(ROOT, 'patchs', 'serviceAccountKey.json'));
   recordMigration(ROOT, { collection: 'days (temporal repair)', mode: 'apply', skipped: plan.unfillable.length, ...result });
   console.log(JSON.stringify({ ...summary, mode: 'apply', ...result }, null, 2));
   if (result.failures.length) process.exitCode = 1;

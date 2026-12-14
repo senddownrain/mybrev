@@ -4,6 +4,24 @@ import test from 'node:test';
 import { checkContent, POLICY_VERSION } from '../src/utils/contentPolicy/node.mjs';
 import { cases } from './fixtures/html-content-policy.mjs';
 import { checkContent as checkWithoutBrowser } from '../src/utils/contentPolicy/web.mjs';
+import { checkDocumentContent } from '../src/utils/contentPolicy/documents.mjs';
+
+test('final C2 shares the Publisher policy while keeping editorial writes strict', () => {
+  const record = { laudesAnt1: '<p data-liturgical-presentation="" style="text-indent:18pt">Антыфон.</p>' };
+  assert.equal(POLICY_VERSION, 'c2.1-4');
+  assert.equal(checkDocumentContent('days', record, { stage: 'publish' }).ok, true);
+  assert.equal(checkDocumentContent('days', record, { stage: 'write' }).ok, false);
+  assert.equal(checkDocumentContent('days', { laudesAnt1: '<p>Антыфон.</p>' }, {
+    stage: 'write', policyVersion: 'c2.1-1',
+  }).ok, false);
+  const proper = { _schema: 2, _contentStatus: { hours: 'common-only' } };
+  assert.equal(checkDocumentContent('liturgicalProperTexts', proper, {
+    stage: 'publish', verifiedProperInheritance: true,
+  }).ok, true);
+  assert.equal(checkDocumentContent('liturgicalProperTexts', proper, {
+    stage: 'write', verifiedProperInheritance: true,
+  }).ok, false);
+});
 
 for (const fixture of cases) {
   test(fixture.name, () => {
@@ -58,6 +76,62 @@ test('context, version and invalid input fail closed', () => {
   const unavailable = checkWithoutBrowser(input, { stage: 'render', profile: 'reading' });
   assert.equal(unavailable.diagnostics[0].code, 'validator-unavailable');
   assert.equal(unavailable.checkedHtml, undefined);
+});
+
+test('only attribute-free horizontal dividers enter the Office and reading profiles', () => {
+  for (const profile of ['liturgical', 'reading']) {
+    const policy = { profile, stage: 'publish' };
+    const inspect = value => checkContent({ type: 'html', value, path: 'fixture' }, policy);
+    assert.equal(inspect('<p>А.</p><hr /><p>Б.</p>').checkedHtml, '<p>А.</p><hr><p>Б.</p>');
+    for (const attribute of ['class="rubric"', 'style="color:red"', 'onclick="run()"', 'id="content-mark"']) {
+      assert.equal(inspect(`<hr ${attribute}>`).ok, false);
+    }
+  }
+  assert.equal(checkContent({ type: 'html', value: '<hr>', path: 'fixture' }, { profile: 'source', stage: 'publish' }).ok, false);
+});
+
+test('a liturgical inline space accepts exactly one space and two fixed attributes', () => {
+  const { inlineSpace } = JSON.parse(readFileSync(new URL('./fixtures/corpus-compatibility.json', import.meta.url), 'utf8'));
+  const inspect = (value, profile = 'liturgical') => checkContent({ type: 'html', value, path: 'fixture' },
+    { profile, stage: 'publish' });
+  assert.equal(inspect(inlineSpace.html).checkedHtml, inlineSpace.html);
+  assert.equal(inspect(inlineSpace.html, 'reading').ok, false);
+  for (const value of [
+    inlineSpace.html.replace('> </span>', '>А</span>'),
+    inlineSpace.html.replace('> </span>', '>  </span>'),
+    inlineSpace.html.replace('style=', 'onclick="run()" style='),
+    inlineSpace.html.replace('white-space:pre', 'white-space:pre;position:absolute'),
+  ]) assert.equal(inspect(value).ok, false);
+});
+
+test('Office presentation preserves only the registered styles of marked paragraphs and spans', () => {
+  const { officePresentation } = JSON.parse(readFileSync(new URL('./fixtures/corpus-compatibility.json', import.meta.url), 'utf8'));
+  const inspect = (value, { profile = 'liturgical', stage = 'publish' } = {}) =>
+    checkContent({ type: 'html', value, path: 'fixture' }, { profile, stage });
+  const { paragraph: p, superscript: span } = officePresentation;
+  for (const value of [p, span]) assert.equal(inspect(value).checkedHtml, value);
+  assert.equal(inspect(p, { stage: 'write' }).ok, false);
+  assert.equal(inspect(p, { profile: 'reading' }).ok, false);
+  for (const value of [
+    p.replace(' data-liturgical-presentation=""', ''),
+    p.replace('18pt', '9999pt'),
+    p.replace('18pt', 'calc(18pt + 1px)'),
+    p.replace('18pt', '18pt;background:url(https://example.test/)'),
+    p.replace('18pt', '18pt;text-indent:18pt'),
+    p.replace('18pt', '18pt;position:absolute'),
+    span.replace('vertical-align:super', "font-family:'Unknown'"),
+    span.replace('>1<', ' onclick="run()">1<'),
+  ]) assert.equal(inspect(value).ok, false);
+});
+
+test('Office retains imported antiphon and psalm blocks without allowing arbitrary classes', () => {
+  const check = (value, { profile = 'liturgical', stage = 'publish' } = {}) =>
+    checkContent({ type: 'html', value, path: 'fixture' }, { profile, stage });
+  const value = '<div class="ora-ant"><p>Антыфон.</p></div><div class="ora-psalm"><p>Страфа.</p></div>';
+  assert.equal(check(value).checkedHtml, value);
+  assert.equal(check(value, { stage: 'write' }).ok, false);
+  assert.equal(check(value, { profile: 'prayer' }).ok, false);
+  assert.equal(check(value.replace('ora-ant', 'ora-ant modal')).ok, false);
 });
 
 test('only Mass renderer context preserves the generated section navigation', () => {

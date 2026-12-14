@@ -3,6 +3,7 @@ import { initializeFirestore, memoryLocalCache, setLogLevel } from 'firebase/fir
 import { getFirestore as getActivationFirestore, setLogLevel as setActivationLogLevel } from 'firebase/firestore/lite';
 import { firebaseApp } from './firebase';
 import { initializeClientAppCheck } from './firebaseAppCheck';
+import { isContentReleaseV1 } from '../utils/contentRelease/activeMode.js';
 
 // SDK diagnostics can include a failed REST write's complete payload/proof.
 // Keep application error handling, but never let SDK logging print secrets.
@@ -13,7 +14,8 @@ setActivationLogLevel('silent');
 // primary administrator Auth in anonymously. Protected Firestore is memory-only.
 function memoryApp(name) {
   const app = getApps().some((item) => item.name === name) ? getApp(name) : initializeApp(firebaseApp.options, name);
-  initializeClientAppCheck(app, import.meta.env.VITE_FIREBASE_APP_CHECK_SITE_KEY);
+  // Checking for a saved device session can initialize Auth on a public page.
+  initializeClientAppCheck(app, import.meta.env.VITE_FIREBASE_APP_CHECK_SITE_KEY, { onDemand: isContentReleaseV1() });
   return { app, db: initializeFirestore(app, { localCache: memoryLocalCache() }) };
 }
 

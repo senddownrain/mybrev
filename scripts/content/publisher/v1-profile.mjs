@@ -1,10 +1,12 @@
 import { assertDocumentContent } from '../../../src/utils/contentPolicy/documents.mjs';
 import { checkContent, POLICY_VERSION } from '../../../src/utils/contentPolicy/node.mjs';
 import { PRAYER_TEXT_FORMAT_VERSION } from '../../../src/utils/prayerMarkdown.js';
+import { defaultTemplateOf } from '../../../src/utils/ordo/officeAssembly.js';
 import { createReleaseBuilder } from '../release-builder/builder.mjs';
 import { fixtureInput } from '../release-builder/fixture.mjs';
 import {
   boundJson, CONTRACT_VERSION, describe, FIXTURE_PROFILE, LIMITS as FORMAT, objectPath, releasePath, REQUIRES,
+  V1_HOSTING_ALIAS, V1_HOSTING_PREFIX,
 } from '../release-builder/format.mjs';
 import { compareReleases, parentOf, readPointer, verifyCandidateSync, verifyProjection } from '../release-builder/verify.mjs';
 import * as canonicalApi from './canonical.mjs';
@@ -16,25 +18,35 @@ const partitionProfile = 'A';
 const guardVersion = 'v1-fixture-guards';
 const officeKinds = new Set(['days', 'liturgicalTemplates', 'liturgicalProperTexts', 'invitatoriums', 'completoriums']);
 const documentKinds = new Set([...officeKinds, 'readings', 'prayers', 'prayerCategories']);
-const prefix = 'content-release/v1/';
+const prefix = V1_HOSTING_PREFIX;
 const pointerPath = prefix + 'current.json';
-const aliasPath = 'public-prayers-v1.json';
+const aliasPath = V1_HOSTING_ALIAS;
 const limits = Object.freeze({
   documents: 64, operations: 2, snapshotBytes: 512 * 1024, planBytes: 64 * 1024, artifactBytes: 256 * 1024,
   files: 64, releases: 32, attemptsPerStep: 3, millisecondsPerRun: 15000, format: FORMAT,
 });
 
-const builder = createReleaseBuilder({
-  canonicalApi, partitionProfile, policy: {
+export const documentPolicy = Object.freeze({
     checkContent, POLICY_VERSION,
-    checkDocument(collection, row) {
+    checkDocument(collection, row, records) {
       if (!documentKinds.has(collection)) return;
-      const result = assertDocumentContent(collection, row, { stage: 'publish', policyVersion: POLICY_VERSION });
+      let verifiedProperInheritance = false;
+      if (collection === 'liturgicalProperTexts' && row._schema === 2) {
+        const status = row._contentStatus?.hours;
+        const celebration = records?.liturgicalCelebrations?.get(row._celebrationId);
+        const optionalMemorial = 'memoria-ad-libitum';
+        verifiedProperInheritance = status === 'common-only'
+          ? records?.liturgicalTemplates?.has(defaultTemplateOf(row)) === true
+          : status === 'day-fallback' && celebration?.rank === optionalMemorial
+            && (row._rank == null || row._rank === optionalMemorial)
+            && !row._templates?.length && !row._defaultTemplate && !row._fieldRules;
+      }
+      const result = assertDocumentContent(collection, row, { stage: 'publish', policyVersion: POLICY_VERSION, verifiedProperInheritance });
       requireCondition(result?.ok === true && result.policyVersion === POLICY_VERSION,
         'C2 document policy rejected the public projection');
     },
-  },
 });
+const builder = createReleaseBuilder({ canonicalApi, partitionProfile, policy: documentPolicy });
 
 function checked(run, code = 'validation') {
   try {
@@ -52,9 +64,9 @@ function bundleFor(legacy, release) {
   return builder.buildArtifacts({ documents: legacy.documents, snapshot: sourceOf(legacy), release });
 }
 
-function verifyFiles(files, head) {
+export function verifyV1Files(files, head, maxFiles = limits.files) {
   requireCondition(files && Object.hasOwn(files, pointerPath) && Object.hasOwn(files, aliasPath)
-    && Object.keys(files).length <= limits.files, 'Missing or excessive V1 artifacts');
+    && Object.keys(files).length <= maxFiles, 'Missing or excessive V1 artifacts');
   for (const text of Object.values(files)) {
     requireCondition(typeof text === 'string' && text.isWellFormed(), 'Invalid V1 artifact bytes');
   }
@@ -73,6 +85,7 @@ function verifyFiles(files, head) {
   };
   return { verified, artifacts };
 }
+const verifyFiles = verifyV1Files;
 
 function prepare(legacy, release) {
   const bundle = bundleFor(legacy, release);
@@ -90,7 +103,7 @@ function prepare(legacy, release) {
   requireCondition(contractVersion === CONTRACT_VERSION && sourceProfile === FIXTURE_PROFILE
     && policyVersion === POLICY_VERSION && bundle.partitionProfile === partitionProfile
     && same(descriptors, {
-      manifest: unprefix(artifacts.manifest), pointer: unprefix(artifacts.pointer), alias: artifacts.alias,
+      manifest: unprefix(artifacts.manifest), pointer: unprefix(artifacts.pointer), alias: unprefix(artifacts.alias),
       objects: artifacts.objects.map(unprefix),
     }), 'Builder descriptors differ from V1 bytes');
   return { cdn: { release, files }, artifacts, bytes: Object.values(files).reduce((sum, text) => sum + Buffer.byteLength(text), 0) };
@@ -98,7 +111,12 @@ function prepare(legacy, release) {
 
 // Only the active pointer and alias are mutable. A single SQLite transaction
 // checks existing immutable bytes, then updates both and records ownership.
-function writeCdn(tx, { release, files }) {
+export function writeV1Cdn(tx, { release, files }, maxFiles = limits.files) {
+  if (release === null) {
+    requireCondition(exactKeys(files, []) && tx.get('cdn') === null, 'Invalid empty V1 generation');
+    tx.set('cdn', { release: null });
+    return;
+  }
   const { [pointerPath]: pointer, [aliasPath]: alias, ...immutable } = files;
   for (const [path, text] of Object.entries(immutable)) {
     const key = 'immutable/' + path;
@@ -108,14 +126,14 @@ function writeCdn(tx, { release, files }) {
     if (previous === null) tx.set(key, text);
   }
   const head = { release, pointer, alias, paths: Object.keys(immutable).sort() };
-  const stored = loadFiles(tx, head);
+  const stored = loadFiles(tx, head, maxFiles);
   requireCondition(same(stored, files), 'Stored V1 candidate differs from the computed bytes', 'reconciliation-required');
-  checked(() => verifyFiles(stored, release.parent), 'reconciliation-required');
+  checked(() => verifyV1Files(stored, release.parent, maxFiles), 'reconciliation-required');
   tx.set('cdn', head);
 }
 
-function loadFiles(tx, head) {
-  requireCondition(Array.isArray(head?.paths) && head.paths.length <= limits.files
+function loadFiles(tx, head, maxFiles) {
+  requireCondition(Array.isArray(head?.paths) && head.paths.length <= maxFiles
     && new Set(head.paths).size === head.paths.length && head.paths.every((path) =>
       typeof path === 'string' && /^content-release\/v1\/(?:objects\/[a-f0-9]{64}|releases\/[1-9]\d*-[a-f0-9]{64})\.json$/u.test(path)),
   'Invalid archive index for the active V1 head', 'reconciliation-required');
@@ -123,9 +141,10 @@ function loadFiles(tx, head) {
   return { ...files, [pointerPath]: head.pointer, [aliasPath]: head.alias };
 }
 
-function readCdn(tx) {
+export function readV1Cdn(tx, maxFiles = limits.files) {
   const head = tx.get('cdn');
-  return { release: head?.release, files: loadFiles(tx, head) };
+  if (head?.release === null) return { release: null, files: {} };
+  return { release: head?.release, files: loadFiles(tx, head, maxFiles) };
 }
 
 export const V1 = Object.freeze({
@@ -175,8 +194,8 @@ export const V1 = Object.freeze({
     };
   },
   build: (legacy, release) => checked(() => prepare(legacy, release)),
-  writeCdn,
-  readCdn,
+  writeCdn: writeV1Cdn,
+  readCdn: readV1Cdn,
   compare: compareV1Releases,
   readback(cdn, legacy) {
     return checked(() => {

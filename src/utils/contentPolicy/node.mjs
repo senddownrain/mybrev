@@ -3,7 +3,7 @@ import {
   inspectPrayerMarkdown, isPrayerLegacyHtml, renderPrayerMarkdown, PRAYER_TEXT_FORMAT,
 } from '../prayerMarkdown.js';
 import {
-  anchorPattern, boundedText, classAllowed, dataAllowed, POLICY_VERSION, profiles,
+  anchorPattern, boundedText, classAllowed, dataAllowed, officePresentationMarker, officePresentationStyleAllowed, POLICY_VERSION, profiles,
   styleAllowed, tagAllowed, uiAttributeAllowed, urlProblem,
 } from './rules.mjs';
 
@@ -35,7 +35,7 @@ function projectHtml(source, context, diagnose) {
     },
   });
   parser.inspectStartTag = token => {
-    if (!tagAllowed(token.tagName, context)) diagnose('element-disallowed', token.location);
+    if (!tagAllowed(token.tagName, context, token.attrs.length)) diagnose('element-disallowed', token.location);
   };
   parser.tokenizer.write(source, true);
   if (malformed) return undefined;
@@ -46,12 +46,20 @@ function projectHtml(source, context, diagnose) {
     parent.childNodes = parent.childNodes.filter(node => {
       const location = node.sourceCodeLocation;
       if (node.nodeName === '#text') return true;
-      if (node.namespaceURI !== HTML_NAMESPACE || !tagAllowed(node.tagName, context)) {
+      if (node.namespaceURI !== HTML_NAMESPACE || !tagAllowed(node.tagName, context, node.attrs?.length)) {
         diagnose(node.nodeName === '#comment' ? 'html-comment' : 'element-disallowed', location);
         return false;
       }
       const tag = node.tagName;
       const attrs = new Map(node.attrs.map(({ name, value }) => [name, value]));
+      const inlineSpace = context.profile === 'liturgical' && tag === 'span' && attrs.size === 2
+        && attrs.get('class') === 'liturgical-inline-space' && attrs.get('style') === 'white-space:pre'
+        && node.childNodes.length === 1 && node.childNodes[0].nodeName === '#text' && node.childNodes[0].value === ' ';
+      const officePresentation = context.profile === 'liturgical' && context.stage !== 'write'
+        && attrs.get(officePresentationMarker) === '' && attrs.has('style')
+        && officePresentationStyleAllowed(tag, attrs.get('style'));
+      const psalmodyBlock = context.profile === 'liturgical' && context.stage !== 'write' && tag === 'div'
+        && ['ora-ant', 'ora-psalm'].includes(attrs.get('class'));
       if (tag === 'aside' && attrs.get('class') !== 'prayer-rubric') {
         diagnose('class-disallowed', location);
         return false;
@@ -64,6 +72,9 @@ function projectHtml(source, context, diagnose) {
           diagnose(code, attributeLocation);
           return false;
         }
+        if (inlineSpace && (name === 'class' || name === 'style')) return true;
+        if (officePresentation && (name === 'style' || name === officePresentationMarker)) return true;
+        if (psalmodyBlock && name === 'class') return true;
         if (name === 'class') {
           const names = value.trim().split(/\s+/u);
           const allowed = names.filter(token => classAllowed(tag, token, context));

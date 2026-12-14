@@ -5,8 +5,8 @@ import {
   boundJson, budget, checkCanonical, COLLECTIONS, isSha, keys, LIMITS, objectPath, partitionOf,
   positive, PROFILES, releasePath, REQUIRES, requireValid,
 } from './format.mjs';
-import { makeLookup } from './lookup.mjs';
-import { projectRecord, validateDependencies } from './schema.mjs';
+import { makeLookup, validatePeriodDayIdentities } from './lookup.mjs';
+import { isDisabledCalendarDefinition, projectRecord, validateDependencies } from './schema.mjs';
 
 function reference(value, max, extras = []) {
   requireValid(keys(value, ['sha256', 'bytes', ...extras]) && isSha(value.sha256)
@@ -90,6 +90,7 @@ function* verifyWire({
       for (const [id, row] of Object.entries(decoded)) {
         requireValid(!rows.has(id) && partitionOf(id, profile[collection], sha256) === ref.partition,
           'Duplicate ID or incorrect record partition');
+        requireValid(!isDisabledCalendarDefinition(collection, row), 'Disabled definition in public shard');
         const projected = projectRecord(collection, row, () => {});
         requireValid(canonical(projected) === canonical(row), 'Shard contains non-public projection fields');
         rows.set(id, row);
@@ -99,6 +100,7 @@ function* verifyWire({
     requireValid(rows.size === spec.count && collectionDigest(rows, digest) === spec.digest, 'Collection digest or count mismatch');
     records[collection] = rows;
   }
+  if (records.days) validatePeriodDayIdentities(records.days);
   reference(manifest.lookup, LIMITS.object);
   const { raw: lookupBytes } = yield* load(objectPath(manifest.lookup.sha256), manifest.lookup);
   requireValid(lookupBytes.equals(Buffer.from(canonical(makeLookup(records, canonical)))), 'Lookup selector coverage or ID mismatch');

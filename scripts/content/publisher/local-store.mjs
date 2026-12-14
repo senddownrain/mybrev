@@ -17,7 +17,7 @@ function transaction(db, begin, run) {
 
 // The lock database is only a local mutex. SQLite releases it on process exit,
 // including a crash. Data commits use a separate connection and survive that exit.
-export function withLocalWriter(filename, run) {
+function lockWriter(filename) {
   const lock = new DatabaseSync(filename);
   try {
     try {
@@ -26,10 +26,21 @@ export function withLocalWriter(filename, run) {
       if (error.errcode === 5) requireCondition(false, 'Fixture already has an active writer', 'busy');
       throw error;
     }
-    return run();
-  } finally {
+    return lock;
+  } catch (error) {
     lock.close();
+    throw error;
   }
+}
+
+export function withLocalWriter(filename, run) {
+  const lock = lockWriter(filename);
+  try { return run(); } finally { lock.close(); }
+}
+
+export async function withLocalWriterAsync(filename, run) {
+  const lock = lockWriter(filename);
+  try { return await run(); } finally { lock.close(); }
 }
 
 // Separate commits for legacy, CDN and journal model the service boundaries.
@@ -61,6 +72,15 @@ export function openLocalStore(filename, stateId, { create = false, profile = FI
       else set('cdn', cdn);
     });
     const get = reader();
+    const scan = db.prepare('SELECT key FROM fixture WHERE key >= ? AND key < ? ORDER BY key LIMIT ?');
+    const keys = (prefix, limit) => {
+      requireCondition(prefix.endsWith('/') && Number.isSafeInteger(limit) && limit > 0 && limit <= 4096,
+        'Invalid fixture key scan');
+      const upper = prefix.slice(0, -1) + '0';
+      const rows = scan.all(prefix, upper, limit + 1);
+      requireCondition(rows.length <= limit, 'Fixture key scan budget exceeded', 'budget');
+      return rows.map(({ key }) => key);
+    };
     const write = create ? db.prepare('INSERT OR REPLACE INTO fixture VALUES (?, ?)') : null;
     const set = (key, value) => {
       const payload = canonical(value);
@@ -72,7 +92,7 @@ export function openLocalStore(filename, stateId, { create = false, profile = FI
     requireCondition(identity?.stateId === stateId && identity.version === profile.storeVersion
       && (identity.profile ?? FIXTURE.name) === profile.name, 'Local state identity mismatch');
     return {
-      read: (run) => transaction(db, 'BEGIN', () => run({ get })),
+      read: (run) => transaction(db, 'BEGIN', () => run({ get, keys })),
       update,
       close: () => db.close(),
       stateId, profile,

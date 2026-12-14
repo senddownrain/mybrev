@@ -7,6 +7,9 @@ import { fileURLToPath } from 'node:url';
 import { calendarHash } from './plan-approved-calendar.mjs';
 import { openFirestoreSnapshot } from '../lib/firestore-snapshot.mjs';
 import { createApprovedRest, encodeFirestoreValue, RELEASE_COLLECTIONS, RELEASE_PROJECT } from './lib/approved-calendar-rest.mjs';
+import { refuseClosedApply } from '../lib/closed-apply.mjs';
+
+refuseClosedApply(import.meta.url);
 
 export const APPROVED_OPERATIONS_HASH = 'bc21ba7e9f7d4dc5f210bf1fee67247cd3cbe9a602788ce92d5ed862a2753238';
 export const APPROVED_BASELINE_HASH = 'c95e86a8fb40a96d8a331e9260f74393873061a6c7f8d7f38e562e3a0571f614';
