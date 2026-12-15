@@ -153,7 +153,7 @@
             @click="selectCategory(category, $event)"
           >
             <template #prepend>
-              <CategoryIcon :icon-key="displayCategoryIconKey(category)" :size="22" class="drawer-icon" />
+              <CategoryIcon :icon-key="displayCategoryIconKey(category)" :size="20" class="drawer-icon" />
             </template>
             <template v-if="isProtectedPrayerRow(category)" #append>
               <PhLockSimple :size="15" class="drawer-collection-lock" aria-hidden="true" />
@@ -403,7 +403,7 @@ onBeforeUnmount(() => {
   border-radius: 0 !important;
   background:
     radial-gradient(circle at 14% 4%, rgba(var(--chrome-accent-rgb), 0.13), transparent 210px),
-    var(--nav-surface) !important;
+    rgb(var(--v-theme-surface)) !important;
   color: var(--nav-on-surface) !important;
   /* A closed drawer sits at translateX(-100%) but its shadow would still reach
      into the viewport: only the open drawer casts one (Vuetify's own box-shadow
@@ -446,9 +446,9 @@ onBeforeUnmount(() => {
 .drawer-logo-wrap {
   display: grid;
   place-items: center;
-  width: 48px;
-  height: 48px;
-  flex: 0 0 48px;
+  width: 54px;
+  height: 54px;
+  flex: 0 0 54px;
   border-radius: 14px;
   border: 1px solid rgba(var(--chrome-accent-rgb), 0.2);
   background: rgba(var(--chrome-accent-rgb), 0.1);
@@ -456,12 +456,12 @@ onBeforeUnmount(() => {
 
 .drawer-logo {
   display: block;
-  width: 34px;
-  height: 34px;
+  width: 38px;
+  height: 38px;
 }
 
 .drawer-title {
-  font-size: 1rem;
+  font-size: 1.1875rem;
   font-family: var(--reader-display-font-family);
   font-weight: 750;
   line-height: 1.25;
@@ -470,7 +470,7 @@ onBeforeUnmount(() => {
 .drawer-subtitle {
   margin-top: 2px;
   color: var(--nav-muted);
-  font-size: 0.75rem;
+  font-size: var(--ui-caption-size);
   line-height: 1.25;
 }
 
@@ -550,8 +550,9 @@ onBeforeUnmount(() => {
 .drawer-collections-chevron { margin-inline-start: 8px; color: var(--nav-muted); }
 .drawer-collections-toggle[aria-expanded='true'] .drawer-collections-chevron { transform: rotate(180deg); }
 #drawer-collections :deep(.v-list-item-title) {
-  font-size: var(--ui-list-title-size);
-  font-weight: 600;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.35;
   white-space: normal;
   overflow-wrap: anywhere;
 }

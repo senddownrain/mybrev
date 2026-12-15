@@ -259,7 +259,13 @@ class Generation {
     const spec = this.manifest.collections[collection];
     check(spec, ERR.schema, `Unknown collection ${collection}`);
     const rows = {};
-    for (const ref of spec.objects) Object.assign(rows, await this.shard(collection, ref));
+    // Bound concurrent reads of the 16 public prayer partitions. Keep staging
+    // sequential and merge in manifest order before checking the full digest.
+    const batchSize = collection === 'prayers' && !this.record ? 4 : 1;
+    for (let i = 0; i < spec.objects.length; i += batchSize) {
+      const batch = spec.objects.slice(i, i + batchSize);
+      Object.assign(rows, ...await Promise.all(batch.map((ref) => this.shard(collection, ref))));
+    }
     check(Object.keys(rows).length === spec.count, ERR.count, `${collection} count mismatch`);
     check(await collectionDigest(rows) === spec.digest, ERR.digest, `${collection} digest mismatch`);
     return Object.keys(rows).sort().map((id) => rows[id]);

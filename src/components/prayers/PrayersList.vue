@@ -66,7 +66,7 @@
           <template v-slot:prepend>
             <span
               class="prayer-list-item__icon-wrap"
-              :class="{ 'prayer-list-item__icon-wrap--favorite': isFavorite(prayer.id) }"
+              :class="{ 'prayer-list-item__icon-wrap--favorite': isFavorite(prayer) }"
             >
               <v-btn
                 v-if="!editorial"
@@ -74,10 +74,10 @@
                 variant="text"
                 size="small"
                 @click.stop="toggleFavorite(prayer.id)"
-                :color="isFavorite(prayer.id) ? 'red' : undefined"
-                :aria-label="isFavorite(prayer.id) ? 'Выдаліць з абраных' : 'Дадаць у абраныя'"
+                :color="isFavorite(prayer) ? 'red' : undefined"
+                :aria-label="isFavorite(prayer) ? 'Выдаліць з абраных' : 'Дадаць у абраныя'"
               >
-                <v-icon>{{ isFavorite(prayer.id) ? 'mdi-heart' : 'mdi-heart-outline' }}</v-icon>
+                <v-icon>{{ isFavorite(prayer) ? 'mdi-heart' : 'mdi-heart-outline' }}</v-icon>
               </v-btn>
             </span>
           </template>
@@ -297,6 +297,7 @@ watch(prayerCatalogRevision, () => {
 }, { flush: 'sync' });
 const isDeleting = ref(false);
 
+const titleCollator = new Intl.Collator('be', { sensitivity: 'base' });
 const filteredPrayers = computed(() => {
   if (isLoading.value) return [];
   
@@ -332,8 +333,8 @@ const filteredPrayers = computed(() => {
   
   filtered.sort((a, b) => {
     if (useExplicitOrder) return explicitOrder.get(a.id) - explicitOrder.get(b.id);
-    const aIsFavorite = isFavorite(a.id);
-    const bIsFavorite = isFavorite(b.id);
+    const aIsFavorite = isFavorite(a);
+    const bIsFavorite = isFavorite(b);
 
     // Если один избранный, а другой нет - избранный вверх
     if (aIsFavorite && !bIsFavorite) return -1;
@@ -343,7 +344,7 @@ const filteredPrayers = computed(() => {
     // Legacy titles may contain leading spaces invisible in the rendered list.
     const titleA = getTitle(a).trim().toLowerCase();
     const titleB = getTitle(b).trim().toLowerCase();
-    return titleA.localeCompare(titleB, 'be', { sensitivity: 'base' });
+    return titleCollator.compare(titleA, titleB);
   });
   
   return filtered;
@@ -365,10 +366,8 @@ watch(filteredPrayers, async (items) => {
   restoredPrayerFocusId = id;
 }, { immediate: true });
 
-function isFavorite(prayerId) {
-  if (editorial) return false;
-  const prayer = prayers.value.find((row) => row.id === prayerId);
-  return settings.isFavoritePrayer(prayerId, Boolean(prayer && hasV2ContentFields(prayer)));
+function isFavorite(prayer) {
+  return !editorial && settings.isFavoritePrayer(prayer.id, hasV2ContentFields(prayer));
 }
 
 function toggleFavorite(prayerId) {

@@ -94,10 +94,10 @@
   max-width: 100%;
 }
 
-/* Keep the reader header and footer on the full surface. */
+/* Measure the whole card so the heading, prose and source share a gutter. */
 @media (min-width: 601px) {
-  .prayer-reading-surface:not(.prayer-reading-surface--mass) > .prayer-text {
-    max-inline-size: calc(var(--reader-prose-measure) + 40px);
+  .prayer-reading-surface:not(.prayer-reading-surface--mass, .prayer-reading-surface--office) {
+    max-inline-size: calc(var(--reader-prose-measure) * 1.04 + 42px);
     margin-inline: auto;
   }
 }

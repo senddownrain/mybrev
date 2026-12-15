@@ -173,6 +173,19 @@ describe('pinned G1 fixture', () => {
 });
 
 describe('public prayer catalogue and mode', () => {
+  test('first visit reads the verified catalogue when local writes fail, without activating', async () => {
+    server.setSeq(1);
+    storage.faults.setMany = new Error('quota exceeded');
+    const client = makeClient();
+    const generation = await client.openPublished();
+    const catalog = await prayerCatalogFromGeneration(generation);
+    assert.equal(catalog.prayers.length, manifestOf(1).collections.prayers.count);
+    assert.equal(await client.active(), null);
+    const requests = objectGets();
+    await prayerCatalogFromGeneration(generation);
+    assert.equal(objectGets(), requests);
+  });
+
   for (const seq of [1, 2, 3]) {
     test(`catalogue from generation ${seq} equals the same release's /content-release/v1/public-prayers-v1.json alias`, async () => {
       server.setSeq(seq);

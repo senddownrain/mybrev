@@ -399,7 +399,8 @@ watch(() => [ordoCalendarEpoch.value, route.params.date || route.query.date, rou
     var(--period-accent-target)
   );
   width: min(100%, 960px);
-  max-width: 960px;
+  /* Include the page and card gutters in the shared reading measure. */
+  max-width: min(960px, calc(var(--reader-prose-measure) * 1.04 * var(--font-size-multiplier, 1) + 90px));
   margin-inline: auto;
   padding: 12px;
 }
