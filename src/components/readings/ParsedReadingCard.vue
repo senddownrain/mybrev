@@ -476,11 +476,6 @@ function cycleLabel(value) {
   margin: 0 0 var(--reader-paragraph-gap);
 }
 
-.section-text:not(.psalm-verse-text, .passion__paragraph) {
-  max-inline-size: var(--reader-prose-measure);
-  margin-inline: auto;
-}
-
 .section-text :deep(p:last-child),
 .alleluia-verse :deep(p:last-child) {
   margin-bottom: 0;

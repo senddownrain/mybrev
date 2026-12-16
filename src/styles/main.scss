@@ -480,9 +480,12 @@ $base-content-font-size: 1rem; // 16px по умолчанию
   line-height: 1.76;
 }
 
-.liturgical-hour-column .office-lection .ora-text [role="tabpanel"] {
-  max-inline-size: var(--reader-prose-measure);
-  margin-inline: auto;
+// Measure the entire hour, including column padding, card borders and text gutters.
+@media (min-width: 601px) {
+  .prayer-content-area > .v-row > .liturgical-hour-column {
+    max-width: min(100%, calc(var(--reader-prose-measure) * 1.075 + 82px));
+    margin-inline: auto;
+  }
 }
 
 .liturgical-hour-column .ora:not(.ora--hymn) .ora-text p {

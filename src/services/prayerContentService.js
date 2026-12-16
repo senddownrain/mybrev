@@ -6,7 +6,7 @@ import { assembleCanonicalCatalog, validCatalogId } from '@/utils/accessSetsV2Po
 import { applyPublicPrayerTagProjection, PUBLIC_PRAYER_TAG_REVISION } from '@/utils/prayerTags.mjs';
 import { db } from '@/plugins/firebase';
 import { withFirestoreQuota } from '@/utils/firestoreErrors.mjs';
-import { canReadPrayerCatalog, prayerCatalogAccess } from './prayerCatalogAccess';
+import { canReadPrayerCatalog, prayerCatalogAccess, prayerCatalogRevision } from './prayerCatalogAccess';
 import { isContentReleaseV1 } from '@/utils/contentRelease/activeMode.js';
 
 let editorGeneration;
@@ -45,8 +45,14 @@ async function loadPublic(checkRevision) {
   // this surface. No Firestore list or tag-marker read, no hidden fallback.
   if (isContentReleaseV1()) {
     const { readContentReleasePrayerCatalog, updateContentRelease } = await import('@/utils/contentRelease/index.js');
-    if (checkRevision) await updateContentRelease();
-    return publicPrayerRows(await readContentReleasePrayerCatalog());
+    // The immediate store watchers also request a check at revision zero.
+    // Read the pinned catalogue first; only real invalidations need a refresh barrier.
+    const refresh = checkRevision && navigator.onLine !== false;
+    const initial = prayerCatalogRevision.value === 0;
+    if (refresh && !initial) await updateContentRelease();
+    const catalog = await readContentReleasePrayerCatalog();
+    if (refresh && initial) void updateContentRelease();
+    return publicPrayerRows(catalog);
   }
   if (navigator.onLine === false) {
     await publicContentCache.prime([PRAYER_PUBLIC_CACHE_KEY]);
