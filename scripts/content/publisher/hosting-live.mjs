@@ -313,6 +313,16 @@ export function carryHostingContent(previous, siteBuild, { mode, legacyCatalog, 
     && path !== V1_HOSTING_PREFIX.slice(0, -1) && !path.startsWith(V1_HOSTING_PREFIX)), 'Site build attempts to replace managed content');
   const preserved = Object.fromEntries(Object.entries(previous).filter(([path]) =>
     path === LEGACY_HOSTING_ALIAS || path.startsWith(V1_HOSTING_PREFIX)));
+  // Firebase adds its SDK configuration at finalization. Seal the observed
+  // bytes up front so the full inventory stays identical through activation.
+  for (const path of ['__/firebase/init.js', '__/firebase/init.json']) {
+    const current = previous[path];
+    if (Object.hasOwn(siteBuild, path)) {
+      requireCondition(Buffer.isBuffer(current) && current.equals(siteBuild[path]),
+        'Site build attempts to replace Firebase Hosting configuration');
+    }
+    if (current !== undefined) preserved[path] = current;
+  }
   if (mode === 'legacy-refresh') {
     requireCondition(Buffer.isBuffer(legacyCatalog) && isSha(approvedLegacySha)
       && approvedLegacySha === sha256(legacyCatalog), 'A separately approved legacy catalog is required');
