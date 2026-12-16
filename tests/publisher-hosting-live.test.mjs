@@ -18,10 +18,10 @@ const config = { cleanUrls: true };
 const hashed = bytes => sha256(gzipSync(bytes, { level: 9 }));
 const sorted = obj => Object.keys(obj).sort();
 
-function fakeHosting() {
-  const blob = new Map(Object.values(original).map(bytes => [hashed(bytes), bytes]));
+function fakeHosting(originalSite = original) {
+  const blob = new Map(Object.values(originalSite).map(bytes => [hashed(bytes), bytes]));
   const versions = new Map([['base', { name: 'sites/demo-hosting/versions/base', status: 'FINALIZED', config,
-    files: Object.fromEntries(Object.entries(original).map(([path, bytes]) => ['/' + path, hashed(bytes)])) }]]);
+    files: Object.fromEntries(Object.entries(originalSite).map(([path, bytes]) => ['/' + path, hashed(bytes)])) }]]);
   let release = { name: 'sites/demo-hosting/channels/live/releases/base', version: { name: versions.get('base').name } };
   let next = 0;
   const behavior = { lose: false, incomplete: false, wrongTarget: false, requests: 0, posts: 0,
@@ -83,6 +83,25 @@ function fakeHosting() {
     } });
   return { port, behavior };
 }
+
+test('Web releases seal both Firebase init files from Hosting and reject build overrides', async () => {
+  const init = { '__/firebase/init.js': Buffer.from('init()'), '__/firebase/init.json': Buffer.from('{}') };
+  const { port } = fakeHosting({ ...original, ...init, 'obsolete.js': Buffer.from('old') });
+  const observed = await port.observe();
+  const baselineFiles = await port.readTree(observed);
+  const build = { 'index.html': Buffer.from('new') };
+  for (const mode of ['code-only', 'app-rollback']) {
+    const candidateFiles = carryHostingContent(baselineFiles, build, { mode });
+    assert.deepEqual(candidateFiles, { ...build, ...init, [LEGACY_HOSTING_ALIAS]: legacyAlias });
+    const candidate = planLiveHosting({ observed, baselineFiles, candidateFiles, mode });
+    const prepared = await prepareLiveHosting(port, candidate, candidate.approvedSha);
+    await verifyPreparedLiveHosting(port, candidate, prepared);
+    for (const path of Object.keys(init)) {
+      assert.throws(() => carryHostingContent(baselineFiles, { ...build, [path]: Buffer.from('changed') }, { mode }),
+        /replace Firebase Hosting configuration/u);
+    }
+  }
+});
 
 test('Unreleased FINALIZED versions use the sealed count and still verify all pages and hashes', async () => {
   const { port, behavior } = fakeHosting();
