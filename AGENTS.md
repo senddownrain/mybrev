@@ -22,3 +22,7 @@ publication: `npm run content:manifest` (validation + diff report), then `-- --a
 CONTENT PATCH. A mass rebuild or a schema change is refused: it ships as a new bundle with an app
 release (`npm run content:app-release`). Never override without the owner. See
 `docs/app-content-distribution.md`.
+
+## DEV
+
+Для develop см. HANDOFF_DEV_WEB.md и DEV_INFRASTRUCTURE_HANDOFF.md. Явно задавать --project malitounik-dev --config firebase.dev.json. Не использовать production publisher, live-экспорт, production secrets или default project. Корпус DEV обновлять только из проверенных публичных файлов через scripts/dev/seed.mjs.
