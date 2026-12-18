@@ -173,6 +173,8 @@ jobs:
       VERSION: ${{ needs.plan.outputs.version }}
       NUMBER: ${{ needs.plan.outputs.number }}
     steps:
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with: { python-version: '3.12' }
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         if: inputs.android || inputs.ios
         with:
@@ -286,6 +288,9 @@ jobs:
           fi
       - if: inputs.web || inputs.content_patch
         run: npm ci --ignore-scripts
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        if: inputs.android || inputs.ios
+        with: { python-version: '3.12' }
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         if: inputs.web
         with: { name: hosting-web-build, path: dist }
