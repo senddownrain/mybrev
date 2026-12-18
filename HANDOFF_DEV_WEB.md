@@ -10,3 +10,7 @@ GitHub `development` допускает только develop. WIF уже раб�
 - Взять `firebase.dev.json` за основу, добавить SPA в **полный** каталог с CDN. Сохранить /__/firebase/*, обе копии каталога и все immutable releases/objects. Для исходного снимка см. DEV_INFRASTRUCTURE_HANDOFF.md. Не запускать production publisher, predeploy и экспорт из живой базы.
 
 **Приёмка** — push develop собирает и выкладывает Web только в DEV. Проверить адреса сетевых запросов, отсутствие production fallback, CDN до и после деплоя, перезагрузку маршрутов, открытые молитвы и изоляцию двух кодов. Main и production workflows без изменений.
+
+## DEV-1.1
+
+Облачный редактор использует `canonicalCatalog` (Functions v2, Node.js 22). Для preview/save/verify нужен отдельный DEV-деплой на Blaze с DEV App Check и runtime IAM. Web, CDN, Auth и проверка кодов продолжают работать на Spark. В сборке сохранять `canonicalCatalog` привязанным к DEV-проекту и согласованному региону. Эмулятор подходит для локальной проверки редакторского пути. [Биллинг и ограничения](docs/dev-blaze.md).

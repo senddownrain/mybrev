@@ -1,6 +1,6 @@
 # DEV-1 · Malitounik · 18.12.2026
 
-**DEV** — [malitounik-dev](https://console.firebase.google.com/project/malitounik-dev/overview), № 1014733316034. Spark, billingEnabled=false, $0 в пределах квот. Firestore Native Standard (default), nam5 как в production, 6 индексов READY. Включены Anonymous и Email/Password. Functions архивированы, действующая схема Spark их не вызывает. Storage, SMS и платные сервисы не подключались. Hosting [DEV](https://malitounik-dev.web.app/) пока содержит проверочную страницу и [CDN V1](https://malitounik-dev.web.app/content-release/v1/current.json).
+**DEV** — [malitounik-dev](https://console.firebase.google.com/project/malitounik-dev/overview), № 1014733316034. Spark, billingEnabled=false, $0 в пределах квот. Firestore Native Standard (default), nam5 как в production, 6 индексов READY. Включены Anonymous и Email/Password. Чтение и активация кодов работают на Spark. Действующая функция редактора Web находится в functions-catalog и требует Blaze для облачного режима. [DEV-1.1](docs/dev-blaze.md). Storage, SMS и платные сервисы не подключались. Hosting [DEV](https://malitounik-dev.web.app/) пока содержит проверочную страницу и [CDN V1](https://malitounik-dev.web.app/content-release/v1/current.json).
 
 | Репозиторий | main и тег dev1-baseline-20261218 | Передача |
 |---|---|---|
