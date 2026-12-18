@@ -1,4 +1,6 @@
-# Ручная публикация Firebase
+# Архив · ручная публикация Firebase
+
+Для Production Release V2 используйте [единый runbook](../PRODUCTION_RELEASE_RUNBOOK.md). Ниже описаны прежние поля и исторические настройки. Отдельная публикация Rules в V2 использует только `rules_sha`.
 
 Рабочие workflows для Hosting и Firestore Rules запускаются через GitHub Actions вручную, с ветки main репозитория senddownrain/mybrev. Поле approved_sha содержит полный SHA проверенной ревизии. Job с production credentials стартует, только если SHA совпадает с SHA события. Checkout привязан к этому коммиту.
 

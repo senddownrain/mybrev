@@ -1,0 +1,177 @@
+import { appendFileSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { canonical, digest, isSha, parseCanonical, requireCondition as check, same, sha256 } from './canonical.mjs';
+import { buildTree } from './hosting-workflow.mjs';
+import { activateLiveHosting, carryHostingContent, createHostingTransport, planLiveHosting, prepareLiveHosting,
+  verifyPreparedLiveHosting } from './hosting-live.mjs';
+import { hostingDescriptors, verifyArchive, verifyRelease } from './hosting-version.mjs';
+import { createLivePublication, federatedFirestore, hostingCdn, liveProfile, LIVE_LIMITS, planLiveRelease,
+  readLiveSource, rebuildLiveRelease } from './firestore-live.mjs';
+import { v1Implementation } from './identity.mjs';
+import { openLocalStore } from './local-store.mjs';
+import { credentials, inspectAuthority, principal } from './production-authority.mjs';
+import { V1_HOSTING_PREFIX } from '../release-builder/format.mjs';
+
+const env = process.env;
+const target = { projectId: 'ibreviaryby', databaseId: '(default)' };
+const writer = principal('publisher');
+const pointer = V1_HOSTING_PREFIX + 'current.json';
+const init = ['__/firebase/init.js', '__/firebase/init.json'];
+const summary = text => appendFileSync(env.GITHUB_STEP_SUMMARY, text + '\n');
+
+export function sitePlan(observed, baselineFiles, web, rollback, release) {
+  check(init.every(path => baselineFiles[path]?.length) &&
+    JSON.parse(baselineFiles[init[1]]).projectId === target.projectId, 'Invalid Firebase initialization');
+  verifyRelease(baselineFiles, undefined, 'A');
+  verifyArchive(baselineFiles, hostingDescriptors(baselineFiles), 'A');
+  const mode = rollback ? 'app-rollback' : 'code-only';
+  const site = web ? carryHostingContent(baselineFiles, web, { mode }) : baselineFiles;
+  if (!release) {
+    check(web, 'No Hosting change');
+    return planLiveHosting({ observed, baselineFiles, candidateFiles: site, mode });
+  }
+  // The publisher owns only the V1 subtree. Seal the composed site for its
+  // readback, retaining the actual pre-release inventory in the outer plan.
+  const files = Object.fromEntries(Object.entries(release.candidate.cdn.files)
+    .map(([path, text]) => [path, Buffer.from(text)]));
+  const result = planLiveHosting({
+    observed: { ...observed, inventory: hostingDescriptors(site) }, baselineFiles: site, candidateFiles: files,
+    mode: 'content', publisherPlan: release.plan, publisherSha: release.approvedSha,
+  });
+  result.plan.baselineSha = digest({ baseline: hostingDescriptors(baselineFiles), inventory: observed.inventory, config: observed.config });
+  result.approvedSha = digest(result.plan);
+  return result;
+}
+
+export function validateSeal(seal, sha, context, now = Date.now()) {
+  check(isSha(sha) && digest(seal) === sha && same(seal.context, context)
+    && now >= seal.created && now - seal.created < 6 * 3600000, 'Expired or wrong release plan');
+}
+
+async function archive(auth, name, bytes) {
+  const bucket = env.PROD_BUCKET;
+  check(/^[a-z0-9-]{3,63}$/u.test(bucket), 'Invalid release bucket');
+  const object = 'v2/' + env.GITHUB_RUN_ID + '/' + name;
+  const url = bytes ? 'https://storage.googleapis.com/upload/storage/v1/b/' + bucket
+    + '/o?uploadType=media&ifGenerationMatch=0&name=' + encodeURIComponent(object)
+    : 'https://storage.googleapis.com/storage/v1/b/' + bucket + '/o/' + encodeURIComponent(object) + '?alt=media';
+  const response = await fetch(url, { method: bytes ? 'POST' : 'GET', body: bytes,
+    headers: { Authorization: 'Bearer ' + await auth.getAccessToken(), 'Content-Type': 'application/octet-stream' },
+    redirect: 'error', signal: globalThis.AbortSignal.timeout(120000) });
+  check(response.ok, 'Immutable private release archive unavailable');
+  if (!bytes) return parseCanonical(Buffer.from(await response.arrayBuffer()));
+}
+
+async function smoke(files) {
+  for (const path of ['index.html', ...init, pointer, V1_HOSTING_PREFIX + 'public-prayers-v1.json']) {
+    const response = await fetch('https://malitounik.by/' + path, { redirect: 'error', cache: 'no-store',
+      signal: globalThis.AbortSignal.timeout(20000) });
+    check(response.status === 200 && sha256(Buffer.from(await response.arrayBuffer())) === sha256(files[path]),
+      'Public CDN smoke mismatch');
+  }
+}
+
+async function main(phase) {
+  const publish = phase === 'publish';
+  check((publish || phase === 'plan') && env.GITHUB_REPOSITORY === 'senddownrain/mybrev'
+    && env.GITHUB_REF === 'refs/heads/main' && env.GITHUB_EVENT_NAME === 'workflow_dispatch'
+    && env.GITHUB_RUN_ATTEMPT === '1' && /^\d+$/u.test(env.GITHUB_RUN_ID), 'Wrong release event');
+  const role = publish ? 'publisher' : 'reader';
+  const auth = credentials(role);
+  const transport = createHostingTransport({ target: { siteId: target.projectId, channel: 'live' },
+    bearer: () => auth.getAccessToken() });
+  const task = env.CONTENT_PATCH ? JSON.parse(env.CONTENT_PATCH) : null;
+  check(!env.CONTENT_PATCH || (task?.edits?.length > 0 && task.edits.length <= LIVE_LIMITS.operations
+    && env.CONTENT_ENABLED === 'true'), 'Content requires a bounded task and configured read budget');
+  const context = { sha: env.GITHUB_SHA, run: env.GITHUB_RUN_ID, web: env.WEB, rollback: env.ROLLBACK,
+    task: digest(task), app: env.APP_SHA, version: env.VERSION, number: env.NUMBER };
+  const privateFile = 'plan.json';
+  const seal = publish ? await archive(auth, privateFile) : null;
+  if (publish) validateSeal(seal, env.PLAN_SHA, context);
+  const authority = () => inspectAuthority(auth, Boolean(task));
+  const i1 = await authority();
+  if (publish) check(seal.i1 === i1, 'IAM changed during review');
+  const observed = await transport.observe();
+  if (seal) check(same(observed.head, seal.plan.baseline), 'Hosting changed during approval');
+  const baselineFiles = await transport.readTree(observed);
+  const web = env.WEB === 'true' ? buildTree('dist') : null;
+  let db, store, release, implementation;
+  try {
+    if (task) {
+      db = federatedFirestore(target, principal(role), env.GOOGLE_APPLICATION_CREDENTIALS);
+      implementation = v1Implementation(process.cwd(), { emulator: true, discovery: true });
+      // Bind the mutation to the publisher. The snapshot is read with separate read-only IAM.
+      const source = seal?.content?.plan.firestore ?? { ...await readLiveSource(db), principal: writer };
+      const baseline = { head: observed.head, sha: digest({ observed, files: hostingDescriptors(baselineFiles) }) };
+      const profile = liveProfile(source, hostingCdn(observed, baselineFiles, source), task.edits, baseline);
+      store = openLocalStore(join(env.RUNNER_TEMP, 'publisher.sqlite'), 'live-' + context.run, { create: true, profile });
+      release = seal ? { ...seal.content, candidate: rebuildLiveRelease(store, seal.content.plan,
+        seal.content.approvedSha, implementation) } : planLiveRelease(store, task, implementation);
+      check(release.plan?.release.parent && !release.noChange, 'Only V1 successor patches are supported');
+    }
+    const candidate = sitePlan(observed, baselineFiles, web, env.ROLLBACK, release);
+    const { plan, approvedSha } = candidate;
+    if (!publish) {
+      const content = release ? { plan: release.plan, approvedSha: release.approvedSha } : null;
+      const record = { context, plan, content, i1, created: Date.now() };
+      await archive(auth, privateFile, Buffer.from(canonical(record)));
+      summary('I1 passed · private plan SHA-256 `' + digest(record) + '` · valid for 6 hours');
+      summary('Hosting ' + plan.mode + ' · baseline ' + observed.head.versionId + ' · ' + plan.files.length
+        + ' files · SHA-256 `' + approvedSha + '`');
+      if (content) summary('SAFE CONTENT PATCH · SEQ ' + content.plan.release.releaseSeq + ' · '
+        + content.plan.operations.length + ' edits · SHA-256 `' + content.approvedSha + '`');
+      appendFileSync(env.GITHUB_OUTPUT, 'sha=' + digest(record) + '\n');
+      return;
+    }
+    check(approvedSha === digest(seal.plan), 'Reconstructed plan differs');
+    check(i1 === await authority(), 'IAM changed before preparation');
+    const prepared = await prepareLiveHosting(transport, candidate, approvedSha);
+    const expiresAt = new Date(Date.now() + 30 * 60000).toISOString();
+    const approval = { planSha: approvedSha, versionId: prepared.versionId, expiresAt,
+      exclusivityEvidenceSha: digest({ i1, context, seal: env.PLAN_SHA }) };
+    const activate = async allow => activateLiveHosting(transport, candidate, prepared, approval, digest(approval), {
+      observeOnly: !allow,
+      markAttempt: async sha => {
+        check(i1 === await authority(), 'IAM changed before activation');
+        await archive(auth, 'attempt.json', Buffer.from(canonical({ sha, approval })));
+        return true;
+      },
+    });
+    const checkPreparedHosting = async () => {
+      check(i1 === await authority(), 'IAM changed before reserve');
+      await verifyPreparedLiveHosting(transport, candidate, prepared);
+      await transport.assertHead(plan.baseline);
+    };
+    if (task) {
+      const live = createLivePublication(db, store, release.plan, release.approvedSha,
+        { implementation, checkPreparedHosting, verifyHosting: activate });
+      const grant = phase => ({ phase, target, principal: writer, planSha: release.approvedSha,
+        implementation, limits: LIVE_LIMITS, expiresAt });
+      const reserveApproval = grant('reserve'), applyApproval = grant('apply');
+      const reserveSha = digest(reserveApproval);
+      await archive(auth, 'reservation.json', Buffer.from(canonical({ approval, reserveApproval, applyApproval, prepared })));
+      await live.reserve(reserveApproval, reserveSha);
+      await live.apply({ reserveApproval, reserveSha, applyApproval, applySha: digest(applyApproval) });
+    } else await activate(true);
+    summary('Hosting activated and read back · ' + prepared.versionId);
+    await smoke(candidate.files);
+    summary('malitounik.by · Web, Firebase init and V1 smoke passed');
+  } finally {
+    store?.close();
+    await db?.terminate();
+    if (store && publish) {
+      await archive(auth, 'publisher.sqlite', readFileSync(join(env.RUNNER_TEMP, 'publisher.sqlite')));
+    }
+  }
+}
+
+export async function runProduction(phase) {
+  try { await main(phase); }
+  catch (error) {
+    console.error('Production ' + phase + ' stopped · ' + (error.code === 'validation'
+      ? error.message : 'check identity, baseline, isolation and publisher journal'));
+    process.exitCode = 1;
+  }
+}
+
+if (process.argv[1] === import.meta.filename) await runProduction(process.argv[2]);

@@ -49,7 +49,7 @@ function verifyLegacyAlias(files) {
   validatePublicPrayerCatalog(catalog);
 }
 
-function verifyRelease(files, head, partitionProfile) {
+export function verifyRelease(files, head, partitionProfile) {
   requireCondition(Buffer.isBuffer(files[alias]), 'Approved Hosting alias is missing');
   return verifyCandidateSync({
     pointerBytes: files[pointer], aliasBytes: files[alias], read: (path) => files[root + path],
@@ -57,7 +57,7 @@ function verifyRelease(files, head, partitionProfile) {
   });
 }
 
-function verifyArchive(files, entries, partitionProfile) {
+export function verifyArchive(files, entries, partitionProfile) {
   const sequences = new Set();
   for (const entry of entries.filter(({ path }) => path.startsWith(root + 'releases/'))) {
     const seq = Number(entry.path.slice((root + 'releases/').length).split('-')[0]);
