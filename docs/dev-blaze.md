@@ -1,6 +1,10 @@
 # DEV-1.1 · Blaze и контроль расходов
 
-`malitounik-dev` (1014733316034) проверен на Spark. Открытый My Billing Account (…704E21) ведётся в PLN. Другой видимый аккаунт закрыт. Права на привязку проекта и создание бюджета подтверждены. Переход на Blaze ждёт решения владельца о тарифе и валюте бюджета.
+`malitounik-dev` (1014733316034) остаётся на Spark. Владелец утвердил переход на Blaze через My Billing Account (…704E21, PLN) и бюджет 20 PLN в месяц с уведомлениями при расходах 4, 12 и 20 PLN.
+
+18.12.2026 Cloud Billing API дважды отклонил привязку проекта с `FAILED_PRECONDITION` и `Cloud billing quota exceeded` для этого платёжного аккаунта. Повторная проверка API показала `billingEnabled=false`. API бюджета отклонил создание бюджета с фильтром DEV до привязки. Бюджет DEV отсутствует. Для продолжения нужно увеличение квоты на подключение проектов на [согласованном платёжном аккаунте](https://support.google.com/code/contact/billing_quota_increase).
+
+DEV Web с reCAPTCHA Enterprise опубликован. В браузере проверены получение токена и его подпись, audience и DEV Web App ID. Сервисный аккаунт callable и счётчик каталога DEV подготовлены. Публичный endpoint callable вернул HTTP 404. Облачные `preview/save/verify` ждут успешной привязки, установки бюджета и деплоя.
 
 ## Что требует Blaze
 
@@ -14,15 +18,15 @@
 
 Создать и прочитать бюджет до привязки, если API принимает фильтр ещё не привязанного проекта. Затем проверить `gcloud billing projects describe malitounik-dev`, сумму и фильтр бюджета, `node scripts/dev/verify.mjs`, и последний CI на develop в обоих репозиториях. Сам переход на Blaze не имеет фиксированной платы. Выход за бесплатные квоты оплачивается, в том числе по текущим Firestore и Hosting. Уведомления о расходах могут задерживаться. [Бюджеты Google Cloud](https://cloud.google.com/billing/docs/how-to/budgets) · [Тарифы Firebase](https://firebase.google.com/docs/projects/billing/firebase-pricing-plans).
 
-Для согласованного варианта в PLN команды ниже рассчитаны на авторизованный gcloud. Выполнять только после подтверждения владельца. Сначала проверить отсутствие бюджета с этим именем и фильтром DEV.
+Для согласованного варианта в PLN команды ниже рассчитаны на авторизованный gcloud. После увеличения квоты сначала проверить, что бюджет с этим именем и фильтром DEV ещё отсутствует. Привязка предшествует созданию бюджета, поскольку API отклонил фильтр непривязанного проекта.
 
 ```powershell
 $devBillingAccount = '<полный ID подтверждённого платёжного аккаунта>'
-gcloud billing budgets create --billing-account=$devBillingAccount --display-name="Malitounik DEV" --filter-projects=projects/1014733316034 --budget-amount=20PLN --calendar-period=month --credit-types-treatment=exclude-all-credits --threshold-rule=percent=0.2 --threshold-rule=percent=0.6 --threshold-rule=percent=1.0
 gcloud billing projects link malitounik-dev --billing-account=$devBillingAccount
+gcloud billing budgets create --billing-account=$devBillingAccount --display-name="Malitounik DEV" --filter-projects=projects/1014733316034 --budget-amount=20PLN --calendar-period=month --credit-types-treatment=exclude-all-credits --threshold-rule=percent=0.2 --threshold-rule=percent=0.6 --threshold-rule=percent=1.0
 ```
 
-Если API требует сперва привязать проект, повторить создание бюджета сразу после привязки и проверить настройки через API. При ошибке сообщить владельцу статус привязки и бюджета.
+Сразу после привязки создать бюджет и проверить его настройки через API до деплоя callable.
 
 ## Развёртывание DEV canonicalCatalog
 
