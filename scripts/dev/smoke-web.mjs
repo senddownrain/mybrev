@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
-import { devOrigin, readDevFirebaseConfig } from './web-config.mjs';
+import { devOrigin, devProject, devAppId, readDevFirebaseConfig } from './web-config.mjs';
 
 const config = await readDevFirebaseConfig();
 const browser = await chromium.launch({ executablePath: process.env.BENCHMARK_BROWSER_PATH || undefined });
@@ -16,6 +16,11 @@ try {
       return route.continue();
     }
     if (['fonts.googleapis.com', 'fonts.gstatic.com'].includes(url.hostname)) return route.continue();
+    if (['https://www.google.com', 'https://www.gstatic.com', 'https://recaptcha.google.com'].includes(url.origin)
+        && url.pathname.startsWith('/recaptcha/')) return route.continue();
+    if (url.origin === 'https://firebaseappcheck.googleapis.com'
+        && url.pathname === `/v1/projects/${devProject}/apps/${devAppId}:exchangeRecaptchaEnterpriseToken`
+        && url.searchParams.get('key') === config.apiKey) return route.continue();
     if (url.origin === 'https://' + config.authDomain && url.pathname.startsWith('/__/auth/')) return route.continue();
     if (['identitytoolkit.googleapis.com', 'securetoken.googleapis.com'].includes(url.hostname)
         && url.searchParams.get('key') === config.apiKey) return route.continue();

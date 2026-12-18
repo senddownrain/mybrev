@@ -39,7 +39,9 @@ jobs:
         env:
           VITE_CANONICAL_CATALOG_REGION: ${{ vars.VITE_CANONICAL_CATALOG_REGION }}
           VITE_DEV_APP_CHECK_SITE_KEY: ${{ vars.VITE_DEV_APP_CHECK_SITE_KEY }}
-        run: npm run build:dev
+        run: |
+          test -n "$VITE_DEV_APP_CHECK_SITE_KEY"
+          npm run build:dev
       - name: Install deploy and smoke tools
         run: |
           npm install --global firebase-tools@15.28.1
