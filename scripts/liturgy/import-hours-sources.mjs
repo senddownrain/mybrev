@@ -130,6 +130,6 @@ async function main() {
   if (result.failures.length) process.exitCode = 1;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.filename === path.resolve(process.argv[1])) {
   main().catch((error) => { console.error(error.code ? error.message : error); process.exitCode = 1; });
 }

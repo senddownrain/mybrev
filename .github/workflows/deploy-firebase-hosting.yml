@@ -1,67 +1,17 @@
-name: Deploy Web to Firebase Hosting
+name: Production Release V2
+run-name: "Production · Web ${{ inputs.web }} · content ${{ inputs.content_patch != '' }} · Android ${{ inputs.android }} · iOS ${{ inputs.ios }} · dry run ${{ inputs.dry_run }}"
 
 on:
   workflow_dispatch:
     inputs:
-      approved_sha:
-        description: Full SHA of the reviewed commit at the tip of main
-        required: true
-        type: string
-      target:
-        description: Publish only this Firebase surface
-        required: true
-        type: choice
-        options:
-          - hosting
-          - firestore-rules
-      published_catalog_sha256:
-        description: Reviewed exact bytes for an explicit legacy catalog refresh
-        type: string
-      legacy_catalog_run_id:
-        description: Run containing the reviewed legacy-catalog artifact
-        type: string
-      rollback_build_run_id:
-        description: Run containing the reviewed previous Web build
-        type: string
-      hosting_mode:
-        description: Hosting release mode
-        default: code-only
-        type: choice
-        options: [code-only, app-rollback, legacy-refresh]
-      web_content_mode:
-        description: Explicit reader mode for a code-only Web build
-        type: choice
-        default: legacy
-        options: [legacy, v1]
-      approved_rules_sha256:
-        description: SHA-256 of the separately reviewed C6 Rules artifact
-        type: string
-      hosting_phase:
-        description: Hosting operation
-        default: plan
-        type: choice
-        options: [plan, prepare, activate]
-      hosting_baseline_version:
-        description: Observed baseline Hosting version ID
-        type: string
-      hosting_baseline_release:
-        description: Observed baseline Hosting release resource
-        type: string
-      hosting_plan_sha:
-        description: Reviewed exact Hosting plan SHA-256
-        type: string
-      hosting_prepared_version:
-        description: Finalized version ID for a separately approved activation
-        type: string
-      hosting_activation_sha:
-        description: Separate activation SHA-256
-        type: string
-      hosting_i1_sha:
-        description: Evidence SHA-256 for exclusive activation authority
-        type: string
-      hosting_activation_expires:
-        description: Activation approval expiry in UTC
-        type: string
+      web: { type: boolean, default: false }
+      android: { type: boolean, default: false }
+      ios: { type: boolean, default: false }
+      ios_notes: { type: string, description: 'Public App Store release notes (required for iOS submission)' }
+      content_patch: { type: string, description: 'Optional public V1 Office patch JSON (max 4 edits)' }
+      rollback_run: { type: string, description: 'Web only · previous successful production run ID' }
+      dry_run: { type: boolean, default: true, description: 'Offline tests and build checks only' }
+      rules_sha: { type: string, description: 'Separate Rules operation only · reviewed C6 SHA-256' }
 
 permissions:
   contents: read
@@ -71,40 +21,68 @@ concurrency:
   group: firebase-hosting-production
   cancel-in-progress: false
 
+env:
+  WEB: ${{ inputs.web }}
+  ROLLBACK: ${{ inputs.rollback_run }}
+  PROD_BUCKET: ${{ vars.PROD_BUCKET }}
+  CONTENT_ENABLED: ${{ vars.PROD_CONTENT_ENABLED }}
+  PROD_IOS_SIGNER_SHA256: ${{ vars.PROD_IOS_SIGNER_SHA256 }}
+  PROD_IOS_PROFILE_NAME: ${{ vars.PROD_IOS_PROFILE_NAME }}
+  PYTHONDONTWRITEBYTECODE: '1'
+
 jobs:
-  deploy:
-    name: Build and publish web
-    if: github.event_name == 'workflow_dispatch' && github.repository == 'senddownrain/mybrev' && github.ref == 'refs/heads/main' && inputs.approved_sha == github.sha
+  plan:
+    if: github.repository == 'senddownrain/mybrev' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.actor_id == '8506065'
     runs-on: ubuntu-latest
-    environment: production
-    timeout-minutes: 25
+    timeout-minutes: 40
+    permissions: { contents: read, actions: read, id-token: write }
+    outputs:
+      app: ${{ steps.refs.outputs.app }}
+      version: ${{ steps.refs.outputs.version }}
+      number: ${{ steps.refs.outputs.number }}
+      sha: ${{ steps.plan.outputs.sha }}
     steps:
-      - name: Verify the exact production ref and approved SHA
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { ref: "${{ github.sha }}", persist-credentials: false }
+      - id: refs
+        name: Freeze selected main commits and version
         env:
-          APPROVED_SHA: ${{ inputs.approved_sha }}
+          GH_TOKEN: ${{ github.token }}
+          RULES: ${{ inputs.rules_sha }}
+          HAS_CONTENT: ${{ inputs.content_patch != '' }}
+          IOS_NOTES: ${{ inputs.ios_notes }}
+          LINE: ${{ vars.PROD_VERSION_LINE || '5.0' }}
         run: |
-          [[ "$GITHUB_REF" == refs/heads/main && "$APPROVED_SHA" == "$GITHUB_SHA" ]]
-
-      - name: Checkout main
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-
-      - name: Setup Node
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: '22'
-          cache: npm
-
-      - name: Install dependencies
-        if: inputs.target == 'hosting'
-        run: npm ci
-
+          set -euo pipefail
+          [[ "$(gh api repos/$GITHUB_REPOSITORY/branches/main --jq .commit.sha)" == "$GITHUB_SHA" ]]
+          [[ "$GITHUB_REF_PROTECTED" == true || "${{ inputs.dry_run }}" == true ]]
+          if [[ "${{ inputs.ios && !inputs.dry_run }}" == true ]]; then
+            [[ "$IOS_NOTES" =~ [^[:space:]] && ${#IOS_NOTES} -le 4000 ]]
+          fi
+          if [[ -n "$RULES" ]]; then
+            [[ "$RULES" =~ ^[0-9a-f]{64}$ && "${{ inputs.web || inputs.android || inputs.ios }}" == false && "$HAS_CONTENT" == false && -z "$ROLLBACK" ]]
+            echo "$RULES  rules-candidates/c6/firestore.candidate.rules" | sha256sum --check
+            echo "Firestore Rules · $RULES" >> "$GITHUB_STEP_SUMMARY"
+          else
+            [[ "${{ inputs.web || inputs.android || inputs.ios }}" == true || "$HAS_CONTENT" == true ]]
+          fi
+          [[ -z "$ROLLBACK" || ( "$ROLLBACK" =~ ^[1-9][0-9]+$ && "$WEB" == true && "$HAS_CONTENT" == false && "${{ inputs.android || inputs.ios }}" == false ) ]]
+          echo "mybrev · $GITHUB_SHA · Web $WEB · content $HAS_CONTENT · rollback $ROLLBACK" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "${{ inputs.android || inputs.ios }}" == true ]]; then
+            app=$(gh api repos/senddownrain/ibreviarybyapp/branches/main --jq 'select(.protected == true) | .commit.sha')
+            [[ "$app" =~ ^[a-f0-9]{40}$ && "$LINE" =~ ^[1-9][0-9]*\.[0-9]+$ ]]
+            version="$LINE.$GITHUB_RUN_NUMBER"
+            number=$(( $(date +%s) - 1700000000 ))
+            printf 'app=%s\nversion=%s\nnumber=%s\n' "$app" "$version" "$number" >> "$GITHUB_OUTPUT"
+            echo "ibreviarybyapp · $app · $version+$number · Play production ${{ inputs.android }} · Apple review ${{ inputs.ios }}" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version: '22.16.0' }
+      - run: npm ci --ignore-scripts && node --test tests/publisher-hosting-live.test.mjs tests/content-publisher.test.mjs tests/legacy-publisher-barrier.test.mjs tests/release-barrier.test.mjs
       - name: Build web
-        if: inputs.target == 'hosting' && inputs.hosting_mode == 'code-only'
+        if: inputs.web && !inputs.rollback_run
         env:
-          VITE_CONTENT_RELEASE_MODE: ${{ inputs.web_content_mode }}
+          VITE_CONTENT_RELEASE_MODE: v1
           VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
           VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
           VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
@@ -132,7 +110,7 @@ jobs:
           npm run build
 
       - name: Verify build output
-        if: inputs.target == 'hosting' && inputs.hosting_mode == 'code-only'
+        if: inputs.web && !inputs.rollback_run
         run: |
           test -s dist/prayer-source-policy.json
           node --input-type=module -e "import fs from 'node:fs'; import {PRAYER_SOURCE_POLICY_VERSION} from './src/utils/prayerSource.mjs'; const p=JSON.parse(fs.readFileSync('dist/prayer-source-policy.json')); if(p.version!==PRAYER_SOURCE_POLICY_VERSION)process.exit(1)"
@@ -140,77 +118,246 @@ jobs:
           test -s dist/privacy.html
           grep -q "Палітыка прыватнасці" dist/privacy.html
 
-      - name: Authenticate to Firebase
+      - name: Validate selected content task without Firestore
+        if: inputs.content_patch
         env:
-          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_IBREVIARYBY }}
+          CONTENT_PATCH: ${{ inputs.content_patch }}
         run: |
-          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
-            echo "::error::Set FIREBASE_SERVICE_ACCOUNT_IBREVIARYBY in GitHub Actions secrets."
-            exit 1
-          fi
-          umask 077
-          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-service-account.json"
-          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/firebase-service-account.json" >> "$GITHUB_ENV"
-
-      - name: Load separately reviewed legacy catalog bytes
-        if: inputs.target == 'hosting' && inputs.hosting_mode == 'legacy-refresh'
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: legacy-catalog
-          path: ${{ runner.temp }}/reviewed-legacy
-          github-token: ${{ github.token }}
-          run-id: ${{ inputs.legacy_catalog_run_id }}
-
-      - name: Load reviewed previous Web build
-        if: inputs.target == 'hosting' && inputs.hosting_mode == 'app-rollback'
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: hosting-web-build
-          path: ${{ runner.temp }}/reviewed-web
-          github-token: ${{ github.token }}
-          run-id: ${{ inputs.rollback_build_run_id }}
-
-      - name: Retain the reviewed Web build for future application rollback
-        if: inputs.target == 'hosting' && inputs.hosting_mode == 'code-only' && inputs.hosting_phase == 'activate'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+          jq -e '.schemaVersion==1 and (.edits|type=="array" and length>0 and length<=4 and all(.[]; .kind=="set" and (.field|type=="string") and (.path|type=="string") and (.value|type=="string")))' <<< "$CONTENT_PATCH" >/dev/null
+      - name: Check rollback provenance and immutable archive
+        if: inputs.rollback_run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          api="repos/$GITHUB_REPOSITORY/actions"
+          gh api "$api/runs/$ROLLBACK" | jq -e '.event=="workflow_dispatch" and .head_branch=="main" and .head_repository.full_name==env.GITHUB_REPOSITORY and .path==".github/workflows/deploy-firebase-hosting.yml" and .run_attempt==1 and .conclusion=="success"' >/dev/null
+          artifact=$(gh api "$api/runs/$ROLLBACK/artifacts" | jq -ce '[.artifacts[]|select(.name=="hosting-web-build" and .expired==false)]|select(length==1)|first')
+          gh api "$api/artifacts/$(jq -r .id <<< "$artifact")/zip" > "$RUNNER_TEMP/web.zip"
+          jq -er '.digest|capture("^sha256:(?<hash>[0-9a-f]{64})$").hash' <<< "$artifact" | awk -v file="$RUNNER_TEMP/web.zip" '{print $1"  "file}' | sha256sum --check
+          unzip -q "$RUNNER_TEMP/web.zip" -d dist
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: inputs.web && !inputs.dry_run
         with:
           name: hosting-web-build
           path: dist/
+          include-hidden-files: true
           if-no-files-found: error
-
-      - name: Deploy Firestore Rules only
-        if: inputs.target == 'firestore-rules'
+          retention-days: 90
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        if: ${{ !inputs.dry_run && (inputs.web || inputs.content_patch) }}
+        with:
+          project_id: ibreviaryby
+          workload_identity_provider: projects/344097781816/locations/global/workloadIdentityPools/prod-plan/providers/github
+          service_account: prod-reader@ibreviaryby.iam.gserviceaccount.com
+      - id: plan
+        if: ${{ !inputs.dry_run && (inputs.web || inputs.content_patch) }}
         env:
-          APPROVED_RULES_SHA256: ${{ inputs.approved_rules_sha256 }}
+          CONTENT_PATCH: ${{ inputs.content_patch }}
+          APP_SHA: ${{ steps.refs.outputs.app }}
+          VERSION: ${{ steps.refs.outputs.version }}
+          NUMBER: ${{ steps.refs.outputs.number }}
         run: |
-          [[ "$APPROVED_RULES_SHA256" =~ ^[0-9a-f]{64}$ ]]
-          echo "$APPROVED_RULES_SHA256  rules-candidates/c6/firestore.candidate.rules" | sha256sum --check
-          npx --yes firebase-tools@15.28.1 deploy --only firestore:rules --project ibreviaryby --config firebase.c6-candidate.json --non-interactive
+          if [[ -n "$CONTENT_PATCH" ]]; then npm run content:manifest -- --production-v1
+          else node scripts/content/publisher/production.mjs plan; fi
 
-      - name: Verify the full tree and run the approved Hosting phase
-        if: inputs.target == 'hosting'
-        env:
-          HOSTING_PHASE: ${{ inputs.hosting_phase }}
-          HOSTING_MODE: ${{ inputs.hosting_mode }}
-          HOSTING_WEB_CONTENT_MODE: ${{ inputs.web_content_mode }}
-          HOSTING_BASELINE_VERSION: ${{ inputs.hosting_baseline_version }}
-          HOSTING_BASELINE_RELEASE: ${{ inputs.hosting_baseline_release }}
-          HOSTING_PLAN_SHA: ${{ inputs.hosting_plan_sha }}
-          HOSTING_PREPARED_VERSION: ${{ inputs.hosting_prepared_version }}
-          HOSTING_ACTIVATION_SHA: ${{ inputs.hosting_activation_sha }}
-          HOSTING_I1_SHA: ${{ inputs.hosting_i1_sha }}
-          HOSTING_ACTIVATION_EXPIRES: ${{ inputs.hosting_activation_expires }}
-          HOSTING_LEGACY_SHA: ${{ inputs.published_catalog_sha256 }}
-          HOSTING_PRINCIPAL: ${{ vars.HOSTING_RELEASE_PRINCIPAL }}
-          HOSTING_APPROVED_RUN_ID: ${{ vars.HOSTING_APPROVED_RUN_ID }}
+  mobile:
+    needs: plan
+    if: inputs.android || inputs.ios
+    runs-on: ${{ inputs.ios && 'macos-15' || 'ubuntu-latest' }}
+    timeout-minutes: 135
+    permissions: { contents: read, id-token: write }
+    outputs:
+      digest: ${{ steps.seal.outputs.digest }}
+    env:
+      APP_SHA: ${{ needs.plan.outputs.app }}
+      VERSION: ${{ needs.plan.outputs.version }}
+      NUMBER: ${{ needs.plan.outputs.number }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        if: inputs.android || inputs.ios
+        with:
+          repository: senddownrain/ibreviarybyapp
+          ref: ${{ needs.plan.outputs.app }}
+          path: mobile
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        if: inputs.android
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with:
+          channel: stable
+          flutter-version: "3.41.4"
+          cache: false
+
+      - name: Set up Android SDK command-line tools
+        if: inputs.android
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        with:
+          packages: platform-tools
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: false
+
+      - name: Install Android SDK and verified bundletool
+        if: inputs.android
         run: |
-          if [[ "$HOSTING_PHASE" == activate ]]; then
-            [[ "$HOSTING_APPROVED_RUN_ID" == "$GITHUB_RUN_ID" && "$GITHUB_RUN_ATTEMPT" == 1 ]]
+          set -euo pipefail
+          sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358"
+          curl --fail --silent --show-error --location \
+            https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar \
+            -o "$RUNNER_TEMP/bundletool.jar"
+          printf '%s  %s\n' 'a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29' \
+            "$RUNNER_TEMP/bundletool.jar" | shasum -a 256 -c -
+          flutter --version
+          python3 --version
+
+      - name: Test release and offline contracts
+        working-directory: mobile
+        run: |
+          test -f tool/release/test_prod_v2.py
+          python3 -m unittest discover -s tool/release -p 'test_prod_v2.py'
+          bash -n tool/release/flutter_version.sh
+          ruby -c tool/release/production/fastlane/Fastfile
+          flutter pub get --enforce-lockfile
+          flutter test --no-pub test/content_release_v1_updater_test.dart test/native_offline_catalog_test.dart test/startup_storage_reliability_test.dart
+          git restore -- ios/Runner/GeneratedPluginRegistrant.h ios/Runner/GeneratedPluginRegistrant.m linux/flutter macos/Flutter/GeneratedPluginRegistrant.swift
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        if: ${{ !inputs.dry_run }}
+        with:
+          project_id: ibreviaryby
+          workload_identity_provider: projects/344097781816/locations/global/workloadIdentityPools/prod-plan/providers/github
+          service_account: prod-builder@ibreviaryby.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db
+        if: ${{ !inputs.dry_run }}
+      - id: seal
+        name: Sign, verify and retain the exact store artifacts
+        if: ${{ !inputs.dry_run }}
+        working-directory: mobile
+        env:
+          PROD_CODEMAGIC_APP_ID: ${{ vars.PROD_CODEMAGIC_APP_ID }}
+          BUNDLETOOL_JAR: ${{ runner.temp }}/bundletool.jar
+        run: |
+          mkdir -p "$RUNNER_TEMP/store"
+          if [[ "${{ inputs.android }}" == true ]]; then python3 tool/release/prod_v2.py build android "$RUNNER_TEMP/store/android"; fi
+          if [[ "${{ inputs.ios }}" == true ]]; then python3 tool/release/prod_v2.py build ios "$RUNNER_TEMP/store/ios"; fi
+          cd "$RUNNER_TEMP"
+          tar -cf store.tar store
+          digest=$(shasum -a 256 store.tar | cut -d' ' -f1)
+          gcloud storage cp --if-generation-match=0 store.tar "gs://$PROD_BUCKET/v2/$GITHUB_RUN_ID/store.tar"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "Signed store artifacts · SHA-256 $digest" >> "$GITHUB_STEP_SUMMARY"
+
+  deliver:
+    needs: [plan, mobile]
+    if: >-
+      always() && !cancelled() && !inputs.dry_run && github.run_attempt == 1 &&
+      needs.plan.result == 'success' &&
+      (needs.mobile.result == 'success' || (!(inputs.android || inputs.ios) && needs.mobile.result == 'skipped'))
+    environment: production
+    runs-on: ${{ inputs.ios && 'macos-15' || 'ubuntu-latest' }}
+    timeout-minutes: 110
+    permissions: { contents: read, actions: read, id-token: write }
+    env:
+      APP_SHA: ${{ needs.plan.outputs.app }}
+      VERSION: ${{ needs.plan.outputs.version }}
+      NUMBER: ${{ needs.plan.outputs.number }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { ref: "${{ github.sha }}", persist-credentials: false }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        if: inputs.android || inputs.ios
+        with:
+          repository: senddownrain/ibreviarybyapp
+          ref: ${{ needs.plan.outputs.app }}
+          path: mobile
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version: '22.16.0' }
+      - name: Verify the owner approval and unchanged protected refs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" | jq -e 'any(.[]; .state=="approved" and .user.id==8506065 and any(.environments[]; .name=="production"))' >/dev/null
+          [[ "$(gh api repos/$GITHUB_REPOSITORY/branches/main --jq 'select(.protected) | .commit.sha')" == "$GITHUB_SHA" ]]
+          if [[ -n "$APP_SHA" ]]; then
+            [[ "$(gh api repos/senddownrain/ibreviarybyapp/branches/main --jq 'select(.protected) | .commit.sha')" == "$APP_SHA" ]]
           fi
-          build=dist
-          if [[ "$HOSTING_MODE" == app-rollback ]]; then build="$RUNNER_TEMP/reviewed-web"; fi
-          HOSTING_LEGACY_FILE="$RUNNER_TEMP/reviewed-legacy/public-prayers-v1.json" node scripts/content/publisher/hosting-workflow.mjs "$build"
-
-      - name: Clean up credentials
-        if: always()
-        run: rm -f "$RUNNER_TEMP/firebase-service-account.json" "$RUNNER_TEMP/reviewed-legacy/public-prayers-v1.json"
+      - if: inputs.web || inputs.content_patch
+        run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: inputs.web
+        with: { name: hosting-web-build, path: dist }
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        if: ${{ !inputs.rules_sha }}
+        with:
+          project_id: ibreviaryby
+          workload_identity_provider: projects/344097781816/locations/global/workloadIdentityPools/prod-release/providers/github
+          service_account: prod-publisher@ibreviaryby.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db
+        if: inputs.android || inputs.ios
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973
+        if: inputs.android || inputs.ios
+        with:
+          ruby-version: '3.3'
+          working-directory: mobile
+          bundler-cache: true
+      - name: Verify the approved store archive and IPA signature
+        if: inputs.android || inputs.ios
+        working-directory: mobile
+        env:
+          STORE_SHA: ${{ needs.mobile.outputs.digest }}
+        run: |
+          gcloud storage cp "gs://$PROD_BUCKET/v2/$GITHUB_RUN_ID/store.tar" "$RUNNER_TEMP/store.tar"
+          echo "$STORE_SHA  $RUNNER_TEMP/store.tar" | shasum -a 256 -c -
+          tar -xf "$RUNNER_TEMP/store.tar" -C "$RUNNER_TEMP"
+          if [[ "${{ inputs.android }}" == true ]]; then python3 tool/release/prod_v2.py verify android "$RUNNER_TEMP/store/android"; fi
+          if [[ "${{ inputs.ios }}" == true ]]; then python3 tool/release/prod_v2.py verify ios "$RUNNER_TEMP/store/ios"; fi
+          echo "BUNDLE_GEMFILE=$PWD/Gemfile" >> "$GITHUB_ENV"
+      - name: Prepare, activate and read back Hosting
+        if: inputs.web || inputs.content_patch
+        env:
+          CONTENT_PATCH: ${{ inputs.content_patch }}
+          PLAN_SHA: ${{ needs.plan.outputs.sha }}
+        run: |
+          if [[ -n "$CONTENT_PATCH" ]]; then npm run content:manifest -- --production-v1 --apply
+          else node scripts/content/publisher/production.mjs publish; fi
+      - name: Submit Play production and verify track
+        if: inputs.android
+        working-directory: mobile/tool/release/production
+        env:
+          AAB: ${{ runner.temp }}/store/android/app-production-release.aab
+          PROD_PLAY_JSON_BASE64: ${{ secrets.PROD_PLAY_JSON_BASE64 }}
+        run: |
+          bundle exec fastlane play
+          echo "Play · production submitted, track verified" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload to App Store Connect, check processing and submit for review
+        if: inputs.ios
+        working-directory: mobile/tool/release/production
+        env:
+          IPA: ${{ runner.temp }}/store/ios/production.ipa
+          PROD_ASC_KEY_ID: ${{ secrets.PROD_ASC_KEY_ID }}
+          PROD_ASC_ISSUER_ID: ${{ secrets.PROD_ASC_ISSUER_ID }}
+          PROD_ASC_PRIVATE_KEY_BASE64: ${{ secrets.PROD_ASC_PRIVATE_KEY_BASE64 }}
+          IOS_NOTES: ${{ inputs.ios_notes }}
+        run: |
+          bundle exec fastlane apple
+          echo "Apple · processed, submitted for review" >> "$GITHUB_STEP_SUMMARY"
+      - name: Separate C6 Rules operation
+        if: inputs.rules_sha
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_IBREVIARYBY }}
+          RULES: ${{ inputs.rules_sha }}
+        run: |
+          umask 077
+          echo "$RULES  rules-candidates/c6/firestore.candidate.rules" | sha256sum --check
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/rules.json"
+          trap 'rm -f "$GOOGLE_APPLICATION_CREDENTIALS"' EXIT
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$GOOGLE_APPLICATION_CREDENTIALS"
+          unset FIREBASE_SERVICE_ACCOUNT
+          npx --yes firebase-tools@15.28.1 deploy --only firestore:rules --project ibreviaryby --config firebase.c6-candidate.json --non-interactive
+      - if: always()
+        run: |
+          echo "Delivery ${{ job.status }} · run $GITHUB_RUN_ID · $GITHUB_SHA · $APP_SHA $VERSION $NUMBER" >> "$GITHUB_STEP_SUMMARY"
+          echo "Rollback · successful Web run ID, compensating V1 patch or a new store build. See PRODUCTION_RELEASE_RUNBOOK.md." >> "$GITHUB_STEP_SUMMARY"
