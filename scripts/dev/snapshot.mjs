@@ -4,7 +4,6 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { parseArgs } from 'node:util';
 import * as canonicalApi from '../content/publisher/canonical.mjs';
 import { verifyCandidateSync } from '../content/release-builder/verify.mjs';
 import { APP_CONTENT_COLLECTIONS, decodeCollection, validateCollection } from '../content/lib/app-content.mjs';
@@ -70,9 +69,3 @@ export function snapshot(root, bundle) {
   assert.deepEqual(Object.keys(records).sort(), [...APP_CONTENT_COLLECTIONS].sort());
   return { records, files, manifest };
 }
-
-export const { values: options } = parseArgs({ options: {
-  snapshot: { type: 'string', default: 'outputs/dev-snapshot' },
-  bundle: { type: 'string', default: '../ibreviarybyapp/assets/content' },
-  fetch: { type: 'boolean' }, apply: { type: 'boolean' }, site: { type: 'boolean' },
-} });

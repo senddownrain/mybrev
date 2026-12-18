@@ -4,15 +4,22 @@ import { join, dirname } from 'node:path';
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { applicationDefault, initializeApp, deleteApp } from 'firebase-admin/app';
 import { initializeFirestore } from 'firebase-admin/firestore';
-import { describeDocuments } from '../content/lib/app-content.mjs';
+import { parseArgs } from 'node:util';
+import { collectionDigest, describeDocuments } from '../content/lib/app-content.mjs';
 import { planManifest } from '../content/publish-manifest.mjs';
 import { validCatalogId } from '../../src/utils/accessSetsV2Policy.mjs';
 import { catalogContentHash } from '../lib/access-sets-v2-content-values.mjs';
 import { generateAccessSetsV2Code, parseAccessSetsV2Code, accessSetsV2CodeProof } from '../../src/utils/accessSetsV2Code.mjs';
-import { snapshot, download, options, cdn } from './snapshot.mjs';
+import { snapshot, download, cdn } from './snapshot.mjs';
+
+const { values: options } = parseArgs({ options: {
+  snapshot: { type: 'string', default: 'outputs/dev-snapshot' },
+  bundle: { type: 'string', default: '../ibreviarybyapp/assets/content' },
+  diff: { type: 'boolean' }, fetch: { type: 'boolean' }, apply: { type: 'boolean' }, site: { type: 'boolean' },
+} });
 
 const projectId = 'malitounik-dev';
-assert(!options.apply || (!options.fetch && !options.site), 'Run local preparation separately');
+assert(!options.apply || (!options.fetch && !options.site && !options.diff), 'Run local preparation separately');
 if (options.fetch) await download(options.snapshot, 'https://malitounik.by/');
 const { records, manifest, files } = snapshot(options.snapshot, options.bundle);
 const content = new Map(), stats = {};
@@ -37,7 +44,7 @@ if (options.site) {
     writeFileSync(file, bytes);
   }
 }
-if (!options.apply) process.exit(0);
+if (!options.apply && !options.diff) process.exit(0);
 assert(!process.env.FIRESTORE_EMULATOR_HOST && !process.env.GOOGLE_APPLICATION_CREDENTIALS, 'Use local owner ADC');
 process.env.GOOGLE_CLOUD_QUOTA_PROJECT = projectId;
 const app = initializeApp({ projectId, credential: applicationDefault() });
@@ -53,7 +60,10 @@ async function apply() {
   for (const name of changed) {
     const index = (await db.doc('contentManifest/' + name).get()).data();
     const before = index?.hashes ?? {};
-    if (previous?.collections[name]) assert.equal(index?.digest, previous.collections[name].digest);
+    if (previous?.collections[name]) {
+      assert.equal(index?.digest, previous.collections[name].digest);
+      assert.equal(collectionDigest(before), index.digest);
+    } else assert(!index, 'Orphan manifest index');
     for (const [id, value] of Object.entries(stats[name].hashes)) {
       if (before[id] !== value) ops.push([name + '/' + id, content.get(name + '/' + id)]);
     }
@@ -64,6 +74,7 @@ async function apply() {
   }
   console.log(ops.length, 'public mutations,', changed.length, 'manifest changes');
   assert(ops.length < 19000);
+  if (!options.apply) return;
   while (ops.length) {
     const batch = db.batch();
     let bytes = 0;

@@ -1,4 +1,4 @@
-// Read-only by default. --access creates temporary DEV identities and removes their own claims.
+// Read-only by default. --access --apply creates temporary DEV identities and removes their own claims.
 import assert from 'node:assert/strict';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -33,6 +33,7 @@ try {
   await denied(gate.readContent('prayers', 'dev-alpha'));
   console.log('DEV Hosting, public manifest and unauthenticated denial OK');
   if (process.argv.includes('--access')) {
+    assert(process.argv.includes('--apply'), 'Temporary DEV identities require --access --apply');
     assert(!process.env.FIRESTORE_EMULATOR_HOST && !process.env.GOOGLE_APPLICATION_CREDENTIALS);
     process.env.GOOGLE_CLOUD_QUOTA_PROJECT = projectId;
     const owner = admin({ projectId, credential: applicationDefault() });
