@@ -1,0 +1,49 @@
+name: DEV infrastructure
+on:
+  push:
+    branches: [develop]
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  verify:
+    if: github.repository == 'senddownrain/mybrev' && github.ref == 'refs/heads/develop'
+    environment: development
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      PROJECT: ${{ vars.FIREBASE_PROJECT_ID }}
+      ROOT: ${{ vars.CONTENT_RELEASE_V1_ROOT }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        id: auth
+        with:
+          project_id: malitounik-dev
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_lifetime: 300s
+          create_credentials_file: false
+      - name: Verify Firebase identity and CDN
+        env:
+          TOKEN: ${{ steps.auth.outputs.access_token }}
+          WEB_APP: ${{ vars.FIREBASE_WEB_APP_ID }}
+          VITE_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+          VITE_APP: ${{ secrets.VITE_FIREBASE_APP_ID }}
+          MODE: ${{ vars.VITE_CONTENT_RELEASE_MODE }}
+        run: |
+          set -euo pipefail
+          test "$PROJECT" = malitounik-dev
+          test "$ROOT" = https://malitounik-dev.web.app/content-release/v1/
+          api() {
+            curl -fsS -H "Authorization: Bearer $TOKEN" "https://firebase.googleapis.com/v1beta1/projects/malitounik-dev/$1"
+          }
+          api "webApps/$WEB_APP" | jq -e '.projectId == "malitounik-dev" and .appId == env.WEB_APP' >/dev/null
+          test "$VITE_ID" = "$PROJECT"
+          test "$VITE_APP" = "$WEB_APP"
+          test "$MODE" = v1
+          curl -fsS "${ROOT}current.json" | jq -e '.schemaVersion == 1 and .releaseSeq >= 1' >/dev/null
