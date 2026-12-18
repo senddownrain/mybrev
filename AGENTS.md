@@ -25,4 +25,6 @@ release (`npm run content:app-release`). Never override without the owner. See
 
 ## DEV
 
-Для develop см. HANDOFF_DEV_WEB.md и DEV_INFRASTRUCTURE_HANDOFF.md. Явно задавать --project malitounik-dev --config firebase.dev.json. Не использовать production publisher, live-экспорт, production secrets или default project. Корпус DEV обновлять только из проверенных публичных файлов через scripts/dev/seed.mjs.
+Локальный Web DEV запускается через `npm run dev:dev`. Публикация идёт с push в `develop` через `.github/workflows/dev-infra.yml`. Сохранить путь workflow и environment `development`: к обоим привязан WIF. При публикации сохранять полный активный DEV CDN V1, оба алиаса молитв и endpoints инициализации Firebase. См. [DEV_WEB_RUNBOOK.md](DEV_WEB_RUNBOOK.md).
+
+Для DEV использовать только `--project malitounik-dev --config firebase.dev.json`. Production publisher, live-экспорт, production secrets и default project исключены. Корпус DEV обновлять из проверенных публичных файлов через `scripts/dev/seed.mjs`. Облачную функцию `canonicalCatalog` развёртывает DEV-1.1.

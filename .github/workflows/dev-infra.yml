@@ -6,19 +6,52 @@ permissions:
   contents: read
   id-token: write
 
+concurrency:
+  group: malitounik-dev-hosting
+  cancel-in-progress: false
+
 jobs:
   verify:
     if: github.repository == 'senddownrain/mybrev' && github.ref == 'refs/heads/develop'
     environment: development
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 25
     env:
       PROJECT: ${{ vars.FIREBASE_PROJECT_ID }}
       ROOT: ${{ vars.CONTENT_RELEASE_V1_ROOT }}
+      FIREBASE_CLI_DISABLE_UPDATE_CHECK: 'true'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Test Web
+        run: >
+          node --test tests/content-release-*.test.mjs tests/public-prayer-catalog.test.mjs
+          tests/liturgical-hour-navigation.test.mjs tests/triduum-compline.test.mjs
+          tests/parsed-readings-identity.test.mjs tests/admin-access.test.mjs
+          tests/access-sets-v2-code.test.mjs tests/prayer-draft-model.test.mjs
+      - name: Build Web for DEV
+        env:
+          VITE_CANONICAL_CATALOG_REGION: ${{ vars.VITE_CANONICAL_CATALOG_REGION }}
+          VITE_DEV_APP_CHECK_SITE_KEY: ${{ vars.VITE_DEV_APP_CHECK_SITE_KEY }}
+        run: npm run build:dev
+      - name: Install deploy and smoke tools
+        run: |
+          npm install --global firebase-tools@15.28.1
+          npx --no-install playwright-core install --with-deps chromium
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Test access rules and editor persistence against emulators
+        run: >
+          firebase emulators:exec --only auth,firestore --project demo-rules
+          "node --test --test-concurrency=1 tests/access-sets-v2-rules.test.mjs tests/prayer-drafts-firestore.test.mjs"
       - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
         id: auth
         with:
@@ -26,8 +59,7 @@ jobs:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
           service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
           token_format: access_token
-          access_token_lifetime: 300s
-          create_credentials_file: false
+          access_token_lifetime: 1200s
       - name: Verify Firebase identity and CDN
         env:
           TOKEN: ${{ steps.auth.outputs.access_token }}
@@ -39,6 +71,7 @@ jobs:
           set -euo pipefail
           test "$PROJECT" = malitounik-dev
           test "$ROOT" = https://malitounik-dev.web.app/content-release/v1/
+          test "$WEB_APP" = '1:1014733316034:web:0870443100d3cf2b2ec05b'
           api() {
             curl -fsS -H "Authorization: Bearer $TOKEN" "https://firebase.googleapis.com/v1beta1/projects/malitounik-dev/$1"
           }
@@ -47,3 +80,16 @@ jobs:
           test "$VITE_APP" = "$WEB_APP"
           test "$MODE" = v1
           curl -fsS "${ROOT}current.json" | jq -e '.schemaVersion == 1 and .releaseSeq >= 1' >/dev/null
+      - name: Stage and publish complete DEV Hosting site
+        env:
+          HOSTING_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          node scripts/dev/hosting.mjs prepare
+          node scripts/dev/hosting.mjs check-version
+          firebase deploy --config firebase.dev.json --only hosting --project malitounik-dev --non-interactive
+      - name: Verify published DEV Web and CDN
+        env:
+          HOSTING_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          node scripts/dev/hosting.mjs smoke
+          node scripts/dev/smoke-web.mjs
