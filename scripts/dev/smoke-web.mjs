@@ -18,7 +18,7 @@ try {
     if (['fonts.googleapis.com', 'fonts.gstatic.com'].includes(url.hostname)) return route.continue();
     if (['https://www.google.com', 'https://www.gstatic.com', 'https://recaptcha.google.com'].includes(url.origin)
         && url.pathname.startsWith('/recaptcha/')) return route.continue();
-    if (url.origin === 'https://firebaseappcheck.googleapis.com'
+    if (url.origin === 'https://content-firebaseappcheck.googleapis.com'
         && url.pathname === `/v1/projects/${devProject}/apps/${devAppId}:exchangeRecaptchaEnterpriseToken`
         && url.searchParams.get('key') === config.apiKey) return route.continue();
     if (url.origin === 'https://' + config.authDomain && url.pathname.startsWith('/__/auth/')) return route.continue();

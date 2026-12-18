@@ -24,10 +24,20 @@ gcloud billing projects link malitounik-dev --billing-account=$devBillingAccount
 
 Если API требует сперва привязать проект, повторить создание бюджета сразу после привязки и проверить настройки через API. При ошибке сообщить владельцу статус привязки и бюджета.
 
-## Если понадобится облачный редактор
+## Развёртывание DEV canonicalCatalog
 
-- Повторно использовать `canonicalCatalog` и пакет S4. Текущий `firebase.s4-catalog.json` и endpoint исходно готовились для production. Создать DEV-конфиг с проверкой project ID, отдельной runtime SA, узкими ролями на DEV (default) и проверку Auth, DEV CORS и App Check. Убрать production bootstrap UID из DEV-авторизации callable. Использовать синтетический аккаунт редактора DEV. Согласовать `S4_CATALOG_REGION` и `VITE_CANONICAL_CATALOG_REGION`. Существующий контракт использует `europe-west1`. При выборе региона учесть размещение Firestore в `nam5`.
+- `firebase.dev-catalog.json` использует отдельный пакет S4 для `malitounik-dev` в `europe-west1`. Callable сохраняет `enforceAppCheck: true`, допускает аттестацию только DEV Web App и проверяет сессию и явную роль редактора в DEV. CORS разрешает DEV Hosting. Глобальный enforcement Firestore и Auth выключен.
+- Runtime SA `dev-catalog-writer@malitounik-dev.iam.gserviceaccount.com` нужна запись каталога в DEV Firestore и чтение пользователей DEV Auth для проверки отзыва токенов. Использовать DEV `roles/datastore.user` и `roles/firebaseauth.viewer`. Проверять редактор синтетическим DEV аккаунтом с явной ролью.
 - Сохранить `minInstances=0`, `concurrency=1` и `timeoutSeconds<=60`. Для DEV начать с `maxInstances=1` (в текущем binder задано 2). Проверить параметры реально активной ревизии. Оставить Auth, App Check, роль и проверку размера запроса до чтений. Без фоновых триггеров, расписаний и автоматических повторов записи. WIF Web и Mobile не получает прав деплоя Functions или управления биллингом. Отдельно следить за Firestore reads, Hosting transfer и Cloud Build. [Настройки Functions](https://firebase.google.com/docs/functions/manage-functions).
 - При первом разрешённом деплое включить очистку образов Artifact Registry через сутки. Регулярно проверять вызовы, биллинг и логи. Ограничения масштабирования снижают скорость расходов. Если расход неожиданный, остановить проблемный DEV workload, закрыть его вход и проверить SKU по проекту. Отключение биллинга может прервать работу DEV и требует решения владельца. Автоматического отключения через Pub/Sub или дополнительных сервисов сейчас нет.
 
-DEV-2 может проверять пользовательский Web и CDN. Облачные тесты редактора требуют отдельного развёртывания callable. Для Mobile изменений нет.
+После включения Blaze и настройки runtime IAM запускать из `develop`:
+
+```sh
+node scripts/dev/init-catalog.mjs --apply
+node scripts/stage-canonical-catalog-function.mjs --dev
+firebase deploy --config firebase.dev-catalog.json --project malitounik-dev --only functions:s4-catalog --non-interactive
+firebase functions:artifacts:setpolicy --project malitounik-dev --location europe-west1 --days 1 --non-interactive
+```
+
+Инициализация создаёт только недостающий счётчик каталога DEV. Затем проверить отказ callable без токена и preview/save/verify с действительным токеном на синтетической записи. Обычный Web push публикует Hosting через WIF независимо от Functions.

@@ -35,6 +35,7 @@ jobs:
           tests/liturgical-hour-navigation.test.mjs tests/triduum-compline.test.mjs
           tests/parsed-readings-identity.test.mjs tests/admin-access.test.mjs
           tests/access-sets-v2-code.test.mjs tests/prayer-draft-model.test.mjs
+          tests/c6/packager-entrypoints.test.mjs tests/direct-writer-hardening.test.mjs
       - name: Build Web for DEV
         env:
           VITE_CANONICAL_CATALOG_REGION: ${{ vars.VITE_CANONICAL_CATALOG_REGION }}

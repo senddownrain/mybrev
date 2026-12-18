@@ -5,22 +5,26 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const [mode] = process.argv.slice(2);
 const directWriter = mode === '--direct-writer';
-const args = process.argv.slice(directWriter ? 3 : 2);
+const dev = mode === '--dev';
+const args = process.argv.slice(directWriter || dev ? 3 : 2);
 if (args.length && (args.length !== 2 || args[0] !== '--out' || !args[1])) {
-  throw new Error('Usage: node scripts/stage-canonical-catalog-function.mjs [--direct-writer] [--out <directory>]');
+  throw new Error('Usage: node scripts/stage-canonical-catalog-function.mjs [--dev | --direct-writer] [--out <directory>]');
 }
 // Two products with separate outputs: the deployable canonicalCatalog source and
 // the emulator-only C2.3 candidate. Neither may be staged over the other.
 const deployable = resolve(root, 'reports/access-sets-v2-s4/callable-source');
 const candidate = resolve(root, 'reports/direct-writer/callable-source');
-const output = args.length ? resolve(args[1]) : directWriter ? candidate : deployable;
-const other = directWriter ? deployable : candidate;
+const development = resolve(root, 'outputs/dev-catalog');
+const target = dev ? development : directWriter ? candidate : deployable;
+const output = args.length ? resolve(args[1]) : target;
 const inside = (parent, child) => { const path = relative(parent, child); return path === '' || (path !== '..' && !path.startsWith('..' + sep)); };
-if (inside(other, output) || inside(output, other)) {
-  throw new Error('The deployable Function and the Emulator candidate need separate output directories');
+if ([deployable, candidate, development].some(dir => dir !== target && (inside(dir, output) || inside(output, dir)))) {
+  throw new Error('The production, DEV and emulator packages need separate output directories');
 }
+const entrypoint = dev ? 'functions-catalog/dev-index.mjs'
+  : directWriter ? 'functions-catalog/direct-index.mjs' : 'functions-catalog/index.mjs';
 const inputs = [
-  directWriter ? 'functions-catalog/direct-index.mjs' : 'functions-catalog/index.mjs',
+  entrypoint,
   'functions-catalog/authorization.mjs',
   'functions-catalog/bind.mjs',
   'scripts/lib/access-sets-v2-writer.mjs',
@@ -107,11 +111,11 @@ for (const input of inputs) {
 for (const name of ['package.json', 'package-lock.json']) {
   await copyFile(resolve(root, 'functions-catalog', name), resolve(output, name));
 }
-if (directWriter) {
+if (directWriter || dev) {
   const packagePath = resolve(output, 'package.json');
   const metadata = JSON.parse(await readFile(packagePath, 'utf8'));
-  metadata.name += '-emulator-candidate';
-  metadata.main = 'functions-catalog/direct-index.mjs';
+  if (directWriter) metadata.name += '-emulator-candidate';
+  metadata.main = entrypoint;
   await writeFile(packagePath, JSON.stringify(metadata, null, 2) + '\n');
 }
 await writeFile(resolve(output, '.gcloudignore'), ['.gcloudignore', 'node_modules', '.env.local', 'firebase-debug*', ''].join('\n'));

@@ -30,13 +30,13 @@ function assertPlanContent(operations) {
 
 // Admin Firestore instance, owned by a trusted operator/service. No default
 // app initialization or endpoint registration happens when importing S4.
-export function createCanonicalCatalogWriter(db) {
+export function createCanonicalCatalogWriter(db, adminRole = resolveAdminRole) {
   async function readSnapshot(transaction, uid, tagChange = false) {
     const [role, rollout, control, tags, tagRevision, legacyTagRevision] = await transaction.getAll(
       db.collection('admins').doc(uid), db.doc(CATALOG_ROLLOUT), db.doc(CONTENT_CONTROL),
       db.doc(PRAYER_TAG_REGISTRY), db.doc(PUBLIC_PRAYER_TAG_REVISION), db.doc(LEGACY_PRAYER_TAG_REVISION),
     );
-    if (!resolveAdminRole(uid, role.data())) fail('permission-denied');
+    if (!adminRole(uid, role.data())) fail('permission-denied');
     const rolloutData = rollout.data();
     const mode = rolloutData?.mode ?? 'legacy';
     if ((mode !== 'canonical' && (mode !== 'legacy' || rolloutData?.legacyWritesFrozen
@@ -203,8 +203,8 @@ export function createCanonicalCatalogWriter(db) {
   };
 }
 
-export function createCanonicalCatalogHandler({ db, authorize }) {
-  const writer = createCanonicalCatalogWriter(db);
+export function createCanonicalCatalogHandler({ db, authorize, adminRole }) {
+  const writer = createCanonicalCatalogWriter(db, adminRole);
   return async (request, diagnostic) => {
     await authorize(request, diagnostic);
     return writer.call(request, diagnostic);
