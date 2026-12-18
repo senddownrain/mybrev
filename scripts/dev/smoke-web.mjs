@@ -42,6 +42,7 @@ try {
   await page.locator('.readings-content').waitFor();
   console.log('Daily readings rendered');
   await open('/day/2026-12-18');
+  await page.locator('.day-options-list .day-option').first().click();
   await page.locator('a[href*="/ora/"][href$="/vesper"]').first().click();
   await page.locator('.liturgical-hour-column .ora .ora-text').first().waitFor();
   console.log('Liturgy of the Hours rendered');

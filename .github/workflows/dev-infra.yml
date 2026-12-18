@@ -83,8 +83,10 @@ jobs:
       - name: Stage and publish complete DEV Hosting site
         env:
           HOSTING_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           node scripts/dev/hosting.mjs prepare
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/develop" --jq .object.sha)" = "$GITHUB_SHA"
           node scripts/dev/hosting.mjs check-version
           firebase deploy --config firebase.dev.json --only hosting --project malitounik-dev --non-interactive
       - name: Verify published DEV Web and CDN
