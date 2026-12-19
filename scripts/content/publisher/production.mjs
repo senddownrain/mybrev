@@ -9,7 +9,7 @@ import { createLivePublication, federatedFirestore, hostingCdn, liveProfile, LIV
   readLiveSource, rebuildLiveRelease } from './firestore-live.mjs';
 import { v1Implementation } from './identity.mjs';
 import { openLocalStore } from './local-store.mjs';
-import { credentials, inspectAuthority, principal } from './production-authority.mjs';
+import { checkHostingAccess, credentials, inspectAuthority, principal } from './production-authority.mjs';
 import { V1_HOSTING_PREFIX } from '../release-builder/format.mjs';
 
 const env = process.env;
@@ -87,6 +87,7 @@ async function main(phase) {
   const context = { sha: env.GITHUB_SHA, run: env.GITHUB_RUN_ID, web: env.WEB, rollback: env.ROLLBACK,
     task: digest(task), app: env.APP_SHA, version: env.VERSION, number: env.NUMBER };
   const privateFile = 'plan.json';
+  if (!task) await checkHostingAccess(auth, role);
   const seal = publish ? await archive(auth, privateFile) : null;
   if (publish) validateSeal(seal, env.PLAN_SHA, context);
   const authority = () => inspectAuthority(auth, Boolean(task));

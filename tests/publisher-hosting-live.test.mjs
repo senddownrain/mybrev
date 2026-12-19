@@ -7,7 +7,7 @@ import { documentPolicy } from '../scripts/content/publisher/v1-profile.mjs';
 import { createReleaseBuilder } from '../scripts/content/release-builder/builder.mjs';
 import { fixtureInput } from '../scripts/content/release-builder/fixture.mjs';
 import { sitePlan, validateSeal } from '../scripts/content/publisher/production.mjs';
-import { checkBucket, checkIdentity, condition, isolation, principal, provider, subjectMapping } from '../scripts/content/publisher/production-authority.mjs';
+import { checkBucket, checkHostingAccess, checkIdentity, checkProductionEnvironment, condition, isolation, principal, provider, subjectMapping } from '../scripts/content/publisher/production-authority.mjs';
 import { LEGACY_HOSTING_ALIAS, V1_HOSTING_PREFIX } from '../scripts/content/release-builder/format.mjs';
 
 const { digest, sha256 } = canonicalApi;
@@ -20,7 +20,7 @@ const config = { cleanUrls: true };
 const hashed = bytes => sha256(gzipSync(bytes, { level: 9 }));
 const sorted = obj => Object.keys(obj).sort();
 
-test('V2 requires exact unexpired run, production-only WIF and exclusive IAM', () => {
+test('V2 seals the run, verifies the Web channel and keeps global exclusivity for content', async () => {
   const context = { sha: 'a'.repeat(40), run: '400' };
   const seal = { created: 1, context };
   validateSeal(seal, digest(seal), context, 2);
@@ -32,24 +32,101 @@ test('V2 requires exact unexpired run, production-only WIF and exclusive IAM', (
   const account = { bindings: [{ role: 'roles/iam.workloadIdentityUser', members: ['principal://iam.googleapis.com/'
     + provider.split('/providers/')[0] + '/subject/repo:senddownrain/mybrev:environment:production'] }] };
   const grant = { role: 'publish', members: ['serviceAccount:' + principal('publisher')] };
-  const proof = { providers: { providers: [github] }, keys: {}, account, bindings: [grant],
+  const proof = { providers: { workloadIdentityPoolProviders: [github] }, keys: {}, account, bindings: [grant],
     roles: { publish: ['firebasehosting.sites.update'] }, content: false };
-  assert.match(isolation(proof), /^[0-9a-f]{64}$/u);
+  assert.match(await isolation(proof), /^[0-9a-f]{64}$/u);
   assert.throws(() => checkIdentity(proof, 'reader'));
   const reader = JSON.parse(JSON.stringify(account).replace('environment:production', 'ref:refs/heads/main'));
   checkIdentity({ keys: {}, account: reader }, 'reader');
   assert.throws(() => checkIdentity({ keys: {}, account: reader }, 'publisher'));
-  for (const change of [{ providers: { providers: [{ ...github, attributeCondition: "true" }] } },
-    { keys: { keys: [{}] } }, { content: true }, { bindings: [grant, { ...grant, members: ['allUsers'] }] },
-    { account: { bindings: [] } }, { providers: { providers: [github, github] } },
-    { providers: { providers: [{ ...github, attributeMapping: { 'google.subject': 'assertion.sub' } }] } },
+  for (const change of [{ providers: { workloadIdentityPoolProviders: [{ ...github, attributeCondition: "true" }] } },
+    { keys: { keys: [{}] } }, { keys: { nextPageToken: 'more' } }, { content: true },
+    { bindings: [grant, { ...grant, members: ['allUsers'] }] },
+    { account: { bindings: [] } }, { providers: { workloadIdentityPoolProviders: [github, github] } },
+    { providers: { ...proof.providers, nextPageToken: 'more' } },
+    { providers: { workloadIdentityPoolProviders: [{ ...github, oidc: { ...github.oidc, allowedAudiences: ['other'] } }] } },
+    { providers: { workloadIdentityPoolProviders: [{ ...github, attributeMapping: { 'google.subject': 'assertion.sub' } }] } },
     { bindings: [{ ...grant, condition: { expression: 'false' } }] }]) {
-    assert.throws(() => isolation({ ...proof, ...change }));
+    await assert.rejects(() => isolation({ ...proof, ...change }));
   }
   const content = { ...proof, content: true, roles: { publish: [...proof.roles.publish,
     'datastore.entities.create', 'datastore.entities.update'], other: ['datastore.entities.delete'] } };
-  assert.match(isolation(content), /^[0-9a-f]{64}$/u);
-  assert.throws(() => isolation({ ...content, bindings: [grant, { role: 'other', members: ['allUsers'] }] }));
+  assert.match(await isolation(content), /^[0-9a-f]{64}$/u);
+  await assert.rejects(() => isolation({ ...content, bindings: [grant, { role: 'other', members: ['allUsers'] }] }));
+  const withBinding = (role, permissions, member) => ({
+    ...proof, bindings: [grant, { role, members: [member] }], roles: { ...proof.roles, [role]: permissions },
+  });
+  const unrelated = withBinding('legacy', proof.roles.publish, 'serviceAccount:old@project.iam.gserviceaccount.com');
+  assert.equal(await isolation(unrelated), await isolation(proof));
+  assert.equal(await isolation(withBinding('observability', ['logging.logEntries.list'], 'group:ops@example.com')),
+    await isolation(proof));
+  await assert.rejects(() => isolation({ ...content, bindings: unrelated.bindings, roles: { ...unrelated.roles, ...content.roles } }));
+  const token = ['iam.serviceAccounts.getAccessToken'];
+  assert.match(await isolation(withBinding('roles/cloudbuild.serviceAgent', token,
+    'serviceAccount:service-344097781816@gcp-sa-cloudbuild.iam.gserviceaccount.com')), /^[0-9a-f]{64}$/u);
+  for (const bad of [
+    withBinding('roles/cloudbuild.serviceAgent', token, 'serviceAccount:outsider@example.com'),
+    withBinding('roles/owner', ['iam.serviceAccounts.actAs'], 'user:outsider@example.com'),
+    withBinding('custom', ['iam.serviceAccountKeys.create'], 'group:release@example.com'),
+    withBinding('custom', ['iam.workloadIdentityPoolProviders.create'], 'serviceAccount:legacy@example.com'),
+    withBinding('custom', ['iam.serviceAccounts.signJwt'], 'principalSet://iam.googleapis.com/other'),
+    withBinding('custom', proof.roles.publish, 'serviceAccount:' + principal('reader')),
+    withBinding('custom', ['datastore.entities.update'], grant.members[0]),
+    withBinding('custom', ['firebasehosting.sites.delete'], grant.members[0]),
+    withBinding('custom', token, grant.members[0]),
+  ]) await assert.rejects(() => isolation(bad));
+  const runtime = withBinding('runtime', ['iam.serviceAccountKeys.create', 'iam.serviceAccounts.actAs'],
+    'serviceAccount:runtime@project.iam.gserviceaccount.com');
+  const checked = [];
+  const denied = accessTuple => ({ accessTuple, overallAccessState: 'CANNOT_ACCESS',
+    denyPolicyExplanation: { denyAccessState: 'DENY_ACCESS_STATE_DENIED' } });
+  assert.match(await isolation(runtime, tuple => { checked.push(tuple); return denied(tuple); }), /^[0-9a-f]{64}$/u);
+  assert.equal(checked.length, 4);
+  for (const role of ['reader', 'publisher']) {
+    assert.deepEqual(checked.filter(t => t.fullResourceName === '//iam.googleapis.com/projects/ibreviaryby/serviceAccounts/'
+      + principal(role)).map(t => t.permission).sort(), ['iam.serviceAccountKeys.create', 'iam.serviceAccounts.actAs']);
+  }
+  for (const change of [{ overallAccessState: 'CAN_ACCESS' }, { overallAccessState: 'UNKNOWN_INFO' },
+    { denyPolicyExplanation: { denyAccessState: 'DENY_ACCESS_STATE_UNKNOWN_CONDITIONAL' } }, { accessTuple: {} }]) {
+    await assert.rejects(() => isolation(runtime, tuple => ({ ...denied(tuple), ...change })));
+  }
+  await assert.rejects(() => isolation(runtime, tuple => tuple.fullResourceName.endsWith(principal('reader'))
+    ? denied(tuple) : { overallAccessState: 'CAN_ACCESS' }));
+  assert.throws(() => checkIdentity({ keys: { keys: [{}] }, account: reader }, 'reader'));
+  assert.throws(() => checkIdentity({ keys: {}, account: { bindings: [...reader.bindings, ...account.bindings] } }, 'reader'));
+});
+
+test('Web environment requires exactly one review from either manager and main branch only', () => {
+  const reviewers = [65718268, 8506065].map(id => ({ type: 'User', reviewer: { id } }));
+  const review = { type: 'required_reviewers', prevent_self_review: false, reviewers };
+  const env = { id: 24742952230, name: 'production', can_admins_bypass: false,
+    deployment_branch_policy: { custom_branch_policies: true, protected_branches: false },
+    protection_rules: [{ type: 'branch_policy' }, review] };
+  const policies = { total_count: 1, branch_policies: [{ type: 'branch', name: 'main' }] };
+  checkProductionEnvironment(env, policies);
+  for (const change of [{ can_admins_bypass: true }, { deployment_branch_policy: null },
+    ...[{ prevent_self_review: true }, { reviewers: reviewers.slice(1) },
+      { reviewers: [...reviewers, { type: 'User', reviewer: { id: 12345 } }] }]
+      .map(change => ({ protection_rules: [env.protection_rules[0], { ...review, ...change }] }))]) {
+    assert.throws(() => checkProductionEnvironment({ ...env, ...change }, policies));
+  }
+  for (const change of [{ total_count: 2 }, { branch_policies: [{ type: 'tag', name: 'main' }] },
+    { branch_policies: [{ type: 'branch', name: '*' }] }]) {
+    assert.throws(() => checkProductionEnvironment(env, { ...policies, ...change }));
+  }
+});
+
+test('effective Hosting update belongs to the post-approval identity', async () => {
+  const get = 'firebasehosting.sites.get', update = 'firebasehosting.sites.update';
+  const auth = permissions => ({ request: async request => {
+    assert.match(request.url, /projects\/ibreviaryby:testIamPermissions$/u);
+    assert.deepEqual(request.data.permissions, [get, update]);
+    return { data: { permissions } };
+  } });
+  await checkHostingAccess(auth([get]), 'reader');
+  await checkHostingAccess(auth([update, get]), 'publisher');
+  await assert.rejects(() => checkHostingAccess(auth([get, update]), 'reader'));
+  await assert.rejects(() => checkHostingAccess(auth([get]), 'publisher'));
 });
 
 test('private journal rejects wrong project, public access, object ACLs and missing retention', () => {
