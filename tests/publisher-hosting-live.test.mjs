@@ -7,7 +7,7 @@ import { documentPolicy } from '../scripts/content/publisher/v1-profile.mjs';
 import { createReleaseBuilder } from '../scripts/content/release-builder/builder.mjs';
 import { fixtureInput } from '../scripts/content/release-builder/fixture.mjs';
 import { sitePlan, validateSeal } from '../scripts/content/publisher/production.mjs';
-import { condition, isolation, principal, provider } from '../scripts/content/publisher/production-authority.mjs';
+import { checkBucket, checkIdentity, condition, isolation, principal, provider, subjectMapping } from '../scripts/content/publisher/production-authority.mjs';
 import { LEGACY_HOSTING_ALIAS, V1_HOSTING_PREFIX } from '../scripts/content/release-builder/format.mjs';
 
 const { digest, sha256 } = canonicalApi;
@@ -28,17 +28,38 @@ test('V2 requires exact unexpired run, production-only WIF and exclusive IAM', (
   assert.throws(() => validateSeal(seal, digest(seal), context, 86400000));
   assert.throws(() => validateSeal({ ...seal, created: 2 }, digest(seal), context, 3));
   const github = { name: provider, state: 'ACTIVE', oidc: { issuerUri: 'https://token.actions.githubusercontent.com' },
-    attributeMapping: { 'google.subject': 'assertion.sub' }, attributeCondition: condition };
+    attributeMapping: { 'google.subject': subjectMapping }, attributeCondition: condition };
   const account = { bindings: [{ role: 'roles/iam.workloadIdentityUser', members: ['principal://iam.googleapis.com/'
     + provider.split('/providers/')[0] + '/subject/repo:senddownrain/mybrev:environment:production'] }] };
   const grant = { role: 'publish', members: ['serviceAccount:' + principal('publisher')] };
   const proof = { providers: { providers: [github] }, keys: {}, account, bindings: [grant],
     roles: { publish: ['firebasehosting.sites.update'] }, content: false };
   assert.match(isolation(proof), /^[0-9a-f]{64}$/u);
+  assert.throws(() => checkIdentity(proof, 'reader'));
+  const reader = JSON.parse(JSON.stringify(account).replace('environment:production', 'ref:refs/heads/main'));
+  checkIdentity({ keys: {}, account: reader }, 'reader');
+  assert.throws(() => checkIdentity({ keys: {}, account: reader }, 'publisher'));
   for (const change of [{ providers: { providers: [{ ...github, attributeCondition: "true" }] } },
     { keys: { keys: [{}] } }, { content: true }, { bindings: [grant, { ...grant, members: ['allUsers'] }] },
-    { account: { bindings: [] } }, { providers: { providers: [github, github] } }]) {
+    { account: { bindings: [] } }, { providers: { providers: [github, github] } },
+    { providers: { providers: [{ ...github, attributeMapping: { 'google.subject': 'assertion.sub' } }] } },
+    { bindings: [{ ...grant, condition: { expression: 'false' } }] }]) {
     assert.throws(() => isolation({ ...proof, ...change }));
+  }
+  const content = { ...proof, content: true, roles: { publish: [...proof.roles.publish,
+    'datastore.entities.create', 'datastore.entities.update'], other: ['datastore.entities.delete'] } };
+  assert.match(isolation(content), /^[0-9a-f]{64}$/u);
+  assert.throws(() => isolation({ ...content, bindings: [grant, { role: 'other', members: ['allUsers'] }] }));
+});
+
+test('private journal rejects wrong project, public access, object ACLs and missing retention', () => {
+  const bucket = { name: 'release', projectNumber: '344097781816', retentionPolicy: { retentionPeriod: '86400' },
+    iamConfiguration: { uniformBucketLevelAccess: { enabled: true }, publicAccessPrevention: 'enforced' } };
+  checkBucket(bucket, 'release');
+  for (const change of [{ name: 'other' }, { projectNumber: '123' }, { retentionPolicy: {} },
+    { iamConfiguration: { ...bucket.iamConfiguration, publicAccessPrevention: 'inherited' } },
+    { iamConfiguration: { ...bucket.iamConfiguration, uniformBucketLevelAccess: { enabled: false } } }]) {
+    assert.throws(() => checkBucket({ ...bucket, ...change }, 'release'));
   }
 });
 

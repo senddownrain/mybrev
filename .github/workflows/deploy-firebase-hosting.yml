@@ -18,7 +18,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: firebase-hosting-production
+  group: ${{ inputs.dry_run && format('prod-dry-{0}', github.run_id) || 'firebase-hosting-production' }}
   cancel-in-progress: false
 
 env:
@@ -35,12 +35,10 @@ jobs:
     if: github.repository == 'senddownrain/mybrev' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.actor_id == '8506065'
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    permissions: { contents: read, actions: read, id-token: write }
     outputs:
       app: ${{ steps.refs.outputs.app }}
       version: ${{ steps.refs.outputs.version }}
       number: ${{ steps.refs.outputs.number }}
-      sha: ${{ steps.plan.outputs.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { ref: "${{ github.sha }}", persist-credentials: false }
@@ -56,6 +54,10 @@ jobs:
           set -euo pipefail
           [[ "$(gh api repos/$GITHUB_REPOSITORY/branches/main --jq .commit.sha)" == "$GITHUB_SHA" ]]
           [[ "$GITHUB_REF_PROTECTED" == true || "${{ inputs.dry_run }}" == true ]]
+          if [[ "${{ !inputs.dry_run && (inputs.android || inputs.ios) && vars.PROD_MOBILE_ENABLED != 'true' }}" == true ]]; then
+            echo "::error::Production mobile delivery is disabled until DEV-3 is complete"
+            exit 1
+          fi
           if [[ "${{ inputs.ios && !inputs.dry_run }}" == true ]]; then
             [[ "$IOS_NOTES" =~ [^[:space:]] && ${#IOS_NOTES} -le 4000 ]]
           fi
@@ -79,22 +81,35 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with: { node-version: '22.16.0' }
       - run: npm ci --ignore-scripts && node --test tests/publisher-hosting-live.test.mjs tests/content-publisher.test.mjs tests/legacy-publisher-barrier.test.mjs tests/release-barrier.test.mjs
-      - name: Build web
-        if: inputs.web && !inputs.rollback_run
+      - name: Compile Web with synthetic Firebase configuration
+        if: inputs.web && !inputs.rollback_run && inputs.dry_run
         env:
           VITE_CONTENT_RELEASE_MODE: v1
-          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
-          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
-          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
-          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET }}
-          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
-          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
+          VITE_FIREBASE_API_KEY: ci-build-only-not-a-real-api-key
+          VITE_FIREBASE_AUTH_DOMAIN: demo-mybrev-ci.invalid
+          VITE_FIREBASE_PROJECT_ID: demo-mybrev-ci
+          VITE_FIREBASE_STORAGE_BUCKET: demo-mybrev-ci.invalid
+          VITE_FIREBASE_MESSAGING_SENDER_ID: '123456789012'
+          VITE_FIREBASE_APP_ID: '1:123456789012:web:0000000000000000000000'
+        run: npm run build
+
+      - name: Build web
+        if: inputs.web && !inputs.rollback_run && !inputs.dry_run
+        env:
+          VITE_CONTENT_RELEASE_MODE: v1
+          # Only the public Firebase Web SDK configuration belongs in this variable.
+          VITE_FIREBASE_API_KEY: ${{ fromJSON(vars.PROD_WEB_FIREBASE_CONFIG || '{}').apiKey }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ fromJSON(vars.PROD_WEB_FIREBASE_CONFIG || '{}').authDomain }}
+          VITE_FIREBASE_PROJECT_ID: ${{ fromJSON(vars.PROD_WEB_FIREBASE_CONFIG || '{}').projectId }}
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ fromJSON(vars.PROD_WEB_FIREBASE_CONFIG || '{}').storageBucket }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ fromJSON(vars.PROD_WEB_FIREBASE_CONFIG || '{}').messagingSenderId }}
+          VITE_FIREBASE_APP_ID: ${{ fromJSON(vars.PROD_WEB_FIREBASE_CONFIG || '{}').appId }}
           VITE_FIREBASE_APP_CHECK_SITE_KEY: ${{ vars.VITE_FIREBASE_APP_CHECK_SITE_KEY }}
           VITE_FIREBASE_MEASUREMENT_ID: ${{ vars.VITE_FIREBASE_MEASUREMENT_ID }}
           # Keep real-user collection off until the SDK network privacy QA is approved.
           VITE_FIREBASE_ANALYTICS: ${{ vars.VITE_FIREBASE_ANALYTICS == 'true' && vars.VITE_FIREBASE_ANALYTICS_RELEASE_APPROVED == 'true' && 'true' || 'false' }}
-          VITE_FIREBASE_DATABASE_URL: ${{ secrets.VITE_FIREBASE_DATABASE_URL }}
-          VITE_SENTRY_DSN: ${{ secrets.VITE_SENTRY_DSN }}
+          VITE_FIREBASE_DATABASE_URL: ${{ fromJSON(vars.PROD_WEB_FIREBASE_CONFIG || '{}').databaseURL }}
+          VITE_SENTRY_DSN: ${{ vars.VITE_SENTRY_DSN }}
           # Public URLs (not secrets): feedback Worker API and the superadmin-only link to the analytics reports panel.
           VITE_FEEDBACK_API_URL: https://mybrev-feedback.slovo-app.workers.dev
           VITE_ANALYTICS_REPORTS_URL: https://mybrev-analytics-reports-staging.slovo-app.workers.dev/reports
@@ -103,8 +118,8 @@ jobs:
           VITE_ANALYTICS_STAGING: ${{ vars.MYBREV_WEB_ANALYTICS_ENABLED == 'true' && 'true' || 'false' }}
           VITE_ANALYTICS_STAGING_URL: https://mybrev-analytics-staging.slovo-app.workers.dev
         run: |
-          if [ "$VITE_FIREBASE_PROJECT_ID" != "ibreviaryby" ]; then
-            echo "::error::VITE_FIREBASE_PROJECT_ID must match the Hosting target ibreviaryby."
+          if [[ "$VITE_FIREBASE_PROJECT_ID" != ibreviaryby || "$VITE_FIREBASE_MESSAGING_SENDER_ID" != 344097781816 || "$VITE_FIREBASE_APP_ID" != 1:344097781816:web:* ]]; then
+            echo "::error::Check PROD_WEB_FIREBASE_CONFIG against the production Web app."
             exit 1
           fi
           npm run build
@@ -143,77 +158,59 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 90
+
+  seal:
+    needs: plan
+    if: ${{ !inputs.dry_run && (inputs.web || inputs.content_patch) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions: { contents: read, id-token: write }
+    outputs:
+      sha: ${{ steps.plan.outputs.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { ref: "${{ github.sha }}", persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version: '22.16.0' }
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: inputs.web
+        with: { name: hosting-web-build, path: dist }
       - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
-        if: ${{ !inputs.dry_run && (inputs.web || inputs.content_patch) }}
         with:
           project_id: ibreviaryby
-          workload_identity_provider: projects/344097781816/locations/global/workloadIdentityPools/prod-plan/providers/github
+          workload_identity_provider: projects/344097781816/locations/global/workloadIdentityPools/prod-release/providers/github
           service_account: prod-reader@ibreviaryby.iam.gserviceaccount.com
       - id: plan
-        if: ${{ !inputs.dry_run && (inputs.web || inputs.content_patch) }}
         env:
           CONTENT_PATCH: ${{ inputs.content_patch }}
-          APP_SHA: ${{ steps.refs.outputs.app }}
-          VERSION: ${{ steps.refs.outputs.version }}
-          NUMBER: ${{ steps.refs.outputs.number }}
+          APP_SHA: ${{ needs.plan.outputs.app }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          NUMBER: ${{ needs.plan.outputs.number }}
         run: |
           if [[ -n "$CONTENT_PATCH" ]]; then npm run content:manifest -- --production-v1
           else node scripts/content/publisher/production.mjs plan; fi
 
-  mobile:
+  mobile-check:
     needs: plan
     if: inputs.android || inputs.ios
-    runs-on: ${{ inputs.ios && 'macos-15' || 'ubuntu-latest' }}
-    timeout-minutes: 135
-    permissions: { contents: read, id-token: write }
-    outputs:
-      digest: ${{ steps.seal.outputs.digest }}
-    env:
-      APP_SHA: ${{ needs.plan.outputs.app }}
-      VERSION: ${{ needs.plan.outputs.version }}
-      NUMBER: ${{ needs.plan.outputs.number }}
+    runs-on: ubuntu-latest
+    permissions: { contents: read }
+    timeout-minutes: 30
     steps:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with: { python-version: '3.12' }
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        if: inputs.android || inputs.ios
         with:
           repository: senddownrain/ibreviarybyapp
           ref: ${{ needs.plan.outputs.app }}
           path: mobile
           persist-credentials: false
-      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
-        if: inputs.android
-        with:
-          distribution: temurin
-          java-version: "17"
-
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with:
           channel: stable
           flutter-version: "3.41.4"
           cache: false
-
-      - name: Set up Android SDK command-line tools
-        if: inputs.android
-        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
-        with:
-          packages: platform-tools
-          accept-android-sdk-licenses: true
-          log-accepted-android-sdk-licenses: false
-
-      - name: Install Android SDK and verified bundletool
-        if: inputs.android
-        run: |
-          set -euo pipefail
-          sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358"
-          curl --fail --silent --show-error --location \
-            https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar \
-            -o "$RUNNER_TEMP/bundletool.jar"
-          printf '%s  %s\n' 'a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29' \
-            "$RUNNER_TEMP/bundletool.jar" | shasum -a 256 -c -
-          flutter --version
-          python3 --version
 
       - name: Test release and offline contracts
         working-directory: mobile
@@ -224,39 +221,28 @@ jobs:
           ruby -c tool/release/production/fastlane/Fastfile
           flutter pub get --enforce-lockfile
           flutter test --no-pub test/content_release_v1_updater_test.dart test/native_offline_catalog_test.dart test/startup_storage_reliability_test.dart
-          git restore -- ios/Runner/GeneratedPluginRegistrant.h ios/Runner/GeneratedPluginRegistrant.m linux/flutter macos/Flutter/GeneratedPluginRegistrant.swift
-      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
-        if: ${{ !inputs.dry_run }}
-        with:
-          project_id: ibreviaryby
-          workload_identity_provider: projects/344097781816/locations/global/workloadIdentityPools/prod-plan/providers/github
-          service_account: prod-builder@ibreviaryby.iam.gserviceaccount.com
-      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db
-        if: ${{ !inputs.dry_run }}
-      - id: seal
-        name: Sign, verify and retain the exact store artifacts
-        if: ${{ !inputs.dry_run }}
-        working-directory: mobile
-        env:
-          PROD_CODEMAGIC_APP_ID: ${{ vars.PROD_CODEMAGIC_APP_ID }}
-          BUNDLETOOL_JAR: ${{ runner.temp }}/bundletool.jar
-        run: |
-          mkdir -p "$RUNNER_TEMP/store"
-          if [[ "${{ inputs.android }}" == true ]]; then python3 tool/release/prod_v2.py build android "$RUNNER_TEMP/store/android"; fi
-          if [[ "${{ inputs.ios }}" == true ]]; then python3 tool/release/prod_v2.py build ios "$RUNNER_TEMP/store/ios"; fi
-          cd "$RUNNER_TEMP"
-          tar -cf store.tar store
-          digest=$(shasum -a 256 store.tar | cut -d' ' -f1)
-          gcloud storage cp --if-generation-match=0 store.tar "gs://$PROD_BUCKET/v2/$GITHUB_RUN_ID/store.tar"
-          echo "digest=$digest" >> "$GITHUB_OUTPUT"
-          echo "Signed store artifacts · SHA-256 $digest" >> "$GITHUB_STEP_SUMMARY"
+
+  mobile:
+    needs: [plan, mobile-check]
+    if: ${{ !inputs.dry_run && (inputs.android || inputs.ios) }}
+    permissions: { contents: read, id-token: write }
+    uses: ./.github/workflows/production-mobile.yml
+    with:
+      app: ${{ needs.plan.outputs.app }}
+      version: ${{ needs.plan.outputs.version }}
+      number: ${{ needs.plan.outputs.number }}
+      android: ${{ inputs.android }}
+      ios: ${{ inputs.ios }}
 
   deliver:
-    needs: [plan, mobile]
+    needs: [plan, seal, mobile]
     if: >-
       always() && !cancelled() && !inputs.dry_run && github.run_attempt == 1 &&
       needs.plan.result == 'success' &&
-      (needs.mobile.result == 'success' || (!(inputs.android || inputs.ios) && needs.mobile.result == 'skipped'))
+      ((needs.seal.result == 'success' && needs.seal.outputs.sha != '') ||
+       (!(inputs.web || inputs.content_patch) && needs.seal.result == 'skipped')) &&
+      ((needs.mobile.result == 'success' && needs.mobile.outputs.digest != '') ||
+       (!(inputs.android || inputs.ios) && needs.mobile.result == 'skipped'))
     environment: production
     runs-on: ${{ inputs.ios && 'macos-15' || 'ubuntu-latest' }}
     timeout-minutes: 110
@@ -324,7 +310,7 @@ jobs:
         if: inputs.web || inputs.content_patch
         env:
           CONTENT_PATCH: ${{ inputs.content_patch }}
-          PLAN_SHA: ${{ needs.plan.outputs.sha }}
+          PLAN_SHA: ${{ needs.seal.outputs.sha }}
         run: |
           if [[ -n "$CONTENT_PATCH" ]]; then npm run content:manifest -- --production-v1 --apply
           else node scripts/content/publisher/production.mjs publish; fi
