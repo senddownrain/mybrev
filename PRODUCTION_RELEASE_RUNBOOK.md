@@ -55,6 +55,14 @@ gh workflow run deploy-firebase-hosting.yml --repo senddownrain/mybrev --ref mai
 - `PROD_BUCKET` — имя закрытого GCS bucket в ibreviaryby. **Uniform**, **Public access prevention → Enforced**, retention ≥ 24 ч, ограниченный lifecycle. Обоим чтение metadata. Reader создаёт планы, publisher читает планы и пакеты, создаёт квитанции и журнал. Без удаления, перезаписи и доступа разработчиков, включая унаследованные права.
 - Выбрать только Web без dry_run. Сверить baseline, SHA и доступный rollback до approval, затем readback, Firebase init и V1 smoke. `PROD_CONTENT_ENABLED` оставить выключенным до проверки квоты, backup, barrier и изоляции писателей Firestore.
 
+#### PROD-5 · переход с прежней схемы IAM
+
+Подготовлены `prod-release/github`, `prod-reader`, `prod-publisher` и `ibreviaryby-prod-release-v2`. GitHub variables `PROD_BUCKET` и `PROD_WEB_FIREBASE_CONFIG` настроены. До завершения перехода publisher имеет права чтения и записи журнала в GCS.
+
+1. Сохранить текущие политики IAM и сопоставить конфликтующие права с потребителями. Проверить `mybrev-g7-release` и активные ключи, широкие Owner/Editor и системные роли с правами Hosting или impersonation. `HOSTING_RELEASE_PRINCIPAL` всё ещё указывает на G7. Учитывать права управления IAM и возможность исполнения от имени service accounts.
+2. Согласовать точечный перенос потребителей и обратимые изменения. Закрепить необходимые права каждого потребителя отдельно. Штатные права системных аккаунтов и права владельца сохранить. Если для них нельзя доказать изоляцию активации, первый выпуск отложить. Не исключать эти роли из I1 по имени.
+3. После согласования прекратить дублирующие пути активации, дождаться истечения выданных токенов и выдать право активации только publisher. Сверить политики и запустить автоматическую проверку I1 до первого approval. При отказе остановить выпуск. Возврат IAM проводить согласованно, исключив одновременную активацию через старый и новый пути.
+
 ### D. Mobile после DEV-3
 
 Продвигать #201 только после DEV-3. Изменения tool/release при слиянии в develop запускают DEV delivery. Сохранить build-only `ios-production-build` без publishing из #200. При отсутствии изоляции Codemagic не включать iOS.

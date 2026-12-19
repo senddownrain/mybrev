@@ -54,8 +54,8 @@ export function checkIdentity({ keys, account }, role) {
 }
 
 export function isolation({ providers, keys, bindings, roles, account, content }) {
-  const [github] = providers.providers ?? [];
-  check(!providers.nextPageToken && providers.providers?.length === 1 && github.name === provider
+  const [github] = providers.workloadIdentityPoolProviders ?? [];
+  check(!providers.nextPageToken && providers.workloadIdentityPoolProviders?.length === 1 && github.name === provider
     && github.state === 'ACTIVE' && !github.disabled && github.oidc?.issuerUri === 'https://token.actions.githubusercontent.com'
     && github.attributeMapping?.['google.subject'] === subjectMapping
     && github.attributeCondition === condition, 'Unsafe production WIF trust');

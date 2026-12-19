@@ -32,17 +32,18 @@ test('V2 requires exact unexpired run, production-only WIF and exclusive IAM', (
   const account = { bindings: [{ role: 'roles/iam.workloadIdentityUser', members: ['principal://iam.googleapis.com/'
     + provider.split('/providers/')[0] + '/subject/repo:senddownrain/mybrev:environment:production'] }] };
   const grant = { role: 'publish', members: ['serviceAccount:' + principal('publisher')] };
-  const proof = { providers: { providers: [github] }, keys: {}, account, bindings: [grant],
+  const proof = { providers: { workloadIdentityPoolProviders: [github] }, keys: {}, account, bindings: [grant],
     roles: { publish: ['firebasehosting.sites.update'] }, content: false };
   assert.match(isolation(proof), /^[0-9a-f]{64}$/u);
   assert.throws(() => checkIdentity(proof, 'reader'));
   const reader = JSON.parse(JSON.stringify(account).replace('environment:production', 'ref:refs/heads/main'));
   checkIdentity({ keys: {}, account: reader }, 'reader');
   assert.throws(() => checkIdentity({ keys: {}, account: reader }, 'publisher'));
-  for (const change of [{ providers: { providers: [{ ...github, attributeCondition: "true" }] } },
+  for (const change of [{ providers: { workloadIdentityPoolProviders: [{ ...github, attributeCondition: "true" }] } },
     { keys: { keys: [{}] } }, { content: true }, { bindings: [grant, { ...grant, members: ['allUsers'] }] },
-    { account: { bindings: [] } }, { providers: { providers: [github, github] } },
-    { providers: { providers: [{ ...github, attributeMapping: { 'google.subject': 'assertion.sub' } }] } },
+    { account: { bindings: [] } }, { providers: { workloadIdentityPoolProviders: [github, github] } },
+    { providers: { ...proof.providers, nextPageToken: 'more' } },
+    { providers: { workloadIdentityPoolProviders: [{ ...github, attributeMapping: { 'google.subject': 'assertion.sub' } }] } },
     { bindings: [{ ...grant, condition: { expression: 'false' } }] }]) {
     assert.throws(() => isolation({ ...proof, ...change }));
   }
