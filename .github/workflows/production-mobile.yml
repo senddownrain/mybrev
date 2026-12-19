@@ -1,0 +1,99 @@
+name: Production mobile signing
+on:
+  workflow_call:
+    inputs:
+      app: { type: string, required: true }
+      version: { type: string, required: true }
+      number: { type: string, required: true }
+      android: { type: boolean, required: true }
+      ios: { type: boolean, required: true }
+    outputs:
+      digest:
+        value: ${{ jobs.sign.outputs.digest }}
+
+permissions: { contents: read }
+
+jobs:
+  sign:
+    if: >-
+      github.repository == 'senddownrain/mybrev' && github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch' && github.run_attempt == 1 &&
+      contains(fromJSON('["8506065","65718268"]'), github.actor_id) && github.triggering_actor == github.actor &&
+      vars.PROD_MOBILE_ENABLED == 'true'
+    runs-on: ${{ inputs.ios && 'macos-15' || 'ubuntu-latest' }}
+    timeout-minutes: 135
+    permissions: { contents: read, id-token: write }
+    outputs:
+      digest: ${{ steps.seal.outputs.digest }}
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      PROD_BUCKET: ${{ vars.PROD_BUCKET }}
+      PROD_IOS_SIGNER_SHA256: ${{ vars.PROD_IOS_SIGNER_SHA256 }}
+      PROD_IOS_PROFILE_NAME: ${{ vars.PROD_IOS_PROFILE_NAME }}
+      APP_SHA: ${{ inputs.app }}
+      VERSION: ${{ inputs.version }}
+      NUMBER: ${{ inputs.number }}
+    steps:
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with: { python-version: '3.12' }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: senddownrain/ibreviarybyapp
+          ref: ${{ inputs.app }}
+          path: mobile
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        if: inputs.android
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with:
+          channel: stable
+          flutter-version: "3.41.4"
+          cache: false
+
+      - name: Set up Android SDK command-line tools
+        if: inputs.android
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        with:
+          packages: platform-tools
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: false
+
+      - name: Install Android SDK and verified bundletool
+        if: inputs.android
+        run: |
+          set -euo pipefail
+          sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358"
+          curl --fail --silent --show-error --location \
+            https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar \
+            -o "$RUNNER_TEMP/bundletool.jar"
+          printf '%s  %s\n' 'a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29' \
+            "$RUNNER_TEMP/bundletool.jar" | shasum -a 256 -c -
+          flutter --version
+          python3 --version
+
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        with:
+          project_id: ibreviaryby
+          workload_identity_provider: projects/344097781816/locations/global/workloadIdentityPools/prod-release/providers/github
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db
+      - id: seal
+        name: Sign, verify and retain the exact store artifacts
+        working-directory: mobile
+        env:
+          PROD_CODEMAGIC_APP_ID: ${{ vars.PROD_CODEMAGIC_APP_ID }}
+          BUNDLETOOL_JAR: ${{ runner.temp }}/bundletool.jar
+        run: |
+          python3 tool/release/prod_v2.py bucket
+          mkdir -p "$RUNNER_TEMP/store"
+          if [[ "${{ inputs.android }}" == true ]]; then python3 tool/release/prod_v2.py build android "$RUNNER_TEMP/store/android"; fi
+          if [[ "${{ inputs.ios }}" == true ]]; then python3 tool/release/prod_v2.py build ios "$RUNNER_TEMP/store/ios"; fi
+          cd "$RUNNER_TEMP"
+          tar -cf store.tar store
+          digest=$(shasum -a 256 store.tar | cut -d' ' -f1)
+          gcloud storage cp --if-generation-match=0 store.tar "gs://$PROD_BUCKET/v2/$GITHUB_RUN_ID/store.tar"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "Signed store artifacts · SHA-256 $digest" >> "$GITHUB_STEP_SUMMARY"

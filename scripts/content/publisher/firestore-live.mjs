@@ -46,7 +46,19 @@ export function publisherFirestore({ target, principal, credential }) {
     && credential?.type === 'service_account' && credential.project_id === target.projectId
     && credential.client_email === principal && typeof credential.private_key === 'string',
   'Expected the reviewed project and a matching explicit service account credential');
-  const db = new Firestore({ ...target, credentials: { client_email: principal, private_key: credential.private_key },
+  return boundFirestore(target, principal, { credentials: { client_email: principal, private_key: credential.private_key } });
+}
+
+export function federatedFirestore(target, principal, filename) {
+  requireCondition(isCorpusTarget(target) && target.projectId === 'ibreviaryby' && target.databaseId === '(default)'
+    && !process.env.FIRESTORE_EMULATOR_HOST && filename && filename === process.env.GOOGLE_APPLICATION_CREDENTIALS
+    && /^prod-(reader|publisher)@ibreviaryby\.iam\.gserviceaccount\.com$/u.test(principal),
+  'Expected the production federated Firestore target');
+  return boundFirestore(target, principal, { keyFilename: filename });
+}
+
+function boundFirestore(target, principal, options) {
+  const db = new Firestore({ ...target, ...options,
     useBigInt: true, maxIdleChannels: 0, clientConfig: { interfaces: { 'google.firestore.v1.Firestore': {
       retry_codes: { never: [] },
       methods: Object.fromEntries(['BeginTransaction', 'BatchGetDocuments', 'RunQuery', 'Commit', 'Rollback']

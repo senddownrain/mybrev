@@ -15,7 +15,7 @@ const { HOSTING_PHASE: phase, HOSTING_MODE: mode, HOSTING_PLAN_SHA: approvedSha,
   HOSTING_ACTIVATION_EXPIRES: expiresAt, HOSTING_LEGACY_SHA: approvedLegacySha, HOSTING_LEGACY_FILE,
   HOSTING_PRINCIPAL: principal, RUNNER_TEMP: output } = process.env;
 
-function buildTree(directory) {
+export function buildTree(directory) {
   const files = Object.create(null);
   let bytes = 0;
   for (const entry of readdirSync(directory, { recursive: true, withFileTypes: true })) {
@@ -80,7 +80,7 @@ async function main() {
   });
 }
 
-main().then(result => console.log(JSON.stringify(result))).catch(error => {
+if (process.argv[1] === import.meta.filename) main().then(result => console.log(JSON.stringify(result))).catch(error => {
   console.error(error instanceof Error && typeof error.code === 'string' ? error.code : 'Hosting phase stopped');
   process.exitCode = 1;
 });

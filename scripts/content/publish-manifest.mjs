@@ -296,7 +296,14 @@ async function main() {
   }
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1]) && process.argv[2] === '--production-v1') {
+  // The trusted publisher seals the SAFE patch and updates both legacy indexes
+  // and V1 under a single reservation. Never run a second, unfenced writer.
+  assert.ok(process.env.CONTENT_PATCH && (process.argv.length === 3 ||
+    (process.argv.length === 4 && process.argv[3] === '--apply')), 'Expected a V1 task and optional --apply');
+  const { runProduction } = await import('./publisher/production.mjs');
+  await runProduction(process.argv.length === 4 ? 'publish' : 'plan');
+} else if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   const run = process.argv.includes('--reviewed-manifest-authorization')
     ? import('./lib/reviewed-manifest.mjs').then(m => m.reviewedManifestMain(process.argv.slice(2))) : main();
   run.catch((error) => { console.error(error.message || error); process.exitCode = 1; });

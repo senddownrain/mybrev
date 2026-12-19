@@ -6,6 +6,8 @@ import { activateLiveHosting, carryHostingContent, createHostingTransport, planL
 import { documentPolicy } from '../scripts/content/publisher/v1-profile.mjs';
 import { createReleaseBuilder } from '../scripts/content/release-builder/builder.mjs';
 import { fixtureInput } from '../scripts/content/release-builder/fixture.mjs';
+import { sitePlan, validateSeal } from '../scripts/content/publisher/production.mjs';
+import { checkBucket, checkIdentity, condition, isolation, principal, provider, subjectMapping } from '../scripts/content/publisher/production-authority.mjs';
 import { LEGACY_HOSTING_ALIAS, V1_HOSTING_PREFIX } from '../scripts/content/release-builder/format.mjs';
 
 const { digest, sha256 } = canonicalApi;
@@ -17,6 +19,79 @@ const original = { 'index.html': Buffer.from('original'), [LEGACY_HOSTING_ALIAS]
 const config = { cleanUrls: true };
 const hashed = bytes => sha256(gzipSync(bytes, { level: 9 }));
 const sorted = obj => Object.keys(obj).sort();
+
+test('V2 requires exact unexpired run, production-only WIF and exclusive IAM', () => {
+  const context = { sha: 'a'.repeat(40), run: '400' };
+  const seal = { created: 1, context };
+  validateSeal(seal, digest(seal), context, 2);
+  assert.throws(() => validateSeal(seal, digest(seal), { ...context, run: '401' }, 2));
+  assert.throws(() => validateSeal(seal, digest(seal), context, 86400000));
+  assert.throws(() => validateSeal({ ...seal, created: 2 }, digest(seal), context, 3));
+  const github = { name: provider, state: 'ACTIVE', oidc: { issuerUri: 'https://token.actions.githubusercontent.com' },
+    attributeMapping: { 'google.subject': subjectMapping }, attributeCondition: condition };
+  const account = { bindings: [{ role: 'roles/iam.workloadIdentityUser', members: ['principal://iam.googleapis.com/'
+    + provider.split('/providers/')[0] + '/subject/repo:senddownrain/mybrev:environment:production'] }] };
+  const grant = { role: 'publish', members: ['serviceAccount:' + principal('publisher')] };
+  const proof = { providers: { providers: [github] }, keys: {}, account, bindings: [grant],
+    roles: { publish: ['firebasehosting.sites.update'] }, content: false };
+  assert.match(isolation(proof), /^[0-9a-f]{64}$/u);
+  assert.throws(() => checkIdentity(proof, 'reader'));
+  const reader = JSON.parse(JSON.stringify(account).replace('environment:production', 'ref:refs/heads/main'));
+  checkIdentity({ keys: {}, account: reader }, 'reader');
+  assert.throws(() => checkIdentity({ keys: {}, account: reader }, 'publisher'));
+  for (const change of [{ providers: { providers: [{ ...github, attributeCondition: "true" }] } },
+    { keys: { keys: [{}] } }, { content: true }, { bindings: [grant, { ...grant, members: ['allUsers'] }] },
+    { account: { bindings: [] } }, { providers: { providers: [github, github] } },
+    { providers: { providers: [{ ...github, attributeMapping: { 'google.subject': 'assertion.sub' } }] } },
+    { bindings: [{ ...grant, condition: { expression: 'false' } }] }]) {
+    assert.throws(() => isolation({ ...proof, ...change }));
+  }
+  const content = { ...proof, content: true, roles: { publish: [...proof.roles.publish,
+    'datastore.entities.create', 'datastore.entities.update'], other: ['datastore.entities.delete'] } };
+  assert.match(isolation(content), /^[0-9a-f]{64}$/u);
+  assert.throws(() => isolation({ ...content, bindings: [grant, { role: 'other', members: ['allUsers'] }] }));
+});
+
+test('private journal rejects wrong project, public access, object ACLs and missing retention', () => {
+  const bucket = { name: 'release', projectNumber: '344097781816', retentionPolicy: { retentionPeriod: '86400' },
+    iamConfiguration: { uniformBucketLevelAccess: { enabled: true }, publicAccessPrevention: 'enforced' } };
+  checkBucket(bucket, 'release');
+  for (const change of [{ name: 'other' }, { projectNumber: '123' }, { retentionPolicy: {} },
+    { iamConfiguration: { ...bucket.iamConfiguration, publicAccessPrevention: 'inherited' } },
+    { iamConfiguration: { ...bucket.iamConfiguration, uniformBucketLevelAccess: { enabled: false } } }]) {
+    assert.throws(() => checkBucket({ ...bucket, ...change }, 'release'));
+  }
+});
+
+test('V2 dry run seals Web, rollback, V1 and combined candidates and activates once on fake Hosting', async () => {
+  const first = releaseCandidate(1, null);
+  const second = releaseCandidate(2, { releaseSeq: 1, sha256: first.publication.artifacts.manifest.sha256 });
+  const init = { '__/firebase/init.js': Buffer.from('init'), '__/firebase/init.json': Buffer.from('{"projectId":"ibreviaryby"}') };
+  const { port, behavior } = fakeHosting({ ...original, ...init, ...first.files });
+  const observed = await port.observe();
+  const base = await port.readTree(observed);
+  const web = { 'index.html': Buffer.from('new Web') };
+  const release = { plan: second.publication, approvedSha: digest(second.publication), candidate: { cdn: { files: second.files } } };
+  for (const rollback of [true, false]) {
+    const app = sitePlan(observed, base, web, rollback);
+    assert.deepEqual(app.files, { ...original, ...web, ...init, ...first.files });
+  }
+  assert.deepEqual(sitePlan(observed, base, null, false, release).files['index.html'], original['index.html']);
+  assert.throws(() => sitePlan(observed, { ...base, '__/firebase/init.js': undefined }, web));
+  assert.throws(() => sitePlan(observed, { ...base, [prefix + 'current.json']: Buffer.from('{}') }, web));
+  const candidate = sitePlan(observed, base, web, false, release);
+  const prepared = await prepareLiveHosting(port, candidate, candidate.approvedSha);
+  const approval = { planSha: candidate.approvedSha, versionId: prepared.versionId,
+    exclusivityEvidenceSha: 'a'.repeat(64), expiresAt: '2099-01-01T00:00:00.000Z' };
+  const activate = observeOnly => activateLiveHosting(port, candidate, prepared, approval, digest(approval),
+    { markAttempt: () => true, observeOnly });
+  await activate(false);
+  await activate(true);
+  assert.equal(behavior.posts, 1);
+  await assert.rejects(prepareLiveHosting(port, candidate, candidate.approvedSha));
+  const current = await port.readTree(await port.observe());
+  assert.deepEqual(current, Object.assign(Object.create(null), original, init, first.files, second.files, web));
+});
 
 function fakeHosting(originalSite = original) {
   const blob = new Map(Object.values(originalSite).map(bytes => [hashed(bytes), bytes]));
