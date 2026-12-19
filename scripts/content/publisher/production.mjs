@@ -1,15 +1,15 @@
 import { appendFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { canonical, digest, isSha, parseCanonical, requireCondition as check, same, sha256 } from './canonical.mjs';
+import { canonical, digest, isSha, parseCanonical, PublisherError, requireCondition as check, same, sha256 } from './canonical.mjs';
 import { buildTree } from './hosting-workflow.mjs';
-import { activateLiveHosting, carryHostingContent, createHostingTransport, planLiveHosting, prepareLiveHosting,
+import { activateLiveHosting, carryHostingContent, createHostingTransport, HostingError, planLiveHosting, prepareLiveHosting,
   verifyPreparedLiveHosting } from './hosting-live.mjs';
 import { hostingDescriptors, verifyArchive, verifyRelease } from './hosting-version.mjs';
 import { createLivePublication, federatedFirestore, hostingCdn, liveProfile, LIVE_LIMITS, planLiveRelease,
   readLiveSource, rebuildLiveRelease } from './firestore-live.mjs';
 import { v1Implementation } from './identity.mjs';
 import { openLocalStore } from './local-store.mjs';
-import { credentials, inspectAuthority, principal } from './production-authority.mjs';
+import { checkHostingAccess, credentials, inspectAuthority, principal } from './production-authority.mjs';
 import { V1_HOSTING_PREFIX } from '../release-builder/format.mjs';
 
 const env = process.env;
@@ -18,6 +18,27 @@ const writer = principal('publisher');
 const pointer = V1_HOSTING_PREFIX + 'current.json';
 const init = ['__/firebase/init.js', '__/firebase/init.json'];
 const summary = text => appendFileSync(env.GITHUB_STEP_SUMMARY, text + '\n');
+
+// Only local labels, numeric HTTP status and known codes may reach the Actions log.
+export function productionTrace() {
+  let stage = 'preflight', operation = 'validate', status;
+  return {
+    stage(name) { stage = name; operation = 'validate'; status = undefined; },
+    request(name, httpStatus) { operation = name; status = httpStatus; },
+    failure(error) {
+      const http = Number.isInteger(status) && status >= 100 && status <= 599 ? status : null;
+      let code = 'UNEXPECTED_ERROR';
+      if (error instanceof HostingError && error.reason) code = error.reason;
+      else if (http && (http < 200 || http >= 300)) code = 'HTTP_' + http;
+      else if (error instanceof PublisherError && ['reconciliation-required', 'validation', 'budget', 'conflict'].includes(error.code)) {
+        code = error.code;
+      } else if (error instanceof SyntaxError) code = 'INVALID_JSON';
+      else if (error?.name === 'TimeoutError') code = 'TIMEOUT';
+      else if (!http && operation !== 'validate') code = 'REQUEST_FAILED';
+      return 'stage=' + stage + ' operation=' + operation + ' http=' + (http ?? 'none') + ' code=' + code;
+    },
+  };
+}
 
 export function sitePlan(observed, baselineFiles, web, rollback, release) {
   check(init.every(path => baselineFiles[path]?.length) &&
@@ -48,30 +69,40 @@ export function validateSeal(seal, sha, context, now = Date.now()) {
     && now >= seal.created && now - seal.created < 6 * 3600000, 'Expired or wrong release plan');
 }
 
-async function archive(auth, name, bytes) {
+async function archive(auth, trace, name, bytes) {
   const bucket = env.PROD_BUCKET;
   check(/^[a-z0-9-]{3,63}$/u.test(bucket), 'Invalid release bucket');
   const object = 'v2/' + env.GITHUB_RUN_ID + '/' + name;
   const url = bytes ? 'https://storage.googleapis.com/upload/storage/v1/b/' + bucket
     + '/o?uploadType=media&ifGenerationMatch=0&name=' + encodeURIComponent(object)
     : 'https://storage.googleapis.com/storage/v1/b/' + bucket + '/o/' + encodeURIComponent(object) + '?alt=media';
-  const response = await fetch(url, { method: bytes ? 'POST' : 'GET', body: bytes,
-    headers: { Authorization: 'Bearer ' + await auth.getAccessToken(), 'Content-Type': 'application/octet-stream' },
-    redirect: 'error', signal: globalThis.AbortSignal.timeout(120000) });
-  check(response.ok, 'Immutable private release archive unavailable');
-  if (!bytes) return parseCanonical(Buffer.from(await response.arrayBuffer()));
+  let response;
+  try {
+    response = await fetch(url, { method: bytes ? 'POST' : 'GET', body: bytes,
+      headers: { Authorization: 'Bearer ' + await auth.getAccessToken(), 'Content-Type': 'application/octet-stream' },
+      redirect: 'error', signal: globalThis.AbortSignal.timeout(120000) });
+    check(response.ok, 'Immutable private release archive unavailable');
+    if (!bytes) return parseCanonical(Buffer.from(await response.arrayBuffer()));
+  } catch (error) {
+    // A successful journal write in finally must preserve the original failure.
+    trace.request(bytes ? 'objects.create' : 'objects.get', response?.status);
+    throw error;
+  }
 }
 
-async function smoke(files) {
+async function smoke(files, trace) {
+  trace.stage('smoke');
   for (const path of ['index.html', ...init, pointer, V1_HOSTING_PREFIX + 'public-prayers-v1.json']) {
+    trace.request('cdn.read');
     const response = await fetch('https://malitounik.by/' + path, { redirect: 'error', cache: 'no-store',
       signal: globalThis.AbortSignal.timeout(20000) });
+    trace.request('cdn.read', response.status);
     check(response.status === 200 && sha256(Buffer.from(await response.arrayBuffer())) === sha256(files[path]),
       'Public CDN smoke mismatch');
   }
 }
 
-async function main(phase) {
+async function main(phase, trace) {
   const publish = phase === 'publish';
   check((publish || phase === 'plan') && env.GITHUB_REPOSITORY === 'senddownrain/mybrev'
     && env.GITHUB_REF === 'refs/heads/main' && env.GITHUB_EVENT_NAME === 'workflow_dispatch'
@@ -79,7 +110,7 @@ async function main(phase) {
     && env.GITHUB_RUN_ATTEMPT === '1' && /^\d+$/u.test(env.GITHUB_RUN_ID), 'Wrong release event');
   const role = publish ? 'publisher' : 'reader';
   const auth = credentials(role);
-  const transport = createHostingTransport({ target: { siteId: target.projectId, channel: 'live' },
+  const transport = createHostingTransport({ target: { siteId: target.projectId, channel: 'live' }, trace,
     bearer: () => auth.getAccessToken() });
   const task = env.CONTENT_PATCH ? JSON.parse(env.CONTENT_PATCH) : null;
   check(!env.CONTENT_PATCH || (task?.edits?.length > 0 && task.edits.length <= LIVE_LIMITS.operations
@@ -87,14 +118,20 @@ async function main(phase) {
   const context = { sha: env.GITHUB_SHA, run: env.GITHUB_RUN_ID, web: env.WEB, rollback: env.ROLLBACK,
     task: digest(task), app: env.APP_SHA, version: env.VERSION, number: env.NUMBER };
   const privateFile = 'plan.json';
-  const seal = publish ? await archive(auth, privateFile) : null;
+  if (!task) await checkHostingAccess(auth, role);
+  const seal = publish ? await archive(auth, trace, privateFile) : null;
   if (publish) validateSeal(seal, env.PLAN_SHA, context);
-  const authority = () => inspectAuthority(auth, Boolean(task));
+  const authority = () => {
+    trace.stage('I1');
+    return inspectAuthority(auth, Boolean(task));
+  };
   const i1 = await authority();
   if (publish) check(seal.i1 === i1, 'IAM changed during review');
+  trace.stage('baseline');
   const observed = await transport.observe();
   if (seal) check(same(observed.head, seal.plan.baseline), 'Hosting changed during approval');
   const baselineFiles = await transport.readTree(observed);
+  trace.stage('plan');
   const web = env.WEB === 'true' ? buildTree('dist') : null;
   let db, store, release, implementation;
   try {
@@ -115,7 +152,7 @@ async function main(phase) {
     if (!publish) {
       const content = release ? { plan: release.plan, approvedSha: release.approvedSha } : null;
       const record = { context, plan, content, i1, created: Date.now() };
-      await archive(auth, privateFile, Buffer.from(canonical(record)));
+      await archive(auth, trace, privateFile, Buffer.from(canonical(record)));
       summary('I1 passed · private plan SHA-256 `' + digest(record) + '` · valid for 6 hours');
       summary('Hosting ' + plan.mode + ' · baseline ' + observed.head.versionId + ' · ' + plan.files.length
         + ' files · SHA-256 `' + approvedSha + '`');
@@ -126,6 +163,7 @@ async function main(phase) {
     }
     check(approvedSha === digest(seal.plan), 'Reconstructed plan differs');
     check(i1 === await authority(), 'IAM changed before preparation');
+    trace.stage('prepare');
     const prepared = await prepareLiveHosting(transport, candidate, approvedSha);
     const expiresAt = new Date(Date.now() + 30 * 60000).toISOString();
     const approval = { planSha: approvedSha, versionId: prepared.versionId, expiresAt,
@@ -134,12 +172,14 @@ async function main(phase) {
       observeOnly: !allow,
       markAttempt: async sha => {
         check(i1 === await authority(), 'IAM changed before activation');
-        await archive(auth, 'attempt.json', Buffer.from(canonical({ sha, approval })));
+        trace.stage('attempt');
+        await archive(auth, trace, 'attempt.json', Buffer.from(canonical({ sha, approval })));
         return true;
       },
     });
     const checkPreparedHosting = async () => {
       check(i1 === await authority(), 'IAM changed before reserve');
+      trace.stage('verify');
       await verifyPreparedLiveHosting(transport, candidate, prepared);
       await transport.assertHead(plan.baseline);
     };
@@ -150,27 +190,29 @@ async function main(phase) {
         implementation, limits: LIVE_LIMITS, expiresAt });
       const reserveApproval = grant('reserve'), applyApproval = grant('apply');
       const reserveSha = digest(reserveApproval);
-      await archive(auth, 'reservation.json', Buffer.from(canonical({ approval, reserveApproval, applyApproval, prepared })));
+      await archive(auth, trace, 'reservation.json', Buffer.from(canonical({ approval, reserveApproval, applyApproval, prepared })));
+      trace.stage('reserve');
       await live.reserve(reserveApproval, reserveSha);
+      trace.stage('apply');
       await live.apply({ reserveApproval, reserveSha, applyApproval, applySha: digest(applyApproval) });
     } else await activate(true);
     summary('Hosting activated and read back · ' + prepared.versionId);
-    await smoke(candidate.files);
+    await smoke(candidate.files, trace);
     summary('malitounik.by · Web, Firebase init and V1 smoke passed');
   } finally {
     store?.close();
     await db?.terminate();
     if (store && publish) {
-      await archive(auth, 'publisher.sqlite', readFileSync(join(env.RUNNER_TEMP, 'publisher.sqlite')));
+      await archive(auth, trace, 'publisher.sqlite', readFileSync(join(env.RUNNER_TEMP, 'publisher.sqlite')));
     }
   }
 }
 
 export async function runProduction(phase) {
-  try { await main(phase); }
+  const trace = productionTrace();
+  try { await main(phase, trace); }
   catch (error) {
-    console.error('Production ' + phase + ' stopped · ' + (error.code === 'validation'
-      ? error.message : 'check identity, baseline, isolation and publisher journal'));
+    console.error('Production ' + (phase === 'publish' ? 'publish' : 'plan') + ' stopped · ' + trace.failure(error));
     process.exitCode = 1;
   }
 }

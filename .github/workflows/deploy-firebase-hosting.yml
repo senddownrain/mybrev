@@ -56,8 +56,12 @@ jobs:
           set -euo pipefail
           [[ "$(gh api repos/$GITHUB_REPOSITORY/branches/main --jq .commit.sha)" == "$GITHUB_SHA" ]]
           [[ "$GITHUB_REF_PROTECTED" == true || "${{ inputs.dry_run }}" == true ]]
-          if [[ "${{ !inputs.dry_run && (inputs.android || inputs.ios) && vars.PROD_MOBILE_ENABLED != 'true' }}" == true ]]; then
-            echo "::error::Production mobile delivery is disabled until DEV-3 is complete"
+          if [[ "${{ !inputs.dry_run && inputs.android && vars.PROD_ANDROID_ENABLED != 'true' }}" == true ]]; then
+            echo "::error::Android production delivery is disabled"
+            exit 1
+          fi
+          if [[ "${{ !inputs.dry_run && inputs.ios && vars.PROD_IOS_ENABLED != 'true' }}" == true ]]; then
+            echo "::error::iOS production delivery is disabled"
             exit 1
           fi
           if [[ "${{ inputs.ios && !inputs.dry_run }}" == true ]]; then
