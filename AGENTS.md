@@ -22,3 +22,9 @@ publication: `npm run content:manifest` (validation + diff report), then `-- --a
 CONTENT PATCH. A mass rebuild or a schema change is refused: it ships as a new bundle with an app
 release (`npm run content:app-release`). Never override without the owner. See
 `docs/app-content-distribution.md`.
+
+## Разработка и релизы
+
+Разработка идёт через `develop` и проект `malitounik-dev`. Сохраняйте DEV workflow и его WIF-привязки. Для production Web выбирайте только `web` в **Production Release V2** на `main`. Подтверждение владельца относится к выбранному выпуску. Android и iOS можно выпускать отдельно существующими build-only workflow и загрузкой в соответствующий магазин после согласия владельца.
+
+Hotfix делайте от `main` и переносите обратно в `develop`. Синхронизируйте только относящиеся к выпуску файлы и правки. Сборку и доставку разделяйте согласно [краткой инструкции](RELEASE_QUICKSTART.md).
