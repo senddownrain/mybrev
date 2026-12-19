@@ -26,6 +26,7 @@ export default [
         clearInterval: 'readonly',
         queueMicrotask: 'readonly',
         fetch: 'readonly',
+        AbortSignal: 'readonly',
         URL: 'readonly',
         URLSearchParams: 'readonly',
         localStorage: 'readonly',
