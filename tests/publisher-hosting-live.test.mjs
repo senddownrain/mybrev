@@ -58,6 +58,8 @@ test('V2 seals the run, verifies the Web channel and keeps global exclusivity fo
   });
   const unrelated = withBinding('legacy', proof.roles.publish, 'serviceAccount:old@project.iam.gserviceaccount.com');
   assert.equal(await isolation(unrelated), await isolation(proof));
+  assert.equal(await isolation(withBinding('observability', ['logging.logEntries.list'], 'group:ops@example.com')),
+    await isolation(proof));
   await assert.rejects(() => isolation({ ...content, bindings: unrelated.bindings, roles: { ...unrelated.roles, ...content.roles } }));
   const token = ['iam.serviceAccounts.getAccessToken'];
   assert.match(await isolation(withBinding('roles/cloudbuild.serviceAgent', token,

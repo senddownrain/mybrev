@@ -95,6 +95,13 @@ const changeTrust = new Set([
   'resourcemanager.organizations.setIamPolicy', 'iam.workloadIdentityPoolProviders.create',
   'iam.workloadIdentityPoolProviders.update', 'iam.workloadIdentityPools.update',
 ]);
+const releaseMutations = new Set([
+  hostingUpdate, 'firebasehosting.sites.create', 'firebasehosting.sites.delete',
+  'datastore.entities.create', 'datastore.entities.update', 'datastore.entities.delete',
+  'storage.objects.create', 'storage.objects.delete', 'storage.objects.update', 'storage.objects.setIamPolicy',
+  'storage.buckets.update', 'storage.buckets.setIamPolicy', 'storage.buckets.delete',
+  'cloudbuild.builds.create', 'secretmanager.versions.access',
+]);
 
 async function checkInheritedGrant(member, role, permissions, troubleshoot, verified) {
   const trusted = (member.startsWith('user:') && humanAdmins.get(sha256(member)) === role)
@@ -142,7 +149,7 @@ async function webAuthority(bindings, roles, troubleshoot) {
         || member.startsWith('domain:') || member.startsWith('principalSet:') || member.startsWith('principal:')) {
         // A broad grant can cover the pre-approval identity directly. Group
         // membership and arbitrary CEL conditions are not guessed by the CI.
-        check(permissions.every(p => webRead.has(p)), 'Unresolved shared or federated project grant');
+        check(!permissions.some(p => releaseMutations.has(p)), 'Unresolved shared or federated release grant');
         continue;
       } else continue;
       evidence.push(digest({ role, member, restriction: restriction ?? null, permissions: [...permissions].sort() }));
