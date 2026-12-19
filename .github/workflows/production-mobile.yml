@@ -19,7 +19,9 @@ jobs:
       github.repository == 'senddownrain/mybrev' && github.ref == 'refs/heads/main' &&
       github.event_name == 'workflow_dispatch' && github.run_attempt == 1 &&
       contains(fromJSON('["8506065","65718268"]'), github.actor_id) && github.triggering_actor == github.actor &&
-      vars.PROD_MOBILE_ENABLED == 'true'
+      (inputs.android || inputs.ios) &&
+      (!inputs.android || vars.PROD_ANDROID_ENABLED == 'true') &&
+      (!inputs.ios || vars.PROD_IOS_ENABLED == 'true')
     runs-on: ${{ inputs.ios && 'macos-15' || 'ubuntu-latest' }}
     timeout-minutes: 135
     permissions: { contents: read, id-token: write }
@@ -87,6 +89,7 @@ jobs:
           PROD_CODEMAGIC_APP_ID: ${{ vars.PROD_CODEMAGIC_APP_ID }}
           BUNDLETOOL_JAR: ${{ runner.temp }}/bundletool.jar
         run: |
+          set -euo pipefail
           python3 tool/release/prod_v2.py bucket
           mkdir -p "$RUNNER_TEMP/store"
           if [[ "${{ inputs.android }}" == true ]]; then python3 tool/release/prod_v2.py build android "$RUNNER_TEMP/store/android"; fi
@@ -94,6 +97,13 @@ jobs:
           cd "$RUNNER_TEMP"
           tar -cf store.tar store
           digest=$(shasum -a 256 store.tar | cut -d' ' -f1)
-          gcloud storage cp --if-generation-match=0 store.tar "gs://$PROD_BUCKET/v2/$GITHUB_RUN_ID/store.tar"
+          # Insert the exact object through the API. gcloud cp can require bucket-wide object listing.
+          [[ "$GITHUB_RUN_ID" =~ ^[0-9]+$ ]]
+          token=$(gcloud auth print-access-token)
+          printf 'header = "Authorization: Bearer %s"\n' "$token" |
+            curl --config - --fail --silent --output /dev/null --max-time 1200 \
+              --request POST --header 'Content-Type: application/x-tar' --upload-file store.tar \
+              "https://storage.googleapis.com/upload/storage/v1/b/$PROD_BUCKET/o?uploadType=media&ifGenerationMatch=0&name=v2%2F${GITHUB_RUN_ID}%2Fstore.tar"
+          unset token
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
           echo "Signed store artifacts · SHA-256 $digest" >> "$GITHUB_STEP_SUMMARY"
