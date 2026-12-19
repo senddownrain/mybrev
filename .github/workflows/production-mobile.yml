@@ -18,7 +18,8 @@ jobs:
     if: >-
       github.repository == 'senddownrain/mybrev' && github.ref == 'refs/heads/main' &&
       github.event_name == 'workflow_dispatch' && github.run_attempt == 1 &&
-      github.actor_id == '8506065' && vars.PROD_MOBILE_ENABLED == 'true'
+      contains(fromJSON('["8506065","65718268"]'), github.actor_id) && github.triggering_actor == github.actor &&
+      vars.PROD_MOBILE_ENABLED == 'true'
     runs-on: ${{ inputs.ios && 'macos-15' || 'ubuntu-latest' }}
     timeout-minutes: 135
     permissions: { contents: read, id-token: write }

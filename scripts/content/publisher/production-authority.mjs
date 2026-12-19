@@ -31,7 +31,7 @@ const signer = "('job_workflow_ref' in assertion && assertion.job_workflow_ref =
 export const subjectMapping = signer + " ? 'mobile-sign' : assertion.sub";
 export const condition = [
   "assertion.repository_id == '596520022'", "assertion.repository_owner_id == '8506065'",
-  "assertion.ref == 'refs/heads/main'", "assertion.event_name == 'workflow_dispatch'", "assertion.actor_id == '8506065'",
+  "assertion.ref == 'refs/heads/main'", "assertion.event_name == 'workflow_dispatch'", "assertion.actor_id in ['8506065', '65718268']",
   "assertion.workflow_ref == '" + workflow + "'", "assertion.run_attempt == '1'",
   "assertion.runner_environment == 'github-hosted'",
   "(assertion.sub == '" + subject + "' || assertion.sub == '" + branch + "')",
