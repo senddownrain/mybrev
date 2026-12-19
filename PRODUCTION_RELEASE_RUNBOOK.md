@@ -78,7 +78,7 @@ Policy Troubleshooter включён. Для двух V2 SA существующ
 
 - WIF subject `mobile-sign` напрямую получает чтение metadata бакета, создание store.tar и Secret Accessor только на `PROD_ANDROID_KEYSTORE_BASE64`, `PROD_ANDROID_KEYSTORE_PASSWORD`, `PROD_ANDROID_FIREBASE_JSON_BASE64`, `PROD_CODEMAGIC_API_TOKEN`. Сохранить действующий upload key.
 - [Web production secrets](https://github.com/senddownrain/mybrev/settings/environments/24742952230/edit) — `PROD_PLAY_JSON_BASE64`, `PROD_ASC_KEY_ID`, `PROD_ASC_ISSUER_ID`, `PROD_ASC_PRIVATE_KEY_BASE64` для com.prayerbook.app. [Web variables](https://github.com/senddownrain/mybrev/settings/variables/actions) — `PROD_CODEMAGIC_APP_ID`, `PROD_IOS_SIGNER_SHA256`, `PROD_IOS_PROFILE_NAME`.
-- Сверить 5.0.<номер запуска> (`PROD_VERSION_LINE`) и build UTC seconds минус 1700000000 с магазинами. Проверить dry-run и native smoke по AGENTS.md. Android DEV delivery оставить выключенным до активации DEV upload key. Затем `PROD_MOBILE_ENABLED=true`. Начать с одной платформы.
+- Сверить 5.0.<номер запуска> (`PROD_VERSION_LINE`) и build UTC seconds минус 1700000000 с магазинами. Проверить dry-run и native smoke по AGENTS.md. Android DEV delivery оставить выключенным до активации DEV upload key. После проверки credentials и изоляции включить только готовые платформы через `PROD_ANDROID_ENABLED=true` и `PROD_IOS_ENABLED=true`. По умолчанию обе выключены. [Mobile Production Runbook](https://github.com/senddownrain/ibreviarybyapp/blob/main/docs/release/MOBILE_PRODUCTION_RUNBOOK.md#production-release-v2)
 
 ## Откат и сбои
 
