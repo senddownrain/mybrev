@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { manifestPath } from '../../src/utils/contentRelease/format.mjs';
 import { readPointer, verifyManifest } from '../../src/utils/contentRelease/verify.mjs';
 import { devOrigin, devProject, readDevFirebaseConfig } from './web-config.mjs';
@@ -102,8 +103,15 @@ switch (process.argv[2]) {
     break;
   case 'smoke': {
     await checkInit();
-    const marker = await live('/dev-build.json', sha);
-    assert.equal((await marker.json()).sha, sha, 'DEV Hosting did not serve this push');
+    // A successful deploy can briefly serve the previous commit at an edge.
+    let liveSha;
+    for (let attempt = 0; attempt < 12; attempt++) {
+      if (attempt) await delay(5_000);
+      const marker = await live('/dev-build.json', sha + '-' + attempt);
+      liveSha = (await marker.json()).sha;
+      if (liveSha === sha) break;
+    }
+    assert.equal(liveSha, sha, 'DEV Hosting did not serve this push within the verification window');
     const files = await contentFiles(await liveVersion());
     const previous = new Map((await baseline()).files);
     assert.deepEqual([...files.keys()].sort(), [...previous.keys()].sort(), 'DEV CDN Hosting inventory changed');
