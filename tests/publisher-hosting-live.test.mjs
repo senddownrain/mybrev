@@ -6,7 +6,7 @@ import { activateLiveHosting, carryHostingContent, createHostingTransport, planL
 import { documentPolicy } from '../scripts/content/publisher/v1-profile.mjs';
 import { createReleaseBuilder } from '../scripts/content/release-builder/builder.mjs';
 import { fixtureInput } from '../scripts/content/release-builder/fixture.mjs';
-import { sitePlan, validateSeal } from '../scripts/content/publisher/production.mjs';
+import { productionTrace, sitePlan, validateSeal } from '../scripts/content/publisher/production.mjs';
 import { checkBucket, checkHostingAccess, checkIdentity, checkProductionEnvironment, condition, isolation, principal, provider, subjectMapping } from '../scripts/content/publisher/production-authority.mjs';
 import { LEGACY_HOSTING_ALIAS, V1_HOSTING_PREFIX } from '../scripts/content/release-builder/format.mjs';
 
@@ -162,15 +162,18 @@ test('V2 dry run seals Web, rollback, V1 and combined candidates and activates o
     exclusivityEvidenceSha: 'a'.repeat(64), expiresAt: '2099-01-01T00:00:00.000Z' };
   const activate = observeOnly => activateLiveHosting(port, candidate, prepared, approval, digest(approval),
     { markAttempt: () => true, observeOnly });
+  behavior.omitLiveFileCount = true;
   await activate(false);
   await activate(true);
   assert.equal(behavior.posts, 1);
+  await assert.rejects(port.observe(), /count is unavailable/u);
+  behavior.omitLiveFileCount = false;
   await assert.rejects(prepareLiveHosting(port, candidate, candidate.approvedSha));
   const current = await port.readTree(await port.observe());
   assert.deepEqual(current, Object.assign(Object.create(null), original, init, first.files, second.files, web));
 });
 
-function fakeHosting(originalSite = original) {
+function fakeHosting(originalSite = original, trace) {
   const blob = new Map(Object.values(originalSite).map(bytes => [hashed(bytes), bytes]));
   const versions = new Map([['base', { name: 'sites/demo-hosting/versions/base', status: 'FINALIZED', config,
     files: Object.fromEntries(Object.entries(originalSite).map(([path, bytes]) => ['/' + path, hashed(bytes)])) }]]);
@@ -180,7 +183,7 @@ function fakeHosting(originalSite = original) {
     omitPreparedFileCount: false, fileCountOffset: 0, wrongFileHash: false };
   const reply = (data, status = 200) => new globalThis.Response(data === undefined ? null
     : Buffer.isBuffer(data) ? data : JSON.stringify(data), { status });
-  const port = createHostingTransport({ target, bearer: async () => 'token',
+  const port = createHostingTransport({ target, bearer: async () => 'token', trace,
     request: async (url, options) => {
       behavior.requests++;
       const { pathname, searchParams, hostname } = new URL(url);
@@ -230,8 +233,10 @@ function fakeHosting(originalSite = original) {
         return reply({ files, ...(start + files.length < paths.length && !behavior.incomplete && { nextPageToken: String(start + files.length) }) });
       }
       if (options.method === 'PATCH') version.status = 'FINALIZED';
-      const omit = behavior.omitPreparedFileCount && release.version.name !== version.name;
-      return reply({ ...version, ...(!omit && { fileCount: String(Object.keys(version.files).length + behavior.fileCountOffset) }) });
+      const live = release.version.name === version.name;
+      const omit = live ? behavior.omitLiveFileCount : behavior.omitPreparedFileCount;
+      const count = Object.keys(version.files).length + behavior.fileCountOffset;
+      return reply({ ...version, ...(!omit && { fileCount: live && behavior.liveCount !== undefined ? behavior.liveCount : String(count) }) });
     } });
   return { port, behavior };
 }
@@ -253,6 +258,53 @@ test('Web releases seal both Firebase init files from Hosting and reject build o
         /replace Firebase Hosting configuration/u);
     }
   }
+});
+
+test('Hosting errors identify the failed request without logging credentials or remote text', async () => {
+  const trace = productionTrace();
+  trace.stage('baseline');
+  let status = 'PERMISSION_DENIED';
+  const request = async () => new globalThis.Response(JSON.stringify({ error: { status, message: 'secret body' } }), { status: 403 });
+  const port = createHostingTransport({ target, bearer: async () => 'secret-token', request, trace });
+  await assert.rejects(port.observe(), error =>
+    trace.failure(error) === 'stage=baseline operation=channels.get http=403 code=PERMISSION_DENIED');
+  status = 'secret-code';
+  await assert.rejects(port.observe(), error =>
+    trace.failure(error) === 'stage=baseline operation=channels.get http=403 code=HTTP_403');
+  const offline = createHostingTransport({ target, bearer: async () => 'secret-token', trace,
+    request: async () => { throw Object.assign(new Error('secret URL'), { code: 'secret-code' }); } });
+  await assert.rejects(offline.observe(), error =>
+    trace.failure(error) === 'stage=baseline operation=channels.get http=none code=REQUEST_FAILED');
+});
+
+test('Web readback tolerates absent live statistics only for the sealed release and never repeats the POST', async () => {
+  const trace = productionTrace();
+  const { port, behavior } = fakeHosting(original, trace);
+  const observed = await port.observe();
+  const baselineFiles = await port.readTree(observed);
+  const candidate = planLiveHosting({ observed, baselineFiles, mode: 'code-only',
+    candidateFiles: { ...baselineFiles, 'index.html': Buffer.from('new Web') } });
+  const prepared = await prepareLiveHosting(port, candidate, candidate.approvedSha);
+  const approval = { planSha: candidate.approvedSha, versionId: prepared.versionId,
+    exclusivityEvidenceSha: 'a'.repeat(64), expiresAt: '2099-01-01T00:00:00.000Z' };
+  const activate = observeOnly => activateLiveHosting(port, candidate, prepared, approval, digest(approval),
+    { markAttempt: () => true, observeOnly });
+  behavior.omitLiveFileCount = true;
+  const result = await activate(false);
+  assert.equal(result.status, 'bytes-verified');
+  const expected = { versionId: prepared.versionId, releaseName: result.head.releaseName, fileCount: candidate.plan.files.length };
+  await assert.rejects(port.observe(), error =>
+    trace.failure(error) === 'stage=readback operation=versions.get http=200 code=MISSING_FILE_COUNT');
+  await assert.rejects(port.observe({ ...expected, releaseName: 'wrong' }), /superseded/u);
+  await assert.rejects(port.observe({ ...expected, versionId: 'wrong' }), /superseded/u);
+  assert.equal((await activate(true)).status, 'bytes-verified');
+  behavior.omitLiveFileCount = false;
+  behavior.liveCount = '999';
+  await assert.rejects(port.observe(expected), error =>
+    trace.failure(error) === 'stage=readback operation=versions.get http=200 code=FILE_COUNT_MISMATCH');
+  behavior.liveCount = 'invalid';
+  await assert.rejects(port.observe(expected), /Invalid Hosting version file count/u);
+  assert.equal(behavior.posts, 1);
 });
 
 test('Unreleased FINALIZED versions use the sealed count and still verify all pages and hashes', async () => {
