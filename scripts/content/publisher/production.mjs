@@ -75,6 +75,7 @@ async function main(phase) {
   const publish = phase === 'publish';
   check((publish || phase === 'plan') && env.GITHUB_REPOSITORY === 'senddownrain/mybrev'
     && env.GITHUB_REF === 'refs/heads/main' && env.GITHUB_EVENT_NAME === 'workflow_dispatch'
+    && ['8506065', '65718268'].includes(env.GITHUB_ACTOR_ID) && env.GITHUB_TRIGGERING_ACTOR === env.GITHUB_ACTOR
     && env.GITHUB_RUN_ATTEMPT === '1' && /^\d+$/u.test(env.GITHUB_RUN_ID), 'Wrong release event');
   const role = publish ? 'publisher' : 'reader';
   const auth = credentials(role);

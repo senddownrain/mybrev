@@ -32,7 +32,9 @@ env:
 
 jobs:
   plan:
-    if: github.repository == 'senddownrain/mybrev' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.actor_id == '8506065'
+    if: >-
+      github.repository == 'senddownrain/mybrev' && github.ref == 'refs/heads/main' &&
+      github.run_attempt == 1 && contains(fromJSON('["8506065","65718268"]'), github.actor_id) && github.triggering_actor == github.actor
     runs-on: ubuntu-latest
     timeout-minutes: 40
     outputs:
@@ -238,6 +240,7 @@ jobs:
     needs: [plan, seal, mobile]
     if: >-
       always() && !cancelled() && !inputs.dry_run && github.run_attempt == 1 &&
+      contains(fromJSON('["8506065","65718268"]'), github.actor_id) && github.triggering_actor == github.actor &&
       needs.plan.result == 'success' &&
       ((needs.seal.result == 'success' && needs.seal.outputs.sha != '') ||
        (!(inputs.web || inputs.content_patch) && needs.seal.result == 'skipped')) &&
@@ -263,11 +266,11 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with: { node-version: '22.16.0' }
-      - name: Verify the owner approval and unchanged protected refs
+      - name: Verify the release manager approval and unchanged protected refs
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" | jq -e 'any(.[]; .state=="approved" and .user.id==8506065 and any(.environments[]; .name=="production"))' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" | jq -e 'any(.[]; .state=="approved" and (.user.id==8506065 or .user.id==65718268) and any(.environments[]; .name=="production"))' >/dev/null
           [[ "$(gh api repos/$GITHUB_REPOSITORY/branches/main --jq 'select(.protected) | .commit.sha')" == "$GITHUB_SHA" ]]
           if [[ -n "$APP_SHA" ]]; then
             [[ "$(gh api repos/senddownrain/ibreviarybyapp/branches/main --jq 'select(.protected) | .commit.sha')" == "$APP_SHA" ]]
