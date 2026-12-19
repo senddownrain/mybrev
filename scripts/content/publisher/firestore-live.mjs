@@ -8,13 +8,16 @@ import * as canonicalApi from './canonical.mjs';
 import { normalizeCapturedSource } from './corpus-local.mjs';
 import { isCorpusTarget } from './corpus-read-plan.mjs';
 import { firestorePublicationTransport, legacyChanges } from './emulator-publication.mjs';
-import { CONTROL_PATHS, readTransactionalSource } from './emulator-snapshot.mjs';
+import { CONTROL_PATHS, readTransactionalSource, sourceValue } from './emulator-snapshot.mjs';
 import { validateCapturedProjection } from '../release-builder/projection.mjs';
 import { preparePlan, validateApproval } from './plan.mjs';
 import { withLegacyManifest } from './profile.mjs';
 import { prepareRollback, publishWithTransport, verifyAgainstSnapshot } from './publisher.mjs';
 import { readSnapshot } from './local-store.mjs';
 import { documentPolicy, readV1Cdn, V1, verifyV1Files, writeV1Cdn } from './v1-profile.mjs';
+
+import { buildPublicPrayerCatalog } from '../../../src/utils/publicPrayerCatalog.mjs';
+import { captureBatch, prayerOperations, projectBatch } from './prayer-batch.mjs';
 
 const { canonical, digest, exactKeys, isSha, requireCondition, same } = canonicalApi;
 export const LIVE_PROFILE = 'v1-trusted-firestore';
@@ -68,7 +71,7 @@ function boundFirestore(target, principal, options) {
   return db;
 }
 
-function accounting(now = Date.now) {
+export function accounting(now = Date.now) {
   const started = now();
   let readUnits = 0;
   let writes = 0;
@@ -92,9 +95,10 @@ function assertBoundClient(db, binding) {
   'Firestore client does not match the reviewed target and principal');
 }
 
-export async function readLiveSource(db, binding = configs.get(db), spend = accounting()) {
+export async function readLiveSource(db, binding = configs.get(db), spend = accounting(), prayerInput) {
   assertBoundClient(db, binding);
-  const result = await readTransactionalSource(db, { target: binding.target, headPath: LIVE_HEAD, limits: firestoreLimits, spend });
+  const result = await readTransactionalSource(db, { target: binding.target, headPath: LIVE_HEAD, limits: firestoreLimits, spend,
+    readCatalog: prayerInput && (tx => captureBatch(db, tx, prayerInput, sourceValue, spend)) });
   const current = result.baseline.controls['contentManifest/current'].data;
   const legacyDrift = {};
   for (const [collection, spec] of Object.entries(current.collections)) {
@@ -192,6 +196,7 @@ export function liveProfile(read, cdn, fields, hostingBaseline) {
     requireCondition(fieldCollections.has(path.split('/')[0]) && OFFICE_CONTENT_FIELDS.includes(field)
       && typeof read.baseline.documents[path]?.data[field] === 'string', 'Only existing scoped Office text fields are eligible for SAFE CONTENT PATCH');
   }
+  if (read.prayer) requireCondition(cdn.release && !fields.length, 'Prayer batches require a V1 parent and exclusive scope');
   const profile = {
     ...V1, name: LIVE_PROFILE, schemaVersion: 4, storeVersion: 4, guardVersion: legacyGuard,
     bootstrapRelease: true, limits: LIVE_LIMITS,
@@ -216,14 +221,38 @@ export function liveProfile(read, cdn, fields, hostingBaseline) {
       return artifacts;
     },
     compare: undefined,
+    ...(read.prayer && {
+      planBatch: (edits, compensation) => prayerOperations(read.prayer, edits, compensation),
+      projectBatch,
+      verifyCompensation(artifacts, compensation) {
+        // The restored projection must be byte-identical. Tag revisions remain monotonic.
+        if (compensation) conflict(same(artifacts.objects, compensation.objects), 'Prayer rollback projection differs');
+      },
+    }),
     release({ compatibilityParent, lastReservedSeq, legacy, compensation }) {
       return { releaseSeq: lastReservedSeq + 1, parent: compatibilityParent,
         publishedAt: new Date(Date.parse(legacy.source.readTime) + (lastReservedSeq + 1) * 1000).toISOString(),
         catalogTagRevision: legacy.guards.tagRevision,
-        ...(compensation && { restoresReleaseSeq: compensation.restoresReleaseSeq }),
+        ...(compensation && !read.prayer && { restoresReleaseSeq: compensation.restoresReleaseSeq }),
       };
     },
-    build: trustedArtifacts,
+    build(legacy, release) {
+      const generation = trustedArtifacts(legacy, release);
+      if (!read.prayer) return generation;
+      const rows = name => Object.entries(legacy.documents).filter(([path]) => path.startsWith(name + '/'))
+        .map(([, row]) => row.data);
+      const guards = legacy.guards.exclusions;
+      const data = buildPublicPrayerCatalog({
+        prayers: rows('prayers'), categories: rows('prayerCategories'),
+        protectedPrayers: [...guards.priestProtectedPrayers, ...guards.protectedPrayers],
+        protectedCategories: [...guards.priestProtectedCategories, ...guards.protectedCategories],
+        tagRevision: release.catalogTagRevision,
+      }, release.publishedAt);
+      // The root alias is independently approved through legacy-refresh.
+      generation.legacyAlias = { data, sha: digest(data) };
+      generation.bytes += Buffer.byteLength(canonical(data));
+      return generation;
+    },
     writeCdn: (tx, generation) => writeV1Cdn(tx, generation, LIVE_LIMITS.files),
     readCdn: (tx) => readV1Cdn(tx, LIVE_LIMITS.files),
     readback: (generation) => verifyV1Files(generation.files, generation.release.parent, LIVE_LIMITS.files).artifacts,

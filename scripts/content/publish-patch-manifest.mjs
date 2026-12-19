@@ -31,7 +31,14 @@ export function planPatchManifest({ patch, documents, current, indexes, now = Da
     check(valueHash(documents.get(documentPath(change))?.[change.field]) === change.afterSha256,
       `Patch is not applied: ${documentPath(change)} ${change.field}`);
   }
-  const patched = [...new Set(patch.changes.map((change) => change.collection))].sort();
+  return planDocumentManifest({ changes: patch.changes, documents, current, indexes, now });
+}
+
+// Only the fenced catalog plan supplies whole-document preimages. The field
+// patch CLI above retains its existing-update-only contract.
+export function planDocumentManifest({ changes, documents, current, indexes, now, catalog = false }) {
+  check(current?.schemaVersion === CONTENT_SCHEMA_VERSION, 'Content schema mismatch');
+  const patched = [...new Set(changes.map((change) => change.collection))].sort();
   // Collections the published manifest does not carry yet (the Ordo calendar) stay out of it,
   // as in the full publisher: installed apps only get them with an app release.
   const heldBack = patched.filter((name) => !current.collections?.[name]);
@@ -45,14 +52,24 @@ export function planPatchManifest({ patch, documents, current, indexes, now = Da
     check(index?.hashes && index.sizes && advertised, `Missing published manifest for ${name}`);
     check(index.digest === collectionDigest(index.hashes) && advertised.digest === index.digest,
       `Published digests disagree for ${name}`);
-    const ids = [...new Set(patch.changes.filter((c) => c.collection === name).map((c) => c.document))].sort();
-    const stored = ids.map((id) => storedDocument(id, documents.get(`${name}/${id}`)));
+    const ids = [...new Set(changes.filter((c) => c.collection === name).map((c) => c.document))].sort();
+    if (catalog) check(['prayers', 'prayerCategories'].includes(name), 'Invalid catalog collection');
+    const stored = ids.filter(id => !catalog || documents.has(name + '/' + id)).map((id) => storedDocument(id, documents.get(`${name}/${id}`)));
     const invalid = validateCollection(name, stored);
     check(!invalid.length, `Invalid documents in ${name}: ${JSON.stringify(invalid.slice(0, 3))}`);
     const hashes = { ...index.hashes };
     const sizes = { ...index.sizes };
+    if (catalog) for (const change of changes.filter(change => change.collection === name)) {
+      const { document: id, before } = change;
+      check(before === null ? !(id in hashes) : hashes[id] === documentHash(storedDocument(id, before)),
+        'Catalog baseline disagrees with published index');
+      if (!documents.has(name + '/' + id)) {
+        delete hashes[id];
+        delete sizes[id];
+      }
+    }
     for (const doc of stored) {
-      check(doc.id in hashes, `${name}/${doc.id} is not published yet; use the full manifest`);
+      check(catalog || doc.id in hashes, `${name}/${doc.id} is not published yet; use the full manifest`);
       hashes[doc.id] = documentHash(doc);
       sizes[doc.id] = Buffer.byteLength(JSON.stringify(doc));
     }
