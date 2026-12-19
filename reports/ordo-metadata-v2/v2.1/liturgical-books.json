@@ -1,0 +1,4160 @@
+{
+ "schemaVersion": "2.1",
+ "status": "proposal; not published",
+ "decisions": [
+  "editorial-review-2026-12-08.md §A",
+  "owner-decisions-2026-12-09.md §1"
+ ],
+ "books": [
+  {
+   "id": "liturgy-of-hours",
+   "title": "Літургія гадзінаў",
+   "volumes": [
+    "I",
+    "II",
+    "III",
+    "IV"
+   ],
+   "edition": null,
+   "editionNote": "Издание в источниках не названо.",
+   "editions": [
+    "liturgy-of-hours"
+   ]
+  },
+  {
+   "id": "lectionary",
+   "title": "Лекцыянарый",
+   "volumes": [
+    "I",
+    "II",
+    "III",
+    "IV",
+    "V",
+    "VI"
+   ],
+   "edition": null,
+   "editionNote": "Издание в источниках не названо.",
+   "editions": [
+    "lectionary-volumes",
+    "lectionary-supplement-2017"
+   ]
+  },
+  {
+   "id": "roman-missal",
+   "title": "Рымскі Імшал",
+   "volumes": [],
+   "edition": null,
+   "editionNote": "Страницы приведены по изданию составителей календарей; издание не названо.",
+   "editions": [
+    "roman-missal"
+   ]
+  },
+  {
+   "id": "parish-agenda",
+   "title": "Парафіяльная Агенда",
+   "volumes": [],
+   "edition": null,
+   "editionNote": "Упоминается в пинском календаре.",
+   "editions": [
+    "parish-agenda"
+   ]
+  }
+ ],
+ "editions": [
+  {
+   "id": "lectionary-volumes",
+   "book": "lectionary",
+   "title": "Лекцыянарый (тамы I–VI)",
+   "status": "title-page-needed",
+   "note": "Тома названы в календарях римскими цифрами; титульные листы не видны."
+  },
+  {
+   "id": "lectionary-supplement-2017",
+   "book": "lectionary",
+   "title": "Дадатак 2017 (да Лекцыянарыя)",
+   "status": "title-page-needed",
+   "note": "Пинск 2026: «чыт. на бел. мове Дадатак 2017». Не номер тома."
+  },
+  {
+   "id": "liturgy-of-hours",
+   "book": "liturgy-of-hours",
+   "title": "Літургія гадзінаў (тамы I–IV)",
+   "status": "title-page-needed",
+   "note": null
+  },
+  {
+   "id": "roman-missal",
+   "book": "roman-missal",
+   "title": "Рымскі Імшал",
+   "status": "title-page-needed",
+   "note": "Страницы «РІ» разные в Минске/Витебске и Пинске; издание не названо."
+  },
+  {
+   "id": "parish-agenda",
+   "book": "parish-agenda",
+   "title": "Парафіяльная Агенда",
+   "status": "title-page-needed",
+   "note": "Ссылки «Аг …» только в Пинске."
+  }
+ ],
+ "volumeRules": [
+  {
+   "id": "books-v2:lectionary:I:advent",
+   "book": "lectionary",
+   "volume": "I",
+   "label": "Адвэнт",
+   "selector": {
+    "type": "period",
+    "period": "advent"
+   },
+   "scope": {
+    "level": "belarus"
+   },
+   "confidence": "confirmed",
+   "status": "accepted-by-editorial-review",
+   "sources": [
+    {
+     "diocese": "minsk-mohilev",
+     "year": "2026-2027",
+     "paragraphs": [
+      8
+     ]
+    },
+    {
+     "diocese": "grodno",
+     "year": "2027",
+     "pages": [
+      134
+     ]
+    },
+    {
+     "diocese": "pinsk",
+     "year": "2026",
+     "pages": [
+      23,
+      86,
+      89,
+      93,
+      94,
+      95
+     ],
+     "what": "ежедневные пометки тома на страницах дней"
+    }
+   ]
+  },
+  {
+   "id": "books-v2:lectionary:I:christmas",
+   "book": "lectionary",
+   "volume": "I",
+   "label": "Перыяд Нараджэння Пана",
+   "selector": {
+    "type": "period",
+    "period": "christmas"
+   },
+   "scope": {
+    "level": "belarus"
+   },
+   "confidence": "confirmed",
+   "status": "accepted-by-editorial-review",
+   "sources": [
+    {
+     "diocese": "grodno",
+     "year": "2027",
+     "pages": [
+      141
+     ]
+    },
+    {
+     "diocese": "pinsk",
+     "year": "2026",
+     "pages": [
+      23,
+      86,
+      89,
+      93,
+      94,
+      95
+     ],
+     "what": "ежедневные пометки тома на страницах дней"
+    }
+   ]
+  },
+  {
+   "id": "books-v2:lectionary:II:lent",
+   "book": "lectionary",
+   "volume": "II",
+   "label": "Вялікі пост",
+   "selector": {
+    "type": "period",
+    "period": "lent"
+   },
+   "scope": {
+    "level": "belarus"
+   },
+   "confidence": "confirmed",
+   "status": "accepted-by-editorial-review",
+   "sources": [
+    {
+     "diocese": "minsk-mohilev",
+     "year": "2026-2027",
+     "paragraphs": [
+      733
+     ]
+    },
+    {
+     "diocese": "grodno",
+     "year": "2027",
+     "pages": [
+      50
+     ]
+    },
+    {
+     "diocese": "pinsk",
+     "year": "2026",
+     "pages": [
+      23,
+      86,
+      89,
+      93,
+      94,
+      95
+     ],
+     "what": "ежедневные пометки тома на страницах дней"
+    }
+   ]
+  },
+  {
+   "id": "books-v2:lectionary:II:holyweek",
+   "book": "lectionary",
+   "volume": "II",
+   "label": "Вялікі тыдзень і Трыдуум",
+   "selector": {
+    "type": "period",
+    "period": "holyweek"
+   },
+   "scope": {
+    "level": "belarus"
+   },
+   "confidence": "confirmed",
+   "status": "accepted-by-editorial-review",
+   "sources": [
+    {
+     "diocese": "pinsk",
+     "year": "2026",
+     "pages": [
+      23,
+      86,
+      89,
+      93,
+      94,
+      95
+     ],
+     "what": "ежедневные пометки тома на страницах дней"
+    }
+   ]
+  },
+  {
+   "id": "books-v2:lectionary:II:easter",
+   "book": "lectionary",
+   "volume": "II",
+   "label": "Велікодны перыяд",
+   "selector": {
+    "type": "period",
+    "period": "easter"
+   },
+   "scope": {
+    "level": "belarus"
+   },
+   "confidence": "confirmed",
+   "status": "accepted-by-editorial-review",
+   "sources": [
+    {
+     "diocese": "pinsk",
+     "year": "2026",
+     "pages": [
+      23,
+      86,
+      89,
+      93,
+      94,
+      95
+     ],
+     "what": "ежедневные пометки тома на страницах дней"
+    }
+   ]
+  },
+  {
+   "id": "books-v2:lectionary:III:ot-01-09",
+   "book": "lectionary",
+   "volume": "III",
+   "label": "Звычайны перыяд, тыдні I–IX",
+   "selector": {
+    "type": "any",
+    "selectors": [
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 1
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 2
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 3
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 4
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 5
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 6
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 7
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 8
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 9
+     }
+    ]
+   },
+   "scope": {
+    "level": "belarus"
+   },
+   "confidence": "confirmed",
+   "status": "accepted-by-editorial-review",
+   "sources": [
+    {
+     "diocese": "minsk-mohilev",
+     "year": "2026-2027",
+     "paragraphs": [
+      448,
+      1633
+     ]
+    },
+    {
+     "diocese": "grodno",
+     "year": "2027",
+     "pages": [
+      42,
+      78
+     ]
+    },
+    {
+     "diocese": "pinsk",
+     "year": "2026",
+     "pages": [
+      23,
+      86,
+      89,
+      93,
+      94,
+      95
+     ],
+     "what": "ежедневные пометки тома на страницах дней"
+    }
+   ]
+  },
+  {
+   "id": "books-v2:lectionary:IV:ot-10-21",
+   "book": "lectionary",
+   "volume": "IV",
+   "label": "Звычайны перыяд, тыдні X–XXI",
+   "selector": {
+    "type": "any",
+    "selectors": [
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 10
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 11
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 12
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 13
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 14
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 15
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 16
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 17
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 18
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 19
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 20
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 21
+     }
+    ]
+   },
+   "scope": {
+    "level": "belarus"
+   },
+   "confidence": "confirmed",
+   "status": "accepted-by-editorial-review",
+   "sources": [
+    {
+     "diocese": "grodno",
+     "year": "2027",
+     "pages": [
+      84
+     ]
+    },
+    {
+     "diocese": "pinsk",
+     "year": "2026",
+     "pages": [
+      23,
+      86,
+      89,
+      93,
+      94,
+      95
+     ],
+     "what": "ежедневные пометки тома на страницах дней"
+    }
+   ],
+   "note": "Минский календарь не печатает заголовок тома IV; текущие данные приложения показывают здесь том III."
+  },
+  {
+   "id": "books-v2:lectionary:V:ot-22-34",
+   "book": "lectionary",
+   "volume": "V",
+   "label": "Звычайны перыяд, тыдні XXII–XXXIV",
+   "selector": {
+    "type": "any",
+    "selectors": [
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 22
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 23
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 24
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 25
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 26
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 27
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 28
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 29
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 30
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 31
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 32
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 33
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 34
+     }
+    ]
+   },
+   "scope": {
+    "level": "belarus"
+   },
+   "confidence": "confirmed",
+   "status": "accepted-by-editorial-review",
+   "sources": [
+    {
+     "diocese": "grodno",
+     "year": "2027",
+     "pages": [
+      108
+     ]
+    },
+    {
+     "diocese": "pinsk",
+     "year": "2026",
+     "pages": [
+      23,
+      86,
+      89,
+      93,
+      94,
+      95
+     ],
+     "what": "ежедневные пометки тома на страницах дней"
+    }
+   ]
+  },
+  {
+   "id": "books-v2:liturgy-of-hours:I:advent",
+   "book": "liturgy-of-hours",
+   "volume": "I",
+   "label": "Адвэнт",
+   "selector": {
+    "type": "period",
+    "period": "advent"
+   },
+   "scope": {
+    "level": "belarus"
+   },
+   "confidence": "confirmed",
+   "status": "accepted-by-editorial-review",
+   "sources": [
+    {
+     "diocese": "minsk-mohilev",
+     "year": "2026-2027",
+     "paragraphs": [
+      9
+     ]
+    },
+    {
+     "diocese": "vitebsk",
+     "year": "2026-2027",
+     "paragraphs": [
+      608
+     ]
+    },
+    {
+     "diocese": "grodno",
+     "year": "2027",
+     "pages": [
+      134
+     ]
+    }
+   ]
+  },
+  {
+   "id": "books-v2:liturgy-of-hours:I:christmas",
+   "book": "liturgy-of-hours",
+   "volume": "I",
+   "label": "Перыяд Нараджэння Пана",
+   "selector": {
+    "type": "period",
+    "period": "christmas"
+   },
+   "scope": {
+    "level": "belarus"
+   },
+   "confidence": "confirmed",
+   "status": "accepted-by-editorial-review",
+   "sources": [
+    {
+     "diocese": "vitebsk",
+     "year": "2026-2027",
+     "paragraphs": [
+      891
+     ]
+    }
+   ]
+  },
+  {
+   "id": "books-v2:liturgy-of-hours:II:lent",
+   "book": "liturgy-of-hours",
+   "volume": "II",
+   "label": "Вялікі пост",
+   "selector": {
+    "type": "period",
+    "period": "lent"
+   },
+   "scope": {
+    "level": "belarus"
+   },
+   "confidence": "confirmed",
+   "status": "accepted-by-editorial-review",
+   "sources": [
+    {
+     "diocese": "minsk-mohilev",
+     "year": "2026-2027",
+     "paragraphs": [
+      734
+     ]
+    },
+    {
+     "diocese": "vitebsk",
+     "year": "2026-2027",
+     "paragraphs": [
+      1494
+     ]
+    },
+    {
+     "diocese": "grodno",
+     "year": "2027",
+     "pages": [
+      50
+     ]
+    }
+   ]
+  },
+  {
+   "id": "books-v2:liturgy-of-hours:II:holyweek",
+   "book": "liturgy-of-hours",
+   "volume": "II",
+   "label": "Вялікі тыдзень і Трыдуум",
+   "selector": {
+    "type": "period",
+    "period": "holyweek"
+   },
+   "scope": {
+    "level": "belarus"
+   },
+   "confidence": "confirmed",
+   "status": "accepted-by-editorial-review",
+   "sources": [
+    {
+     "diocese": "vitebsk",
+     "year": "2026-2027",
+     "paragraphs": [
+      1956
+     ]
+    }
+   ]
+  },
+  {
+   "id": "books-v2:liturgy-of-hours:II:easter",
+   "book": "liturgy-of-hours",
+   "volume": "II",
+   "label": "Велікодны перыяд",
+   "selector": {
+    "type": "period",
+    "period": "easter"
+   },
+   "scope": {
+    "level": "belarus"
+   },
+   "confidence": "confirmed",
+   "status": "accepted-by-editorial-review",
+   "sources": [
+    {
+     "diocese": "vitebsk",
+     "year": "2026-2027",
+     "paragraphs": [
+      2122
+     ]
+    }
+   ]
+  },
+  {
+   "id": "books-v2:liturgy-of-hours:III:ot-01-17",
+   "book": "liturgy-of-hours",
+   "volume": "III",
+   "label": "Звычайны перыяд, тыдні I–XVII",
+   "selector": {
+    "type": "any",
+    "selectors": [
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 1
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 2
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 3
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 4
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 5
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 6
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 7
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 8
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 9
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 10
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 11
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 12
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 13
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 14
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 15
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 16
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 17
+     }
+    ]
+   },
+   "scope": {
+    "level": "belarus"
+   },
+   "confidence": "confirmed",
+   "status": "accepted-by-editorial-review",
+   "sources": [
+    {
+     "diocese": "vitebsk",
+     "year": "2026-2027",
+     "paragraphs": [
+      1144,
+      2682
+     ]
+    },
+    {
+     "diocese": "minsk-mohilev",
+     "year": "2026-2027",
+     "paragraphs": [
+      449,
+      1634
+     ]
+    },
+    {
+     "diocese": "grodno",
+     "year": "2027",
+     "pages": [
+      42,
+      78
+     ]
+    }
+   ]
+  },
+  {
+   "id": "books-v2:liturgy-of-hours:IV:ot-18-34",
+   "book": "liturgy-of-hours",
+   "volume": "IV",
+   "label": "Звычайны перыяд, тыдні XVIII–XXXIV",
+   "selector": {
+    "type": "any",
+    "selectors": [
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 18
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 19
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 20
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 21
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 22
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 23
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 24
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 25
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 26
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 27
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 28
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 29
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 30
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 31
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 32
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 33
+     },
+     {
+      "type": "period-day",
+      "period": "ordinary",
+      "week": 34
+     }
+    ]
+   },
+   "scope": {
+    "level": "belarus"
+   },
+   "confidence": "confirmed",
+   "status": "accepted-by-editorial-review",
+   "sources": [
+    {
+     "diocese": "vitebsk",
+     "year": "2026-2027",
+     "paragraphs": [
+      3559
+     ]
+    },
+    {
+     "diocese": "minsk-mohilev",
+     "year": "2026-2027",
+     "paragraphs": [
+      2322
+     ]
+    }
+   ]
+  }
+ ],
+ "provenanceNote": "Ссылки на Пинск — страницы дней с пометкой тома (напр. с. 23, 86, 89, 93–95), а не с. 4: там только расшифровка сокращения.",
+ "editorialReviewRefs": {
+  "minskParagraphs1based": [
+   9,
+   10,
+   449,
+   450,
+   734,
+   735,
+   1634,
+   1635,
+   2323
+  ],
+  "vitebskParagraphs": [
+   607,
+   890,
+   1143,
+   1493,
+   1955,
+   2121,
+   2681,
+   3558
+  ],
+  "grodnoPages": [
+   42,
+   50,
+   78,
+   84,
+   108,
+   134,
+   141
+  ],
+  "pinskPages": [
+   23,
+   86,
+   89,
+   93,
+   94,
+   95
+  ],
+  "note": "Нумерация абзацев сверена с рецензией; в evidence.paragraph экстрактора номера на единицу отличаются."
+ },
+ "rules": [
+  "Временной том зависит только от периода и недели.",
+  "Наличие альтернативы не заменяет временной том.",
+  "Том VI — только для выбранного варианта и только как напечатано в источнике (proper / optional); коммеморация тома VI не даёт.",
+  "Вечерняя Месса вигилии и I Нешпары берут том того дня, к которому относятся; гражданская дата не меняется.",
+  "Великая пятница и Пасхальная вигилия: ссылка на формуляр обычной Мессы не показывается.",
+  "Дадатак 2017 — ссылка на издание тех же чтений, не том; показывается рядом, без настройки издания.",
+  "Диоцезиальная запись не заменяет том общей даты."
+ ],
+ "readingReferences": [
+  {
+   "celebrationId": "christthehighpriest",
+   "title": "Хрыста, Найвышэйшага і Вечнага Святара",
+   "readingsOf": "proper",
+   "references": [
+    {
+     "edition": "lectionary-volumes",
+     "volume": "IV",
+     "page": 321,
+     "scope": {
+      "level": "diocese",
+      "dioceseId": "grodno"
+     },
+     "source": {
+      "diocese": "grodno",
+      "year": "2027",
+      "page": 79
+     },
+     "status": "single-source"
+    },
+    {
+     "edition": "lectionary-supplement-2017",
+     "page": 5,
+     "language": "be",
+     "scope": {
+      "level": "diocese",
+      "dioceseId": "pinsk"
+     },
+     "source": {
+      "diocese": "pinsk",
+      "year": "2026",
+      "page": 93
+     },
+     "status": "single-source"
+    }
+   ],
+   "publishPages": false,
+   "hold": "Универсальная ссылка на т. IV не утверждена; страницы не публиковать без названия издания."
+  },
+  {
+   "celebrationId": "trinity",
+   "title": "Найсвяцейшая Тройца",
+   "readingsOf": "proper",
+   "references": [
+    {
+     "edition": "lectionary-volumes",
+     "volume": "IV",
+     "page": 327,
+     "scope": {
+      "level": "diocese",
+      "dioceseId": "grodno"
+     },
+     "source": {
+      "diocese": "grodno",
+      "year": "2027",
+      "page": 80
+     },
+     "status": "single-source"
+    },
+    {
+     "edition": "lectionary-supplement-2017",
+     "page": 13,
+     "language": "be",
+     "scope": {
+      "level": "diocese",
+      "dioceseId": "pinsk"
+     },
+     "source": {
+      "diocese": "pinsk",
+      "year": "2026",
+      "page": 94
+     },
+     "status": "single-source"
+    }
+   ],
+   "publishPages": false,
+   "hold": "Универсальная ссылка на т. IV не утверждена; страницы не публиковать без названия издания."
+  },
+  {
+   "celebrationId": "corpuschristi",
+   "title": "Найсвяцейшае Цела і Кроў Хрыста",
+   "readingsOf": "proper",
+   "references": [
+    {
+     "edition": "lectionary-volumes",
+     "volume": "IV",
+     "page": 335,
+     "scope": {
+      "level": "diocese",
+      "dioceseId": "grodno"
+     },
+     "source": {
+      "diocese": "grodno",
+      "year": "2027",
+      "page": 81
+     },
+     "status": "single-source"
+    },
+    {
+     "edition": "lectionary-supplement-2017",
+     "page": 19,
+     "language": "be",
+     "scope": {
+      "level": "diocese",
+      "dioceseId": "pinsk"
+     },
+     "source": {
+      "diocese": "pinsk",
+      "year": "2026",
+      "page": 95
+     },
+     "status": "single-source"
+    }
+   ],
+   "publishPages": false,
+   "hold": "Универсальная ссылка на т. IV не утверждена; страницы не публиковать без названия издания."
+  },
+  {
+   "celebrationId": "heartofjesus",
+   "title": "Найсвяцейшае Сэрца Езуса",
+   "readingsOf": "proper",
+   "references": [
+    {
+     "edition": "lectionary-volumes",
+     "volume": "IV",
+     "page": 343,
+     "scope": {
+      "level": "diocese",
+      "dioceseId": "grodno"
+     },
+     "source": {
+      "diocese": "grodno",
+      "year": "2027",
+      "page": 83
+     },
+     "status": "single-source"
+    },
+    {
+     "edition": "lectionary-supplement-2017",
+     "page": 27,
+     "language": "be",
+     "scope": {
+      "level": "diocese",
+      "dioceseId": "pinsk"
+     },
+     "source": {
+      "diocese": "pinsk",
+      "year": "2026",
+      "page": 97
+     },
+     "status": "single-source"
+    }
+   ],
+   "publishPages": false,
+   "hold": "Универсальная ссылка на т. IV не утверждена; страницы не публиковать без названия издания."
+  },
+  {
+   "celebrationId": "mary-mother-church",
+   "title": "Найсв. Панны Марыі, Маці Касцёла",
+   "readingsOf": "proper",
+   "references": [
+    {
+     "edition": "lectionary-supplement-2017",
+     "page": 2,
+     "language": "be",
+     "relation": "belarusian-language-readings",
+     "scope": {
+      "level": "diocese",
+      "dioceseId": "pinsk"
+     },
+     "source": {
+      "diocese": "pinsk",
+      "year": "2026",
+      "page": 92,
+      "date": "2026-05-25"
+     },
+     "status": "single-source"
+    }
+   ],
+   "publishPages": false,
+   "hold": "Только Пинск 2026; страницы не публиковать без названия издания."
+  },
+  {
+   "celebrationId": "immaculate-heart",
+   "title": "Успамін Беззаганнага Сэрца НПМ",
+   "readingsOf": "proper",
+   "references": [
+    {
+     "edition": "lectionary-supplement-2017",
+     "page": 35,
+     "language": "be",
+     "relation": "belarusian-language-readings",
+     "scope": {
+      "level": "diocese",
+      "dioceseId": "pinsk"
+     },
+     "source": {
+      "diocese": "pinsk",
+      "year": "2026",
+      "page": 97,
+      "date": "2026-06-13"
+     },
+     "status": "single-source"
+    }
+   ],
+   "publishPages": false,
+   "hold": "Только Пинск 2026; страницы не публиковать без названия издания."
+  },
+  {
+   "celebrationId": "sv-bridget",
+   "title": "Св. Брыгіты, законніцы, апякункі Еўропы",
+   "readingsOf": "proper",
+   "references": [
+    {
+     "edition": "lectionary-supplement-2017",
+     "page": 37,
+     "language": "be",
+     "relation": "alternative-to-volume-VI",
+     "scope": {
+      "level": "diocese",
+      "dioceseId": "pinsk"
+     },
+     "source": {
+      "diocese": "pinsk",
+      "year": "2026",
+      "page": 109,
+      "date": "2026-07-23"
+     },
+     "status": "single-source"
+    }
+   ],
+   "publishPages": false,
+   "hold": "Только Пинск 2026; страницы не публиковать без названия издания."
+  },
+  {
+   "celebrationId": "our-lady-queen",
+   "title": "Найсв. Панны Марыі Каралевы",
+   "readingsOf": "proper",
+   "references": [
+    {
+     "edition": "lectionary-supplement-2017",
+     "page": 41,
+     "language": "be",
+     "relation": "alternative-to-volume-VI",
+     "scope": {
+      "level": "diocese",
+      "dioceseId": "pinsk"
+     },
+     "source": {
+      "diocese": "pinsk",
+      "year": "2026",
+      "page": 117,
+      "date": "2026-08-22"
+     },
+     "status": "single-source"
+    }
+   ],
+   "publishPages": false,
+   "hold": "Только Пинск 2026; страницы не публиковать без названия издания."
+  },
+  {
+   "celebrationId": "holy-name-mary",
+   "title": "Найсвяцейшага Імя Марыі",
+   "readingsOf": "proper",
+   "references": [
+    {
+     "edition": "lectionary-supplement-2017",
+     "page": 44,
+     "language": "be",
+     "relation": "alternative-to-volume-VI",
+     "scope": {
+      "level": "diocese",
+      "dioceseId": "pinsk"
+     },
+     "source": {
+      "diocese": "pinsk",
+      "year": "2026",
+      "page": 123,
+      "date": "2026-09-12"
+     },
+     "status": "single-source"
+    }
+   ],
+   "publishPages": false,
+   "hold": "Только Пинск 2026; страницы не публиковать без названия издания."
+  },
+  {
+   "celebrationId": "dedication-own-church",
+   "title": "XXХ звычайная",
+   "readingsOf": "proper",
+   "references": [
+    {
+     "edition": "lectionary-supplement-2017",
+     "page": 49,
+     "language": "be",
+     "relation": "alternative-to-volume-VI",
+     "scope": {
+      "level": "diocese",
+      "dioceseId": "pinsk"
+     },
+     "source": {
+      "diocese": "pinsk",
+      "year": "2026",
+      "page": 136,
+      "date": "2026-10-25"
+     },
+     "status": "single-source"
+    }
+   ],
+   "publishPages": false,
+   "hold": "Только Пинск 2026; страницы не публиковать без названия издания."
+  },
+  {
+   "celebrationId": "our-lady-mother-mercy",
+   "title": "Найсв. Панны Марыі, Маці Міласэрнасці (Маці Божай Вастрабрамскай)",
+   "readingsOf": "proper",
+   "references": [
+    {
+     "edition": "lectionary-supplement-2017",
+     "page": 46,
+     "language": "be",
+     "relation": "readings-in-supplement",
+     "scope": {
+      "level": "diocese",
+      "dioceseId": "pinsk"
+     },
+     "source": {
+      "diocese": "pinsk",
+      "year": "2026",
+      "page": 144,
+      "date": "2026-11-16"
+     },
+     "status": "single-source"
+    }
+   ],
+   "publishPages": false,
+   "hold": "Только Пинск 2026; страницы не публиковать без названия издания."
+  }
+ ],
+ "supplement2017": [
+  {
+   "date": "2026-05-25",
+   "celebrationId": "mary-mother-church",
+   "title": "Найсв. Панны Марыі, Маці Касцёла",
+   "page": 2,
+   "relation": "belarusian-language-readings",
+   "text": "Імша: са свята (РІ 1488), Gl, чыт. на пол. мове VI, чыт. на бел. мове Дадатак 2017 (с. 2), прэф. 54, урач. благ. (РІ 851).",
+   "page_pdf": 92
+  },
+  {
+   "date": "2026-05-28",
+   "celebrationId": "christ-the-high-priest",
+   "title": "Езус Хрыстус, Найвышэйшы і Вечны Святар",
+   "page": 5,
+   "relation": "belarusian-language-readings",
+   "text": "Імша: ватыўная (РІ 1476), Gl, чыт. на бел. мове Дадатак 2017 (с. 5), прэф. 20.",
+   "page_pdf": 93
+  },
+  {
+   "date": "2026-05-31",
+   "celebrationId": "trinity",
+   "title": "Найсвяцейшая Тройца",
+   "page": 13,
+   "relation": "belarusian-language-readings",
+   "text": "Імша: з урач. (РІ 509), Gl, чыт. на бел. мове Дадатак 2017 (с. 13), Cr, прэф. 37, урач. благ. (РІ 848–851). ЗУІП.",
+   "page_pdf": 94
+  },
+  {
+   "date": "2026-06-04",
+   "celebrationId": "corpus-christi",
+   "title": "Найсвяцейшае Цела і Кроў Хрыста",
+   "page": 19,
+   "relation": "belarusian-language-readings",
+   "text": "Імша: з урач. (РІ 511), Gl, чыт. на бел. мове Дадатак 2017 (с. 19), секв., Cr, прэф. 41– 42. ЗУІП.",
+   "page_pdf": 95
+  },
+  {
+   "date": "2026-06-12",
+   "celebrationId": "sacred-heart",
+   "title": "Найсвяцейшае Сэрца Пана Езуса",
+   "page": 27,
+   "relation": "belarusian-language-readings",
+   "text": "Імша: з урач. (РІ 513), Gl, чыт. на бел. мове Дадатак 2017 (с. 27), Cr, прэф. 43. ЗУІП.",
+   "page_pdf": 97
+  },
+  {
+   "date": "2026-06-13",
+   "celebrationId": "immaculate-heart",
+   "title": "Успамін Беззаганнага Сэрца НПМ",
+   "page": 35,
+   "relation": "belarusian-language-readings",
+   "text": "Імша: з усп. (РІ 1035), чыт. VI (на бел. мове Дадатак 2017, с. 35), прэф. 52–53. ЛГ: з усп.",
+   "page_pdf": 97
+  },
+  {
+   "date": "2026-07-23",
+   "celebrationId": "sv-bridget",
+   "title": "Св. Брыгіты, законніцы, апякункі Еўропы",
+   "page": 37,
+   "relation": "alternative-to-volume-VI",
+   "text": "Імша: са свята (РІ 1069), Gl, чыт. VІ або Дадатак 2017 (с. 37), прэф. 64–65.",
+   "page_pdf": 109
+  },
+  {
+   "date": "2026-08-22",
+   "celebrationId": "our-lady-queen",
+   "title": "Найсв. Панны Марыі Каралевы",
+   "page": 41,
+   "relation": "alternative-to-volume-VI",
+   "text": "Імша: з урач. (РІ 1097), Gl, чыт. VІ або Дадатак 2017 (с. 41), Cr, прэф. 52–53, урач. благ. (РІ 851). ЗУІП.",
+   "page_pdf": 117
+  },
+  {
+   "date": "2026-09-12",
+   "celebrationId": "holy-name-mary",
+   "title": "Найсвяцейшага Імя Марыі",
+   "page": 44,
+   "relation": "alternative-to-volume-VI",
+   "text": "Імша: з усп. (РІ 1111), чыт. VІ або Дадатак 2017 (с. 44), прэф. 52–53.",
+   "page_pdf": 123
+  },
+  {
+   "date": "2026-10-25",
+   "celebrationId": "dedication-own-church",
+   "title": "XXХ звычайная",
+   "page": 49,
+   "relation": "alternative-to-volume-VI",
+   "text": "У кансэкраваных касцёлах, якія не маюць вызначанай даты пасвячэння, — урачыстасць гадавіны пасвячэння ўласнага касцёла. Імша: з урач. (РІ 1191), Gl, чыт. VІ або Дадатак 2017 (с. 49), Cr, прэф. 47, урач. благ. (РІ 854). (",
+   "page_pdf": 136
+  },
+  {
+   "date": "2026-11-16",
+   "celebrationId": "our-lady-mother-mercy",
+   "title": "Найсв. Панны Марыі, Маці Міласэрнасці (Маці Божай Вастрабрамскай)",
+   "page": 46,
+   "relation": "readings-in-supplement",
+   "text": "Імша: з усп. (РІ 1162), чыт. Дадатак 2017 (с. 46), прэф. 52–53, урач. благ. (РІ 851).",
+   "page_pdf": 144
+  }
+ ],
+ "sanctoral": [
+  {
+   "celebrationId": "all-faithful-departed",
+   "title": "Успамін усіх памерлых вернікаў",
+   "rank": "commemoratio-defunctorum",
+   "volume": "VI",
+   "use": null,
+   "byDiocese": {
+    "minsk-mohilev": "proper",
+    "pinsk": "proper",
+    "grodno": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk",
+    "grodno"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": true
+  },
+  {
+   "celebrationId": "all-saints",
+   "title": "Усіх Святых",
+   "rank": "solemnitas",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "minsk-mohilev": "proper",
+    "pinsk": "proper",
+    "grodno": "proper"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk",
+    "grodno"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "annunciation-lord",
+   "title": "Звеставанне Пана",
+   "rank": "solemnitas",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "minsk-mohilev": "proper",
+    "pinsk": "proper",
+    "grodno": "proper"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk",
+    "grodno"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "archangels-michael-gabriel-raphael",
+   "title": "Св. Міхала Архангёла (апекуна Мінска-Магілёўскай правінцыі Касцёла), Св. Габрыэля і Рафаіла, архангёлаў",
+   "rank": "festum",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "minsk-mohilev": "proper",
+    "pinsk": "proper",
+    "grodno": "proper"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk",
+    "grodno"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "assumption-blessed-virgin-mary",
+   "title": "Унебаўзяцце Найсв. Панны Марыі",
+   "rank": "solemnitas",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "minsk-mohilev": "proper",
+    "pinsk": "proper",
+    "grodno": "proper"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk",
+    "grodno"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "beheading-john-baptist",
+   "title": "Мучаніцтва св. Яна Хрысціцеля",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "pinsk": "proper"
+   },
+   "dioceses": [
+    "pinsk"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "chair-of-saint-peter",
+   "title": "Катэдры св. Пятра, апостала",
+   "rank": "festum",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "minsk-mohilev": "proper",
+    "grodno": "proper"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "grodno"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "conversion-saint-paul",
+   "title": "Навяртанне св. Паўла, апостала",
+   "rank": "festum",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "minsk-mohilev": "proper",
+    "grodno": "proper"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "grodno"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "dedication-basilicas-peter-paul",
+   "title": "Гадавіна пасвячэння рымскіх базылік св. апосталаў Пятра і Паўла",
+   "rank": "memoria-ad-libitum",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "dedication-cathedral",
+   "title": "Гадавіна пасвячэння катэдральнага касцёла",
+   "rank": "festum",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "pinsk": "proper"
+   },
+   "dioceses": [
+    "pinsk"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "dedication-lateran-basilica",
+   "title": "Гадавіна пасвячэння Латэранскай базылікі",
+   "rank": "festum",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "minsk-mohilev": "proper",
+    "pinsk": "proper",
+    "grodno": "proper"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk",
+    "grodno"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "dedication-st-mary-major",
+   "title": "Гадавіна пасвячэння рымскай базылікі Найсв. Панны Марыі",
+   "rank": "memoria-ad-libitum",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "exaltation-holy-cross",
+   "title": "Узвышэнне Святога Крыжа",
+   "rank": "festum",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "minsk-mohilev": "proper",
+    "pinsk": "proper",
+    "grodno": "proper"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk",
+    "grodno"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "holy-guardian-angels",
+   "title": "Св. Анёлаў Ахоўнікаў",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "minsk-mohilev": "proper",
+    "pinsk": "proper",
+    "grodno": "proper"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk",
+    "grodno"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "holy-innocents",
+   "title": "Св. Немаўлят, мучанікаў",
+   "rank": "festum",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "minsk-mohilev": "proper",
+    "pinsk": "proper"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "holy-name-mary",
+   "title": "Найсвяцейшага Імя Марыі",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "pinsk": "proper"
+   },
+   "dioceses": [
+    "pinsk"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "holy-roman-protomartyrs",
+   "title": "Св. Першамучанікаў Рымскага Касцёла",
+   "rank": "memoria-ad-libitum",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "immaculate-conception",
+   "title": "Беззаганнага Зачацця Найсв. Панны Марыі",
+   "rank": "solemnitas",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "minsk-mohilev": "proper",
+    "pinsk": "proper",
+    "grodno": "proper"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk",
+    "grodno"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "nativity-blessed-virgin-mary",
+   "title": "Нараджэнне Найсв. Панны Марыі",
+   "rank": "festum",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "minsk-mohilev": "proper",
+    "pinsk": "proper"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "nativity-john-baptist",
+   "title": "Нараджэнне св. Яна Хрысціцеля",
+   "rank": "solemnitas",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "minsk-mohilev": "proper",
+    "pinsk": "proper",
+    "grodno": "proper"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk",
+    "grodno"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "our-lady-budslav",
+   "title": "Найсв. Панны Марыі Будслаўскай, апякункі архідыяцэзіі",
+   "rank": "solemnitas",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "minsk-mohilev": "proper",
+    "pinsk": "proper"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "our-lady-czestochowa",
+   "title": "Найсв. Панны Марыі Чэнстахоўскай",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "pinsk": "proper"
+   },
+   "dioceses": [
+    "pinsk"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "our-lady-loreto",
+   "title": "Найсв. Панны Марыі Ларэтанскай",
+   "rank": "memoria-ad-libitum",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "our-lady-mother-mercy",
+   "title": "Найсв. Панны Марыі, Маці Міласэрнасці (Маці Божай Вастрабрамскай)",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "our-lady-mount-carmel",
+   "title": "Найсв. Панны Марыі з гары Кармэль",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": null,
+   "byDiocese": {
+    "minsk-mohilev": "optional",
+    "pinsk": "optional",
+    "grodno": "proper"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk",
+    "grodno"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": true
+  },
+  {
+   "celebrationId": "our-lady-of-fatima",
+   "title": "Найсв. Панны Марыі з Фацімы",
+   "rank": "memoria-ad-libitum",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "our-lady-of-lourdes",
+   "title": "Найсв. Панны Марыі з Люрда",
+   "rank": "memoria-ad-libitum",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "pinsk": "optional"
+   },
+   "dioceses": [
+    "pinsk"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "our-lady-queen",
+   "title": "Найсв. Панны Марыі Каралевы",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "pinsk": "proper"
+   },
+   "dioceses": [
+    "pinsk"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "our-lady-rosary",
+   "title": "Найсв. Панны Марыі Ружанцовай",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": null,
+   "byDiocese": {
+    "minsk-mohilev": "optional",
+    "pinsk": "proper",
+    "grodno": "proper"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk",
+    "grodno"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": true
+  },
+  {
+   "celebrationId": "our-lady-sorrows",
+   "title": "Найсв. Панны Марыі Балеснай",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "minsk-mohilev": "proper",
+    "grodno": "proper"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "grodno"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "presentation-blessed-virgin-mary",
+   "title": "Ахвяраванне Найсв. Панны Марыі",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "pinsk": "proper"
+   },
+   "dioceses": [
+    "pinsk"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "presentation-lord",
+   "title": "Ахвяраванне Пана",
+   "rank": "festum",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "minsk-mohilev": "proper",
+    "pinsk": "proper",
+    "grodno": "proper"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk",
+    "grodno"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "saturday-blessed-virgin-mary",
+   "title": "Успамін Найсв. Панны Марыі ў суботу",
+   "rank": "memoria-ad-libitum",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "grodno": "proper"
+   },
+   "dioceses": [
+    "grodno"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-agata",
+   "title": "Св. Агаты, панны і мучаніцы",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional",
+    "pinsk": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-agnes",
+   "title": "Св. Агнешкі, панны і мучаніцы",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional",
+    "pinsk": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-albert-great",
+   "title": "Св. Альбэрта Вялікага, біскупа і доктара Касцёла",
+   "rank": "memoria-ad-libitum",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-aloysius-gonzaga",
+   "title": "Св. Алаізія Ганзагі, законніка",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-alphonsus-liguori",
+   "title": "Св. Альфонса Марыі Лігуоры, біскупа і доктара Касцёла",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "pinsk": "optional"
+   },
+   "dioceses": [
+    "pinsk"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-ambrose",
+   "title": "Св. Амброзія, біскупа і доктара Касцёла",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-andrei-bobola",
+   "title": "Св. Андрэя Баболі, прэзбітэра і мучаніка, апекуна дыяцэзіі",
+   "rank": "solemnitas",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "pinsk": "proper"
+   },
+   "dioceses": [
+    "pinsk"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-andrew-apostle",
+   "title": "Св. Андрэя, апостала",
+   "rank": "festum",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "minsk-mohilev": "proper",
+    "pinsk": "proper",
+    "grodno": "proper"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk",
+    "grodno"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-andrew-kim-taegon-paul-chong-hasang-companions",
+   "title": "Св. Андрэя Кім Таэгона, прэзбітэра, і Паўла Чон Хасана, і паплечнікаў, мучанікаў",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-anselm",
+   "title": "Св. Анзэльма, біскупа і доктара Касцёла",
+   "rank": "memoria-ad-libitum",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-anthony-mary-zaccaria",
+   "title": "Св. Антонія Марыі Дзаккарыя, прэзбітэра",
+   "rank": "memoria-ad-libitum",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-antoni",
+   "title": "Св. Антонія, абата",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "pinsk": "optional"
+   },
+   "dioceses": [
+    "pinsk"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-augustine",
+   "title": "Св. Аўгустына, біскупа і доктара Касцёла",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "pinsk": "optional"
+   },
+   "dioceses": [
+    "pinsk"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-barnabas",
+   "title": "Св. Барнабы, апостала",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "minsk-mohilev": "proper",
+    "pinsk": "proper",
+    "grodno": "proper"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk",
+    "grodno"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-bartholomew",
+   "title": "Св. Барталамея, апостала",
+   "rank": "festum",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "minsk-mohilev": "proper",
+    "pinsk": "proper",
+    "grodno": "proper"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk",
+    "grodno"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-basil-gregory-nazianzen",
+   "title": "Св. Базыля Вялікага і Грыгорыя Назіянзскага, біскупаў і доктараў Касцёла",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-benedict",
+   "title": "Св. Бэнэдыкта, абата, апекуна Еўропы",
+   "rank": "festum",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "pinsk": "proper"
+   },
+   "dioceses": [
+    "pinsk"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-bernard",
+   "title": "Св. Бэрнарда, абата і доктара Касцёла",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional",
+    "pinsk": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-bonaventure",
+   "title": "Св. Бонавэнтуры, біскупа і доктара Касцёла",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional",
+    "pinsk": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-boniface",
+   "title": "Св. Баніфацыя, біскупа і мучаніка",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "pinsk": "optional"
+   },
+   "dioceses": [
+    "pinsk"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-bridget",
+   "title": "Св. Брыгіты, законніцы, апякункі Еўропы",
+   "rank": "festum",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "minsk-mohilev": "proper",
+    "pinsk": "proper",
+    "grodno": "proper"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk",
+    "grodno"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-bruno",
+   "title": "Св. Бруна, прэзбітэра",
+   "rank": "memoria-ad-libitum",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-callistus-i",
+   "title": "Св. Калікста І, папы і мучаніка",
+   "rank": "memoria-ad-libitum",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-camillus-de-lellis",
+   "title": "Св. Каміла Леліскага, прэзбітэра",
+   "rank": "memoria-ad-libitum",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-catherine-alexandria",
+   "title": "Св. Кацярыны Александрыйскай, панны і мучаніцы",
+   "rank": "memoria-ad-libitum",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-catherine-siena",
+   "title": "Св. Кацярыны Сіенскай, панны і доктара Касцёла, апякункі Еўропы",
+   "rank": "festum",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "minsk-mohilev": "proper",
+    "pinsk": "proper",
+    "grodno": "proper"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk",
+    "grodno"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-cecilia",
+   "title": "Св. Цэцыліі, панны і мучаніцы",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-charles-borromeo",
+   "title": "Св. Караля Барамэя, біскупа",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional",
+    "pinsk": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-charles-lwanga-companions",
+   "title": "Св. Караля Луангі і паплечнікаў, мучанікаў",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional",
+    "pinsk": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-clare",
+   "title": "Св. Клары, панны",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional",
+    "pinsk": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-cornelius-cyprian",
+   "title": "Св. Карнэлія, папы, і Кіпрыяна, біскупа, мучанікаў",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional",
+    "pinsk": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-cyril-methodius",
+   "title": "Св. Кірыла, манаха, і Мятода, біскупа, апекуноў Еўропы",
+   "rank": "festum",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "pinsk": "proper"
+   },
+   "dioceses": [
+    "pinsk"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-damasus-i",
+   "title": "Св. Дамаса І, папы",
+   "rank": "memoria-ad-libitum",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-dominic",
+   "title": "Св. Дамініка, прэзбітэра",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "pinsk": "optional"
+   },
+   "dioceses": [
+    "pinsk"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-elizabeth-hungary",
+   "title": "Св. Альжбеты Венгерскай, законніцы",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional",
+    "pinsk": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-ephrem",
+   "title": "Св. Эфрэма, дыякана і доктара Касцёла",
+   "rank": "memoria-ad-libitum",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-fidel-sigmaringen",
+   "title": "Св. Фідэля Сігмарынгенскага, прэзбітэра і мучаніка",
+   "rank": "memoria-ad-libitum",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-francis-assisi",
+   "title": "Св. Францішка Асізскага",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-francis-de-sales",
+   "title": "Св. Францішка Сальскага, біскупа і доктара Касцёла",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "pinsk": "optional"
+   },
+   "dioceses": [
+    "pinsk"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-francis-xavier",
+   "title": "Св. Францішка Ксавэрыя, прэзбітэра",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-gregory-great",
+   "title": "Св. Грыгорыя Вялікага, папы і доктара Касцёла",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional",
+    "pinsk": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-henry",
+   "title": "Св. Генрыха",
+   "rank": "memoria-ad-libitum",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-hilary",
+   "title": "Св. Гілярыя, біскупа і доктара Касцёла",
+   "rank": "memoria-ad-libitum",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-ignatius-antioch",
+   "title": "Св. Ігнацыя з Антыёхіі, біскупа і мучаніка",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "pinsk": "optional"
+   },
+   "dioceses": [
+    "pinsk"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-ignatius-loyola",
+   "title": "Св. Ігнацыя Лаёлы, прэзбітэра",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional",
+    "pinsk": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-irenaeus",
+   "title": "Св. Ірэнэя, біскупа, мучаніка і доктара Касцёла",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": null,
+   "byDiocese": {
+    "minsk-mohilev": "optional",
+    "grodno": "proper"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "grodno"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": true
+  },
+  {
+   "celebrationId": "sv-james-apostle",
+   "title": "Св. Якуба, апостала",
+   "rank": "festum",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "pinsk": "proper"
+   },
+   "dioceses": [
+    "pinsk"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-jean-baptiste-de-la-salle",
+   "title": "Св. Жана Батыста Сальскага, прэзбітэра",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-jerome",
+   "title": "Св. Гераніма, прэзбітэра і доктара Касцёла",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional",
+    "pinsk": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-joachim-anne",
+   "title": "Св. Яўхіма і Ганны, бацькоў Найсв. Панны Марыі",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": null,
+   "byDiocese": {
+    "minsk-mohilev": "optional",
+    "grodno": "proper"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "grodno"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": true
+  },
+  {
+   "celebrationId": "sv-john-apostle-evangelist",
+   "title": "Св. Яна, апостала і евангеліста",
+   "rank": "festum",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "grodno": "proper"
+   },
+   "dioceses": [
+    "grodno"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-john-bosco",
+   "title": "Св. Яна Боска, прэзбітэра",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "pinsk": "optional"
+   },
+   "dioceses": [
+    "pinsk"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-john-chrysostom",
+   "title": "Св. Яна Залатавуснага (Хрызастома), біскупа і доктара Касцёла",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-john-cross",
+   "title": "Св. Яна ад Крыжа, прэзбітэра і доктара Касцёла",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-john-damascene",
+   "title": "Св. Яна Дамаскіна, прэзбітэра і доктара Касцёла",
+   "rank": "memoria-ad-libitum",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-john-eudes",
+   "title": "Св. Яна Эда, прэзбітэра",
+   "rank": "memoria-ad-libitum",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-john-i",
+   "title": "Св. Яна І, папы і мучаніка",
+   "rank": "memoria-ad-libitum",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-john-paul-ii",
+   "title": "Св. Яна Паўла ІІ, папы",
+   "rank": "memoria-ad-libitum",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "pinsk": "optional"
+   },
+   "dioceses": [
+    "pinsk"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-john-vianney",
+   "title": "Св. Яна Марыі Віянэя, прэзбітэра",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional",
+    "pinsk": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-josaphat",
+   "title": "Св. Язафата, біскупа і мучаніка",
+   "rank": "festum",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "minsk-mohilev": "proper",
+    "pinsk": "proper"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-joseph",
+   "title": "Св. Юзафа, абранніка Найсв. Панны Марыі",
+   "rank": "solemnitas",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "minsk-mohilev": "proper",
+    "pinsk": "proper",
+    "grodno": "proper"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk",
+    "grodno"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-joseph-worker",
+   "title": "Св. Юзафа рамесніка",
+   "rank": "memoria-ad-libitum",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-justin",
+   "title": "Св. Юстына, мучаніка",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional",
+    "pinsk": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-laurentsiya-dyyakana-i-muchanika",
+   "title": "Св. Лаўрэнція, дыякана і мучаніка",
+   "rank": "festum",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "minsk-mohilev": "proper",
+    "pinsk": "proper",
+    "grodno": "proper"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk",
+    "grodno"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-lawrence-brindisi",
+   "title": "Св. Лаўрэнція з Брындызі, прэзбітэра і доктара Касцёла",
+   "rank": "memoria-ad-libitum",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-leo-great",
+   "title": "Св. Льва Вялікага, папы і доктара Касцёла",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional",
+    "pinsk": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-luke-evangelist",
+   "title": "Св. Лукі, евангеліста",
+   "rank": "festum",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "minsk-mohilev": "proper",
+    "grodno": "proper"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "grodno"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-marcellinus-peter",
+   "title": "Св. Марцэліна і Пятра, мучанікаў",
+   "rank": "memoria-ad-libitum",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-maria-goretti",
+   "title": "Св. Марыі Гарэцці, панны і мучаніцы",
+   "rank": "memoria-ad-libitum",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-mark-evangelist",
+   "title": "Св. Марка, евангеліста",
+   "rank": "festum",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "pinsk": "proper"
+   },
+   "dioceses": [
+    "pinsk"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-martha",
+   "title": "Св. Марты, Марыі і Лазара",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "minsk-mohilev": "proper",
+    "pinsk": "proper",
+    "grodno": "proper"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk",
+    "grodno"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-martin-de-porres",
+   "title": "Св. Марціна дэ Порэса, законніка",
+   "rank": "memoria-ad-libitum",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-martin-i-pope-martyr",
+   "title": "Св. Марціна І, папы і мучаніка",
+   "rank": "memoria-ad-libitum",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-martin-tours",
+   "title": "Св. Марціна Турскага, біскупа",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional",
+    "pinsk": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-mary-magdalene",
+   "title": "Св. Марыі Магдалены",
+   "rank": "festum",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "minsk-mohilev": "proper",
+    "pinsk": "proper",
+    "grodno": "proper"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk",
+    "grodno"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-matthew",
+   "title": "Св. Мацвея, апостала і евангеліста",
+   "rank": "festum",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "minsk-mohilev": "proper",
+    "pinsk": "proper",
+    "grodno": "proper"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk",
+    "grodno"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-matthias",
+   "title": "Св. Мацея, апостала",
+   "rank": "festum",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "minsk-mohilev": "proper",
+    "grodno": "proper"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "grodno"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-maximilian-kolbe",
+   "title": "Св. Максімільяна Марыі Кольбэ, прэзбітэра і мучаніка",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": null,
+   "byDiocese": {
+    "minsk-mohilev": "optional",
+    "pinsk": "optional",
+    "grodno": "proper"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk",
+    "grodno"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": true
+  },
+  {
+   "celebrationId": "sv-monica",
+   "title": "Св. Монікі",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional",
+    "pinsk": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-paul-miki",
+   "title": "Св. Паўла Мікі і паплечнікаў, мучанікаў",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional",
+    "pinsk": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-peter-chrysologus",
+   "title": "Св. Пятра Хрызалога, біскупа і доктара Касцёла",
+   "rank": "memoria-ad-libitum",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-peter-claver",
+   "title": "Св. Пятра Клявэра, прэзбітэра",
+   "rank": "memoria-ad-libitum",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-peter-paul-apostles",
+   "title": "Св. Пятра і Паўла, апосталаў",
+   "rank": "solemnitas",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "minsk-mohilev": "proper",
+    "pinsk": "proper",
+    "grodno": "proper"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk",
+    "grodno"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-philip-james-apostles",
+   "title": "Св. Філіпа і Якуба, апосталаў",
+   "rank": "festum",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "minsk-mohilev": "proper",
+    "grodno": "proper"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "grodno"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-philip-neri",
+   "title": "Св. Філіпа Нэры, прэзбітэра",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-pio-pietrelcina",
+   "title": "Св. Піо з П’етрэльчыны, прэзбітэра",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional",
+    "pinsk": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-pius-v-pope",
+   "title": "Св. Пія V, папы",
+   "rank": "memoria-ad-libitum",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-pius-x",
+   "title": "Св. Пія Х, папы",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "pinsk": "optional"
+   },
+   "dioceses": [
+    "pinsk"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-pontian-hippolytus",
+   "title": "Св. Пантыяна, папы, і Гіпаліта, прэзбітэра, мучанікаў",
+   "rank": "memoria-ad-libitum",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-raymond-penyafort",
+   "title": "Св. Раймунда Пеньяфорцкага, прэзбітэра",
+   "rank": "memoria-ad-libitum",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-rose-of-lima",
+   "title": "Св. Ружы Лімскай, панны",
+   "rank": "memoria-ad-libitum",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-scholastica",
+   "title": "Св. Схалястыкі, панны",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "pinsk": "optional"
+   },
+   "dioceses": [
+    "pinsk"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-simon-jude-apostles",
+   "title": "Св. Сымона і Юды, апосталаў",
+   "rank": "festum",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "minsk-mohilev": "proper",
+    "pinsk": "proper",
+    "grodno": "proper"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk",
+    "grodno"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-stanislaus-kostka",
+   "title": "Св. Станіслава Косткі, законніка",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": null,
+   "byDiocese": {
+    "minsk-mohilev": "optional",
+    "pinsk": "optional",
+    "grodno": "proper"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk",
+    "grodno"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": true
+  },
+  {
+   "celebrationId": "sv-stephen-hungary",
+   "title": "Св. Стэфана Венгерскага",
+   "rank": "memoria-ad-libitum",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-stephen-protomartyr",
+   "title": "Св. Стэфана, першамучаніка",
+   "rank": "festum",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "minsk-mohilev": "proper",
+    "pinsk": "proper"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-teresa-benedicta-cross",
+   "title": "Св. Тэрэзы Бэнэдыкты ад Крыжа (Эдыты Штайн), панны і мучаніцы, апякункі Еўропы",
+   "rank": "festum",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "minsk-mohilev": "proper"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-teresa-lisieux",
+   "title": "Св. Тэрэзы ад Дзіцятка Езус, панны і доктара Касцёла",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional",
+    "pinsk": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-teresa-of-jesus",
+   "title": "Св. Тэрэзы ад Езуса, панны і доктара Касцёла",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional",
+    "pinsk": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-thomas-apostle",
+   "title": "Св. Тамаша, апостала",
+   "rank": "festum",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "minsk-mohilev": "proper",
+    "pinsk": "proper",
+    "grodno": "proper"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk",
+    "grodno"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-thomas-aquinas",
+   "title": "Св. Тамаша Аквінскага, прэзбітэра і доктара Касцёла",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional",
+    "pinsk": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-timothy-titus",
+   "title": "Св. Цімафея і Ціта, біскупаў",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": null,
+   "byDiocese": {
+    "minsk-mohilev": "optional",
+    "pinsk": "optional",
+    "grodno": "proper"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk",
+    "grodno"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": true
+  },
+  {
+   "celebrationId": "sv-vincent",
+   "title": "Св. Вінцэнта, дыякана і мучаніка",
+   "rank": "memoria-ad-libitum",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "sv-vincent-de-paul",
+   "title": "Св. Вінцэнта дэ Поля, прэзбітэра",
+   "rank": "memoria",
+   "volume": "VI",
+   "use": "optional",
+   "byDiocese": {
+    "minsk-mohilev": "optional"
+   },
+   "dioceses": [
+    "minsk-mohilev"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "transfiguration-lord",
+   "title": "Перамяненне Пана",
+   "rank": "festum",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "minsk-mohilev": "proper",
+    "pinsk": "proper",
+    "grodno": "proper"
+   },
+   "dioceses": [
+    "minsk-mohilev",
+    "pinsk",
+    "grodno"
+   ],
+   "confidence": "confirmed",
+   "status": "proposed-two-sources",
+   "differsBetweenDioceses": false
+  },
+  {
+   "celebrationId": "visitation-blessed-virgin-mary",
+   "title": "Адведзіны Найсв. Панны Марыі",
+   "rank": "festum",
+   "volume": "VI",
+   "use": "proper",
+   "byDiocese": {
+    "grodno": "proper"
+   },
+   "dioceses": [
+    "grodno"
+   ],
+   "confidence": "single-source",
+   "status": "proposed-single-source",
+   "differsBetweenDioceses": false
+  }
+ ],
+ "missal": {
+  "confirmedByTwoSources": [
+   {
+    "id": "books-v2:missal:christ-the-high-priest:1476",
+    "book": "roman-missal",
+    "celebrationId": "christ-the-high-priest",
+    "pages": [
+     "1476–1477"
+    ],
+    "dioceses": [
+     "minsk-mohilev",
+     "vitebsk"
+    ],
+    "observations": [
+     {
+      "diocese": "minsk-mohilev",
+      "date": "2027-05-20",
+      "file": "Liturg_kal-r_2027.docx",
+      "paragraph": 1663
+     },
+     {
+      "diocese": "vitebsk",
+      "date": "2027-05-20",
+      "file": "Літургічны каляндар 2026 - 2027.docx",
+      "paragraph": 2708
+     }
+    ],
+    "confidence": "same-page-in-two-sources",
+    "status": "needs-review"
+   },
+   {
+    "id": "books-v2:missal:mary-mother-church:1488",
+    "book": "roman-missal",
+    "celebrationId": "mary-mother-church",
+    "pages": [
+     "1488",
+     "1488–1489"
+    ],
+    "dioceses": [
+     "grodno",
+     "minsk-mohilev",
+     "vitebsk"
+    ],
+    "observations": [
+     {
+      "diocese": "minsk-mohilev",
+      "date": "2027-05-17",
+      "file": "Liturg_kal-r_2027.docx",
+      "paragraph": 1639
+     },
+     {
+      "diocese": "vitebsk",
+      "date": "2027-05-17",
+      "file": "Літургічны каляндар 2026 - 2027.docx",
+      "paragraph": 2688
+     },
+     {
+      "diocese": "grodno",
+      "date": "2027-05-17",
+      "file": "каляндар 2027 Гродна.pdf",
+      "page": 78
+     }
+    ],
+    "confidence": "same-page-in-two-sources",
+    "status": "needs-review"
+   },
+   {
+    "id": "books-v2:missal:temporal:ordinary-w31-d1:1191",
+    "book": "roman-missal",
+    "celebrationId": "temporal:ordinary-w31-d1",
+    "pages": [
+     "1191",
+     "1191–1192"
+    ],
+    "dioceses": [
+     "grodno",
+     "vitebsk"
+    ],
+    "observations": [
+     {
+      "diocese": "vitebsk",
+      "date": "2027-10-31",
+      "file": "Літургічны каляндар 2026 - 2027.docx",
+      "paragraph": 4622
+     },
+     {
+      "diocese": "grodno",
+      "date": "2027-10-31",
+      "file": "каляндар 2027 Гродна.pdf",
+      "page": 126
+     }
+    ],
+    "confidence": "same-page-in-two-sources",
+    "status": "needs-review"
+   }
+  ],
+  "hold": "Страницы не публиковать без названия издания и совпадения изданий (Минск/Витебск и Пинск)."
+ },
+ "agenda": {
+  "count": 304,
+  "hold": "Только Пинск; для отображения нужна привязка к дню и издание."
+ },
+ "referenceKinds": {
+  "Рымскі Імшал (РІ)": {
+   "minsk-mohilev": 0,
+   "vitebsk": 0,
+   "pinsk": 581,
+   "grodno": 0
+  },
+  "Агенда (Аг)": {
+   "minsk-mohilev": 0,
+   "vitebsk": 0,
+   "pinsk": 291,
+   "grodno": 0
+  },
+  "АНЛГ": {
+   "minsk-mohilev": 0,
+   "vitebsk": 0,
+   "pinsk": 13,
+   "grodno": 0
+  },
+  "АУРІ": {
+   "minsk-mohilev": 0,
+   "vitebsk": 0,
+   "pinsk": 22,
+   "grodno": 1
+  },
+  "ОВЛЧ/ОЛЧ": {
+   "minsk-mohilev": 0,
+   "vitebsk": 0,
+   "pinsk": 0,
+   "grodno": 0
+  },
+  "Дадатак 2017": {
+   "minsk-mohilev": 0,
+   "vitebsk": 0,
+   "pinsk": 11,
+   "grodno": 0
+  }
+ },
+ "readingsCharacter": {
+  "volume-of-period": 298,
+  "of-the-day": 177,
+  "volume-VI": 66,
+  "language-specific": 6,
+  "supplement-2017": 5
+ },
+ "checks": {
+  "days": 10228,
+  "noTemporalVolume": 0,
+  "commemorationGivesVI": 0,
+  "goodFridayLink": 0,
+  "vigilChanges": {
+   "count": 9,
+   "examples": [
+    {
+     "diocese": "minsk-mohilev",
+     "date": "2027-07-31",
+     "hours": {
+      "volume": "III",
+      "firstVespers": {
+       "volume": "IV",
+       "of": "temporal:ordinary-w18-d1"
+      }
+     }
+    },
+    {
+     "diocese": "minsk-mohilev",
+     "date": "2027-11-27",
+     "hours": {
+      "volume": "IV",
+      "firstVespers": {
+       "volume": "I",
+       "of": "temporal:advent-w1-d1"
+      }
+     }
+    },
+    {
+     "diocese": "vitebsk",
+     "date": "2027-07-31",
+     "hours": {
+      "volume": "III",
+      "firstVespers": {
+       "volume": "IV",
+       "of": "temporal:ordinary-w18-d1"
+      }
+     }
+    },
+    {
+     "diocese": "vitebsk",
+     "date": "2027-11-27",
+     "hours": {
+      "volume": "IV",
+      "firstVespers": {
+       "volume": "I",
+       "of": "temporal:advent-w1-d1"
+      }
+     }
+    },
+    {
+     "diocese": "pinsk",
+     "date": "2027-05-16",
+     "hours": {
+      "volume": "II",
+      "firstVespers": {
+       "volume": "III",
+       "of": "sv-andrei-bobola"
+      }
+     }
+    },
+    {
+     "diocese": "pinsk",
+     "date": "2027-07-31",
+     "hours": {
+      "volume": "III",
+      "firstVespers": {
+       "volume": "IV",
+       "of": "temporal:ordinary-w18-d1"
+      }
+     }
+    }
+   ]
+  },
+  "differsFromPublished2027": {
+   "minsk-mohilev": {
+    "lectionaryDays": 109,
+    "hoursDays": 0
+   },
+   "vitebsk": {
+    "lectionaryDays": 113,
+    "hoursDays": 6
+   },
+   "pinsk": {
+    "lectionaryDays": 117,
+    "hoursDays": 6
+   },
+   "grodno": {
+    "lectionaryDays": 77,
+    "hoursDays": 5
+   }
+  },
+  "supplementPagesAgree": [
+   {
+    "celebrationId": "christthehighpriest",
+    "expected": 5,
+    "extracted": 5,
+    "agree": true
+   },
+   {
+    "celebrationId": "trinity",
+    "expected": 13,
+    "extracted": 13,
+    "agree": true
+   },
+   {
+    "celebrationId": "corpuschristi",
+    "expected": 19,
+    "extracted": 19,
+    "agree": true
+   },
+   {
+    "celebrationId": "heartofjesus",
+    "expected": 27,
+    "extracted": 27,
+    "agree": true
+   }
+  ],
+  "volumeMisreads": 0,
+  "printedVolumeAgreement": {
+   "pinsk": {
+    "days": 317,
+    "agree": 317
+   },
+   "grodno": {
+    "days": 11,
+    "agree": 11
+   }
+  }
+ }
+}

@@ -34,6 +34,8 @@ firestore-debug.log
 /reports/*
 !/reports/prayer-format-audit.md
 !/reports/prayer-format-stage2.md
+!/reports/ordo-metadata-v2/
+!/reports/ordo-metadata-v2/**
 /outputs/
 /patchs/serviceAccountKey.json
 
