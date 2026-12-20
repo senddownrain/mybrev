@@ -7,8 +7,8 @@ export function formatResponsorialPsalmHtml(html) {
   return String(html).split(/(<[^>]+>)/u).map((part) => {
     if (part.startsWith('<')) return part;
     return part
-      .replace(new RegExp(`(?<=\\S)${SPACE}+(?=${VERSE})`, 'giu'), '<br>')
-      .replace(new RegExp(`(?<=[.!?;:…])(?=${VERSE})`, 'giu'), '<br>')
+      .replace(new RegExp(`(\\S)${SPACE}+(?=${VERSE})`, 'giu'), '$1<br>')
+      .replace(new RegExp(`([.!?;:…])(?=${VERSE})`, 'giu'), '$1<br>')
       .replace(new RegExp(`\\*${SPACE}*`, 'giu'), '<span class="psalm-marker">*</span><br>')
       .replace(/†/gu, '<span class="psalm-marker">†</span>');
   }).join('')
