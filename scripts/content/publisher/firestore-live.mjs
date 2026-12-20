@@ -78,7 +78,9 @@ export async function devImpersonation(target, principal, scope, loadSource = ()
 
 export async function devFirestore(target, principal, loadSource) {
   const authClient = await devImpersonation(target, principal, 'datastore', loadSource);
-  return boundFirestore(target, principal, { authClient });
+  // Operator connections are often proxied, where gRPC streaming is several
+  // times slower than REST. Deadlines and budgets stay the same.
+  return boundFirestore(target, principal, { authClient, preferRest: true });
 }
 
 function boundFirestore(target, principal, options) {
@@ -138,11 +140,15 @@ export async function readLiveSource(db, binding = configs.get(db), spend = acco
   return { ...result, legacyDrift, principal: binding.principal };
 }
 
+// Verification rebuilds catalogs in ID order. A prayer batch appends its new
+// documents, so restore the order Firestore itself returns.
+const inPathOrder = documents => Object.entries(documents).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+
 function trustedArtifacts(legacy, release) {
   release = releaseFields(release);
   const records = Object.fromEntries(COLLECTIONS.map(collection => [collection, new Map()]));
   const spend = budget(180_000);
-  for (const [path, { data }] of Object.entries(legacy.documents)) {
+  for (const [path, { data }] of inPathOrder(legacy.documents)) {
     const [collection, id] = path.split('/');
     records[collection].set(id, normalizeCapturedSource(collection, id, data));
     spend();
@@ -260,7 +266,7 @@ export function liveProfile(read, cdn, fields, hostingBaseline) {
     build(legacy, release) {
       const generation = trustedArtifacts(legacy, release);
       if (!read.prayer) return generation;
-      const rows = name => Object.entries(legacy.documents).filter(([path]) => path.startsWith(name + '/'))
+      const rows = name => inPathOrder(legacy.documents).filter(([path]) => path.startsWith(name + '/'))
         .map(([, row]) => row.data);
       const guards = legacy.guards.exclusions;
       const data = buildPublicPrayerCatalog({

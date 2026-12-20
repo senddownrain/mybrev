@@ -315,9 +315,10 @@ async function runLive(t, prayers) {
   if (prayers) {
     const patch = { title: 'Test', text: 'Example', tags: ['New'], textFormat: 'mybrev-markdown',
       textFormatVersion: 1, source: 'Manual attribution' };
+    // New IDs must sort before the existing row: a batch adds documents out of order.
     const edits = [
       { kind: 'categories', id: 'group', action: 'create', patch: { name: 'Group', tags: ['New'], order: 2 } },
-      ...Array.from({ length: 7 }, (_, i) => ({ kind: 'prayers', id: 'test-' + i, action: 'create',
+      ...Array.from({ length: 7 }, (_, i) => ({ kind: 'prayers', id: 'added-' + i, action: 'create',
         patch: { ...patch, title: 'Test ' + i } })),
       { kind: 'prayers', id: 'existing', action: 'update', patch: { tags: ['Old', 'New'] } },
     ];
@@ -343,9 +344,9 @@ async function runLive(t, prayers) {
     const receipt = await successor.apply(true);
     assert.equal(receipt.release.catalogTagRevision, 2);
     const data = (await read()).baseline;
-    assert.equal(data.controls['contentManifest/prayers'].data.hashes['test-0']?.length, 16);
+    assert.equal(data.controls['contentManifest/prayers'].data.hashes['added-0']?.length, 16);
     assert.equal(data.controls['contentManifest/current'].data.collections.prayers.count, 8);
-    assert.equal(data.documents['prayers/test-0'].data.sourceManual, true);
+    assert.equal(data.documents['prayers/added-0'].data.sourceManual, true);
     assert.equal(data.documents['prayers/existing'].data.source, 'Original');
     assert.deepEqual(data.documents['prayers/existing'].data.copyrightNotices, ['Retained']);
     assert.equal(data.documents['prayers/existing'].data.prayerTagRefs[1].id, 'tag-new');
@@ -361,7 +362,7 @@ async function runLive(t, prayers) {
     await inverse.live.reserve(inverse.reserveApproval, inverse.reserveSha);
     assert.equal((await inverse.apply()).release.catalogTagRevision, 3);
     const restored = (await read()).baseline;
-    assert.equal(restored.documents['prayers/test-0'], undefined);
+    assert.equal(restored.documents['prayers/added-0'], undefined);
     assert.deepEqual(restored.documents['prayers/existing'].data, first.baseline.documents['prayers/existing'].data);
     assert.equal(restored.controls['contentManifest/current'].data.collections.prayers.count, 1);
     return;
