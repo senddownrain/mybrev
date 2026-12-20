@@ -3,7 +3,7 @@ import { canonical, digest, parseCanonical, PublisherError, requireCondition, sa
 import { FIXTURE, withLegacyManifest } from './profile.mjs';
 import { readSnapshot } from './local-store.mjs';
 import {
-  afterOperation, editsFromPlan, INTEGRATIONS, preparePlan, validateApproval,
+  applyOperation, editsFromPlan, INTEGRATIONS, preparePlan, validateApproval,
 } from './plan.mjs';
 
 const journalKey = (sha) => 'journal/' + sha;
@@ -27,6 +27,7 @@ function compensationFor(tx, snapshot, previousSha, profile) {
   return { source, approval: {
     approvedSha: previousSha, restoresReleaseSeq: source.plan.release.parent.releaseSeq,
     ...profile.compensation?.(tx, source.baseline.cdn),
+    ...(profile.projectBatch && { catalogSha: digest(source.plan.operations[0].catalog) }),
   } };
 }
 
@@ -61,11 +62,9 @@ function reconcile(tx, entry, candidate, epoch, profile) {
   const expected = structuredClone(baseline.legacy);
   let confirmed = 0;
   for (const [index, operation] of plan.operations.entries()) {
-    const record = afterOperation(expected.documents[operation.path], operation);
-    if (!proof('op-' + index, record)) continue;
+    if (tx.get(proofKey(approvedSha, 'op-' + index)) === null) continue;
     inDoubt(confirmed === index, 'Commit evidence has a gap');
-    expected.documents[operation.path] = record;
-    profile.advance(expected);
+    proof('op-' + index, applyOperation(expected, operation, profile));
     confirmed += 1;
   }
   const finished = withLegacyManifest(expected, profile);
@@ -144,9 +143,7 @@ function commitStep(tx, entry, state, step, profile) {
     return legacy.manifest;
   }
   const operation = entry.plan.operations[state.confirmed];
-  const record = afterOperation(state.legacy.documents[operation.path], operation);
-  state.legacy.documents[operation.path] = record;
-  profile.advance(state.legacy);
+  const record = applyOperation(state.legacy, operation, profile);
   tx.set('legacy', state.legacy);
   return record;
 }

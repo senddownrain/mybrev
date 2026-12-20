@@ -11,7 +11,7 @@ import {
 import { LEGACY_PRAYER_TAG_REVISION, PRAYER_TAG_REGISTRY, PUBLIC_PRAYER_TAG_REVISION, protectedPrayerTagRevision } from '../../src/utils/prayerTags.mjs';
 import { catalogValueJson, digestCatalogValue } from './access-sets-v2-content-values.mjs';
 import { draftAuditPath, prepareDraftPublication, validatePublication, writeDraftPublication } from './access-sets-v2-draft-publication.mjs';
-import { advanceReleaseBarrier, checkLegacyReleaseBarrier } from './release-barrier.mjs';
+import { advanceReleaseBarrier, checkLegacyReleaseBarrier, checkReleaseBarrier, RELEASE_BARRIER_PATH, validReleaseBarrier } from './release-barrier.mjs';
 
 const MAX_CATALOG_SCAN_READS = 2500;
 const fail = (code) => { throw catalogError(code); };
@@ -20,7 +20,7 @@ const contentCollections = new Map([
   ...CATALOG_PATHS.categories.map(path => [path, 'prayerCategories']),
 ]);
 
-function assertPlanContent(operations) {
+export function assertPlanContent(operations) {
   for (const { path, after } of operations) {
     const [collection, , nested] = path.split('/');
     const kind = !nested && contentCollections.get(collection);
@@ -31,11 +31,13 @@ function assertPlanContent(operations) {
 // Admin Firestore instance, owned by a trusted operator/service. No default
 // app initialization or endpoint registration happens when importing S4.
 export function createCanonicalCatalogWriter(db, adminRole = resolveAdminRole) {
-  async function readSnapshot(transaction, uid, tagChange = false) {
+  async function readSnapshot(transaction, uid, tagChange = false, release = false) {
+    if (release && (typeof uid !== 'string' || !uid || uid.includes('/'))) fail('unauthenticated');
     const [role, rollout, control, tags, tagRevision, legacyTagRevision] = await transaction.getAll(
       db.collection('admins').doc(uid), db.doc(CATALOG_ROLLOUT), db.doc(CONTENT_CONTROL),
       db.doc(PRAYER_TAG_REGISTRY), db.doc(PUBLIC_PRAYER_TAG_REVISION), db.doc(LEGACY_PRAYER_TAG_REVISION),
     );
+    if (release && role.data()?.role !== 'superadmin' && role.data()?.accessSetsV2 !== true) fail('permission-denied');
     if (!adminRole(uid, role.data())) fail('permission-denied');
     const rolloutData = rollout.data();
     const mode = rolloutData?.mode ?? 'legacy';
@@ -69,14 +71,14 @@ export function createCanonicalCatalogWriter(db, adminRole = resolveAdminRole) {
     return { version, sets, documents, mode, reads: reads + 6 + setMarkers.length };
   }
 
-  function apply(transaction, plan, advance = Boolean(plan.operations.length)) {
+  function apply(transaction, plan, advance = Boolean(plan.operations.length), updatedAt = FieldValue.serverTimestamp()) {
     for (const operation of plan.operations) {
       const ref = db.doc(operation.path);
       if (operation.after === null) transaction.delete(ref);
       else transaction.set(ref, operation.after);
     }
     if (advance) {
-      transaction.set(db.doc(CONTENT_CONTROL), { version: plan.version + 1, lockUid: '', updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+      transaction.set(db.doc(CONTENT_CONTROL), { version: plan.version + 1, lockUid: '', updatedAt }, { merge: true });
     }
   }
 
@@ -163,6 +165,43 @@ export function createCanonicalCatalogWriter(db, adminRole = resolveAdminRole) {
   }
 
   return {
+    // Trusted Publisher only. Its transaction already owns the fenced window.
+    releaseSnapshot: (transaction, uid) => readSnapshot(transaction, uid, false, true),
+    async stageRelease(transaction, plan, { owner, uid, updatedAt }) {
+      const gate = (await transaction.get(db.doc(RELEASE_BARRIER_PATH))).data();
+      if (!validReleaseBarrier(gate) || !gate.directWritesFrozen || gate.owner?.approvedSha !== owner.approvedSha
+        || Number(gate.owner.releaseSeq) !== owner.releaseSeq) fail('release-writes-frozen');
+      if (!owner?.approvedSha || !plan.operations.length) fail('missing-content-precondition');
+      assertPlanContent(plan.operations);
+      apply(transaction, plan, true, updatedAt);
+      transaction.create(db.doc(CATALOG_ROLLOUT + '/catalogAudit/' + (plan.version + 1)), {
+        action: 'edit-catalog', uid, at: updatedAt, version: plan.version + 1,
+        planDigest: plan.planDigest, writes: plan.operations.length, approvedSha: owner.approvedSha,
+      });
+    },
+    // Operator-only. No callable request can supply the planner or bypass
+    // the normal access, content, version and release barrier checks.
+    async protectedRelease(uid, prepare, approvedSha) {
+      return db.runTransaction(async tx => {
+        const ticket = await checkReleaseBarrier(tx, db);
+        const snapshot = await readSnapshot(tx, uid, false, true);
+        if (snapshot.mode !== 'canonical') fail('canonical-writer-locked');
+        const result = await prepare(tx, snapshot);
+        if (!approvedSha || result.verified) return result;
+        const { plan, sha } = result;
+        if (sha !== approvedSha || !plan.operations.length || plan.operations.length + 3 > MAX_ATOMIC_CONTENT_WRITES) {
+          fail('content-snapshot-drift');
+        }
+        assertPlanContent(plan.operations);
+        apply(tx, plan);
+        tx.create(db.doc(CATALOG_ROLLOUT + '/catalogAudit/' + (plan.version + 1)), {
+          uid, action: 'edit-catalog', version: plan.version + 1, planDigest: plan.planDigest,
+          approvedSha, at: FieldValue.serverTimestamp(), writes: plan.operations.length,
+        });
+        advanceReleaseBarrier(tx, ticket);
+        return { committed: true };
+      }, { maxAttempts: 1, ...(!approvedSha && { readOnly: true }) });
+    },
     // Handler contract: Firebase callable request shape after Auth validation.
     // Bind only to a trusted transport that supplies verified request.auth.
     call: ({ auth, data }, diagnostic) => save(auth?.uid, data, undefined, diagnostic),
