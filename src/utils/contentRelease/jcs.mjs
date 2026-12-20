@@ -1,10 +1,10 @@
-import { check, ContentReleaseError, ERR, isPlainObject, LIMITS } from './format.mjs';
+import { check, ContentReleaseError, ERR, isPlainObject, isWellFormed, LIMITS } from './format.mjs';
 
 const encoder = new globalThis.TextEncoder();
 const strictDecoder = new globalThis.TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
 function quote(value) {
-  check(value.isWellFormed(), ERR.jcs, 'Lone surrogate in JSON string');
+  check(isWellFormed(value), ERR.jcs, 'Lone surrogate in JSON string');
   return JSON.stringify(value);
 }
 

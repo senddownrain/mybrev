@@ -224,12 +224,18 @@ function addInlineDecorations(line, ranges) {
   const source = line.text;
   const patterns = [
     { regex: /\*\*(.+?)\*\*/g, markerLength: 2, className: 'cm-visual-strong' },
-    { regex: /(?<!_)_([^_\n]+)_(?!_)/g, markerLength: 1, className: 'cm-visual-emphasis' },
+    { regex: /_([^_\n]+)_(?!_)/g, notAfter: '_', markerLength: 1, className: 'cm-visual-emphasis' },
   ];
 
-  patterns.forEach(({ regex, markerLength, className }) => {
+  patterns.forEach(({ regex, notAfter, markerLength, className }) => {
     let match = regex.exec(source);
     while (match) {
+      // Stands in for lookbehind (Safari < 16.4): retry from the next character.
+      if (notAfter && source[match.index - 1] === notAfter) {
+        regex.lastIndex = match.index + 1;
+        match = regex.exec(source);
+        continue;
+      }
       const from = line.from + match.index;
       const contentFrom = from + markerLength;
       const contentTo = from + match[0].length - markerLength;

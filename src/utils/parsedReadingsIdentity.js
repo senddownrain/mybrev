@@ -283,7 +283,7 @@ export function removeTrailingParserStub(value) {
   const trimmed = value.trim();
   if (/^[аa]$/iu.test(trimmed)) return null;
   return value
-    .replace(/(?:(?:\r?\n)+|(?<=[.!?;:»”]))\s+[аa]\s*$/iu, '')
+    .replace(/(?:(?:\r?\n)+|([.!?;:»”]))\s+[аa]\s*$/iu, '$1')
     .trimEnd();
 }
 

@@ -1,6 +1,6 @@
 import { canonical, utf8 } from './jcs.mjs';
 import {
-  check, ERR, hasKeys, isId, isPlainObject, LIMITS, SHARED_STRING_MIN, STRING_REF,
+  check, ERR, hasKeys, isId, isPlainObject, isWellFormed, LIMITS, SHARED_STRING_MIN, STRING_REF,
 } from './format.mjs';
 
 function mapStrings(value, string) {
@@ -46,7 +46,7 @@ export function decodeShard(packet, { collection, partition }) {
   const costs = [];
   const known = new Set();
   for (const value of packet.strings) {
-    check(typeof value === 'string' && value.isWellFormed() && value.length >= SHARED_STRING_MIN
+    check(typeof value === 'string' && isWellFormed(value) && value.length >= SHARED_STRING_MIN
       && !value.startsWith(STRING_REF) && !known.has(value), ERR.codec, 'Malformed string table');
     known.add(value);
     costs.push(utf8(JSON.stringify(value)).byteLength);
