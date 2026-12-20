@@ -11,7 +11,6 @@
     </v-btn>
     <v-form v-if="!accessSetsSession.pendingDisable" class="mt-3" @submit.prevent="activate">
       <v-text-field v-model="code" label="Код актывацыі" type="password" autocomplete="off" />
-      <v-text-field v-model="label" label="Назва прылады / імя" hint="Неабавязковы подпіс, не пацвярджэнне асобы" persistent-hint :maxlength="120" />
       <v-btn type="submit" color="primary" :loading="busy" :disabled="busy || !code.trim()">Адкрыць доступ</v-btn>
       <details v-if="priestAccess.helpText" class="mt-4"><summary>Дзе атрымаць код?</summary><p class="help-text">{{ priestAccess.helpText }}</p></details>
     </v-form>
@@ -24,7 +23,6 @@
 import { onMounted, ref } from 'vue';
 import { accessSetsSession, priestAccess, startPriestAccess, loadPriestHelp, activatePriestAccess, disablePriestAccess } from '@/services/priestAccessService';
 const code = ref('');
-const label = ref('');
 const busy = ref(false);
 const message = ref('');
 const messageType = ref('error');
@@ -35,7 +33,7 @@ async function activate() {
   message.value = '';
   const submitted = code.value;
   code.value = '';
-  try { await activatePriestAccess(submitted, label.value); label.value = ''; }
+  try { await activatePriestAccess(submitted); }
   catch (error) { messageType.value = 'error'; message.value = error.message; }
   finally { busy.value = false; }
 }

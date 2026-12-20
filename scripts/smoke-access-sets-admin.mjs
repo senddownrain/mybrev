@@ -113,7 +113,7 @@ const server = await createServer({
   define: { 'process.env': {} },
   cacheDir: canonicalSmoke ? 'node_modules/.vite-access-admin-canonical' : 'node_modules/.vite-access-admin',
   resolve: { alias: { '@': fileURLToPath(new URL('../src', import.meta.url)) } },
-  optimizeDeps: { include: ['vuetify/components', 'vuetify/directives', 'firebase/auth', 'firebase/firestore/lite'] },
+  optimizeDeps: { include: ['vuetify/components', 'vuetify/directives', 'firebase/app', 'firebase/app-check', 'firebase/auth', 'firebase/firestore', 'firebase/firestore/lite'] },
   server: { host: '127.0.0.1', port: uiPort, strictPort: true },
   plugins: [vue(), {
     name: 'access-s3-emulator-only',
@@ -231,12 +231,70 @@ async function prepareCode(page, profileId, prefix, rotation = false) {
   await button(dialog(page), 'Пацвердзіць').click();
 }
 
+const issued = new Map();
+
+async function registrySnapshot() {
+  const read = async name => (await seed.collection(name).get()).docs.map(row => [row.id, row.data()]);
+  return JSON.stringify([await read('accessCodesV2'), await read('accessProfilesV2')]);
+}
+
+// Search, filter and the local saved-code check must not change or send anything.
+async function exerciseRegistry(page, activeId, disabledId) {
+  const before = await registrySnapshot();
+  const rows = page.locator('section li');
+  const search = page.getByLabel('Пошук: пазнака, ID або дата');
+  await search.fill(activeId.slice(-4));
+  await rows.first().waitFor();
+  assert.equal(await rows.count(), 1);
+  await search.fill('');
+  await page.getByLabel('Стан кода').selectOption('disabled');
+  assert.ok(await rows.count() >= 1);
+  assert.equal(await button(page, 'Адключыць код').count(), 0);
+  await page.getByLabel('Стан кода').selectOption('');
+
+  const sent = [];
+  const record = request => sent.push(request.url() + ' ' + (request.postData() || ''));
+  page.on('request', record);
+  const input = page.getByLabel('Код для праверкі');
+  for (const [value, message] of [
+    [issued.get(activeId), 'Код прыдатны для новых актывацый.'],
+    [issued.get(disabledId), 'Для новых актывацый код недаступны: адключаны код або профіль.'],
+    [issued.get(activeId).replace(/.$/, last => (last === 'A' ? 'B' : 'A')), 'Не адпавядае ніводнаму коду ў рэестры.'],
+    ['A2B3-C4D5-E6F7-G8H9-J2K3-L4M5', 'Гэта код старога ўзору. Новыя прылады ім актываваць нельга.'],
+    ['не код', 'Гэта не падобна на код доступу. Праверце, ці скапіяваны ўвесь радок.'],
+  ]) {
+    await input.fill(value);
+    await button(page, 'Праверыць').click();
+    await hasText(page, message);
+    assert.equal(await input.inputValue(), '');
+  }
+  page.off('request', record);
+  const traffic = sent.join('\n');
+  for (const code of issued.values()) {
+    const secret = parseAccessSetsV2Code(code).canonical.split('-').at(-1);
+    assert.ok(!traffic.includes(secret), 'The secret never leaves the page');
+    assert.ok(!(await page.content()).includes(secret));
+    assert.ok(!(await page.evaluate(() => JSON.stringify([window.localStorage, window.sessionStorage, window.location.href, window.history.state]))).includes(secret));
+  }
+  assert.ok(!(await page.content()).includes((await seed.doc('accessCodesV2/' + activeId).get()).data().codeProof));
+  assert.equal(await registrySnapshot(), before);
+
+  await page.getByLabel(/Кантакт або інструкцыя/).fill('Сінтэтычны кантакт');
+  await button(page, 'Захаваць інструкцыю').click();
+  await hasText(page, 'Інструкцыя захавана.');
+  assert.equal((await seed.doc('priestAccessPublic/help').get()).data().helpText, 'Сінтэтычны кантакт');
+  await input.fill(issued.get(activeId));
+  await button(page, 'Праверыць').click();
+  await hasText(page, 'Код прыдатны для новых актывацый.');
+}
+
 async function readAndCloseCode(page, prefix) {
   const value = page.locator('.access-admin-secret__value');
   const code = await value.innerText();
   assert.ok(code.startsWith(prefix + '-'));
   const parsed = parseAccessSetsV2Code(code);
   assert.ok(parsed);
+  issued.set(parsed.codeId, code);
   await button(page, 'Скапіяваць код').click();
   await hasText(page, 'Код скапіяваны.');
   await page.emulateMedia({ media: 'print' });
@@ -445,7 +503,7 @@ async function runAdminSmoke() {
   await page.getByRole('checkbox', { name: /Сінтэтычны набор B/ }).check();
   assert.equal(await page.getByRole('checkbox', { name: /неактыўны/ }).isEnabled(), false);
   await button(page, 'Праверыць змены').click();
-  assert.equal(await dialog(page).locator('dd').nth(1).innerText(), 'marian');
+  assert.equal(await dialog(page).locator('dd').nth(1).innerText(), 'Сінтэтычны набор B');
   assert.equal((await seed.doc('accessProfilesV2/marian-test').get()).exists, false);
   await shot(page, 'profile-preview');
   await button(dialog(page), 'Пацвердзіць і захаваць').click();
@@ -486,8 +544,9 @@ async function runAdminSmoke() {
   console.log('PASS set creation and duplicate protection, profile preview, empty, missing set, stale revision and status transitions');
 
   await tab(page, 'Коды');
-  await prepareCode(page, 'unknown-test', 'PRST');
-  await hasText(page, 'Для выдачы кода патрэбны існуючы актыўны профіль.');
+  // Only existing active profiles are offered; the failed and revoked ones are not.
+  const offered = await page.getByLabel('Актыўны профіль').locator('option').evaluateAll(options => options.map(option => option.value));
+  assert.ok(!offered.includes('unknown-test') && !offered.includes('empty-test'));
   await contextPermission(manager.context);
   await prepareCode(page, 'marian-test', 'PRST');
   const firstCode = await readAndCloseCode(page, 'PRST');
@@ -503,7 +562,14 @@ async function runAdminSmoke() {
   await hasText(page, 'Код адключаны. Дазволы прылад працягваюць дзейнічаць.');
   assert.equal((await seed.doc('accessDeviceGrantsV2/device-00').get()).data().status, 'active');
   await dialog(page).waitFor({ state: 'hidden' });
+  await prepareCode(page, 'marian-test', 'PRST');
+  const activeCode = await readAndCloseCode(page, 'PRST');
+  await exerciseRegistry(page, activeCode, replacement);
   await shot(page, 'code-registry');
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  await shot(page, 'code-registry-mobile');
+  await page.setViewportSize({ width: 1280, height: 900 });
   console.log('PASS commit-gated one-time code, copy, print and storage guards, rotate and disable');
 
   await tab(page, 'Прылады');
