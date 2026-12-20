@@ -31,8 +31,10 @@ function linesOf(node, splitOffsets, cursor = { position: 0 }) {
 }
 
 function compactReplies(node) {
-  const turns = [...node.text.matchAll(/(?:^|(?<=[\s*†]))[ \t]*([КН]\.)(?=\s|$)/gu)];
-  if (node.querySelector('br') || turns[0]?.index !== 0 || !turns.some(turn => turn[1] !== turns[0][1])) return [];
+  // A turn starts after its separator, which is captured instead of looked behind.
+  const turns = [...node.text.matchAll(/(^|[\s*†])[ \t]*([КН]\.)(?=\s|$)/gu)]
+    .map(match => ({ index: match.index + match[1].length, speaker: match[2] }));
+  if (node.querySelector('br') || turns[0]?.index !== 0 || !turns.some(turn => turn.speaker !== turns[0].speaker)) return [];
   return linesOf(node, turns.slice(1).map(turn => turn.index));
 }
 

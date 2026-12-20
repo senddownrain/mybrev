@@ -96,7 +96,8 @@ export function categoryIconMeta(key) {
 
 const NEUTRAL_ICON_KEYS = ['prayer', 'spiritual-reading', 'meditation', 'daily', 'cross', 'faith', 'hope', 'trust'];
 
-const L = '(?<![а-яёіў])';
+// Word start without lookbehind (Safari < 16.4); used only with `test`.
+const L = '(?:^|[^а-яёіў])';
 const R = '(?![а-яёіў])';
 const RULES = [
   [/непарочн|беззаган|непорочн/, 'immaculate-heart'],
