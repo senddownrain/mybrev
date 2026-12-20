@@ -1,6 +1,6 @@
 # Prayer Publisher V1: инструкция оператора и готовность
 
-Состояние на 2026-12-20. Проверено только на локальном Emulator с синтетикой. **Не готово к production и ещё не принято на DEV.**
+Состояние на 2026-12-20. Публикация проверена только на локальном Emulator с синтетикой; DEV-прогон начат и не завершён. **Не готово к production и ещё не принято на DEV.**
 
 Команды и поля запросов описаны в [LIVE_HANDOFF](LIVE_HANDOFF.md), раздел «Prayer Publisher V1».
 
@@ -37,7 +37,7 @@
 
 ## Что не проверено
 
-- Реальный DEV-прогон public и protected, CDN, legacy-refresh, чтение в DEV Web и Flutter.
+- Публикация public и protected на DEV, CDN, legacy-refresh, чтение в DEV Web и Flutter.
 - Новая активация неизменённых синтетических кодов после публикации на новых UID (только существующими Rules-тестами, не после прогона Publisher).
 - Подписанные iOS/Android.
 
@@ -76,6 +76,25 @@ gcloud auth application-default login
 После приёмки снять `serviceAccountTokenCreator`. Во время прогона не пушить в `develop`: DEV workflow публикует тот же Hosting.
 
 Ещё нужны UID DEV-администратора с правом `accessSetsV2`, режим canonical и реестр тегов в DEV.
+
+## DEV-прогон 2026-12-20: не завершён
+
+Работает: impersonation `dev-publisher@malitounik-dev` для Firestore и Hosting.
+
+Для Publisher в DEV созданы четыре служебных документа, которых засев `seed.mjs` не делает:
+
+| Документ | Содержимое |
+| --- | --- |
+| `admins/dev-publisher-operator` | `role: superadmin`, синтетический UID без учётной записи Auth. Удалить после приёмки |
+| `priestContentControl/prayerTags` | реестр из 31 тега, уже стоящих на молитвах DEV |
+| `contentReleaseControl/head` | релиз 1 с SHA, опубликованным на DEV CDN |
+| `contentReleaseControl/writers` | открытый барьер релиза; DEV writers теперь его проверяют |
+
+Публичный `plan` остановился на `DEADLINE_EXCEEDED`: каталог DEV — 68 МБ, из них `days` 52 МБ (порция 34 МБ), а соединение оператора давало 0,24–0,7 МБ/с. Лимит вызова 30 с, снимка 120 с; нужно не меньше ~2 МБ/с. Лимиты не менялись. На Hosting и в каталог молитв ничего не записано.
+
+Чтобы завершить: запуск с быстрого соединения либо отдельный DEV workflow (WIF) по решению владельца. Драйвер прогона лежит у оператора вне Git.
+
+Закрытый пакет весь снимок не читает, но `protected-plan` требует SHA-256 доказательств по подписанным Android и iOS. Такой проверки не было.
 
 ## Конфликт требований: уже выданные закрытые наборы
 
