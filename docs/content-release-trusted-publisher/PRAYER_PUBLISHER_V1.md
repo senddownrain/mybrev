@@ -41,14 +41,41 @@
 - Новая активация неизменённых синтетических кодов после публикации на новых UID (только существующими Rules-тестами, не после прогона Publisher).
 - Подписанные iOS/Android.
 
-## Что мешает DEV-прогону
+## Доступ к DEV
 
-`live-cli.mjs` не привязан к production, но требует JSON-ключ service account проекта-цели. [DEV-инфраструктура](../../DEV_INFRASTRUCTURE_HANDOFF.md) ключи SA не выдаёт. Нужно решение владельца:
+Для цели `malitounik-dev` `live-cli.mjs` не принимает ключ. Он берёт ADC-логин оператора и получает краткоживущие токены DEV service account (impersonation). `GOOGLE_APPLICATION_CREDENTIALS` должен быть не задан. `principal` в запросе и одобрениях — email этого service account. Для других целей порядок прежний.
 
-1. временный ключ отдельного DEV service account с удалением после приёмки; или
-2. доработка CLI под краткоживущие учётные данные (impersonation или WIF) для `malitounik-dev`.
+Разовая настройка, выполняет владелец проекта. `OPERATOR_EMAIL` заменить на аккаунт оператора.
 
-Кроме того, нужен UID DEV-администратора с правом `accessSetsV2`, режим canonical и реестр тегов в DEV.
+```bash
+gcloud services enable iamcredentials.googleapis.com --project malitounik-dev
+```
+
+```bash
+gcloud iam service-accounts create dev-publisher --project malitounik-dev
+```
+
+```bash
+gcloud projects add-iam-policy-binding malitounik-dev --member serviceAccount:dev-publisher@malitounik-dev.iam.gserviceaccount.com --role roles/datastore.user
+```
+
+```bash
+gcloud projects add-iam-policy-binding malitounik-dev --member serviceAccount:dev-publisher@malitounik-dev.iam.gserviceaccount.com --role roles/firebasehosting.admin
+```
+
+```bash
+gcloud iam service-accounts add-iam-policy-binding dev-publisher@malitounik-dev.iam.gserviceaccount.com --project malitounik-dev --member user:OPERATOR_EMAIL --role roles/iam.serviceAccountTokenCreator
+```
+
+Роль Hosting нужна только публичной ветке. Перед прогоном:
+
+```bash
+gcloud auth application-default login
+```
+
+После приёмки снять `serviceAccountTokenCreator`. Во время прогона не пушить в `develop`: DEV workflow публикует тот же Hosting.
+
+Ещё нужны UID DEV-администратора с правом `accessSetsV2`, режим canonical и реестр тегов в DEV.
 
 ## Конфликт требований: уже выданные закрытые наборы
 

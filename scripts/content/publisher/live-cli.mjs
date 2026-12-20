@@ -6,7 +6,7 @@ import { GoogleAuth } from 'google-auth-library';
 import { canonical, digest, isSha, parseCanonical, requireCondition, same } from './canonical.mjs';
 import { checkPrivateDirectory, writePrivate, writePrivateJson } from './corpus-private.mjs';
 import {
-  authorizeFirestore, createLivePublication, hostingCdn, liveProfile, LIVE_LIMITS, planLiveRelease,
+  authorizeFirestore, createLivePublication, devFirestore, devImpersonation, hostingCdn, liveProfile, LIVE_LIMITS, planLiveRelease,
   publisherFirestore, readLiveSource, rebuildLiveRelease,
 } from './firestore-live.mjs';
 import { activateLiveHosting, createHostingTransport, planLiveHosting, prepareLiveHosting, verifyPreparedLiveHosting } from './hosting-live.mjs';
@@ -44,6 +44,24 @@ function statePath(directory, name) {
   return path;
 }
 
+// DEV runs on the operator's short-lived impersonation; other targets keep the
+// explicit reviewed key file.
+async function liveCredentials(target, principal) {
+  if (target?.projectId === 'malitounik-dev') {
+    return {
+      db: await devFirestore(target, principal),
+      hosting: () => devImpersonation(target, principal, 'firebase.hosting'),
+    };
+  }
+  const path = process.env.GOOGLE_APPLICATION_CREDENTIALS;
+  requireCondition(typeof path === 'string', 'Explicit reviewed credentials are required');
+  const credential = JSON.parse(readFileSync(path, 'utf8'));
+  return {
+    db: publisherFirestore({ target, principal, credential }),
+    hosting: () => new GoogleAuth({ credentials: credential, scopes: ['https://www.googleapis.com/auth/firebase.hosting'] }).getClient(),
+  };
+}
+
 async function main() {
   const [phase, directory, requestName, requestSha, ...extra] = process.argv.slice(2);
   requireCondition(['plan', 'prepare', 'reserve', 'apply', 'resume', 'protected-plan', 'protected-apply', 'protected-resume'].includes(phase) && extra.length === 0
@@ -78,8 +96,7 @@ async function main() {
     const planSha = planning ? digest({ binding, input }) : approved.sha;
     authorizeFirestore(planning ? request.readApproval : request.applyApproval, planning ? request.readSha : request.applySha,
       { phase, target, principal, planSha, implementation });
-    const credential = JSON.parse(readFileSync(process.env.GOOGLE_APPLICATION_CREDENTIALS, 'utf8'));
-    const db = publisherFirestore({ target, principal, credential });
+    const { db } = await liveCredentials(target, principal);
     try {
       const result = await publishProtected(db, binding, input, approved);
       if (!planning) return result;
@@ -97,11 +114,8 @@ async function main() {
     requireCondition(request.task?.schemaVersion === 1 && !request.fields, 'Exclusive V1 prayer task required');
     checkEdits(request.task.edits);
   }
-  const credentialPath = process.env.GOOGLE_APPLICATION_CREDENTIALS;
-  requireCondition(typeof credentialPath === 'string', 'Explicit reviewed credentials are required');
-  const credential = JSON.parse(readFileSync(credentialPath, 'utf8'));
-  const db = publisherFirestore({ target, principal, credential });
-  const auth = await new GoogleAuth({ credentials: credential, scopes: ['https://www.googleapis.com/auth/firebase.hosting'] }).getClient();
+  const { db, hosting: hostingClient } = await liveCredentials(target, principal);
+  const auth = await hostingClient();
   const transport = createHostingTransport({ target: hosting.target, bearer: async () => (await auth.getAccessToken()).token });
   try {
     return await withLocalWriterAsync(statePath(dir, request.stateId + '.lock.sqlite'), async () => {

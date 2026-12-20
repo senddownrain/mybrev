@@ -1,4 +1,5 @@
 import { Firestore, Timestamp } from '@google-cloud/firestore';
+import { GoogleAuth, Impersonated, UserRefreshClient } from 'google-auth-library';
 import { OFFICE_CONTENT_FIELDS } from '../../../src/constants/officeFields.js';
 import { collectionDigest, documentHash, storedDocument } from '../lib/app-content.mjs';
 import { packProjection, releaseFields } from '../release-builder/builder.mjs';
@@ -58,6 +59,26 @@ export function federatedFirestore(target, principal, filename) {
     && /^prod-(reader|publisher)@ibreviaryby\.iam\.gserviceaccount\.com$/u.test(principal),
   'Expected the production federated Firestore target');
   return boundFirestore(target, principal, { keyFilename: filename });
+}
+
+// DEV issues no service account keys. The operator's own ADC login impersonates
+// a DEV service account and every token is short-lived. Production is refused.
+export async function devImpersonation(target, principal, scope, loadSource = () => new GoogleAuth({
+  scopes: ['https://www.googleapis.com/auth/cloud-platform'],
+}).getClient()) {
+  requireCondition(isCorpusTarget(target) && target.projectId === 'malitounik-dev' && target.databaseId === '(default)'
+    && !process.env.FIRESTORE_EMULATOR_HOST && !process.env.GOOGLE_APPLICATION_CREDENTIALS
+    && /^[a-z][a-z0-9-]{4,28}[a-z0-9]@malitounik-dev\.iam\.gserviceaccount\.com$/u.test(principal),
+  'Expected the DEV target, a DEV service account and no credential file');
+  const sourceClient = await loadSource();
+  requireCondition(sourceClient instanceof UserRefreshClient, 'DEV impersonation requires an operator ADC login');
+  return new Impersonated({ sourceClient, targetPrincipal: principal, delegates: [], lifetime: 3600,
+    targetScopes: ['https://www.googleapis.com/auth/' + scope] });
+}
+
+export async function devFirestore(target, principal, loadSource) {
+  const authClient = await devImpersonation(target, principal, 'datastore', loadSource);
+  return boundFirestore(target, principal, { authClient });
 }
 
 function boundFirestore(target, principal, options) {
