@@ -80,7 +80,10 @@ export const isPlainObject = (value) => value != null && typeof value === 'objec
   && Object.getPrototypeOf(value) === Object.prototype;
 export const positive = (value) => Number.isSafeInteger(value) && value > 0;
 export const isSha = (value) => typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value);
-export const isId = (value) => typeof value === 'string' && value.isWellFormed() && value.length > 0 && value.length <= 512
+// `String#isWellFormed` needs Safari 16.4 / Chrome 111. With the `u` flag a
+// surrogate class matches only unpaired code units.
+export const isWellFormed = (value) => !/\p{Surrogate}/u.test(value);
+export const isId = (value) => typeof value === 'string' && isWellFormed(value) && value.length > 0 && value.length <= 512
   && !value.includes('/') && !value.includes('\\') && !/\p{Cc}/u.test(value)
   && !['.', '..', '__proto__', 'constructor', 'prototype'].includes(value);
 export const isTimestamp = (value) => typeof value === 'string'
