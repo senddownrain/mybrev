@@ -72,6 +72,7 @@ export async function devImpersonation(target, principal, scope, loadSource = ()
   'Expected the DEV target, a DEV service account and no credential file');
   const sourceClient = await loadSource();
   requireCondition(sourceClient instanceof UserRefreshClient, 'DEV impersonation requires an operator ADC login');
+  sourceClient.quotaProjectId = target.projectId;
   return new Impersonated({ sourceClient, targetPrincipal: principal, delegates: [], lifetime: 3600,
     targetScopes: ['https://www.googleapis.com/auth/' + scope] });
 }

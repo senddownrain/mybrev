@@ -22,8 +22,11 @@ delete process.env.GOOGLE_APPLICATION_CREDENTIALS;
 delete process.env.FIRESTORE_EMULATOR_HOST;
 
 test('DEV impersonation is limited to the DEV project, a DEV principal and an operator login', async () => {
-  const client = await devImpersonation(target, principal, 'datastore', user);
+  const operator = await user();
+  operator.quotaProjectId = 'ibreviaryby';
+  const client = await devImpersonation(target, principal, 'datastore', async () => operator);
   assert.ok(client instanceof Impersonated);
+  assert.equal(operator.quotaProjectId, target.projectId);
   const refused = [
     [{ ...target, projectId: 'ibreviaryby' }, principal],
     [{ ...target, databaseId: 'other' }, principal],
