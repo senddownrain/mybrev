@@ -117,7 +117,7 @@ await run('analytics URL configured', REPORTS_URL, async (base) => {
     await page.waitForSelector('.admin-home__card');
     assert.equal(await page.locator('.admin-home__card', { hasText: 'Аналітыка' }).count(), 0);
     assert.ok(await page.locator('.admin-home__card', { hasText: 'Стварыць спеў' }).count() > 0);
-    assert.equal(await page.locator('.admin-home__card', { hasText: 'Доступ для святароў' }).count(), 0);
+    assert.equal(await page.locator('.admin-home__card', { hasText: 'Асаблівы доступ' }).count(), 1);
     assert.deepEqual(apiCalls, []);
     if (shotsDir) await page.screenshot({ path: `${shotsDir}/1-admin-no-analytics-card.png` });
     await page.goto(`${base}/admin/analytics`);
@@ -147,7 +147,7 @@ await run('analytics URL configured', REPORTS_URL, async (base) => {
     const card = page.locator('.admin-home__card', { hasText: 'Аналітыка' });
     await card.waitFor();
     assert.match(await card.innerText(), /Статыстыка выкарыстання малітоўніка і яго раздзелаў\./);
-    assert.ok(await page.locator('.admin-home__card', { hasText: 'Доступ для святароў' }).count() > 0);
+    assert.ok(await page.locator('.admin-home__card', { hasText: 'Асаблівы доступ' }).count() > 0);
     if (shotsDir) await page.screenshot({ path: `${shotsDir}/2-superadmin-analytics-card.png` });
     assert.deepEqual(apiCalls, []);
     await context.close();

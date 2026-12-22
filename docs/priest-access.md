@@ -1,5 +1,8 @@
 # Доступ для святароў — Firebase Spark
 
+> **Legacy-активация отключена.** Выданные grants действуют, новые — только V2.
+> Актуальный порядок: [переход на Access Sets V2](access-legacy-retirement.md).
+
 Реализация использует Firebase Anonymous Authentication, Firestore Security
 Rules и Hosting. Cloud Functions, Cloud Run, внешний API, Blaze и платный
 биллинг не нужны. Бесплатные квоты Auth/Firestore/Hosting продолжают действовать:
