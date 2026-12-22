@@ -4,12 +4,13 @@
 import { FieldValue } from '@google-cloud/firestore';
 import { resolveAdminRole } from '../../../src/utils/adminAccess.js';
 import {
-  applyDocumentChange, assertBatch, assertCatalogSource, catalogEdits, changeKey, EDITORIAL_CHANGES, EDITORIAL_LIMITS, EDITORIAL_RELEASES,
+  applyDocumentChange, assertBatch, assertCatalogSource, catalogEdits, changeKey, EDITORIAL_CHANGES, EDITORIAL_JOBS, EDITORIAL_LIMITS, EDITORIAL_RELEASES,
   EditorialError,
 } from '../../../src/utils/editorial/changes.mjs';
 import { LEGACY_PRAYER_TAG_REVISION, PRAYER_TAG_REGISTRY, PUBLIC_PRAYER_TAG_REVISION } from '../../../src/utils/prayerTags.mjs';
 import { assertPlanContent, createCanonicalCatalogWriter } from '../../lib/access-sets-v2-writer.mjs';
 import { CATALOG_PATHS, planCanonicalCatalog } from '../../lib/access-sets-v2-storage-plan.mjs';
+import { changesSha, mayPublish } from '../../lib/editorial-seal.mjs';
 import { PublisherError, requireCondition, same } from './canonical.mjs';
 import { nativeValue, PRAYER_LIMITS } from './prayer-batch.mjs';
 
@@ -36,24 +37,29 @@ export const guardRow = (baseline, path) => {
 async function capture(db, tx, input, serialize, spend) {
   requireCondition(/^[A-Za-z0-9_-]{8,64}$/u.test(input.release ?? ''), 'Invalid publication ID');
   const ref = db.collection(EDITORIAL_RELEASES).doc(input.release);
-  spend(EDITORIAL_LIMITS.changes + 3);
+  spend(EDITORIAL_LIMITS.changes + 4);
   const release = (await tx.get(ref)).data();
   conflict(release?.status === 'submitted' && typeof release.submittedBy === 'string' && release.submittedBy, 'The publication is not waiting for release');
-  const uid = release.submittedBy;
+  // Confirmed in the admin, the server job carries the right and the exact changes. Without a job a
+  // release manager passes the ID to the release workflow.
+  const job = (await tx.get(db.doc(EDITORIAL_JOBS + '/' + input.release))).data();
+  conflict(!job || job.status === 'queued', 'The publication job is already closed');
+  const uid = job ? job.uid : release.submittedBy;
   const role = (await tx.get(db.collection('admins').doc(uid))).data();
-  requireCondition(resolveAdminRole(uid, role) && (role?.role === 'superadmin' || role?.accessSetsV2 === true),
-    'Only a release manager may submit a publication');
+  requireCondition(resolveAdminRole(uid, role) && (job ? mayPublish(role) : role?.role === 'superadmin' || role?.accessSetsV2 === true),
+    job ? 'The right to publish was withdrawn' : 'Only a release manager may submit a publication');
   const rows = await tx.get(ref.collection('changes').orderBy('__name__').limit(EDITORIAL_LIMITS.changes + 1));
   const changes = rows.docs.map(doc => serialize(doc.data()));
   requireCondition(rows.docs.every((doc, i) => doc.id === changeKey(changes[i].collection, changes[i].documentId))
     && changes.length === Number(release.count), 'The publication is incomplete');
+  conflict(!job || job.changesSha === changesSha(changes), 'The changes differ from the confirmed ones');
   contract(() => assertBatch(changes));
   let full = null;
   let catalog = null;
   const catalogRows = changes.filter(({ type }) => type !== 'document');
   if (catalogRows.length) {
     spend(2 * PRAYER_LIMITS.scan + 8);
-    const snapshot = await createCanonicalCatalogWriter(db).releaseSnapshot(tx, uid);
+    const snapshot = await createCanonicalCatalogWriter(db).releaseSnapshot(tx, uid, job ? mayPublish : undefined);
     requireCondition(snapshot.mode === 'canonical' && snapshot.documents.has(PRAYER_TAG_REGISTRY), 'The canonical catalog is not active');
     const drafts = {};
     for (const change of catalogRows) {
@@ -85,7 +91,7 @@ async function capture(db, tx, input, serialize, spend) {
     const { version, beforeDigest, afterDigest, planDigest } = full;
     catalog = serialize({ version, beforeDigest, afterDigest, planDigest, operations, guards, hidden });
   }
-  return { ref, full, batch: { input: { release: input.release, uid }, limits: EDITORIAL_LIMITS, changes, catalog } };
+  return { ref, full, batch: { input: { release: input.release, uid, ...(job && { job: job.changesSha }) }, limits: EDITORIAL_LIMITS, changes, catalog } };
 }
 
 export async function captureEditorial(...args) {
@@ -159,8 +165,9 @@ export async function stageEditorial(db, tx, plan, { owner, updatedAt }, seriali
         [field, Object.hasOwn(after, field) ? nativeValue(after[field]) : FieldValue.delete()])));
     }
   }
-  spend(0, 1);
+  spend(0, 2);
   tx.update(ref, { status: 'publishing', approvedSha: owner.approvedSha });
+  if (sealed.input.job) tx.update(db.doc(EDITORIAL_JOBS + '/' + sealed.input.release), { status: 'publishing', approvedSha: owner.approvedSha });
 }
 
 /** Same transaction as the new public head: the queue is cleared exactly when readers get the release. */
@@ -184,4 +191,8 @@ export async function finishEditorial(db, tx, plan, spend) {
   });
   tx.update(db.collection(EDITORIAL_RELEASES).doc(input.release), {
     status: 'published', releaseSeq: plan.release.releaseSeq, manifestSha: plan.artifacts.manifest.sha256, publishedAt: at });
+  if (input.job) {
+    spend(0, 1);
+    tx.update(db.doc(EDITORIAL_JOBS + '/' + input.release), { status: 'published', releaseSeq: plan.release.releaseSeq, publishedAt: at });
+  }
 }

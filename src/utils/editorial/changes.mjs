@@ -6,6 +6,8 @@
  */
 export const EDITORIAL_CHANGES = 'editorialChanges';
 export const EDITORIAL_RELEASES = 'editorialReleases';
+/** Closed to every client by Rules; only the server queues and the Publisher finishes a job. */
+export const EDITORIAL_JOBS = 'priestContentControl/editorialV1/jobs';
 export const EDITORIAL_LIMITS = Object.freeze({ changes: 40, bytes: 4 * 1024 * 1024 });
 export const TAG_COLLECTION = 'prayerTags';
 export const DOCUMENT_COLLECTIONS = Object.freeze(['days', 'liturgicalProperTexts', 'liturgicalTemplates', 'invitatoriums',

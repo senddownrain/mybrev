@@ -12,6 +12,10 @@ import { createServer } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import vuetify from 'vite-plugin-vuetify';
 import { chromium } from 'playwright-core';
+import { getApps, initializeApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
+import { createCatalogAuthorization } from '../functions-catalog/authorization.mjs';
+import { createEditorialContent, validEditorialRequest } from '../functions-catalog/editorial-content.mjs';
 import { CLOSED_TEXT, openEditorialEmulator } from '../tests/helpers/editorial-release.mjs';
 
 const [fsHost, authHost] = [process.env.FIRESTORE_EMULATOR_HOST || '', process.env.FIREBASE_AUTH_EMULATOR_HOST || ''];
@@ -30,14 +34,14 @@ async function signUp(name) {
   return { email, uid: (await response.json()).localId };
 }
 let work;
-const [manager, editor] = await Promise.all([signUp('manager'), signUp('editor')]);
+const [manager, editor, publisher] = await Promise.all(['manager', 'editor', 'publisher'].map(signUp));
 const fixture = JSON.parse(await readFile(new URL('../tests/fixtures/liturgical-editor/2026-10-28.json', import.meta.url)));
 const DAY = fixture.dayId;
 const documents = Object.fromEntries(Object.entries(fixture.documents).filter(([path]) => !path.endsWith(`/${DAY}`)));
 Object.assign(documents['liturgicalTemplates/apostles'], { _kind: 'common', title: 'Агульныя тэксты пра апосталаў' });
 documents['liturgicalCelebrations/sv-simon-jude-apostles'] = { title: 'Св. Сымона і Юды, апосталаў', rank: 'festum', scope: 'universal',
   dateRule: { type: 'fixed', month: 10, day: 28 }, daysRef: { source: 'fixed', _date: '28.10' }, readingsRef: { _date: '28.10' }, templates: ['apostles'], defaultTemplate: 'apostles' };
-const emulator = await openEditorialEmulator({ manager: manager.uid, editor: editor.uid, projectId, documents });
+const emulator = await openEditorialEmulator({ manager: manager.uid, editor: editor.uid, publisher: publisher.uid, projectId, documents });
 await emulator.db.doc('priestContentControl/accessSetsV2').set({ mode: 'canonical' }, { merge: true });
 async function keepFiles(seq) {
   if (!process.env.RELEASES_DIR) return;
@@ -50,7 +54,30 @@ async function keepFiles(seq) {
 await emulator.publish();
 await keepFiles(1);
 
+class HttpsError extends Error { constructor(code, message) { super(message); this.code = code; } }
+// The callable as the browser sees it. Only App Check attestation is simulated: it has no emulator.
+const auth = getAuth(getApps()[0] ?? initializeApp({ projectId }));
+const editorialContent = createEditorialContent({ db: emulator.db,
+  authorize: createCatalogAuthorization({ db: emulator.db, auth, HttpsError, validRequest: validEditorialRequest }) });
+async function callable(req, res) {
+  const chunks = [];
+  for await (const chunk of req) chunks.push(chunk);
+  const body = Buffer.concat(chunks);
+  res.setHeader('Content-Type', 'application/json');
+  try {
+    const token = req.headers.authorization?.slice(7);
+    const uid = token && (await auth.verifyIdToken(token)).uid;
+    const result = await editorialContent({ data: JSON.parse(body).data, app: { appId: 'local' }, auth: uid && { uid, token: { firebase: {} } },
+      rawRequest: { rawBody: body, get: (name) => req.headers[name] } }, { mark() {} });
+    res.end(JSON.stringify({ result }));
+  } catch (error) {
+    res.statusCode = 500;
+    res.end(JSON.stringify({ error: { status: 'INTERNAL', message: error.message } }));
+  }
+}
+
 const firebaseModule = `import { initializeApp } from 'firebase/app';
+import { getFunctions, connectFunctionsEmulator } from 'firebase/functions';
 import { initializeFirestore, memoryLocalCache, connectFirestoreEmulator } from 'firebase/firestore';
 import { getAuth, connectAuthEmulator } from 'firebase/auth';
 export const firebaseApp = initializeApp({ projectId: '${projectId}', apiKey: 'demo-key', authDomain: '${projectId}.firebaseapp.com' });
@@ -58,6 +85,7 @@ export const firestoreCacheRecovery = { usesMemoryCache: () => true, recover: ()
 export const db = initializeFirestore(firebaseApp, { localCache: memoryLocalCache() });
 connectFirestoreEmulator(db, '${host}', ${port});
 connectAuthEmulator(getAuth(firebaseApp), 'http://${authHost}', { disableWarnings: true });
+connectFunctionsEmulator(getFunctions(firebaseApp, 'europe-west1'), window.location.hostname, Number(window.location.port));
 `;
 const swap = (source, from, to) => { assert.ok(source.includes(from), `priestFirebase.js changed: ${from}`); return source.replace(from, to); };
 const server = await createServer({
@@ -72,6 +100,7 @@ const server = await createServer({
     configureServer(vite) {
       vite.middlewares.use((req, res, next) => {
         const path = req.url.split('?')[0].slice(1);
+        if (req.method === 'POST' && path === `${projectId}/europe-west1/editorialContent`) { callable(req, res); return; }
         if (!path.startsWith('content-release/')) { next(); return; }
         const body = emulator.files()[path];
         res.statusCode = body === undefined ? 404 : 200;
@@ -156,15 +185,25 @@ async function publish(page, count, seq) {
   await page.locator('[data-test="pending-change"]').nth(count - 1).waitFor();
   assert.equal(await page.locator('[data-test="pending-change"]').count(), count);
   for (const box of await page.locator('[data-test="pending-change"] input[type="checkbox"]').all()) await box.check();
-  await page.locator('[data-test="submit-release"]').click();
-  await page.locator('[data-test="release-code"]').waitFor();
-  await shot(page, `release-${seq}`);
-  const { release } = JSON.parse(await page.locator('[data-test="release-code"]').innerText());
-  const { receipt } = await emulator.publish(release);
-  assert.equal(receipt.release.releaseSeq, seq);
+  // Release 3 goes the other way: a release manager passes the code to the release workflow.
+  if (seq === 3) {
+    await page.locator('[data-test="submit-release"]').click();
+    await page.locator('[data-test="release-code"]').waitFor();
+    await shot(page, `release-${seq}`);
+    const { release } = JSON.parse(await page.locator('[data-test="release-code"]').innerText());
+    assert.equal((await emulator.publish(release)).receipt.release.releaseSeq, seq);
+    await go(page, '/admin');
+    await go(page, '/admin/changes');
+  } else {
+    await page.locator('[data-test="publish-content"]').click();
+    await page.getByRole('heading', { name: 'Публікацыя ў чарзе' }).waitFor();
+    assert.equal(await page.locator('[data-test="release-code"]').count(), 0);
+    await shot(page, `publish-${seq}`);
+    const done = await emulator.work();
+    assert.deepEqual([done.status, done.releaseSeq], ['published', seq]);
+  }
   await keepFiles(seq);
-  await go(page, '/admin');
-  await go(page, '/admin/changes');
+  // After «Апублікаваць» the open page follows the job by itself.
   await page.getByText(`Апублікавана, выпуск ${seq}`).waitFor();
   assert.equal(await page.locator('[data-test="pending-change"]').count(), 0);
 }
@@ -247,13 +286,14 @@ try {
   const PRAYER = prayerRow.documentId;
   if (process.env.RELEASES_DIR) await writeFile(join(process.env.RELEASES_DIR, 'ids.json'), JSON.stringify({ day: DAY, reading: READING, prayer: PRAYER }));
   await go(work, '/admin/changes');
-  await work.getByText('Перадаць змены на публікацыю можа менеджар выпуску').waitFor();
-  assert.equal(await work.locator('[data-test="submit-release"]').count(), 0);
+  await work.getByText('Апублікаваць змены можа рэдактар з правам публікацыі').waitFor();
+  assert.equal(await work.locator('[data-test="submit-release"], [data-test="publish-content"]').count(), 0);
   await shot(work, 'changes-editor');
   pass('an editor prepares a prayer, readings and an Office; nothing is published and the editor cannot submit');
 
   const release = await open('/admin/changes', manager);
-  await publish(release, 3, 2);
+  const own = await open('/admin/changes', publisher);
+  await publish(own, 3, 2);
   await Promise.all([
     reader(`/day/2026-10-28/ora/${DAY}/laudes`, shows('Новая малітва Ютрані.')),
     reader(`/prayer/${PRAYER}`, shows('Тэкст новай малітвы.')),
@@ -308,7 +348,7 @@ try {
   await work.locator('.v-list-item, li, article, .v-card').filter({ hasText: 'Сінтэтычная новая малітва' }).last().getByRole('button', { name: 'Выдаліць малітву' }).click();
   await work.getByRole('dialog').getByRole('button', { name: 'Выдаліць', exact: true }).click();
   await waitFor(async () => (await staged('prayers', PRAYER)).action === 'delete');
-  await publish(release, 3, 4);
+  await publish(own, 3, 4);
   for (const [name, id] of [['liturgicalProperTexts', DAY], ['readings', READING], ['prayers', PRAYER]]) {
     assert.equal(id in emulator.rows(name), false, `${name}/${id} left the public generation`);
     assert.equal(await emulator.source(`${name}/${id}`), null);

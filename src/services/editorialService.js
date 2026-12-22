@@ -222,6 +222,28 @@ export async function stageRevert(id) {
   });
 }
 
+/**
+ * «Апублікаваць» without GitHub. The server decides; where its function is not deployed yet,
+ * the release manager's code stays the only way.
+ */
+async function editorialCall(method, params) {
+  const { getFunctions, httpsCallable } = await import('firebase/functions');
+  const call = httpsCallable(getFunctions(firebaseApp, 'europe-west1'), 'editorialContent', { timeout: 30_000 });
+  const { data } = await call({ schemaVersion: 1, method, params });
+  if (data?.ok) return data.value;
+  throw new EditorialError(data?.error?.code || 'invalid', data?.error?.code === 'forbidden'
+    ? 'У вас няма права публікаваць. Папрасіце адміністратара.' : 'Публікацыю не прынялі. Абнавіце старонку і праверце змены.');
+}
+
+export async function canPublishContent() {
+  const db = await getPriestEditorDb();
+  if (rowOf(await getDocFromServer(doc(db, 'admins', actor())))?.editorial?.publishContent !== true) return false;
+  return editorialCall('capabilities', {}).then(({ publishContent }) => publishContent, () => false);
+}
+
+/** Safe to repeat: the server keeps one job per release. */
+export const publishRelease = (releaseId) => editorialCall('publish', { releaseId });
+
 /** A release manager: the same people who may already change the catalog in production. */
 export async function canSubmitRelease() {
   const db = await getPriestEditorDb();
