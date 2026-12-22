@@ -1,6 +1,6 @@
 # Prayer Publisher V1: инструкция оператора и готовность
 
-Состояние на 2026-12-20. На DEV пройден закрытый цикл и публичный `plan`; публичная публикация проверена только на Emulator. **Не готово к production и ещё не принято на DEV.**
+Состояние на 2026-12-22. Закрытый DEV-цикл и публичный `plan` приняты по отчёту от 2026-12-20. Публичный цикл на общем DEV остановлен на проверке доступа к существующему `dev-publisher`. До снятия блокировки #387 остаётся draft.
 
 Команды и поля запросов описаны в [LIVE_HANDOFF](LIVE_HANDOFF.md), раздел «Prayer Publisher V1».
 
@@ -18,7 +18,7 @@
 | `prepare` | Подготовленная версия Hosting совпадает с планом |
 | `reserve` (`reserveApproval`) | Окно прямых записей закрыто этим планом |
 | `apply` / `resume` (`applyApproval`, активация Hosting) | `current.json`, manifest, index и SHA объектов на CDN |
-| `legacy-refresh` | Отдельное одобрение; оба alias содержат байты с `legacySha` |
+| `legacy-refresh` | Отдельное одобрение для корневого alias. Его байты должны совпасть с `legacySha`, а alias под `/content-release/v1/` — с дескриптором релиза V1 |
 
 ### Закрытый набор
 
@@ -27,7 +27,7 @@
 ### Ошибки и откат
 
 - Потерян ответ: только `resume` / `protected-resume`. Импорт повторно не запускать.
-- Откат: новый `releaseName`, `previousReleaseName` и `previousSha` вместо `task`, свежий план и одобрения. Любая более поздняя несовместимая ревизия блокирует откат.
+- Откат: после успешного finalize взять актуальный Hosting baseline. Новый `releaseName`, `previousReleaseName` и `previousSha` вместо `task`, тот же приватный каталог с сохранённым состоянием, свежий план и одобрения. Откат выпускает следующий `releaseSeq`. Для компенсации провести отдельный `legacy-refresh` с её `legacySha`. Любая более поздняя несовместимая ревизия блокирует откат.
 - Коды доступа Publisher не создаёт и не меняет.
 
 ## Что проверено
@@ -37,7 +37,7 @@
 
 ## Что не проверено
 
-- Публикация public на DEV, CDN, legacy-refresh, чтение в DEV Web и Flutter.
+- Публикация public на DEV, переключение Web и Flutter на новый DEV-релиз, legacy-refresh и откат.
 - Новая активация неизменённых синтетических кодов после публикации на новых UID (только существующими Rules-тестами, не после прогона Publisher).
 - Подписанные iOS/Android.
 
@@ -45,37 +45,30 @@
 
 Для цели `malitounik-dev` `live-cli.mjs` не принимает ключ. Он берёт ADC-логин оператора и получает краткоживущие токены DEV service account (impersonation). `GOOGLE_APPLICATION_CREDENTIALS` должен быть не задан. `principal` в запросе и одобрениях — email этого service account. Для других целей порядок прежний.
 
-Разовая настройка, выполняет владелец проекта. `OPERATOR_EMAIL` заменить на аккаунт оператора.
-
-```bash
-gcloud services enable iamcredentials.googleapis.com --project malitounik-dev
-```
-
-```bash
-gcloud iam service-accounts create dev-publisher --project malitounik-dev
-```
-
-```bash
-gcloud projects add-iam-policy-binding malitounik-dev --member serviceAccount:dev-publisher@malitounik-dev.iam.gserviceaccount.com --role roles/datastore.user
-```
-
-```bash
-gcloud projects add-iam-policy-binding malitounik-dev --member serviceAccount:dev-publisher@malitounik-dev.iam.gserviceaccount.com --role roles/firebasehosting.admin
-```
+С текущим операторским ADC запрос к IAM Credentials возвращает `403 IAM_PERMISSION_DENIED` для `iam.serviceAccounts.getAccessToken`. Владелец может выдать `roles/iam.serviceAccountTokenCreator` только аккаунту оператора и только на существующем `dev-publisher`. `OPERATOR_EMAIL` заменить на email текущего ADC. По завершении окна владелец может снять этот binding.
 
 ```bash
 gcloud iam service-accounts add-iam-policy-binding dev-publisher@malitounik-dev.iam.gserviceaccount.com --project malitounik-dev --member user:OPERATOR_EMAIL --role roles/iam.serviceAccountTokenCreator
 ```
 
-Роль Hosting нужна только публичной ветке. Перед прогоном:
+Если нужен повторный вход именно под аккаунтом оператора:
 
 ```bash
 gcloud auth application-default login
 ```
 
-После приёмки снять `serviceAccountTokenCreator`. Во время прогона не пушить в `develop`: DEV workflow публикует тот же Hosting.
+После выдачи токена точечно проверить `priestContentControl/accessSetsV2.mode`, `contentReleaseControl/head`, `contentReleaseControl/writers` и live-версию Hosting. Нужны `canonical`, открытый барьер и совпадение Firestore head с CDN. Если есть незавершённый выпуск, сохранить журнал и согласовать штатное восстановление. Перед `plan` подтвердить запас чтений и Hosting вместе с резервом на компенсацию. Во время окна приостановить публикации на общий DEV Hosting, включая деплой при push в `develop`.
 
-Ещё нужны UID DEV-администратора с правом `accessSetsV2`, режим canonical и реестр тегов в DEV.
+Ещё нужны UID DEV-администратора с правом `accessSetsV2` и реестр тегов в DEV. План и approval привязаны к реализации: для нового CLI после добавления `--dev-legacy-refresh` нужен свежий `plan`, даже если родитель CDN всё ещё `releaseSeq=1`.
+
+### Корневой legacy alias на DEV
+
+После `apply` взять текущий `versionId` и release resource Hosting. Использовать `node scripts/content/publisher/hosting-workflow.mjs --dev-legacy-refresh` с `HOSTING_MODE=legacy-refresh`, `HOSTING_PRINCIPAL=dev-publisher@malitounik-dev.iam.gserviceaccount.com`, `HOSTING_BASELINE_VERSION`, `HOSTING_BASELINE_RELEASE`. В `RUNNER_TEMP` указать тот же закрытый каталог, где сохраняются отметки попыток активации. `HOSTING_LEGACY_FILE` указывает на `<releaseName>.legacy.json`, `HOSTING_LEGACY_SHA` равен `legacySha` этого плана. Сохранить точные байты файла из Publisher.
+
+1. `HOSTING_PHASE=plan` печатает план замены корневого `/public-prayers-v1.json`. Сохранить `plan` в закрытом каталоге. Проверить, что остальные файлы совпадают с текущей версией.
+2. `HOSTING_PHASE=prepare` с одобренным `HOSTING_PLAN_SHA` подготавливает полную версию. Сохранить `versionId` в `HOSTING_PREPARED_VERSION`.
+3. `HOSTING_PHASE=activate` требует `HOSTING_I1_SHA`, `HOSTING_ACTIVATION_EXPIRES` и канонический digest `{planSha, versionId, exclusivityEvidenceSha, expiresAt}` в `HOSTING_ACTIVATION_SHA`. Во время активации удерживать согласованное окно. Если ответ потерян, передать сохранённый план в `HOSTING_REVIEWED_PLAN_FILE` и использовать `HOSTING_PHASE=readback`.
+4. Проверить SHA корневого alias и отдельно проверить V1 alias по манифесту. В DEV Web открыть опубликованную молитву обычным читателем. Во Flutter проверить тот же переход через DEV V1 reader или тест контракта на тех же выпущенных байтах. Сохранить `releaseSeq`, SHA manifest, дескрипторы обоих alias и результат проверки читателей.
 
 ## DEV-прогон 2026-12-20
 
@@ -99,12 +92,14 @@ gcloud auth application-default login
 
 | Документ | Содержимое |
 | --- | --- |
-| `admins/dev-publisher-operator` | `role: superadmin`, синтетический UID без учётной записи Auth. Удалить после приёмки |
+| `admins/dev-publisher-operator` | `role: superadmin`, синтетический UID без учётной записи Auth |
 | `priestContentControl/prayerTags` | реестр из 31 тега, уже стоящих на молитвах DEV |
 | `contentReleaseControl/head` | релиз 1 с SHA, опубликованным на DEV CDN |
 | `contentReleaseControl/writers` | открытый барьер релиза; DEV writers теперь его проверяют |
 
-Чтение всего каталога DEV (68 МБ) на фазу расходует заметную часть суточной квоты Spark: публичный цикл с откатом лучше разносить на два дня.
+Публичный CDN 2026-12-22 вернул `releaseSeq=1`, manifest `8476925833a818021dad7cd634689bc6eadd4b9b5a66af0690e293fe980a2c21`. Web reader верифицировал манифест, 17 объектов каталога и V1 alias. В каталоге 433 молитвы и 31 категория. Оба alias на этой базе совпали. Firestore mode, head и барьер ждут доступа через impersonation. Синтетический Flutter-контракт на `a35a404` подтвердил установку N→N+1→N+2, согласованность молитв и тегов и исключение закрытых записей из публичного кэша. Один тест нативного офлайн-каталога не дождался результата в групповом прогоне и прошёл отдельно.
+
+Чтение всего каталога DEV давало около 68 МБ за проход. Суточная бесплатная норма Firestore — 50 000 document reads. Cloud Billing API уже сообщает `billingEnabled=true` для проекта, поэтому перед полным `plan` проверить фактический расход и согласовать бюджет без платного прогона. По показаниям Monitoring после сброса суток серия чтений ещё не вернулась. Это наблюдение не учитывает задержку метрик и будущую нагрузку.
 
 ## Конфликт требований: уже выданные закрытые наборы
 
@@ -119,15 +114,17 @@ gcloud auth application-default login
 
 ## Пакеты молитв (Этап B)
 
-Исходных пакетов на рабочей машине нет; фактическое состояние production не читалось. Цифры взяты из прежних отчётов и не проверены.
+Оба локальных `candidate.json` и `task.json` найдены в приватных каталогах `backups/salesian-dry-run` и `backups/eucharistki-dry-run`. SHA файлов совпали с локальной приёмкой. Production-статус ждёт отдельно разрешённой проверки. Локальный snapshot молитв от августа слишком ранний для подтверждения публикации.
 
-| Пакет | Правок по отчётам | Укладывается в 16 правок / 1 категорию | Открытый вопрос |
+| Пакет | Состав кандидата | Категория | Проверка перед планом |
 | --- | --- | --- | --- |
-| Салезианский | 7 создать + 1 привязать + категория, до 9–10 | да, одним шагом, если набор публичный | Публичный или закрытый. Закрытая ветка не умеет привязывать существующую молитву |
-| Эўхарысцкі | 15 создать + категория = 16 | да, впритык, при объёме до 512 КиБ | Какой набор и профиль уже выданы |
+| Салезианский | Публичный. 7 create с источником «Уласныя малітвы айцоў салезіянаў», тег «Салезіянцы». У `cn_f041231580425a01` итоговые теги «Марыя» и «Салезіянцы» | `4fJ62GMI0O0j8RfhKxQr` | Сверить существующую категорию, тег `tag_883561d3e714d1982bccca141642cfb3`, новую семёрку по ID и содержимому. Проверить сохранность `cn_4a9292ed31e93d5b` и `cn_98e6cdf23d32cb44`. При частичной публикации спланировать только оставшийся diff |
+| Эўхарысцкі | Закрытый `eucharistki`. 15 молитв по порядку 1–15, источник «Уласныя малітвы сясцёр эўхарыстак», без общих тегов | `pc_a951e3c35490d75bb963`, родитель `qUmzRwzqIfSPHc2eZURa` | Сверить наличие категории и молитв, текущий набор, профиль, `allowedSets` и его клиентскую проекцию. Проверить изоляцию от обоих публичных alias. При конфликте согласовать узкий выпуск в уже выданный набор с сохранением профилей и кодов |
 
 Если пакет окажется больше, разбивка для публичного каталога: первый шаг создаёт категорию с первыми молитвами, следующие добавляют молитвы и передают полный `prayerIds`. Закрытая ветка дополнять существующую категорию не умеет.
 
 ## Отдельно для production
 
-Согласие владельца на read-only baseline; закрытие gates T1/T2, B1–B3, I1–I3, P1–P3, H1–H2 ([release gate](../backup-recovery/RELEASE_GATE.md)); подписанный smoke iOS/Android; затем отдельное решение о выпуске.
+Согласие владельца на read-only baseline и отдельное решение о выпуске. По [release gate](../backup-recovery/RELEASE_GATE.md) остаются доказательства для итогового production SHA и цели: approval и credentials, backup/restore, изоляция писателей и эксклюзивность Hosting, проверка точного плана с бюджетом и облачные readback/rollback. Принятые локальные проверки Publisher, Emulator и Rules можно использовать как доказательства той же версии. Для закрытого пакета нужен signed smoke совместимых Android/iOS с соответствующим профилем. Последний iOS DEV workflow прошёл `verify`, но остановился на запросе сборки Codemagic с `JSONDecodeError`.
+
+Production Release V2 принимает `content_patch` для Office. Для Prayer нужна явно одобренная публикация по Publisher, включая `SAFE CONTENT PATCH` для Firestore legacy-индексов и отдельный `legacy-refresh` для корневого CDN alias.

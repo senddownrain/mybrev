@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { Impersonated, JWT, UserRefreshClient } from 'google-auth-library';
 import { devFirestore, devImpersonation } from '../scripts/content/publisher/firestore-live.mjs';
@@ -47,4 +49,30 @@ test('the DEV Firestore client authenticates only through the impersonated princ
     await assert.rejects(db.doc('synthetic/one').get(), /synthetic-stop-before-network/u);
     assert.deepEqual([...new Set(asked)], [principal]);
   } finally { await db.terminate(); }
+});
+
+test('DEV Hosting workflow rejects other operations and identities before reading credentials', () => {
+  const cli = fileURLToPath(new URL('../scripts/content/publisher/hosting-workflow.mjs', import.meta.url));
+  const env = {
+    ...process.env,
+    HOSTING_PHASE: 'plan',
+    HOSTING_MODE: 'legacy-refresh',
+    HOSTING_BASELINE_VERSION: 'synthetic-version',
+    HOSTING_BASELINE_RELEASE: 'synthetic-release',
+    HOSTING_PRINCIPAL: principal,
+    // The test file is not a directory. A missing child fails at the private directory check.
+    RUNNER_TEMP: fileURLToPath(new URL('./publisher-dev-impersonation.test.mjs/missing', import.meta.url)),
+  };
+  for (const [overrides, error] of [
+    [{ HOSTING_MODE: 'code-only' }, /^validation\r?\n$/u],
+    [{ HOSTING_PRINCIPAL: 'prod-publisher@ibreviaryby.iam.gserviceaccount.com' }, /^validation\r?\n$/u],
+    [{}, /^(?:ENOENT|ENOTDIR)\r?\n$/u],
+  ]) {
+    const result = spawnSync(process.execPath, [cli, '--dev-legacy-refresh'], {
+      env: { ...env, ...overrides }, encoding: 'utf8', timeout: 5000,
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, error);
+  }
 });
