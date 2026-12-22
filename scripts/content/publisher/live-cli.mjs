@@ -15,6 +15,7 @@ import { publishProtected } from './protected-prayers.mjs';
 import { hostingDescriptors } from './hosting-version.mjs';
 import { v1Implementation } from './identity.mjs';
 import { openLocalStore, withLocalWriterAsync } from './local-store.mjs';
+import { publisherStatus } from './publisher.mjs';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const maxPrivateBytes = 768 * 1024 ** 2;
@@ -64,7 +65,7 @@ async function liveCredentials(target, principal) {
 
 async function main() {
   const [phase, directory, requestName, requestSha, ...extra] = process.argv.slice(2);
-  requireCondition(['plan', 'prepare', 'reserve', 'apply', 'resume', 'protected-plan', 'protected-apply', 'protected-resume'].includes(phase) && extra.length === 0
+  requireCondition(['plan', 'prepare', 'reserve', 'status', 'apply', 'resume', 'cancel', 'protected-plan', 'protected-apply', 'protected-resume'].includes(phase) && extra.length === 0
     && namePattern.test(requestName ?? '') && isSha(requestSha), 'Expected a live phase, private directory, request name and exact request SHA');
   const dir = checkPrivateDirectory(directory);
   const request = readPrivateJson(join(dir, requestName + '.request.json'), 4 * 1024 ** 2);
@@ -198,6 +199,7 @@ async function main() {
           saveOrMatch(paths.prepared, prepared);
           return prepared;
         }
+        if (phase === 'status') return publisherStatus(store, release.approvedSha);
         const prepared = readPrivateJson(paths.prepared, 4096);
         const verifyHosting = (allowActivation) => activateLiveHosting(transport, candidate, prepared, request.activationApproval,
           request.activationSha, {
@@ -212,7 +214,13 @@ async function main() {
           await transport.assertHead(candidate.plan.baseline);
         };
         const live = createLivePublication(db, store, release.plan, release.approvedSha,
-          { implementation, checkPreparedHosting, verifyHosting });
+          { implementation, checkPreparedHosting, verifyHosting,
+            assertNotActivated: async () => requireCondition((await transport.observe()).head.versionId !== prepared.versionId,
+              'The prepared Hosting version is already public', 'conflict') });
+        if (phase === 'cancel') {
+          return await live.cancel({ reserveApproval: request.reserveApproval, reserveSha: request.reserveSha,
+            cancelApproval: request.cancelApproval, cancelSha: request.cancelSha });
+        }
         if (phase === 'reserve') {
           await live.reserve(request.reserveApproval, request.reserveSha);
           return { status: 'reserved', publisherSha: release.approvedSha };

@@ -54,7 +54,7 @@ async function seedManifest(db) {
   await batch.commit();
 }
 
-export async function openEditorialEmulator({ manager = 'manager', editor = 'editor', projectId = `demo-c12b-${randomBytes(5).toString('hex')}`, documents = {} } = {}) {
+export async function openEditorialEmulator({ manager = 'manager', editor = 'editor', projectId = `demo-c12b-${randomBytes(5).toString('hex')}`, documents = {}, clock = Date.now } = {}) {
   prepareFixtureFiles();
   const db = openPublisherEmulator(projectId);
   await seedPublisherEmulator(db, readFileSync(new URL('source-synthetic-input-1.json', root)));
@@ -74,16 +74,18 @@ export async function openEditorialEmulator({ manager = 'manager', editor = 'edi
   let hosting = null;
   let count = 0;
 
-  async function plan(input) {
+  async function plan(input, { reserveUntil = '2099-01-01T00:00:00.000Z' } = {}) {
     const read = await readLiveSource(db, binding, undefined, input);
     count += 1;
     const store = openLocalStore(join(dir, `${count}.sqlite`), 'live-editorial', { create: true, profile: liveProfile(read, cdn, [], { sha: 'a'.repeat(64) }) });
     const sealed = planLiveRelease(store, { schemaVersion: 1, edits: read.batch?.changes ?? [] }, implementation);
     if (sealed.noChange) { store.close(); return { noChange: true }; }
-    const grant = (phase) => ({ phase, ...binding, planSha: sealed.approvedSha, implementation, expiresAt: '2099-01-01T00:00:00.000Z', limits: LIVE_LIMITS });
-    const reserveApproval = grant('reserve');
+    const grant = (phase, expiresAt = '2099-01-01T00:00:00.000Z') => ({ phase, ...binding, planSha: sealed.approvedSha, implementation, expiresAt, limits: LIVE_LIMITS });
+    let effectHook;
+    const reserveApproval = grant('reserve', reserveUntil);
     const reserveSha = digest(reserveApproval);
-    const live = createLivePublication(db, store, sealed.plan, sealed.approvedSha, { binding, implementation, checkPreparedHosting: async () => {},
+    const live = createLivePublication(db, store, sealed.plan, sealed.approvedSha, { binding, implementation, clock, checkPreparedHosting: async () => { await effectHook?.('op-0'); },
+      assertNotActivated: async () => { if (hosting === sealed.approvedSha) throw new Error('Hosting is active'); },
       verifyHosting: async (activate) => {
         if (activate) hosting = sealed.approvedSha;
         if (hosting !== sealed.approvedSha) throw new Error('Hosting is not active');
@@ -92,7 +94,12 @@ export async function openEditorialEmulator({ manager = 'manager', editor = 'edi
     return {
       sealed,
       reserve: () => live.reserve(reserveApproval, reserveSha),
-      async apply({ resume = false, beforeCommit } = {}) {
+      cancel() {
+        const cancelApproval = grant('cancel');
+        return live.cancel({ reserveApproval, reserveSha, cancelApproval, cancelSha: digest(cancelApproval) });
+      },
+      async apply({ resume = false, beforeCommit, beforeEffect } = {}) {
+        effectHook = beforeEffect;
         const applyApproval = grant(resume ? 'resume' : 'apply');
         const receipt = await live.apply({ reserveApproval, reserveSha, applyApproval, applySha: digest(applyApproval), resume, beforeCommit });
         cdn = sealed.candidate.cdn;
