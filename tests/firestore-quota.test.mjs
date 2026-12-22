@@ -4,9 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {setImmediate} from 'node:timers';
 import * as errors from '../src/utils/firestoreErrors.mjs';
 import {retry, retryFirestore, quotaSafeTransaction} from '../src/utils/retry.js';
-import {codeProof, validNewCode} from '../src/utils/priestCode.mjs';
 const source=(await readFile(new URL('../src/services/priestAccessService.js',import.meta.url),'utf8')).replace(/^import .*;\r?\n/gm,'').replace(/export /g,'');
-const code='A2B3-C4D5-E6F7-G8H9-J2K3-L4M5';
 const fail=code=>Object.assign(new Error('Backend failure'),{code});
 test.beforeEach(()=>errors.resetFirestoreQuota());
 
@@ -60,39 +58,19 @@ test('transaction disables SDK retry and only retries contention; quota executes
     calls=0;assert.equal(await quotaSafeTransaction(async(_db,fn,options)=>{assert.equal(options.maxAttempts,1);if(++calls===1)throw fail(code);return fn();},{},()=> 'confirmed'),'confirmed');assert.equal(calls,2);
   }
 });
-function service({transactionError,readError,conflict=false}={}){
+function service({readError}={}){
   errors.resetFirestoreQuota();
   let value={activeCodeProof:'old',changedAt:'previous',helpText:'Contact'},transactions=0,reads=0,writes=0;
-  const bindings={...errors,quotaSafeTransaction,codeProof,validNewCode,generateCode:()=>code,ref:value=>({value}),s2Session:{},publicDevice:()=>{},onFirestoreQuotaBlocked:()=>{},
+  const bindings={...errors,quotaSafeTransaction,ref:value=>({value}),s2Session:{},publicDevice:()=>{},onFirestoreQuotaBlocked:()=>{},
     getPriestEditorDb:async()=>({}),getPriestEditorWriteDb:async()=>({}),doc:(_db,a,b)=>`${a}/${b}`,activationDoc:(_db,a,b)=>`${a}/${b}`,activationTimestamp:()=> 'SERVER_TIMESTAMP',
-    runTransaction:async(_db,action,options)=>{transactions++;assert.equal(options.maxAttempts,1);if(transactionError)throw transactionError;let pending;
+    runTransaction:async(_db,action,options)=>{transactions++;assert.equal(options.maxAttempts,1);let pending;
       const result=await action({get:async()=>({data:()=>value}),set:(path,data)=>{if(path==='priestAccess/settings')pending=data;},update:(_path,data)=>{pending={...value,...data};}});
       value=pending;writes++;return result;
-    },activationGet:async()=>{reads++;if(readError)throw readError;return {data:()=>conflict?{...value,activeCodeProof:'newer'}:value};},
+    },activationGet:async()=>{reads++;if(readError)throw readError;return {data:()=>value};},
   };
-  const api=new Function(...Object.keys(bindings),`${source}\nreturn {replacePriestCode,savePriestHelp};`)(...Object.values(bindings));
+  const api=new Function(...Object.keys(bindings),`${source}\nreturn {savePriestHelp};`)(...Object.values(bindings));
   return {...api,stats:()=>({transactions,reads,writes,value})};
 }
-test('acknowledged code survives quota/permission/network failures of the optional verification read',async()=>{
-  for(const sdkCode of ['resource-exhausted','permission-denied','unavailable','auth/network-request-failed']){
-    const client=service({readError:fail(sdkCode)}),result=await client.replacePriestCode({generate:true});
-    assert.equal(result.code,code);assert.equal(result.codeCreated,true);assert.equal(result.verification,'unavailable');assert.equal(result.changedAtPending,true);
-    assert.match(result.warning,/Код захаваны серверам/);assert.equal(result.warningCode,sdkCode);
-    assert.equal(client.stats().transactions,1);assert.equal(client.stats().reads,1);assert.equal(client.stats().writes,1);
-    assert.equal(client.stats().value.activeCodeProof,await codeProof(code));assert.equal('activeCodeProof' in result,false);
-  }
-});
-test('rejected code transaction never returns a plaintext success and does not attempt verification',async()=>{
-  for(const sdkCode of ['resource-exhausted','unavailable','auth/network-request-failed']){
-    const client=service({transactionError:fail(sdkCode)});
-    await assert.rejects(client.replacePriestCode({generate:true}),{code:sdkCode,operation:'code-transaction'});
-    assert.equal(client.stats().transactions,1);assert.equal(client.stats().reads,0);assert.equal(client.stats().writes,0);
-  }
-});
-test('verified concurrent replacement is not presented as the active code; normal success includes server date',async()=>{
-  await assert.rejects(service({conflict:true}).replacePriestCode({generate:true}),/іншай сесіі/);
-  const result=await service().replacePriestCode({generate:true});assert.equal(result.verification,'verified');assert.equal(result.changedAt,'SERVER_TIMESTAMP');
-});
 test('help save returns only acknowledged metadata without a redundant settings read',async()=>{
   const client=service({readError:fail('resource-exhausted')});const result=await client.savePriestHelp('New contact');
   assert.equal(result.helpText,'New contact');assert.equal('activeCodeProof' in result,false);assert.equal(client.stats().reads,0);assert.equal(client.stats().writes,1);

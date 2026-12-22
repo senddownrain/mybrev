@@ -14,7 +14,6 @@ import { catalogContentHash } from './lib/access-sets-v2-content-values.mjs';
 import { CATALOG_PATHS } from './lib/access-sets-v2-storage-plan.mjs';
 import { createCanonicalCatalogWriter } from './lib/access-sets-v2-writer.mjs';
 import { getFirestore } from 'firebase-admin/firestore';
-import { codeProof } from '../src/utils/priestCode.mjs';
 import { prayerStoragePlan } from '../src/utils/prayerStoragePlan.mjs';
 
 for(const name of ['FIRESTORE_EMULATOR_HOST','FIREBASE_AUTH_EMULATOR_HOST'])assert.match(process.env[name]||'',/^(127\.0\.0\.1|localhost):\d+$/,'Local emulators required; live requests forbidden');
@@ -40,7 +39,6 @@ const mergeOnly = process.env.PRAYER_TAG_MERGE_SMOKE === '1';
 const baselineRoot = process.env.PRAYER_TAG_VISIBILITY_BASELINE;
 const stages = [];
 let scenario = {};
-const initialCode='A2B3-C4D5-E6F7-G8H9-J2K3-L4M5';
 await db.doc(`admins/${primaryUid}`).set({priestAccess:true});
 for(const name of ['prayers','prayerCategories','priestProtectedPrayers','priestProtectedCategories','priestDeviceGrants','priestActivationClaims'])await db.recursiveDelete(db.collection(name));
 const fixture=JSON.parse(await readFile(new URL('../shared/prayer-categories/fixture.json',import.meta.url)));
@@ -52,7 +50,7 @@ await db.doc('priestContentControl/prayerTags').delete();
 await db.doc('priestContentControl/publicPrayerTags').delete();
 await db.recursiveDelete(db.collection('priestContentControl/accessSetsV2/catalogAudit'));
 await db.doc('priestContentControl/state').set({version:0,lockUid:'',updatedAt:new Date()});
-await db.doc('priestAccess/settings').set({activeCodeProof:await codeProof(initialCode),changedAt:new Date(),helpText:''});
+await db.doc('priestAccess/settings').set({activeCodeProof:'',changedAt:null,helpText:''});
 if (visibilityOnly || mergeOnly) {
  const fixtureTags = ['Благаслаўленне', ...Array.from({ length: 19 }, (_, i) => 'Благаслаўленне · ' + (i + 2))];
  await db.doc('prayers/tagged').update({ tags: ['root-tag', ...fixtureTags] });
@@ -613,7 +611,10 @@ categorySmoke: try {
  await page.getByRole('heading',{name:'Катэгорыя недаступная',exact:true}).waitFor();
  assert.equal(await page.locator('.prayer-list-item').count(),0);
  assert.equal(await page.getByText('Fixture protected',{exact:true}).count(),0);
- await page.evaluate(async code=>{await (await import('/src/services/priestAccessService.js')).activatePriestAccess(code,'Local category fixture');},initialCode);
+ // Legacy codes no longer activate: seed the grant such a device already holds.
+ const legacyUid=await page.evaluate(async()=>{const auth=await (await import('/src/plugins/priestFirebase.js')).getPriestAuth();await auth.authStateReady();return (auth.currentUser||(await (await import('/@id/firebase/auth')).signInAnonymously(auth)).user).uid;});
+ await db.doc(`priestDeviceGrants/${legacyUid}`).set({uid:legacyUid,status:'active',deviceName:'Local category fixture',client:'Web',platform:'Test',label:'',activatedAt:new Date(),lastActiveAt:new Date(),revokedAt:null});
+ await page.evaluate(async()=>{await (await import('/src/services/priestAccessService.js')).startPriestAccess();});
  await page.waitForFunction(()=>!window.__categoryUi.prayers.isLoading&&window.__categoryUi.prayers.prayers.some(p=>p.id==='inherited-private'));
  await page.getByRole('heading',{name:'Fixture protected',exact:true}).waitFor();
  await page.getByText('PRIVATE SHARED FIXTURE',{exact:true}).waitFor();

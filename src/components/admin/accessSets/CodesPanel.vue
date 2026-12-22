@@ -3,11 +3,35 @@
     <div class="access-admin__box">
       <h2 id="codes-heading">Коды</h2>
       <p>Адключэнне або замена кода спыняе толькі новыя актывацыі. Выдадзеныя дазволы адклікаюцца ў раздзеле «Прылады».</p>
+      <p>Зыходны радок кода тут не захоўваецца і яго нельга паказаць зноў. Трымайце выдадзеныя коды ў менеджары пароляў.</p>
+      <div class="access-admin__filters" role="search">
+        <label>Пошук: пазнака, ID або дата
+          <input v-model="query" maxlength="120">
+        </label>
+        <label>Профіль кода
+          <select v-model="filterProfile">
+            <option value="">Усе профілі</option>
+            <option v-for="profile in profiles" :key="profile.id" :value="profile.id">{{ profile.name }}</option>
+          </select>
+        </label>
+        <label>Стан кода
+          <select v-model="filterStatus">
+            <option value="">Усе станы</option>
+            <option value="active">Актыўны</option>
+            <option value="disabled">Адключаны</option>
+          </select>
+        </label>
+      </div>
       <ul class="access-admin__list">
-        <li v-for="entry in rows" :key="entry.id">
+        <li v-for="entry in visible" :key="entry.id">
           <div>
             <strong>{{ labelForCode(entry) }}</strong> <span class="text-caption">…{{ entry.id.slice(-4) }}</span>
             <div>{{ nameForProfile(entry.profileId) }} · {{ codeStatus(entry.status) }}</div>
+            <div class="text-caption">Доступ профілю: {{ accessForProfile(entry.profileId) }}</div>
+            <div class="text-caption">
+              Выдадзены {{ formatDay(entry.issuedAt) || '—' }}<template v-if="entry.disabledAt"> · адключаны {{ formatDay(entry.disabledAt) }}</template>
+            </div>
+            <div class="text-caption">ID: <code>{{ entry.id }}</code></div>
           </div>
           <div v-if="entry.status === 'active'" class="access-admin__actions">
             <button type="button" :disabled="busy" @click="rotate(entry)">Замяніць код</button>
@@ -15,7 +39,12 @@
           </div>
         </li>
       </ul>
-      <RegistryControls :page="page" :locked="busy" />
+      <p v-if="loading" role="status">Загрузка…</p>
+      <p v-else-if="loadError" role="alert" class="access-admin__error">{{ loadError }}</p>
+      <p v-else-if="!visible.length" role="status">Такіх кодаў няма.</p>
+      <div class="access-admin__actions">
+        <button type="button" :disabled="busy || loading" @click="load">Абнавіць</button>
+      </div>
     </div>
 
     <form class="access-admin__box access-admin__form" @submit.prevent="confirmIssue">
@@ -38,6 +67,9 @@
       </div>
     </form>
 
+    <CodeCheck :client="client" :profiles="profiles" :describe="describeProfile" />
+    <HelpTextForm :client="client" />
+
     <v-dialog :model-value="Boolean(pending)" max-width="540" aria-labelledby="code-confirm-title"
       :persistent="busy" @update:model-value="open => { if (!open) pending = null }"
     >
@@ -45,7 +77,10 @@
         <v-card-title id="code-confirm-title">{{ pending.title }}</v-card-title>
         <v-card-text>
           <p>Профіль «{{ nameForProfile(pending.profileId) }}»</p>
-          <p v-if="pending.codeId">Код …{{ pending.codeId.slice(-4) }} стане недаступны для новых актывацый. Дазволы прылад працягнуць дзейнічаць.</p>
+          <template v-if="pending.codeId">
+            <p><strong>Код …{{ pending.codeId.slice(-4) }} нельга будзе актываваць ні на адной новай прыладзе, нават калі ён ужо пераслан іншым.</strong> Уключыць яго зноў нельга.</p>
+            <p>Прылады, якія ўжо атрымалі дазвол, захаваюць доступ.</p>
+          </template>
           <p v-if="!pending.disable">Падрыхтуйцеся скапіяваць новы код. Ён з’явіцца адзін раз пасля пацвярджэння серверам.</p>
         </v-card-text>
         <v-card-actions>
@@ -61,7 +96,7 @@
       <v-card v-if="secret" data-sentry-block>
         <v-card-title id="secret-title">Код выдадзены</v-card-title>
         <v-card-text>
-          <p>Скапіруйце код цяпер. Пасля закрыцця гэтага акна паўторна паглядзець яго немагчыма.</p>
+          <p>Скапіруйце код цяпер і захавайце ў менеджары пароляў з назвай профілю. Пасля закрыцця гэтага акна паўторна паглядзець яго немагчыма.</p>
           <code class="access-admin-secret__value">{{ secret }}</code>
           <p v-if="copyMessage" role="status">{{ copyMessage }}</p>
         </v-card-text>
@@ -78,26 +113,50 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { accessV2Error } from '@/services/accessSetsV2Gateway.mjs';
 import { isAccessSetId } from './model.mjs';
-import { useAdminAction, useRegistryPage } from './useRegistryPage';
-import RegistryControls from './RegistryControls.vue';
+import { accessSetName } from '@/utils/prayerAccessPresentation.mjs';
+import { useAdminAction } from './useRegistryPage';
+import CodeCheck from './CodeCheck.vue';
+import HelpTextForm from './HelpTextForm.vue';
+import { filterCodes, formatDay } from './codeFilter.mjs';
 
 const { client } = defineProps({ client: { type: Object, required: true } });
-const page = useRegistryPage(client, () => 'codes');
-const { rows } = page;
+const rows = ref([]);
 const profiles = ref([]);
+const sets = ref([]);
+const query = ref('');
+const filterProfile = ref('');
+const filterStatus = ref('');
+const visible = computed(() => filterCodes(rows.value, {
+  query: query.value, profileId: filterProfile.value, status: filterStatus.value,
+}));
 const activeProfiles = computed(() => profiles.value.filter((profile) => profile.status === 'active'));
-const nameForProfile = (id) => profiles.value.find((profile) => profile.id === id)?.name || 'Профіль недаступны';
+const profileById = (id) => profiles.value.find((profile) => profile.id === id);
+const nameForProfile = (id) => profileById(id)?.name || 'Профіль недаступны';
+const accessForProfile = (id) => {
+  const profile = profileById(id);
+  if (!profile) return 'невядомы';
+  if (profile.status !== 'active') return 'закрыты, профіль адключаны або адкліканы';
+  return profile.allowedSets.map((set) => accessSetName(set, sets.value)).join(', ') || 'няма';
+};
+const describeProfile = (id) => `${nameForProfile(id)} (${accessForProfile(id)})`;
 const labelForCode = ({ label }) => !label || label === 'Access Sets V2' ? 'Код доступу' : label;
 
-async function loadProfiles() {
+// The registries are small; load them whole so search covers every code.
+async function listAll(kind) {
   const result = [];
   let after;
   do {
-    const page = await client.list('profiles', { after });
+    const page = await client.list(kind, { after });
     result.push(...page.rows);
     after = page.next;
   } while (after);
-  profiles.value = result;
+  return result;
+}
+const { busy: loading, error: loadError, run: runLoad } = useAdminAction();
+async function load() {
+  const result = await runLoad(() => Promise.all(['codes', 'profiles', 'sets'].map(listAll)));
+  if (!result) return;
+  [rows.value, profiles.value, sets.value] = result;
 }
 const { busy, error, run } = useAdminAction();
 const editField = ref(null);
@@ -156,7 +215,7 @@ async function apply() {
     secret.value = result.code;
   } else if (result) {
     notice.value = 'Код адключаны. Дазволы прылад працягваюць дзейнічаць.';
-    await page.load();
+    await load();
   }
 }
 
@@ -166,7 +225,7 @@ function clearSecret() {
 }
 function closeSecret() {
   clearSecret();
-  page.load();
+  load();
 }
 async function copySecret() {
   const value = secret.value;
@@ -179,8 +238,7 @@ async function copySecret() {
   }
 }
 onMounted(() => {
-  page.load();
-  void loadProfiles().catch(() => {});
+  load();
   window.addEventListener('pagehide', clearSecret);
 });
 onBeforeUnmount(() => {

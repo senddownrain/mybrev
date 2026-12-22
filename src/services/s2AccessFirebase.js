@@ -1,9 +1,8 @@
 import { doc, getDocFromServer, onSnapshot } from 'firebase/firestore';
-import { updateDoc, doc as liteDoc, serverTimestamp, writeBatch } from 'firebase/firestore/lite';
+import { updateDoc, doc as liteDoc, serverTimestamp } from 'firebase/firestore/lite';
 import { getPriestActivationDb, getPriestAuth, priestFirebase } from '@/plugins/priestFirebase';
-import { codeProof } from '@/utils/priestCode.mjs';
 import {
-  assertFirestoreQuotaAvailable, firestoreErrorCode, isFirestoreQuotaBlocked, noteFirestoreError,
+  assertFirestoreQuotaAvailable, isFirestoreQuotaBlocked, noteFirestoreError,
 } from '@/utils/firestoreErrors.mjs';
 import { ACCESS_V2, accessV2Error, createAccessSetsV2Gateway } from './accessSetsV2Gateway.mjs';
 import { createS2AccessSession, S2_LEGACY_PENDING_DISABLE, S2_PENDING_DISABLE } from './s2AccessSession.mjs';
@@ -32,32 +31,6 @@ async function readLegacy(uid) {
     confirmed: !snapshot.metadata.fromCache && !snapshot.metadata.hasPendingWrites,
     device: data ? publicDevice(snapshot) : null,
   };
-}
-
-async function activateLegacy(uid, code, label, metadata) {
-  const proof = await codeProof(code);
-  const existing = await readLegacy(uid);
-  if (existing.data?.status === 'revoked') throw accessV2Error('grant-revoked');
-  if (existing.exists) return;
-
-  const db = getPriestActivationDb();
-  const batch = writeBatch(db);
-  batch.set(liteDoc(db, 'priestActivationClaims', uid), {
-    uid, activationProof: proof, createdAt: serverTimestamp(),
-  });
-  batch.set(legacyRef(uid), {
-    uid, status: 'active', ...metadata,
-    label: String(label || '').trim().slice(0, 120), activatedAt: serverTimestamp(),
-    lastActiveAt: serverTimestamp(), revokedAt: null,
-  });
-  try {
-    await batch.commit();
-  } catch (error) {
-    if (firestoreErrorCode(error) !== 'permission-denied') throw error;
-    // Another tab using the previous client can have registered this UID.
-    const observed = await readLegacy(uid);
-    if (!observed.confirmed || !isLegacyActive(observed.data, uid)) throw error;
-  }
 }
 
 async function revokeLegacy(uid) {
@@ -133,7 +106,7 @@ export const s2Session = createS2AccessSession({
   legacy: {
     read: readLegacy,
     isActive: ({ confirmed, data }, uid) => confirmed && isLegacyActive(data, uid),
-    activate: activateLegacy, revoke: revokeLegacy, touch: touchLegacy,
+    revoke: revokeLegacy, touch: touchLegacy,
   },
   v2: () => (gateway ??= createAccessSetsV2Gateway(getPriestActivationDb())),
 });

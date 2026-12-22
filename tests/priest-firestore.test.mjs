@@ -21,8 +21,12 @@ test('Spark Firestore authoritative registration, revocation, legacy compatibili
   batch.set(doc(db,'priestDeviceGrants',uid),{...grant(uid),...grantPatch});return batch.commit();
  };
  const denied=async operation=>assert.rejects(operation,{code:'permission-denied'});
+ // A device registered before legacy codes were retired (the only way such grants exist).
+ const registered=async uid=>{const now=new Date();await seed.doc(`priestDeviceGrants/${uid}`).set({...grant(uid),activatedAt:now,lastActiveAt:now});await seed.doc(`priestActivationClaims/${uid}`).set({uid,activationProof:proof,createdAt:now});};
  const read=(db,path)=>getDocFromServer(doc(db,path));
- try {
+ // t.after: the parent body returns before its subtests finish on Node 24.
+ t.after(async()=>{await Promise.all(apps.map(deleteApp));await deleteAdmin(owner);});
+ {
   await seed.recursiveDelete(seed.collection('priestDeviceGrants'));
   await seed.recursiveDelete(seed.collection('priestActivationClaims'));
   for(const name of ['prayers','prayerCategories','priestProtectedPrayers','priestProtectedCategories']) await seed.recursiveDelete(seed.collection(name));
@@ -52,10 +56,10 @@ test('Spark Firestore authoritative registration, revocation, legacy compatibili
    await denied(setDoc(doc(device,'priestActivationClaims/device'),claim('device')));
    for(const name of ['priestDeviceGrants','priestActivationClaims'])assert.equal((await seed.doc(`${name}/device`).get()).exists,false);
   });
-  await t.test('valid Flutter SDK batch creates claim and secret-free grant and reads protected documents',async()=>{
-   await activate(device,'device');
-   const stored=(await read(device,'priestDeviceGrants/device')).data();assert.equal('activationProof' in stored,false);
-   const activation=(await seed.doc('priestActivationClaims/device').get()).data();assert.equal(activation.activationProof,proof);assert.ok(activation.createdAt.isEqual((await seed.doc('priestDeviceGrants/device').get()).data().activatedAt));
+  await t.test('the current legacy code no longer registers a device; an already registered one keeps reading',async()=>{
+   await denied(activate(device,'device'));
+   for(const name of ['priestDeviceGrants','priestActivationClaims'])assert.equal((await seed.doc(`${name}/device`).get()).exists,false);
+   await registered('device');
    assert.equal((await read(device,'priestProtectedPrayers/closed')).data().text,'SECRET');assert.equal((await getDocsFromServer(collection(device,'priestProtectedCategories'))).size,1);
   });
   await t.test('claims are unreadable and immutable to owner, other users and administrators',async()=>{
@@ -84,15 +88,14 @@ test('Spark Firestore authoritative registration, revocation, legacy compatibili
    await denied(deleteDoc(doc(device,'priestDeviceGrants/device')));await denied(getDocsFromServer(collection(device,'priestDeviceGrants')));
    assert.equal((await getDocsFromServer(collection(manager,'priestDeviceGrants'))).size,1);
   });
-  await t.test('old grant survives 400 days, client restart and code rotation; old code fails new registration',async()=>{
+  await t.test('old grant survives 400 days and restart; legacy code can no longer be rotated, help text can change',async()=>{
    await seed.doc('priestDeviceGrants/device').update({activatedAt:new Date(Date.now()-400*86400000),lastActiveAt:new Date(Date.now()-400*86400000)});
    const restarted=client('device');assert.equal((await read(restarted,'priestProtectedPrayers/closed')).data().text,'SECRET');
-   const staleCodeBatch=writeBatch(manager);staleCodeBatch.update(doc(manager,'priestAccess/settings'),{activeCodeProof:nextProof,changedAt:serverTimestamp()});
-   staleCodeBatch.set(doc(manager,'priestActivationClaims/manager'),claim('manager'));staleCodeBatch.set(doc(manager,'priestDeviceGrants/manager'),grant('manager'));
-   await denied(staleCodeBatch.commit());assert.equal((await seed.doc('priestAccess/settings').get()).data().activeCodeProof,proof);
-   await updateDoc(doc(editor,'priestAccess/settings'),{activeCodeProof:nextProof,changedAt:serverTimestamp()});
+   for(const db of [manager,editor]) await denied(updateDoc(doc(db,'priestAccess/settings'),{activeCodeProof:nextProof,changedAt:serverTimestamp()}));
+   assert.equal((await seed.doc('priestAccess/settings').get()).data().activeCodeProof,proof);
+   await updateDoc(doc(editor,'priestAccess/settings'),{helpText:'Contact'});
    assert.equal((await read(device,'priestProtectedPrayers/closed')).data().text,'SECRET');
-   await denied(activate(other,'other'));assert.equal((await seed.doc('priestActivationClaims/other').get()).exists,false);await activate(other,'other',nextProof);
+   await registered('other');
    await updateDoc(doc(device,'priestDeviceGrants/device'),{lastActiveAt:serverTimestamp()});
   });
   await t.test('administrative revoke stops reads and cannot be undone by client; label edit works',async()=>{
@@ -100,7 +103,7 @@ test('Spark Firestore authoritative registration, revocation, legacy compatibili
    await denied(updateDoc(doc(other,'priestDeviceGrants/device'),{status:'revoked',revokedAt:serverTimestamp()}));
    await updateDoc(doc(editor,'priestDeviceGrants/device'),{status:'revoked',revokedAt:serverTimestamp()});
    await denied(read(device,'priestProtectedPrayers/closed'));await denied(getDocsFromServer(collection(device,'priestProtectedCategories')));
-   await denied(updateDoc(doc(device,'priestDeviceGrants/device'),{status:'active',revokedAt:null}));await denied(activate(device,'device',nextProof));await denied(deleteDoc(doc(device,'priestDeviceGrants/device')));
+   await denied(updateDoc(doc(device,'priestDeviceGrants/device'),{status:'active',revokedAt:null}));await denied(activate(device,'device'));await denied(deleteDoc(doc(device,'priestDeviceGrants/device')));
    assert.equal((await read(other,'priestProtectedPrayers/closed')).data().text,'SECRET');
   });
   await t.test('self-disable revokes current installation only',async()=>{
@@ -159,5 +162,5 @@ test('Spark Firestore authoritative registration, revocation, legacy compatibili
    assert.equal((await read(editor,'priestProtectedCategories/manual-child')).data().priestOnly,false);
   });
 
- } finally {await Promise.all(apps.map(deleteApp));await deleteAdmin(owner);}
+ }
 });

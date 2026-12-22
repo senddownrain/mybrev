@@ -1,11 +1,12 @@
 import { getAuth } from 'firebase/auth';
-import { doc, getFirestore, runTransaction, serverTimestamp } from 'firebase/firestore/lite';
+import { doc, getDoc, getFirestore, runTransaction, serverTimestamp } from 'firebase/firestore/lite';
 import { firebaseApp } from '@/plugins/firebase';
 import { getClientAppCheckToken } from '@/plugins/firebaseAppCheck';
 import { createAccessSetsV2Admin } from '@/services/accessSetsV2Admin.mjs';
 import { ACCESS_V2, accessV2Error } from '@/services/accessSetsV2Gateway.mjs';
 import { firestoreErrorCode } from '@/utils/firestoreErrors.mjs';
 import { createRegistry } from './registry.mjs';
+import { checkSavedCode } from './codeCheck.mjs';
 import { isAccessSetId } from './model.mjs';
 
 export function createAccessAdminClient(uid) {
@@ -70,6 +71,24 @@ export function createAccessAdminClient(uid) {
     disableCode(id) {
       session();
       return admin.disableCode(id);
+    },
+    checkCode(input) {
+      session();
+      return checkSavedCode(input, async codeId => {
+        const snapshot = await getDoc(doc(db, ACCESS_V2.codes, codeId));
+        session();
+        return snapshot.exists() ? snapshot.data() : null;
+      });
+    },
+    async readHelpText() {
+      const { getPriestHelpText } = await import('@/services/priestAccessService');
+      session();
+      return getPriestHelpText();
+    },
+    async saveHelpText(text) {
+      const { savePriestHelp } = await import('@/services/priestAccessService');
+      session();
+      return (await savePriestHelp(text)).helpText;
     },
     async revoke(kind, id) {
       session();

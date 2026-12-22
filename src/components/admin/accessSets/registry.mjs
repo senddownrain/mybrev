@@ -6,7 +6,7 @@ const deviceFields = ['deviceName', 'label', 'status', 'client', 'platform'];
 const registries = {
   sets: [ACCESS_V2.sets, ['name', 'status']],
   profiles: [ACCESS_V2.profiles, ['name', 'status', 'allowedSets', 'revision']],
-  codes: [ACCESS_V2.codes, ['label', 'status', 'profileId']],
+  codes: [ACCESS_V2.codes, ['label', 'status', 'profileId', 'issuedAt', 'disabledAt']],
   v2: [ACCESS_V2.grants, deviceFields],
   legacy: ['priestDeviceGrants', deviceFields],
 };
@@ -15,6 +15,7 @@ function readField(value) {
   if (!value) return null;
   if (typeof value.stringValue === 'string') return value.stringValue;
   if (typeof value.integerValue === 'string') return Number(value.integerValue);
+  if (typeof value.timestampValue === 'string') return value.timestampValue;
   if (value.arrayValue) return (value.arrayValue.values || []).map(readField);
   return null;
 }

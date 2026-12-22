@@ -22,6 +22,9 @@ function publicError(error, activating = false) {
   if (isFirestoreQuotaError(error) || isConnectionError(error)) {
     return new Error(firestoreErrorMessage(error));
   }
+  if (code === 'legacy-code') {
+    return new Error('Гэты код старога ўзору больш не дзейнічае. Папрасіце новы код у адміністратара.');
+  }
   if (code === 'auth/too-many-requests') return new Error('Зашмат спробаў. Паспрабуйце пазней.');
   if (code === 'auth/operation-not-allowed') return new Error('Не ўдалося ўвайсці. Паведаміце адміністратару.');
   if (code === 'pending-disable') return new Error('Дачакайцеся завяршэння выключэння доступу.');
@@ -279,7 +282,7 @@ export function createS2AccessSession({
         profile: entitlements ? JSON.stringify([entitlements.revision, [...entitlements.allowedSets].sort()]) : null,
       });
       if (mode !== 'suspended') legacy.touch(legacyGrant, uid);
-      return { active: snapshot.value.legacyActive, legacyConfirmed: mode !== 'suspended' && legacyActive,
+      return { active: snapshot.value.legacyActive,
         v2CodeId: entitlements && mode === 'canonical' ? grant.codeId : null,
         ...(legacyGrant.device && { device: legacyGrant.device }) };
     })().catch(error => {
@@ -293,10 +296,11 @@ export function createS2AccessSession({
     return request;
   }
 
-  async function activate(code, label) {
+  async function activate(code) {
     const parsed = parseAccessSetsV2Code(code);
     try {
-      if (!parsed && !normalizeCode(code)) throw failure('invalid-code');
+      // Only Access Sets V2 codes activate. Grants issued for older codes stay valid.
+      if (!parsed) throw failure(normalizeCode(code) ? 'legacy-code' : 'invalid-code');
       resetFirestoreQuota();
       const uid = await exclusive(async () => {
         if (!online()) throw new Error('OFFLINE');
@@ -307,19 +311,15 @@ export function createS2AccessSession({
         if (!uid || pending(uid)) throw failure('pending-disable');
         assertFirestoreQuotaAvailable();
         const { mode } = await readMode();
-        if (mode === 'suspended' || (parsed && mode !== 'canonical')) throw failure('activation-denied');
+        if (mode !== 'canonical') throw failure('activation-denied');
         if (auth.currentUser?.uid !== uid || pending(uid)) throw failure('pending-disable');
         const metadata = deviceInfo();
-        if (parsed) {
-          try {
-            await v2().activate(uid, code, metadata);
-          } catch (error) {
-            if (!isConnectionError(error) && error?.code !== 'registration-unconfirmed') throw error;
-            const observed = await v2().readGrant(uid).catch(() => null);
-            if (!activeV2(observed, uid) || observed.codeId !== parsed.codeId) throw error;
-          }
-        } else {
-          await legacy.activate(uid, code, label, metadata);
+        try {
+          await v2().activate(uid, code, metadata);
+        } catch (error) {
+          if (!isConnectionError(error) && error?.code !== 'registration-unconfirmed') throw error;
+          const observed = await v2().readGrant(uid).catch(() => null);
+          if (!activeV2(observed, uid) || observed.codeId !== parsed.codeId) throw error;
         }
         return uid;
       });
@@ -332,7 +332,7 @@ export function createS2AccessSession({
       if (status.interrupted || uid !== currentUid || !online() || pending(uid) || !snapshot.value.mode) {
         throw failure('registration-unconfirmed');
       }
-      if (parsed ? status.v2CodeId !== parsed.codeId : !status.legacyConfirmed) {
+      if (status.v2CodeId !== parsed.codeId) {
         throw failure('activation-denied');
       }
       return { active: snapshot.value.active, ...(status.device && { device: status.device }) };
