@@ -6,10 +6,12 @@ import { GoogleAuth } from 'google-auth-library';
 import { canonical, digest, isSha, parseCanonical, requireCondition, same } from './canonical.mjs';
 import { checkPrivateDirectory, writePrivate, writePrivateJson } from './corpus-private.mjs';
 import {
-  authorizeFirestore, createLivePublication, hostingCdn, liveProfile, LIVE_LIMITS, planLiveRelease,
+  authorizeFirestore, createLivePublication, devFirestore, devImpersonation, hostingCdn, liveProfile, LIVE_LIMITS, planLiveRelease,
   publisherFirestore, readLiveSource, rebuildLiveRelease,
 } from './firestore-live.mjs';
 import { activateLiveHosting, createHostingTransport, planLiveHosting, prepareLiveHosting, verifyPreparedLiveHosting } from './hosting-live.mjs';
+import { checkEdits } from './prayer-batch.mjs';
+import { publishProtected } from './protected-prayers.mjs';
 import { hostingDescriptors } from './hosting-version.mjs';
 import { v1Implementation } from './identity.mjs';
 import { openLocalStore, withLocalWriterAsync } from './local-store.mjs';
@@ -42,9 +44,27 @@ function statePath(directory, name) {
   return path;
 }
 
+// DEV runs on the operator's short-lived impersonation; other targets keep the
+// explicit reviewed key file.
+async function liveCredentials(target, principal) {
+  if (target?.projectId === 'malitounik-dev') {
+    return {
+      db: await devFirestore(target, principal),
+      hosting: () => devImpersonation(target, principal, 'firebase.hosting'),
+    };
+  }
+  const path = process.env.GOOGLE_APPLICATION_CREDENTIALS;
+  requireCondition(typeof path === 'string', 'Explicit reviewed credentials are required');
+  const credential = JSON.parse(readFileSync(path, 'utf8'));
+  return {
+    db: publisherFirestore({ target, principal, credential }),
+    hosting: () => new GoogleAuth({ credentials: credential, scopes: ['https://www.googleapis.com/auth/firebase.hosting'] }).getClient(),
+  };
+}
+
 async function main() {
   const [phase, directory, requestName, requestSha, ...extra] = process.argv.slice(2);
-  requireCondition(['plan', 'prepare', 'reserve', 'apply', 'resume'].includes(phase) && extra.length === 0
+  requireCondition(['plan', 'prepare', 'reserve', 'apply', 'resume', 'protected-plan', 'protected-apply', 'protected-resume'].includes(phase) && extra.length === 0
     && namePattern.test(requestName ?? '') && isSha(requestSha), 'Expected a live phase, private directory, request name and exact request SHA');
   const dir = checkPrivateDirectory(directory);
   const request = readPrivateJson(join(dir, requestName + '.request.json'), 4 * 1024 ** 2);
@@ -54,16 +74,48 @@ async function main() {
     [name, join(dir, request.releaseName + '.' + name + '.json')]));
   const implementation = v1Implementation(root, { emulator: true, discovery: true });
   const { target, principal, hosting } = request;
+  if (phase.startsWith('protected-')) {
+    const { prayerUid: uid, setId, clientEvidence } = request;
+    requireCondition(isSha(clientEvidence?.android) && isSha(clientEvidence?.ios), 'Reviewed signed-client evidence required');
+    const binding = { target, principal, implementation, clientEvidence };
+    const planFile = join(dir, request.releaseName + '.protected.json');
+    const planning = phase === 'protected-plan';
+    const approved = planning ? null : readPrivateJson(planFile, LIVE_LIMITS.planBytes);
+    if (!planning) requireCondition(isSha(request.publisherSha) && approved?.sha === request.publisherSha
+      && approved.body.input.uid === uid && approved.body.input.setId === setId, 'Wrong protected Publisher approval');
+    let input = planning ? { uid, setId, edits: request.task?.edits } : approved.body.input;
+    if (planning && request.previousSha) {
+      requireCondition(namePattern.test(request.previousReleaseName), 'Expected retained protected preimage');
+      const previous = readPrivateJson(join(dir, request.previousReleaseName + '.protected.json'), LIVE_LIMITS.planBytes);
+      requireCondition(digest(previous.body) === request.previousSha && previous.body.input.setId === setId
+        && same(previous.body.binding, binding) && !previous.body.input.prior, 'Protected preimage mismatch');
+      input = { uid, setId, edits: previous.body.input.edits, prior: previous.body.catalog, previousSha: request.previousSha };
+    }
+    if (planning && !input.prior) requireCondition(request.task?.schemaVersion === 1, 'Expected a V1 prayer task');
+    checkEdits(input.edits, setId);
+    const planSha = planning ? digest({ binding, input }) : approved.sha;
+    authorizeFirestore(planning ? request.readApproval : request.applyApproval, planning ? request.readSha : request.applySha,
+      { phase, target, principal, planSha, implementation });
+    const { db } = await liveCredentials(target, principal);
+    try {
+      const result = await publishProtected(db, binding, input, approved);
+      if (!planning) return result;
+      saveOrMatch(planFile, result);
+      return { publisherSha: result.sha, writes: result.body.catalog.operations.length + 3 };
+    } finally { await db.terminate(); }
+  }
   requireCondition(hosting?.target?.siteId === target?.projectId, 'The Firestore and Hosting sites must match the reviewed project');
   const authority = { phase: 'plan', target, principal, implementation,
     planSha: digest({ target, principal, hosting, stateId: request.stateId, task: request.task ?? null,
+      ...(request.prayerUid !== undefined && { prayerUid: request.prayerUid }),
       previousSha: request.previousSha ?? null, fields: request.fields ?? [], expectedContentVersion: request.expectedContentVersion ?? null }) };
   if (phase === 'plan') authorizeFirestore(request.readApproval, request.readSha, authority);
-  const credentialPath = process.env.GOOGLE_APPLICATION_CREDENTIALS;
-  requireCondition(typeof credentialPath === 'string', 'Explicit reviewed credentials are required');
-  const credential = JSON.parse(readFileSync(credentialPath, 'utf8'));
-  const db = publisherFirestore({ target, principal, credential });
-  const auth = await new GoogleAuth({ credentials: credential, scopes: ['https://www.googleapis.com/auth/firebase.hosting'] }).getClient();
+  if (phase === 'plan' && request.prayerUid !== undefined && !request.previousSha) {
+    requireCondition(request.task?.schemaVersion === 1 && !request.fields, 'Exclusive V1 prayer task required');
+    checkEdits(request.task.edits);
+  }
+  const { db, hosting: hostingClient } = await liveCredentials(target, principal);
+  const auth = await hostingClient();
   const transport = createHostingTransport({ target: hosting.target, bearer: async () => (await auth.getAccessToken()).token });
   try {
     return await withLocalWriterAsync(statePath(dir, request.stateId + '.lock.sqlite'), async () => {
@@ -74,7 +126,18 @@ async function main() {
         const observed = await transport.observe();
         requireCondition(same(observed.head, hosting.baseline), 'Observed Hosting baseline differs from read approval');
         const files = await transport.readTree(observed);
-        firestore = await readLiveSource(db);
+        let input;
+        if (request.prayerUid !== undefined) {
+          input = { uid: request.prayerUid, edits: request.task?.edits };
+          if (request.previousSha) {
+            requireCondition(namePattern.test(request.previousReleaseName), 'Expected prior prayer release');
+            const prior = readPrivateJson(join(dir, request.previousReleaseName + '.sealed.json'), LIVE_LIMITS.planBytes);
+            requireCondition(digest(prior.plan) === request.previousSha && prior.plan.firestore.prayer, 'Incorrect prayer receipt');
+            const [{ edits, catalog }] = prior.plan.operations;
+            input = { uid: request.prayerUid, edits, prior: catalog, previousSha: request.previousSha };
+          }
+        }
+        firestore = await readLiveSource(db, undefined, undefined, input);
         site = { observed, files: Object.fromEntries(Object.entries(files).map(([path, bytes]) => [path, bytes.toString('base64')])) };
       } else {
         sealed = readPrivateJson(paths.sealed, LIVE_LIMITS.planBytes);
@@ -89,7 +152,7 @@ async function main() {
       requireCondition(same(baseline.head, hosting.baseline), 'Hosting baseline no longer matches request');
       if (sealed) requireCondition(same(sealed.plan.hostingBaseline, baseline), 'Private Hosting baseline changed');
       const cdn = hostingCdn(site.observed, baselineFiles, firestore);
-      const fields = sealed ? sealed.plan.operations.map(({ path, fieldMask }) => ({ path, field: fieldMask[0] }))
+      const fields = firestore.prayer ? [] : sealed ? sealed.plan.operations.map(({ path, fieldMask }) => ({ path, field: fieldMask[0] }))
         : request.task?.edits ?? request.fields ?? [];
       const profile = liveProfile(firestore, cdn, fields, baseline);
       const store = openLocalStore(statePath(dir, request.stateId + '.sqlite'), request.stateId, { create: true, profile });
@@ -107,10 +170,13 @@ async function main() {
             requireCondition(isSha(request.expectedContentVersion)
               && release.plan.artifacts.contentVersion === request.expectedContentVersion, 'Bootstrap projection differs from the verified corpus');
           }
+          if (generation.legacyAlias) {
+            saveOrMatch(join(dir, request.releaseName + '.legacy.json'), generation.legacyAlias.data);
+          }
           saveOrMatch(paths.site, site);
           saveOrMatch(paths.sealed, release);
           return { publisherSha: release.approvedSha, hostingSha: candidate.approvedSha, release: release.plan.release,
-            legacyDrift: firestore.legacyDrift };
+            legacyDrift: firestore.legacyDrift, ...(generation.legacyAlias && { legacySha: generation.legacyAlias.sha }) };
         }
         requireCondition(candidate.approvedSha === request.hostingSha, 'Wrong approved complete site plan');
         if (phase === 'prepare') {

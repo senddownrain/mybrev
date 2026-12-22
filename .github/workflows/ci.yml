@@ -73,7 +73,7 @@ jobs:
         run: npm run lint
 
       - name: Publisher Hosting HTTP and recovery contracts
-        run: node --test tests/publisher-hosting-live.test.mjs tests/backup-recovery.test.mjs
+        run: node --test tests/publisher-hosting-live.test.mjs tests/publisher-dev-impersonation.test.mjs tests/backup-recovery.test.mjs
 
       - name: Shared feedback Worker security, CORS, rate-limit regressions (offline)
         run: node --test workers/feedback/test/*.test.mjs

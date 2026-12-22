@@ -80,7 +80,7 @@ export async function readPublisherSnapshot(db, fixtureSha) {
   return readTransactionalSource(db, { target, fixtureSha, headPath: HEAD_PATH, limits: LIMITS });
 }
 
-export async function readTransactionalSource(db, { target, fixtureSha, headPath, limits, spend = () => {} }) {
+export async function readTransactionalSource(db, { target, fixtureSha, headPath, limits, spend = () => {}, readCatalog }) {
   const deadline = Date.now() + limits.deadlineMs;
   return db.runTransaction(async (tx) => {
     const paths = [BARRIER_PATH, ...(fixtureSha ? [PROFILE_PATH] : []), headPath, ...Object.values(CONTROL_PATHS), 'contentManifest/current',
@@ -162,9 +162,10 @@ export async function readTransactionalSource(db, { target, fixtureSha, headPath
       guards[name] = rows;
     }
     const baseline = { controls, documents, guards, inventory };
+    const prayer = readCatalog && await readCatalog(tx, baseline, tick);
     boundJson(baseline, limits.bytes);
     advanceDeadline(deadline);
-    return { target, ...(fixtureSha && { fixtureSha }), method: 'firestore-read-only-transaction', readTime: timestamp(tick),
+    return { target, ...(prayer && { prayer }), ...(fixtureSha && { fixtureSha }), method: 'firestore-read-only-transaction', readTime: timestamp(tick),
       barrier, baseline, baselineSha: digest(baseline) };
   }, { readOnly: true });
 }

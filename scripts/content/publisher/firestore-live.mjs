@@ -1,4 +1,5 @@
 import { Firestore, Timestamp } from '@google-cloud/firestore';
+import { GoogleAuth, Impersonated, UserRefreshClient } from 'google-auth-library';
 import { OFFICE_CONTENT_FIELDS } from '../../../src/constants/officeFields.js';
 import { collectionDigest, documentHash, storedDocument } from '../lib/app-content.mjs';
 import { packProjection, releaseFields } from '../release-builder/builder.mjs';
@@ -8,13 +9,16 @@ import * as canonicalApi from './canonical.mjs';
 import { normalizeCapturedSource } from './corpus-local.mjs';
 import { isCorpusTarget } from './corpus-read-plan.mjs';
 import { firestorePublicationTransport, legacyChanges } from './emulator-publication.mjs';
-import { CONTROL_PATHS, readTransactionalSource } from './emulator-snapshot.mjs';
+import { CONTROL_PATHS, readTransactionalSource, sourceValue } from './emulator-snapshot.mjs';
 import { validateCapturedProjection } from '../release-builder/projection.mjs';
 import { preparePlan, validateApproval } from './plan.mjs';
 import { withLegacyManifest } from './profile.mjs';
 import { prepareRollback, publishWithTransport, verifyAgainstSnapshot } from './publisher.mjs';
 import { readSnapshot } from './local-store.mjs';
 import { documentPolicy, readV1Cdn, V1, verifyV1Files, writeV1Cdn } from './v1-profile.mjs';
+
+import { buildPublicPrayerCatalog } from '../../../src/utils/publicPrayerCatalog.mjs';
+import { captureBatch, prayerOperations, projectBatch } from './prayer-batch.mjs';
 
 const { canonical, digest, exactKeys, isSha, requireCondition, same } = canonicalApi;
 export const LIVE_PROFILE = 'v1-trusted-firestore';
@@ -57,6 +61,29 @@ export function federatedFirestore(target, principal, filename) {
   return boundFirestore(target, principal, { keyFilename: filename });
 }
 
+// DEV issues no service account keys. The operator's own ADC login impersonates
+// a DEV service account and every token is short-lived. Production is refused.
+export async function devImpersonation(target, principal, scope, loadSource = () => new GoogleAuth({
+  scopes: ['https://www.googleapis.com/auth/cloud-platform'],
+}).getClient()) {
+  requireCondition(isCorpusTarget(target) && target.projectId === 'malitounik-dev' && target.databaseId === '(default)'
+    && !process.env.FIRESTORE_EMULATOR_HOST && !process.env.GOOGLE_APPLICATION_CREDENTIALS
+    && /^[a-z][a-z0-9-]{4,28}[a-z0-9]@malitounik-dev\.iam\.gserviceaccount\.com$/u.test(principal),
+  'Expected the DEV target, a DEV service account and no credential file');
+  const sourceClient = await loadSource();
+  requireCondition(sourceClient instanceof UserRefreshClient, 'DEV impersonation requires an operator ADC login');
+  sourceClient.quotaProjectId = target.projectId;
+  return new Impersonated({ sourceClient, targetPrincipal: principal, delegates: [], lifetime: 3600,
+    targetScopes: ['https://www.googleapis.com/auth/' + scope] });
+}
+
+export async function devFirestore(target, principal, loadSource) {
+  const authClient = await devImpersonation(target, principal, 'datastore', loadSource);
+  // Operator connections are often proxied, where gRPC streaming is several
+  // times slower than REST. Deadlines and budgets stay the same.
+  return boundFirestore(target, principal, { authClient, preferRest: true });
+}
+
 function boundFirestore(target, principal, options) {
   const db = new Firestore({ ...target, ...options,
     useBigInt: true, maxIdleChannels: 0, clientConfig: { interfaces: { 'google.firestore.v1.Firestore': {
@@ -68,7 +95,7 @@ function boundFirestore(target, principal, options) {
   return db;
 }
 
-function accounting(now = Date.now) {
+export function accounting(now = Date.now) {
   const started = now();
   let readUnits = 0;
   let writes = 0;
@@ -92,9 +119,10 @@ function assertBoundClient(db, binding) {
   'Firestore client does not match the reviewed target and principal');
 }
 
-export async function readLiveSource(db, binding = configs.get(db), spend = accounting()) {
+export async function readLiveSource(db, binding = configs.get(db), spend = accounting(), prayerInput) {
   assertBoundClient(db, binding);
-  const result = await readTransactionalSource(db, { target: binding.target, headPath: LIVE_HEAD, limits: firestoreLimits, spend });
+  const result = await readTransactionalSource(db, { target: binding.target, headPath: LIVE_HEAD, limits: firestoreLimits, spend,
+    readCatalog: prayerInput && (tx => captureBatch(db, tx, prayerInput, sourceValue, spend)) });
   const current = result.baseline.controls['contentManifest/current'].data;
   const legacyDrift = {};
   for (const [collection, spec] of Object.entries(current.collections)) {
@@ -113,11 +141,15 @@ export async function readLiveSource(db, binding = configs.get(db), spend = acco
   return { ...result, legacyDrift, principal: binding.principal };
 }
 
+// Verification rebuilds catalogs in ID order. A prayer batch appends its new
+// documents, so restore the order Firestore itself returns.
+const inPathOrder = documents => Object.entries(documents).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+
 function trustedArtifacts(legacy, release) {
   release = releaseFields(release);
   const records = Object.fromEntries(COLLECTIONS.map(collection => [collection, new Map()]));
   const spend = budget(180_000);
-  for (const [path, { data }] of Object.entries(legacy.documents)) {
+  for (const [path, { data }] of inPathOrder(legacy.documents)) {
     const [collection, id] = path.split('/');
     records[collection].set(id, normalizeCapturedSource(collection, id, data));
     spend();
@@ -192,6 +224,7 @@ export function liveProfile(read, cdn, fields, hostingBaseline) {
     requireCondition(fieldCollections.has(path.split('/')[0]) && OFFICE_CONTENT_FIELDS.includes(field)
       && typeof read.baseline.documents[path]?.data[field] === 'string', 'Only existing scoped Office text fields are eligible for SAFE CONTENT PATCH');
   }
+  if (read.prayer) requireCondition(cdn.release && !fields.length, 'Prayer batches require a V1 parent and exclusive scope');
   const profile = {
     ...V1, name: LIVE_PROFILE, schemaVersion: 4, storeVersion: 4, guardVersion: legacyGuard,
     bootstrapRelease: true, limits: LIVE_LIMITS,
@@ -216,14 +249,38 @@ export function liveProfile(read, cdn, fields, hostingBaseline) {
       return artifacts;
     },
     compare: undefined,
+    ...(read.prayer && {
+      planBatch: (edits, compensation) => prayerOperations(read.prayer, edits, compensation),
+      projectBatch,
+      verifyCompensation(artifacts, compensation) {
+        // The restored projection must be byte-identical. Tag revisions remain monotonic.
+        if (compensation) conflict(same(artifacts.objects, compensation.objects), 'Prayer rollback projection differs');
+      },
+    }),
     release({ compatibilityParent, lastReservedSeq, legacy, compensation }) {
       return { releaseSeq: lastReservedSeq + 1, parent: compatibilityParent,
         publishedAt: new Date(Date.parse(legacy.source.readTime) + (lastReservedSeq + 1) * 1000).toISOString(),
         catalogTagRevision: legacy.guards.tagRevision,
-        ...(compensation && { restoresReleaseSeq: compensation.restoresReleaseSeq }),
+        ...(compensation && !read.prayer && { restoresReleaseSeq: compensation.restoresReleaseSeq }),
       };
     },
-    build: trustedArtifacts,
+    build(legacy, release) {
+      const generation = trustedArtifacts(legacy, release);
+      if (!read.prayer) return generation;
+      const rows = name => inPathOrder(legacy.documents).filter(([path]) => path.startsWith(name + '/'))
+        .map(([, row]) => row.data);
+      const guards = legacy.guards.exclusions;
+      const data = buildPublicPrayerCatalog({
+        prayers: rows('prayers'), categories: rows('prayerCategories'),
+        protectedPrayers: [...guards.priestProtectedPrayers, ...guards.protectedPrayers],
+        protectedCategories: [...guards.priestProtectedCategories, ...guards.protectedCategories],
+        tagRevision: release.catalogTagRevision,
+      }, release.publishedAt);
+      // The root alias is independently approved through legacy-refresh.
+      generation.legacyAlias = { data, sha: digest(data) };
+      generation.bytes += Buffer.byteLength(canonical(data));
+      return generation;
+    },
     writeCdn: (tx, generation) => writeV1Cdn(tx, generation, LIVE_LIMITS.files),
     readCdn: (tx) => readV1Cdn(tx, LIVE_LIMITS.files),
     readback: (generation) => verifyV1Files(generation.files, generation.release.parent, LIVE_LIMITS.files).artifacts,
