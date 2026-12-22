@@ -625,26 +625,19 @@ async function runAdminSmoke() {
   console.log('PASS device paging, UID/status filtering, individual and partial group revoke, denied/quota/unavailable');
 
   await page.goto(base + '/prayer/add');
-  await page.getByRole('heading', { name: 'Доступ', exact: true }).waitFor();
-  assert.equal(await page.getByRole('checkbox', { name: /Сінтэтычны набор A/ }).isEnabled(), false);
-  const control = page.getByRole('checkbox', { name: /Сінтэтычны набор A/ });
-  await control.evaluate(input => {
-    input.checked = true;
-    input.dispatchEvent(new window.Event('change', { bubbles: true }));
-  });
-  await page.getByRole('heading', { name: 'Доступ', exact: true }).waitFor();
-  await page.getByRole('heading', { name: 'Доступ', exact: true }).waitFor();
-  await control.waitFor();
-  assert.equal(await control.isChecked(), false);
+  await page.getByLabel('Святары', { exact: true }).waitFor();
+  const prayerAccess = page.getByRole('region', { name: 'Доступ', exact: true });
+  await hasText(prayerAccess, 'Выніковы доступ: Агульнадаступная');
+  assert.equal(await prayerAccess.getByRole('group', { name: 'Уласны доступ' }).count(), 0);
   assert.equal((await seed.collection('protectedPrayers').get()).size, 0);
   assert.equal((await seed.collection('protectedCategories').get()).size, 0);
-  await shot(page, 'locked-prayer-access');
+  await shot(page, 'legacy-prayer-access');
   await page.goto(base + '/admin/prayer-categories', { waitUntil: 'commit' });
   await page.getByLabel('Рэдагаваць катэгорыю Сінтэтычная катэгорыя').click();
-  await dialog(page).getByRole('heading', { name: 'Доступ', exact: true }).waitFor();
-  const categoryChoice = dialog(page).getByRole('checkbox', { name: /Сінтэтычны набор B/ });
-  await categoryChoice.waitFor();
-  assert.equal(await categoryChoice.isEnabled(), false);
+  await dialog(page).getByLabel('Святары', { exact: true }).waitFor();
+  const categoryAccess = dialog(page).getByRole('region', { name: 'Доступ', exact: true });
+  await hasText(categoryAccess, 'Выніковы доступ: Агульнадаступная');
+  assert.equal(await categoryAccess.getByRole('group', { name: 'Уласны доступ' }).count(), 0);
   assert.equal((await seed.doc('prayerCategories/synthetic-category').get()).data().accessSets, undefined);
 
   await manager.close();
@@ -681,7 +674,7 @@ async function runAdminSmoke() {
     assert.ok(!request.select.fields.some(field => /proof|claim/i.test(field.fieldPath)));
     assert.ok(!request.from.some(from => /claim/i.test(from.collectionId)));
   }
-  console.log('PASS locked editor component, superadmin legacy revoke, bounded field-projected queries');
+  console.log('PASS legacy prayer and category access editors, superadmin legacy revoke, bounded field-projected queries');
 }
 
 try {
