@@ -4,6 +4,8 @@
 
 const LATIN_LOOKALIKES = { a: 'а', e: 'е', i: 'и', o: 'о', p: 'р', c: 'с', x: 'х', y: 'у' };
 
+const CYRILLIC = /[Ѐ-ӿ]/;
+
 /**
  * Fold text for matching:
  * - lower case, Unicode NFD with combining marks removed (ё→е, й→и, ў→у, stress marks);
@@ -16,7 +18,9 @@ export function normalizeSearchText(value) {
     .toLowerCase()
     .normalize('NFD')
     .replace(/\p{M}+/gu, '')
-    .replace(/[aeiopcxy](?=[Ѐ-ӿ])|(?<=[Ѐ-ӿ])[aeiopcxy]/g, (letter) => LATIN_LOOKALIKES[letter])
+    .replace(/[aeiopcxy]/g, (letter, at, source) => (
+      CYRILLIC.test(source.charAt(at - 1)) || CYRILLIC.test(source.charAt(at + 1)) ? LATIN_LOOKALIKES[letter] : letter
+    ))
     .replace(/[іi]/g, 'и')
     .replace(/э/g, 'е')
     .replace(/[ъ’'ʼ`]/g, '')

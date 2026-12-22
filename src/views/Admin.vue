@@ -36,7 +36,6 @@ const editors = [
   { title: 'Змены на публікацыю', description: 'Падрыхтаваныя праўкі: праверыць, скасаваць або перадаць на публікацыю.', icon: 'mdi-send-check-outline', to: { name: 'AdminEditorialChanges' } },
   { title: 'Літургія гадзін', description: 'Тэксты дня, свята або перыяду, агульныя тэксты і камплета.', icon: 'mdi-book-clock-outline', to: { name: 'AdminOffice' } },
   { feedback: true, title: 'Звароты па тэкстах', description: 'Паведамленні ад чытачоў: памылкі і прапановы па тэкстах.', icon: 'mdi-message-alert-outline', to: { name: 'AdminFeedback' } },
-  { title: 'Доступ для святароў', description: 'Код актывацыі і дазволы зарэгістраваных прылад.', icon: 'mdi-key', to: { name: 'AdminPriestAccess' } },
   { title: 'Асаблівы доступ', description: 'Наборы малітваў, профілі, коды і дазволы прылад.', icon: 'mdi-key', to: { name: 'AdminAccessSets' } },
   { title: 'Аналітыка', description: 'Статыстыка выкарыстання малітоўніка і яго раздзелаў.', icon: 'mdi-chart-box-outline', to: { name: 'AdminAnalytics' }, superAdmin: true },
   { title: 'Стварыць спеў', description: 'Тэкст, акорды і тэгі для пілігрымкавага спеўніка.', icon: 'mdi-music-note', to: { name: 'AdminSongAdd' } },

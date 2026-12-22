@@ -207,8 +207,8 @@ const routes = [
         meta: { requiresSuperAdmin: true },
       },
       {
-        path: 'priest-access', name: 'AdminPriestAccess',
-        component: () => import('@/views/admin/PriestAccess.vue'),
+        // Old bookmarks: legacy code management moved out; devices live in access sets.
+        path: 'priest-access', redirect: { name: 'AdminAccessSets' },
       },
       {
         path: 'access-sets', name: 'AdminAccessSets',

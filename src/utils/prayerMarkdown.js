@@ -388,13 +388,21 @@ function prayerLineRole(text) {
   return null;
 }
 
-const nameSlotToken = /(?<![\p{L}\p{N}.])N\.(?![\p{L}\p{N}])/gu;
+const nameSlotCandidate = /N\.(?![\p{L}\p{N}])/gu;
+const joinsNameSlot = /[\p{L}\p{N}.]$/u;
+
+// The preceding character is checked here: Safari < 16.4 has no lookbehind.
+// Two code units are enough to see a whole surrogate pair.
+function nameSlotMarks(text) {
+  return [...text.matchAll(nameSlotCandidate)]
+    .filter(({ index }) => !joinsNameSlot.test(text.slice(Math.max(0, index - 2), index)));
+}
 
 // A name slot requires a source-confirmed formula or an explicit name cue.
 function prayerNameSlots(text) {
   const cue = /^\s*\((?:імя|называецца імя|апякун памерлага|маю дачку)/iu;
   const formula = /(?:да[её]м імя|ад імя|слуг[а-яіўё]* (?:Тва[а-яіўё]+(?: \(Тва[а-яіўё]+\))?)|(?:тва[а-яіўё]+|сва[а-яіўё]+) слуг[а-яіўё]*|(?:сына|дачку|біскупа|мітрапаліта|папам нашым|біскупам нашым|душу|паводле|secundum|Papa nostro|Episcopo nostro))\s+$/iu;
-  return [...text.matchAll(nameSlotToken)]
+  return nameSlotMarks(text)
     .filter(({ index }) => {
       const after = text.slice(index + 2);
       return cue.test(after) || formula.test(text.slice(0, index)) && !/^\s+\p{Lu}/u.test(after);
@@ -402,6 +410,7 @@ function prayerNameSlots(text) {
 }
 
 const blessingCrossToken = /✠/gu;
+const blessingCrossMarks = (text) => [...text.matchAll(blessingCrossToken)];
 
 function prayerBlessingCrosses(text) {
   return [...text.matchAll(blessingCrossToken)].filter(({ index }) => {
@@ -452,10 +461,10 @@ export function prayerTextRoleRanges(value = '', speakers = prayerSpeakerRanges(
       const speaker = speakersByLine.get(row);
       const role = prayerLineRole(speaker ? text.trimStart().slice(speaker.label.length) : text);
       const raw = lines[row];
-      for (const [pattern, roles] of [[nameSlotToken, prayerNameSlots(text)], [blessingCrossToken, prayerBlessingCrosses(text)]]) {
+      for (const [marksOf, roles] of [[nameSlotMarks, prayerNameSlots(text)], [blessingCrossMarks, prayerBlessingCrosses(text)]]) {
         if (!roles.length) continue;
-        const rawMarks = [...raw.matchAll(pattern)];
-        const visibleMarks = [...text.matchAll(pattern)];
+        const rawMarks = marksOf(raw);
+        const visibleMarks = marksOf(text);
         if (rawMarks.length !== visibleMarks.length) continue;
         const byStart = new Map(roles.map(mark => [mark.start, mark]));
         for (const [index, visible] of visibleMarks.entries()) {

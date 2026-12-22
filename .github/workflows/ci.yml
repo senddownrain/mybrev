@@ -84,6 +84,9 @@ jobs:
       - name: Feedback context and footer placement regressions (offline)
         run: node --test tests/feedback-context.test.mjs tests/feedback-footer-placement.test.mjs
 
+      - name: Old-browser text handling and build check regressions (offline)
+        run: node --test tests/old-browser-compat.test.mjs tests/browser-compat-check.test.mjs
+
       - name: Build
         run: npm run build
         env:
