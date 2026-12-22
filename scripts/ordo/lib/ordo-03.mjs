@@ -68,7 +68,7 @@ export function applyOrdo03(input) {
     const key = `ordo-03-${id}`;
     notes.set(key, {
       id: key, scope, selector, category, text, displayOnly: category !== 'books',
-      classification: 'DISPLAY_NOTE', confidence: 'editorial-review',
+      classification: selector.type === 'exact-date' ? 'YEAR_INSTANCE_ONLY' : 'DISPLAY_NOTE', confidence: 'editorial-review',
       provenance: { kind: 'ordo-03', evidence }, ...extra,
     });
   };
@@ -88,7 +88,7 @@ export function applyOrdo03(input) {
   }, 'lamentations-lent-and-palm-sunday');
   remove([383], 'lamentations-duplicate');
 
-  replace(572, { selector: exact('2025-12-26') }, 'dispensation-date-minsk');
+  replace(572, { selector: exact('2025-12-26'), classification: 'YEAR_INSTANCE_ONLY' }, 'dispensation-date-minsk');
   // The Vitebsk calendars attest this rule for the Christmas octaves around
   // 2025/26 and 2026/27. An ongoing decree is not available in the evidence.
   replace(1173, {
@@ -194,7 +194,7 @@ export function applyOrdo03(input) {
   replace(1345, { text: get(1345).text.replace(/ Аб’явы на Вялікую суботу\.$/u, '') }, 'service-phrase');
   const youth = get(126);
   const youthDate = youth.observed?.[0]?.dates?.[0];
-  if (youthDate) replace(126, { selector: exact(youthDate) }, 'year-only-world-youth-day');
+  if (youthDate) replace(126, { selector: exact(youthDate), classification: 'YEAR_INSTANCE_ONLY' }, 'year-only-world-youth-day');
   replace(56, { text: 'Набажэнствы на ўшанаванне Мукі Пана: Нешпары, «Песні жальбы», Крыжовы шлях (у тым ліку з удзелам дзяцей і моладзі) і набажэнства «Сем слоў Хрыста на крыжы». Разважанні для Крыжовага шляху ёсць таксама ў Дадатку да Парафіяльнай Агенды.' }, 'book-pages');
   replace(1466, { text: 'У дні малітваў аб ураджаі: умольная працэсія ў Крыжовыя дні і ў дзень св. Марка, працэсія ў дні св. Урбана або св. Ізыдора, святая Імша ў дні малітваў аб ураджаі (Парафіяльная Агенда).' }, 'book-pages');
 
