@@ -16,7 +16,7 @@ import {
   buildCommemorationDescriptor, buildOfficeDescriptor, hasFirstVespersByRight, resolveEvening,
 } from './office.js';
 import { buildCommemorationReadings, buildReadingsDescriptor } from './readings.js';
-import { booksFromNotes, isBooksNote, NOTE_DATE_ANCHORS, selectOrdoNotes } from './notes.js';
+import { booksForSource, isBooksNote, NOTE_DATE_ANCHORS, selectOrdoNotes } from './notes.js';
 import { getYearPlan } from './yearPlan.js';
 import { normalizeDioceseId } from './layers.js';
 
@@ -164,13 +164,54 @@ export function resolveLiturgicalDate(date, context = {}, cache = null) {
   };
 
   const notes = [...(plan.layerNotes || []), ...(context.notes || [])];
-  const selected = selectOrdoNotes(notes, day, {
+  const selection = {
     context: planContext,
     dateOfCelebration: dateOfCelebrationFactory(iso, planContext),
-  });
-  // Volume markers are day metadata, not «Асаблівыя заўвагі» (§13.1).
-  day.books = booksFromNotes(selected);
-  day.ordoNotes = selected.filter((note) => !isBooksNote(note));
+  };
+  const massBooks = (position, option, purpose, sourceNotes = notes) => booksForSource(
+    sourceNotes, position, option,
+    { ...selection, dateOfCelebration: dateOfCelebrationFactory(position.date, planContext) },
+    { weekdayReadings: purpose === 'weekday' || purpose === 'common' },
+  );
+  const officeBooks = (position, option, sourceNotes = notes) => booksForSource(
+    sourceNotes, position, option,
+    { ...selection, dateOfCelebration: dateOfCelebrationFactory(position.date, planContext) },
+    { office: true },
+  );
+  const readingPurpose = (descriptor) => descriptor.allowedChoices?.find((choice) => choice.component === 'readings')?.default;
+  const mass = massBooks(day, day.primary, readingPurpose(readingResolution.primary));
+  const office = officeBooks(day, stripCandidate(display.officePrimary));
+  if (mass || office) day.books = {
+    ...mass, ...office, noteIds: [...new Set([...(mass?.noteIds || []), ...(office?.noteIds || [])])],
+  };
+  // Source-specific references are kept separate from the day's summary.
+  if (notes.some(isBooksNote)) {
+    const next = {
+      ...day, date: tomorrow.season.date, period: tomorrow.season.period,
+      periodPhase: tomorrow.season.periodPhase, week: tomorrow.season.periodWeek, dayOfWeek: tomorrow.season.dayOfWeek,
+    };
+    const nextNotes = [...(tomorrow.plan.layerNotes || []), ...(context.notes || [])];
+    day.booksForReadings = (optionId, purpose, variant) => {
+      if (variant === 'christmas-vigil' && iso.endsWith('-12-24')) {
+        return massBooks(next, stripCandidate(tomorrow.display.primary), 'weekday', nextNotes);
+      }
+      if (variant === 'pentecost-vigil' && tomorrow.display.primary.id === 'pentecost') {
+        return massBooks(next, stripCandidate(tomorrow.display.primary), 'weekday', nextNotes);
+      }
+      if (variant === 'vigil' && season.anchors.holySaturday === iso) {
+        return massBooks(day, day.primary, 'weekday');
+      }
+      const option = [day.primary, ...day.alternatives].find((item) => item.id === optionId);
+      if (!option) return null;
+      const descriptor = [readingResolution.primary, ...readingResolution.alternatives]
+        .find((item) => item.optionId === option.id);
+      return massBooks(day, option, purpose || readingPurpose(descriptor || {}));
+    };
+    if (evening.vespers.type === 'first') {
+      day.booksForFirstVespers = officeBooks(next, stripCandidate(tomorrow.display.officePrimary), nextNotes);
+    }
+  }
+  day.ordoNotes = selectOrdoNotes(notes.filter((note) => !isBooksNote(note)), day, selection);
   return day;
 }
 

@@ -78,7 +78,7 @@
           <span v-if="optionBadges(day.primary).length" class="badges">
             <span v-for="badge in optionBadges(day.primary)" :key="badge" class="badge">{{ badge }}</span>
           </span>
-          <CelebrationActions :hours="hoursLink(day.sources?.office?.optionId || day.primary.id)" :readings="readingsLink(day.primary.id)" :title="day.primary.title" />
+          <CelebrationActions :hours="hoursLink(chosenOfficeId)" :readings="readingsLink(chosenReadingId)" :title="chosenTitle" />
         </div>
       </div>
 
@@ -135,6 +135,7 @@
         </p>
         <template v-for="group in block.groups" :key="group.key">
           <p class="readings-block__label">{{ group.label }}</p>
+          <p v-if="group.books" class="ordo-readings-hint">{{ group.books }}</p>
           <dl class="reading-rows">
             <div v-for="row in group.rows" :key="`${group.key}-${row.key}`" class="reading-row">
               <dt>{{ row.label }}</dt>
@@ -210,7 +211,7 @@
     </section>
 
     <router-link :to="monthRoute" class="month-link">
-      <PhCalendarBlank :size="18" aria-hidden="true" /> {{ monthTitle }}: увесь месяц
+      <PhCalendarBlank :size="18" aria-hidden="true" /> Месяц
     </router-link>
   </div>
 </template>
@@ -251,10 +252,15 @@ const isToday = computed(() => iso.value === todayIso());
 // Several dioceses may be shown together (display filter). The details of
 // the day (Office, Mass, notes) are of ONE diocese: the user's own when it is
 // selected, else the first of the filter; the chips switch it.
-const dioceses = computed(() => ordoDioceseFilter.value);
+const routeDiocese = computed(() => {
+  const { diocese } = route.query;
+  return typeof diocese === 'string' && Object.hasOwn(DIOCESE_SHORT_LABELS, diocese) ? diocese : '';
+});
+const dioceses = computed(() => [...new Set([...(routeDiocese.value ? [routeDiocese.value] : []), ...ordoDioceseFilter.value])]);
 const chosenDiocese = ref('');
 const contextDiocese = computed(() => {
   if (dioceses.value.includes(chosenDiocese.value)) return chosenDiocese.value;
+  if (routeDiocese.value) return routeDiocese.value;
   return dioceses.value.includes(ordoDiocese.value) ? ordoDiocese.value : dioceses.value[0];
 });
 const engineOptions = computed(() => ({ diocese: contextDiocese.value, epoch: ordoCalendarEpoch.value }));
@@ -280,6 +286,11 @@ onMounted(() => { loadNotes(); window.addEventListener('ordo-publication-checked
 onUnmounted(() => window.removeEventListener('ordo-publication-checked', loadNotes));
 
 const day = computed(() => resolveOrdoDay(iso.value, { ...engineOptions.value, notes: notes.value }));
+const chosenOption = computed(() => [day.value.primary, ...day.value.alternatives].find((item) => item.id === route.query.option));
+const chosenOfficeId = computed(() => day.value.officeOptions.find((item) => item.id === chosenOption.value?.id)?.id
+  || day.value.sources.office.optionId);
+const chosenReadingId = computed(() => chosenOption.value?.id || day.value.primary.id);
+const chosenTitle = computed(() => chosenOption.value?.title || day.value.primary.title);
 const groupedNotes = computed(() => groupOrdoNotes(day.value.ordoNotes, { date: iso.value, diocese: contextDiocese.value }));
 const notesBySection = computed(() => {
   const sections = { mass: [], office: [], directions: [], notes: [] };
@@ -294,7 +305,15 @@ const periodText = computed(() => periodLabel(day.value));
 const psalterText = computed(() => psalterLabel(day.value));
 const cycleText = computed(() => readingCycleLabel(day.value));
 // Lectionary / Liturgy of the Hours volumes: metadata above the notes (§13.1).
-const booksText = computed(() => booksLabel(day.value));
+const booksText = computed(() => {
+  const resolved = day.value;
+  const eveningVolume = resolved.booksForFirstVespers?.hoursVolume;
+  return [
+    booksLabel(resolved),
+    eveningVolume && eveningVolume !== resolved.books?.hoursVolume
+      ? `I Нешпары: Літургія гадзінаў т. ${eveningVolume}` : '',
+  ].filter(Boolean).join(' · ');
+});
 const dayColor = computed(() => colorInfo(day.value.color));
 const dayColorText = computed(() => [dayColor.value.label, ...day.value.colorAlternatives.map((color) => colorInfo(color).label.toLowerCase())]
   .join(' або '));
@@ -378,10 +397,13 @@ const readingBlocks = computed(() => {
     const groups = [];
     const docGroups = (docs, label, key) => docs.forEach((doc, index) => {
       if (!doc.rows.length) return;
+      const books = day.value.booksForReadings?.(entry.optionId, doc.purpose, doc.variant);
       groups.push({
         key: `${key}-${doc.id}`,
         label: docs.length > 1 && doc.title ? `${index === 0 ? label : 'Або'}: ${doc.title}` : (index === 0 ? label : 'Або'),
         rows: doc.rows,
+        books: books?.lectionaryVolume !== day.value.books?.lectionaryVolume
+          || books?.lectionarySupplement !== day.value.books?.lectionarySupplement ? booksLabel({ books }) : '',
       });
     });
     docGroups(entry.documents, READING_GROUP_LABELS[entry.status] || 'Чытанні', 'main');
@@ -396,10 +418,9 @@ const readingBlocks = computed(() => {
   });
 });
 
-const monthRoute = computed(() => ordoMonthRoute({ year: Number(iso.value.slice(0, 4)), month: Number(iso.value.slice(5, 7)) }, todayIso()));
-const monthTitle = computed(() => {
-  const title = mDate.value.format('MMMM YYYY');
-  return title.charAt(0).toUpperCase() + title.slice(1);
+const monthRoute = computed(() => {
+  const month = ordoMonthRoute({ year: Number(iso.value.slice(0, 4)), month: Number(iso.value.slice(5, 7)) }, todayIso());
+  return { ...month, query: { ...month.query, day: iso.value, diocese: contextDiocese.value, option: chosenOption.value?.id } };
 });
 </script>
 

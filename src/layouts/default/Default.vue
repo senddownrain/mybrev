@@ -101,8 +101,8 @@
         class="top-action-start"
       />
 
-      <v-btn v-if="isHoursHome" :to="homeCalendarRoute" icon="mdi-calendar-text-outline"
-        variant="flat" class="top-circle-btn top-action-start" aria-label="Літургічны каляндар гэтага дня" />
+      <v-btn v-if="isHoursHome" :to="homeCalendarRoute"
+        variant="flat" class="top-action-start hours-calendar-action">Каляндар</v-btn>
 
       <template v-if="isSongViewPage">
         <v-btn :icon="settings.favoriteSongs.includes(route.params.id) ? 'mdi-heart' : 'mdi-heart-outline'" :color="settings.favoriteSongs.includes(route.params.id) ? 'red' : undefined" class="top-circle-btn" variant="flat" :aria-label="settings.favoriteSongs.includes(route.params.id) ? 'Выдаліць з абраных' : 'Дадаць у абраныя'" @click="settings.toggleFavoriteSong(route.params.id)" />
@@ -333,6 +333,7 @@ const isOrdoPage = computed(() => ['Ordo', 'OrdoByDate'].includes(route.name));
 const isHoursHome = computed(() => ['Today', 'SelectedDay'].includes(route.name));
 const homeCalendarRoute = computed(() => ({
   name: 'OrdoByDate', params: { date: route.params.day || moment().format('YYYY-MM-DD') },
+  query: { diocese: route.query.diocese, option: route.query.option, dayId: route.query.dayId },
 }));
 const hasBottomNav = computed(() => route.matched.some((record) => record.components?.bottomNav));
 const isSongViewPage = computed(() => route.name === 'SongView');
@@ -627,6 +628,13 @@ const applyFilter = () => {
 
 .top-action-start {
   margin-left: auto !important;
+}
+
+.hours-calendar-action {
+  background: var(--nav-surface);
+  color: var(--chrome-accent);
+  letter-spacing: normal;
+  text-transform: none;
 }
 
 .prayer-edit-title {

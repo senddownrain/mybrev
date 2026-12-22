@@ -393,7 +393,7 @@ test('parish-title notes are not part of the runtime Ordo', () => {
   const data = JSON.parse(readFileSync(join(root, 'src/data/ordo/notes.json'), 'utf8'));
   assert.ok(data.notes.length > 1000);
   assert.ok(data.summary.excludedParishNotes > 100);
-  assert.deepEqual([...new Set(data.notes.map((note) => note.scope.level))].sort(), ['belarus', 'diocese']);
+  assert.deepEqual([...new Set(data.notes.map((note) => note.scope.level))].sort(), ['belarus', 'diocese', 'universal']);
   assert.ok(!data.notes.some((note) => note.category === 'local-church'));
   assert.ok(!NOTE_GROUPS.some((group) => group.id === 'local-church'));
   // A note with the removed `local` scope is never selected.
@@ -470,7 +470,8 @@ test('the Ordo main page is one month; the Hours screen links to the Ordo', () =
   assert.match(month, /scrollToToday/);
   assert.ok(!/generateLiturgicalYear|v-for="month in/.test(month), 'no year-long list');
   const hours = read('src/layouts/default/Default.vue');
-  assert.match(hours, /:to="homeCalendarRoute" icon="mdi-calendar-text-outline"/);
+  assert.match(hours, /:to="homeCalendarRoute"\s+[\s\S]*?>Каляндар<\/v-btn>/u);
+  assert.match(read('src/components/ordo/OrdoDay.vue'), /:to="monthRoute"[\s\S]*?Месяц/u);
   assert.match(hours, /name: 'OrdoByDate', params: \{ date: route\.params\.day \|\| moment\(\)\.format\('YYYY-MM-DD'\) \}/);
   assert.ok(!read('src/components/ItemsList.vue').includes('ordo-shortcut'));
   // The drawer entry stays.

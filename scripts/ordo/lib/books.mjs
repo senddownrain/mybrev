@@ -72,8 +72,8 @@ const orderedWeeks = (from, to) => ({
  * diocese, so ONE Belarus-wide value is kept instead of four copies (§13.1).
  * Only the headings of the Minsk calendar were read by the extractor before:
  * three of its six (OT week 1, week 18, week 22) were lost in the paragraphs
- * of a day. Weeks 18–21: the Lectionary stays III (no heading between week 8
- * and week 22).
+ * of a day. The Grodno heading at week X confirms Lectionary IV through
+ * week XXI. The Liturgy of the Hours changes separately at week XVIII.
  */
 export const PERIOD_VOLUMES = Object.freeze([
   {
@@ -101,16 +101,20 @@ export const PERIOD_VOLUMES = Object.freeze([
     evidence: [{ file: MINSK, paragraphs: [817, 818], note: 'no heading until Ordinary Time week 8' }],
   },
   {
-    id: 'ordinary-weeks-8-17', selector: orderedWeeks(8, 17), books: { lectionaryVolume: 'III', hoursVolume: 'III' },
+    id: 'ordinary-weeks-8-9', selector: orderedWeeks(8, 9), books: { lectionaryVolume: 'III', hoursVolume: 'III' },
     evidence: [{ file: MINSK, paragraphs: [1728, 1729] }],
   },
   {
-    id: 'ordinary-weeks-18-21', selector: orderedWeeks(18, 21), books: { lectionaryVolume: 'III', hoursVolume: 'IV' },
-    evidence: [{ file: MINSK, paragraphs: [2419], note: 'Літургія гадзінаў т. IV from the XVIII Sunday; the Lectionary heading follows only at week 22' }],
+    id: 'ordinary-weeks-18-21', selector: orderedWeeks(18, 21), books: { lectionaryVolume: 'IV', hoursVolume: 'IV' },
+    evidence: [{ file: MINSK, paragraphs: [2419], note: 'Літургія гадзінаў т. IV from the XVIII Sunday' }],
   },
   {
     id: 'ordinary-weeks-22-34', selector: orderedWeeks(22, 34), books: { lectionaryVolume: 'V', hoursVolume: 'IV' },
     evidence: [{ file: MINSK, paragraphs: [2689] }, { file: GRODNO, page: 108 }],
+  },
+  {
+    id: 'ordinary-weeks-10-17', selector: orderedWeeks(10, 17), books: { lectionaryVolume: 'IV', hoursVolume: 'III' },
+    evidence: [{ file: GRODNO, note: 'Лекцыянарый т. IV at the X Sunday, Ordo Metadata V2.1' }],
   },
 ]);
 

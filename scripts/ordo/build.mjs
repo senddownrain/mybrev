@@ -15,12 +15,8 @@ import { loadFixedCatalog } from './lib/identity.mjs';
 import { CLASSIFICATION, normalizeSource } from './lib/normalize.mjs';
 import { DIOCESE_ORDER, buildNotes } from './lib/notes.mjs';
 import { extractGeneralNotes } from './lib/general-notes.mjs';
+import { applyOrdo03, ORDO_03_REVISION } from './lib/ordo-03.mjs';
 
-// Raise when the published notes change (republish with ordo:import-calendar).
-// 4: Grodno/Pinsk general notes recovered; volume markers → `books` (final phase §13).
-// 5: the Grodno Advent Rorate rule is no longer hidden together with a cross-diocese cluster lead (DoD recheck).
-// 6: Belarus-wide period volumes (`books`) from the Minsk and Grodno calendars (DoD recheck §13.1).
-const NOTES_REVISION = 6;
 import { buildDifferences, properIds } from './lib/differences.mjs';
 import { alignDate } from './lib/calendar.mjs';
 
@@ -177,7 +173,30 @@ ${rows(manual, (note) => `| ${note.text.slice(0, 70).replace(/\|/g, '/')} | ${SE
 `;
 }
 
+function writeNotes(base, notes) {
+  write(path.join(OUT_DIR, 'notes.json'), {
+    ...base,
+    revision: ORDO_03_REVISION,
+    summary: {
+      ...base.summary,
+      notes: notes.length,
+      byClassification: countBy(notes, 'classification'),
+      byCategory: countBy(notes, 'category'),
+      bySelector: countBy(notes, (note) => note.selector.type),
+      byScope: countBy(notes, (note) => note.scope.level),
+      byConfidence: countBy(notes, 'confidence'),
+    },
+    notes,
+  });
+}
+
 function main() {
+  if (process.argv[2] === '--notes-from') {
+    const base = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
+    if (base.revision !== 6) throw new Error('ORDO-03 requires the local revision 6 notes.');
+    writeNotes(base, applyOrdo03(base.notes).notes);
+    return;
+  }
   if (!fs.existsSync(RAW_DIR)) {
     console.error(`Raw adapter output not found in ${path.relative(ROOT, RAW_DIR)}. Run: python3 scripts/ordo/extract.py`);
     process.exit(1);
@@ -200,7 +219,8 @@ function main() {
     source.generalNotes = general.notes;
     generalSkipped.push(...general.skipped);
   });
-  const { notes, allNotes, excludedParishNotes, candidates, review } = buildNotes(sources, catalog);
+  const { notes: extractedNotes, allNotes, excludedParishNotes, candidates, review } = buildNotes(sources, catalog);
+  const { notes, changes } = applyOrdo03(extractedNotes);
   const noteByItem = new Map(candidates.map((c) => [c.itemId, c.noteId]));
   const differences = buildDifferences(sources, catalog, properSets);
 
@@ -211,7 +231,11 @@ function main() {
     const raw = raws[index];
     const diocese = source.diocese;
     source.days.forEach((day) => day.notes.forEach((note) => {
-      if (noteByItem.has(note.id)) note.noteId = noteByItem.get(note.id);
+      if (noteByItem.has(note.id)) {
+        const id = noteByItem.get(note.id);
+        const change = changes.get(id);
+        note.noteId = change?.startsWith('merged:') ? change.slice('merged:'.length) : id;
+      }
       note.classification = allNotes.find((n) => n.id === note.noteId)?.classification || CLASSIFICATION.REVIEW;
     }));
     source.announcements.forEach((item) => { if (noteByItem.has(item.id)) item.noteId = noteByItem.get(item.id); });
@@ -278,27 +302,16 @@ function main() {
     reviewItems: countBy(unresolved.reviewItems, 'reason'),
   };
 
-  write(path.join(OUT_DIR, 'notes.json'), {
+  writeNotes({
     schemaVersion: SCHEMA_VERSION,
-    // Publication number of `liturgicalOrdoNotes`; raise it when the notes change.
-    revision: NOTES_REVISION,
     sources: raws.map((raw) => ({ diocese: raw.source.diocese, file: raw.source.file, coverage: raw.source.coverage })),
-    summary: {
-      notes: notes.length,
-      excludedParishNotes,
-      byClassification: countBy(notes, 'classification'),
-      byCategory: countBy(notes, 'category'),
-      bySelector: countBy(notes, (n) => n.selector.type),
-      byScope: countBy(notes, (n) => n.scope.level),
-      byConfidence: countBy(notes, 'confidence'),
-    },
-    notes,
-  });
+    summary: { excludedParishNotes },
+  }, notes);
   fs.writeFileSync(path.join(ROOT, 'docs', 'ordo-notes-audit.md'), renderNotesAudit({
-    notes, review, revision: NOTES_REVISION, sources, generalSkipped,
+    notes, review, revision: ORDO_03_REVISION, sources, generalSkipped,
   }));
   fs.mkdirSync(path.join(ROOT, 'reports', 'liturgy'), { recursive: true });
-  fs.writeFileSync(path.join(ROOT, 'reports', 'liturgy', 'notes-review.json'), `${JSON.stringify({ revision: NOTES_REVISION, review }, null, 1)}\n`);
+  fs.writeFileSync(path.join(ROOT, 'reports', 'liturgy', 'notes-review.json'), `${JSON.stringify({ revision: ORDO_03_REVISION, review }, null, 1)}\n`);
   write(path.join(OUT_DIR, 'diocesan-differences.json'), { schemaVersion: SCHEMA_VERSION, ...differences });
   write(path.join(OUT_DIR, 'unresolved.json'), unresolved);
 
