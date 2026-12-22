@@ -1,5 +1,5 @@
 <template>
-  <div @paste.capture="paste" @drop.capture.prevent.stop>
+  <div @paste.capture="paste" @beforeinput.capture="replaceSelection" @drop.capture.prevent.stop>
     <QuillEditor
       :content="editorContent"
       content-type="html"
@@ -77,6 +77,20 @@ function updateContent({ source, oldContents }) {
   }
   emittedValue = value;
   emit('update:content', value);
+}
+
+// Typing over several selected paragraphs: the browser's own replacement loses the first
+// character in Quill, so the replacement is made through the editor.
+function replaceSelection(event) {
+  if (event.inputType !== 'insertText' || event.isComposing || !event.data) return;
+  const selection = quill?.getSelection();
+  if (!selection?.length) return;
+  event.preventDefault();
+  const { bold, italic, underline, color, link } = quill.getFormat(selection);
+  const formats = Object.fromEntries(Object.entries({ bold, italic, underline, color, link }).filter(([, value]) => value));
+  const Delta = quill.getContents().constructor;
+  quill.updateContents(new Delta().retain(selection.index).delete(selection.length).insert(event.data, formats), 'user');
+  quill.setSelection(selection.index + event.data.length, 0, 'silent');
 }
 
 function paste(event) {

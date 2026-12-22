@@ -46,16 +46,20 @@ for(const name of ['prayers','prayerCategories','priestProtectedPrayers','priest
 const fixture=JSON.parse(await readFile(new URL('../shared/prayer-categories/fixture.json',import.meta.url)));
 const content=new Map([['prayers',[...fixture.prayers.map(p=>({...p,text:'Synthetic local fixture text, not production content.'})),...Array.from({length:75},(_,i)=>({id:`catalog-${i}`,title:`Каталог ${String(i).padStart(2,'0')}`,tags:[],text:'Synthetic local catalog fixture.'}))]],['prayerCategories',fixture.categories]]);
 content.get('prayerCategories').push({id:'nav-folder',name:'Fixture grouping folder',parentId:'root',order:30,tags:[],prayerIds:[],iconKey:'church'},{id:'nav-folder-child',name:'Fixture grouping child',parentId:'nav-folder',order:0,tags:[],prayerIds:['catalog-74'],iconKey:'candle'});
+// A tag of closed texts only is saved at once; a tag of a public text waits for the publication.
+const closedTags = visibilityOnly ? { 'catalog-0': ['Благаслаўленне', ...Array.from({ length: 19 }, (_, i) => 'Благаслаўленне · ' + (i + 2))] }
+ : mergeOnly ? { 'catalog-0': ['Ранішні тэг', 'Мэтавы тэг', 'Небяспечны тэг', 'пакліканні'], 'catalog-1': ['Мэтавы тэг', 'Пакліканні'] } : {};
+for (const row of content.get('prayers')) if (closedTags[row.id]) Object.assign(row, { priestOnly: true, tags: closedTags[row.id] });
 const desired = prayerStoragePlan(content).desired;
 for(const [name,rows] of desired)for(const {id,...data} of rows)await db.doc(`${name}/${id}`).set(data);
 await db.doc('priestContentControl/prayerTags').delete();
 await db.doc('priestContentControl/publicPrayerTags').delete();
 await db.recursiveDelete(db.collection('priestContentControl/accessSetsV2/catalogAudit'));
+await db.recursiveDelete(db.collection('editorialChanges'));
 await db.doc('priestContentControl/state').set({version:0,lockUid:'',updatedAt:new Date()});
 await db.doc('priestAccess/settings').set({activeCodeProof:await codeProof(initialCode),changedAt:new Date(),helpText:''});
 if (visibilityOnly || mergeOnly) {
- const fixtureTags = ['Благаслаўленне', ...Array.from({ length: 19 }, (_, i) => 'Благаслаўленне · ' + (i + 2))];
- await db.doc('prayers/tagged').update({ tags: ['root-tag', ...fixtureTags] });
+ await db.doc('prayers/tagged').update({ tags: ['root-tag', 'Публічны тэг'] });
  const seed = db.batch();
  const protectedIds = new Set(desired.get(CATALOG_PATHS.prayers[1]).map(row => row.id));
  for (const { id, prayerIds } of desired.get('prayerCategories')) {
@@ -75,8 +79,6 @@ if (visibilityOnly || mergeOnly) {
   }
  }
  if (mergeOnly) {
-  seed.update(db.doc('prayers/catalog-0'), { tags: ['Ранішні тэг', 'Мэтавы тэг', 'Небяспечны тэг', 'пакліканні'] });
-  seed.update(db.doc('prayers/catalog-1'), { tags: ['Мэтавы тэг', 'Пакліканні'] });
   seed.set(db.doc('prayerCategories/merge-fixture'), { name: 'Прыклад катэгорыі', tags: ['Небяспечны тэг'], prayerIds: [] });
  }
  await seed.commit();
@@ -220,6 +222,18 @@ async function checkVisibility() {
  }
 
  const members = await readMembers();
+ await search.fill('Публічны тэг');
+ await toggle('Публічны тэг').click();
+ let queued = [];
+ for (let attempt = 0; attempt < 60 && !queued.length; attempt += 1) {
+  await delay(150);
+  queued = (await db.collection('editorialChanges').get()).docs.map(entry => entry.data());
+ }
+ assert.deepEqual(queued.map(({ type, action, tagChange }) => [type, tagChange?.type ?? action]), [['tag', 'visibility']]);
+ assert.deepEqual(stages.map(step => step.action), ['preview'], 'a tag of a public text is never saved past the publication');
+ assert.deepEqual(await readMembers(), members);
+ await search.fill(tag);
+ await open();
  for (const [width, height] of [[1280, 900], [390, 844]]) {
   for (const theme of ['light', 'dark']) {
    await page.setViewportSize({ width, height });
@@ -356,7 +370,7 @@ async function checkMerge() {
  await dialog.screenshot({path: `${evidence}/merge-preview.png`, animations:'disabled'});
  await confirm().click();
  await dialog.waitFor({state:'hidden'});
- assert.deepEqual((await db.doc('prayers/catalog-0').get()).data().tags, ['Мэтавы тэг', 'Небяспечны тэг', 'пакліканні']);
+ assert.deepEqual((await db.doc('protectedPrayers/catalog-0').get()).data().tags, ['Мэтавы тэг', 'Небяспечны тэг', 'пакліканні']);
  await open();
  await select('Зыходны тэг', 'Небяспечны тэг');
  await select('Мэтавы тэг', 'Мэтавы тэг');
@@ -377,7 +391,7 @@ async function checkMerge() {
  await confirm().click();
  await dialog.waitFor({state:'hidden'});
  await page.getByLabel('Рэдагаваць тэг Пакліканні', { exact: true }).waitFor();
- const row = (await db.doc('prayers/catalog-0').get()).data();
+ const row = (await db.doc('protectedPrayers/catalog-0').get()).data();
  assert.ok(row.tags.includes('Пакліканні'));
  assert.ok(!row.tags.includes('пакліканні'));
  assert.deepEqual(failures, []);

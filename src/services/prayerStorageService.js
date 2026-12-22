@@ -13,7 +13,11 @@ import { prayerAccessPolicy } from '@/utils/priestPolicy.mjs';
 import { assertPrayerSaveConfirmed } from '@/utils/prayerSaveVerification.mjs';
 import { advancePrayerCatalogRevision } from './prayerCatalogRevision';
 import { PRAYER_TAG_REGISTRY } from '@/utils/prayerTags.mjs';
+import { isProtectedPrayerRow } from '@/utils/accessSetsV2Policy.mjs';
 import { createAccessSetsV2Gateway } from './accessSetsV2Gateway.mjs';
+import { catalogScope, overlayCatalog } from '@/utils/editorial/catalogScope.mjs';
+import { readPendingChange, readPendingChanges, stageCatalogEdits, stageTagChange } from './editorialService';
+import { canonicalCatalogErrorMessage } from '@/utils/canonicalCatalogErrors.mjs';
 
 const rows = (snapshot) => snapshot.docs.map((item) => ({ ...item.data(), id: item.id }));
 const firestoreFns = { doc, collection, getDocFromServer, getDocsFromServer, runTransaction, serverTimestamp };
@@ -84,6 +88,19 @@ export async function verifyPrayerTagChange(preview) {
   return confirmTagCommit(version);
 }
 
+/** A tag used by public texts changes the public release, so it goes through the Publisher. */
+export async function stagePrayerTagChange(change, title) {
+  if (await getCatalogEditorMode() !== 'canonical' || change.type === 'create') return false;
+  const { published } = await editorSnapshot();
+  const names = [[change.id, change.legacyName], [change.targetId, change.targetLegacyName]].map(([id, name]) => name
+    ?? published.tagRegistry?.tags?.find((tag) => tag.id === id)?.name).filter(Boolean);
+  const isPublic = [...published.prayers, ...published.categories].some((row) => !isProtectedPrayerRow(row)
+    && row.tags?.some((tag) => names.includes(tag)));
+  if (!isPublic) return false;
+  await stageTagChange(change, title);
+  return true;
+}
+
 export async function savePrayerTagChange(change, preview) {
   const api = await tagApi();
   const version = preview.version + Number(Boolean(preview.writes));
@@ -152,6 +169,41 @@ async function readEditorContent(db, privatePaths) {
   return { prayers: merge(publicPrayers, privatePrayers), categories: merge(publicCategories, privateCategories) };
 }
 
+// The last catalog an editor loaded: published rows, and the same rows with prepared changes on top.
+let loaded = null;
+let stagedAt = 0;
+async function editorSnapshot() {
+  if (!loaded) await readAdminPrayerContent();
+  return loaded;
+}
+
+/**
+ * Save catalog edits. Public texts become a prepared change for the Publisher; closed ones
+ * keep the protected canonical writer. An edit that would cross that border is refused.
+ */
+export async function saveCatalogEdits(edits, options = {}) {
+  if (await getCatalogEditorMode() !== 'canonical') {
+    await commitCanonicalCatalog({ edits });
+    return { staged: false };
+  }
+  const { shown } = await editorSnapshot();
+  let scope;
+  try {
+    scope = catalogScope(shown, edits);
+  } catch (error) {
+    throw Object.assign(error, { catalogMessage: error.catalogMessage || canonicalCatalogErrorMessage(error) });
+  }
+  if (scope === 'closed') {
+    await commitCanonicalCatalog({ edits });
+    loaded = null;
+    return { staged: false };
+  }
+  const list = { prayers: shown.prayers, categories: shown.categories };
+  await stageCatalogEdits(edits.map((edit) => ({ ...edit, base: list[edit.kind].find((row) => row.id === edit.id) || null })), options);
+  stagedAt = Date.now();
+  return { staged: true };
+}
+
 const canonicalPaths = { prayers: 'protectedPrayers', prayerCategories: 'protectedCategories' };
 
 export async function readCanonicalEditorContent() {
@@ -167,6 +219,16 @@ export async function readAdminPrayerContent({ coherent = false, minVersion = 0 
   const before = coherent ? await readVersion() : 0;
   if (before < minVersion) throw new Error('content-snapshot-drift');
   const mode = await withFirestoreQuota(() => createAccessSetsV2Gateway(db).readMode());
+  // Staging does not change the published rows: only the small queue is read again.
+  if (mode === 'canonical' && loaded && !coherent && Date.now() - stagedAt < 60_000) {
+    const changes = await readPendingChanges();
+    const queued = new Set(changes.map((change) => change.id));
+    // A change that left the queue was published or withdrawn: the published rows are read again.
+    if (loaded.queue.every((id) => queued.has(id))) {
+      loaded = { ...loaded, queue: [...queued], shown: overlayCatalog(loaded.published, changes) };
+      return loaded.shown;
+    }
+  }
   const privatePaths = mode === 'legacy' ? PRAYER_STORAGE : canonicalPaths;
   const [content, tags] = await Promise.all([
     readEditorContent(db, privatePaths),
@@ -175,7 +237,11 @@ export async function readAdminPrayerContent({ coherent = false, minVersion = 0 
   if (coherent && before !== await readVersion()) {
     throw new Error('content-snapshot-drift');
   }
-  return { ...content, mode, tagRegistry: tags };
+  const published = { ...content, mode, tagRegistry: tags };
+  const changes = mode === 'canonical' ? await readPendingChanges() : [];
+  const shown = mode === 'canonical' ? overlayCatalog(published, changes) : published;
+  loaded = { published, shown, queue: changes.map((change) => change.id) };
+  return shown;
 }
 
 export async function readStoredPrayerForEditor(id) {
@@ -210,7 +276,12 @@ export async function saveStoredPrayer(id, data, create = false) {
     if (accessSets !== undefined || (legacy && priestOnly !== undefined) || (create && priestOnly)) {
       patch.accessSets = accessSets ?? (priestOnly ? ['priest'] : []);
     }
-    await commitCanonicalCatalog({ edits: [{ kind: 'prayers', id: key, action: create ? 'create' : 'update', patch }] });
+    const { staged } = await saveCatalogEdits([{ kind: 'prayers', id: key, action: create ? 'create' : 'update', patch }]);
+    if (staged) {
+      const pending = await readPendingChange('prayers', key);
+      const published = loaded?.published.prayers.find((row) => row.id === key);
+      return { id: key, staged, prayer: { ...published, ...pending?.patch, id: key, ...(pending && { _pending: pending.action }) } };
+    }
     let prayer;
     try {
       prayer = await readStoredPrayerForEditor(key);
@@ -252,8 +323,7 @@ export async function saveStoredPrayer(id, data, create = false) {
 }
 export async function removeStoredPrayer(id) {
   if (await usesCanonicalCatalogWriter()) {
-    await commitCanonicalCatalog({ edits: [{ kind: 'prayers', id, action: 'delete' }] });
-    return;
+    return saveCatalogEdits([{ kind: 'prayers', id, action: 'delete' }]);
   }
   await mutatePrayerContent((content) => {
     content.prayers = content.prayers.filter((item) => item.id !== id);

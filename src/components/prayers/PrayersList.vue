@@ -60,7 +60,7 @@
           v-for="prayer in filteredPrayers"
           :key="prayer.id"
           :id="`prayer-row-${prayer.id}`"
-          @click="viewPrayer(prayer.id)"
+          @click="prayer._pending ? router.push({ name: 'PrayerEdit', params: { id: prayer.id } }) : viewPrayer(prayer.id)"
           class="prayer-list-item"
         >
           <template v-slot:prepend>
@@ -87,6 +87,7 @@
             <v-chip v-if="editorial" size="x-small" variant="tonal" :prepend-icon="storedPrayerAccess(prayer) ? 'mdi-key' : undefined">
               {{ prayerAccessLabel(storedPrayerAccess(prayer), sets) }}
             </v-chip>
+            <span v-if="editorial && prayer._pending" class="prayer-pending-note">Чакае публікацыі</span>
             <v-chip
               v-if="authStore.isAdmin && prayer.verified === true"
               color="success"
@@ -390,8 +391,8 @@ async function confirmDelete() {
 
   isDeleting.value = true;
   try {
-    await deletePrayer(prayerToDelete.value.id);
-    notifySuccess('Малітва выдалена');
+    const result = await deletePrayer(prayerToDelete.value.id);
+    notifySuccess(result?.staged ? 'Выдаленне захавана ў «Зменах на публікацыю»' : 'Малітва выдалена');
     closeDeleteDialog();
   } catch (error) {
     notifyError(error?.catalogMessage || 'Памылка пры выдаленні малітвы');
@@ -413,6 +414,7 @@ async function confirmDelete() {
   font-weight: 600;
   overflow-wrap: anywhere;
 }
+.prayer-pending-note { color: var(--nav-muted); font-size: var(--ui-caption-size); font-weight: 500; }
 .prayer-list-empty { color: var(--nav-muted); }
 .prayer-list-empty p + p { font-size: var(--ui-caption-size) !important; }
 .subcategory-link > svg { flex: none; color: var(--nav-muted); }

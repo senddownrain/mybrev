@@ -13,10 +13,12 @@
 import { useLiturgicalStore } from '@/stores/liturgical';
 import { FEAST_NAME_MAP as feastNameMap } from '@/constants/liturgicalFeastsMap';
 import { useRoute } from 'vue-router';
+import { useEditorialPreview } from '@/composables/editorialPreview';
 
 export function useLiturgicalContent() {
   const liturgicalStore = useLiturgicalStore();
   const route = useRoute();
+  const preview = useEditorialPreview();
   const referenceOptionId = () => String(route?.query.reference || '');
   const periodOnly = () => route?.query.view === 'period';
 
@@ -28,7 +30,8 @@ export function useLiturgicalContent() {
    * @returns {Promise<{ context, itemsDays, dayOptions }>}
    */
   async function getLiturgicalContentForDate(currentDate, diocese, options = {}) {
-    return liturgicalStore.fetchContentByDate(currentDate, { ...(diocese ? { diocese } : {}), referenceOptionId: referenceOptionId(), periodOnly: periodOnly(), ...options });
+    return liturgicalStore.fetchContentByDate(currentDate, { ...(diocese ? { diocese } : {}), referenceOptionId: referenceOptionId(), periodOnly: periodOnly(), ...options,
+      ...(preview && { release: preview.reader, diocese: preview.diocese }) });
   }
 
   return { getLiturgicalContentForDate, feastNameMap };
