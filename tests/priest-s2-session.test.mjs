@@ -21,7 +21,7 @@ const flush = () => new Promise(resolve => setImmediate(resolve));
 function fixture({ user = { uid }, values = new Map() } = {}) {
   resetFirestoreQuota();
   const auth = { currentUser: user, authStateReady: async () => {} };
-  const counts = { signIn: 0, signOut: 0, legacy: 0, v2: 0 };
+  const counts = { signIn: 0, signOut: 0, v2: 0 };
   const client = { online: true, mode: 'canonical', counts, auth, values };
   let authChange;
   const storage = {
@@ -43,12 +43,6 @@ function fixture({ user = { uid }, values = new Map() } = {}) {
     legacy: {
       read: async () => ({ data: client.legacy }),
       isActive: ({ data }, expectedUid) => data?.uid === expectedUid && data.status === 'active',
-      activate: async (activeUid, code) => {
-        counts.legacy++;
-        assert.equal(activeUid, uid);
-        if (code !== legacyCode || client.legacy?.status === 'revoked') throw error('permission-denied');
-        client.legacy = grant;
-      },
       touch: () => {},
       revoke: async () => {
         if (client.legacy?.status === 'active') client.legacy = { ...grant, status: 'revoked' };
@@ -109,17 +103,19 @@ test('existing legacy UID survives missing S1 Rules and a canonical transition w
   assert.equal(c.counts.signIn, 0);
 });
 
-test('legacy and V2 formats dispatch exclusively with a shared rejection message', async () => {
+test('legacy code activates nothing: no sign-in, no grant, a clear message', async () => {
   const c = fixture({ user: null });
+  for (const mode of ['legacy', 'canonical']) {
+    c.mode = mode;
+    await assert.rejects(c.activate(legacyCode), /старога ўзору/);
+  }
+  await assert.rejects(c.activate(vectors.invalid[0]), /Код няправільны/);
   c.mode = 'legacy';
-  await c.activate(legacyCode);
-  assert.deepEqual(c.access.allowedSets, ['priest']);
-  const rejected = await c.activate(marian.input).catch(value => value.message);
-  assert.equal(rejected, await c.activate(vectors.invalid[0]).catch(value => value.message));
-  assert.match(rejected, /Код няправільны/);
-  assert.equal(c.counts.legacy, 1);
+  await assert.rejects(c.activate(marian.input), /Код няправільны/);
+  assert.equal(c.legacy, undefined);
   assert.equal(c.counts.v2, 0);
   assert.equal(c.counts.signIn, 1);
+  assert.equal(c.access.active, false);
 });
 
 test('V2-only grants never open the legacy mirror, including priest-only', async () => {
@@ -128,7 +124,6 @@ test('V2-only grants never open the legacy mirror, including priest-only', async
     await c.activate(vector.input);
     assert.deepEqual(c.access.allowedSets, [set]);
     assert.equal(c.access.legacyActive, false);
-    assert.equal(c.counts.legacy, 0);
     assert.equal(c.counts.signIn, 1);
     assert.equal(c.auth.currentUser.uid, uid);
     c.mode = 'legacy';
@@ -156,7 +151,8 @@ test('rechecking unchanged rights keeps the confirmed catalog generation availab
 
 test('union and per-branch revocation apply to the same UID and advance generation', async () => {
   const c = fixture();
-  await c.activate(legacyCode);
+  c.legacy = grant;
+  await c.refresh();
   await c.activate(marian.input);
   assert.deepEqual(c.access.allowedSets, ['marian', 'priest']);
   assert.equal(c.counts.signIn, 0);

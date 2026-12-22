@@ -3,7 +3,6 @@
     <div class="access-admin__box">
       <h2 id="devices-heading">Прылады</h2>
       <p>Паказаны пацверджаны серверам стан дазволу. Для асаблівага доступу дзейныя правы таксама залежыць ад статусу профілю і яго набораў.</p>
-      <p v-if="legacyAllowed"><router-link :to="{ name: 'AdminPriestAccess' }">Код і налады legacy-доступу</router-link></p>
       <form class="access-admin__filters" @submit.prevent="search">
         <label v-if="legacyAllowed">Тып дазволу
           <select v-model="input.kind" :disabled="busy">
