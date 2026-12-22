@@ -2,7 +2,7 @@ import { appendFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { canonical, digest, isSha, parseCanonical, PublisherError, requireCondition as check, same, sha256 } from './canonical.mjs';
 import { buildTree } from './hosting-workflow.mjs';
-import { activateLiveHosting, carryHostingContent, createHostingTransport, HostingError, planLiveHosting, prepareLiveHosting,
+import { activateLiveHosting, carryHostingContent, createHostingTransport, HostingError, planContentSite, planLiveHosting, prepareLiveHosting,
   verifyPreparedLiveHosting } from './hosting-live.mjs';
 import { hostingDescriptors, verifyArchive, verifyRelease } from './hosting-version.mjs';
 import { createLivePublication, federatedFirestore, hostingCdn, liveProfile, LIVE_LIMITS, planLiveRelease,
@@ -40,6 +40,16 @@ export function productionTrace() {
   };
 }
 
+/** Public workflow input: a bounded Office patch, or only the ID of a publication prepared in the admin. */
+export function contentTask(input) {
+  if (!input) return null;
+  const task = JSON.parse(input);
+  const keys = Object.keys(task ?? {}).sort().join();
+  check((keys === 'edits,schemaVersion' && task.edits?.length > 0 && task.edits.length <= LIVE_LIMITS.operations)
+    || (keys === 'release,schemaVersion' && task.schemaVersion === 1 && /^[A-Za-z0-9_-]{8,64}$/u.test(task.release)), 'Content requires a bounded task');
+  return task;
+}
+
 export function sitePlan(observed, baselineFiles, web, rollback, release) {
   check(init.every(path => baselineFiles[path]?.length) &&
     JSON.parse(baselineFiles[init[1]]).projectId === target.projectId, 'Invalid Firebase initialization');
@@ -51,17 +61,8 @@ export function sitePlan(observed, baselineFiles, web, rollback, release) {
     check(web, 'No Hosting change');
     return planLiveHosting({ observed, baselineFiles, candidateFiles: site, mode });
   }
-  // The publisher owns only the V1 subtree. Seal the composed site for its
-  // readback, retaining the actual pre-release inventory in the outer plan.
-  const files = Object.fromEntries(Object.entries(release.candidate.cdn.files)
-    .map(([path, text]) => [path, Buffer.from(text)]));
-  const result = planLiveHosting({
-    observed: { ...observed, inventory: hostingDescriptors(site) }, baselineFiles: site, candidateFiles: files,
-    mode: 'content', publisherPlan: release.plan, publisherSha: release.approvedSha,
-  });
-  result.plan.baselineSha = digest({ baseline: hostingDescriptors(baselineFiles), inventory: observed.inventory, config: observed.config });
-  result.approvedSha = digest(result.plan);
-  return result;
+  return planContentSite({ observed, baselineFiles, site, release, legacyAlias: release.candidate.legacyAlias,
+    candidateFiles: Object.fromEntries(Object.entries(release.candidate.cdn.files).map(([path, text]) => [path, Buffer.from(text)])) });
 }
 
 export function validateSeal(seal, sha, context, now = Date.now()) {
@@ -112,9 +113,8 @@ async function main(phase, trace) {
   const auth = credentials(role);
   const transport = createHostingTransport({ target: { siteId: target.projectId, channel: 'live' }, trace,
     bearer: () => auth.getAccessToken() });
-  const task = env.CONTENT_PATCH ? JSON.parse(env.CONTENT_PATCH) : null;
-  check(!env.CONTENT_PATCH || (task?.edits?.length > 0 && task.edits.length <= LIVE_LIMITS.operations
-    && env.CONTENT_ENABLED === 'true'), 'Content requires a bounded task and configured read budget');
+  const task = contentTask(env.CONTENT_PATCH);
+  check(!task || env.CONTENT_ENABLED === 'true', 'Content requires a configured read budget');
   const context = { sha: env.GITHUB_SHA, run: env.GITHUB_RUN_ID, web: env.WEB, rollback: env.ROLLBACK,
     task: digest(task), app: env.APP_SHA, version: env.VERSION, number: env.NUMBER };
   const privateFile = 'plan.json';
@@ -139,12 +139,14 @@ async function main(phase, trace) {
       db = federatedFirestore(target, principal(role), env.GOOGLE_APPLICATION_CREDENTIALS);
       implementation = v1Implementation(process.cwd(), { emulator: true, discovery: true });
       // Bind the mutation to the publisher. The snapshot is read with separate read-only IAM.
-      const source = seal?.content?.plan.firestore ?? { ...await readLiveSource(db), principal: writer };
+      const source = seal?.content?.plan.firestore ?? { ...await readLiveSource(db, undefined, undefined,
+        task.release ? { release: task.release } : undefined), principal: writer };
       const baseline = { head: observed.head, sha: digest({ observed, files: hostingDescriptors(baselineFiles) }) };
-      const profile = liveProfile(source, hostingCdn(observed, baselineFiles, source), task.edits, baseline);
+      const profile = liveProfile(source, hostingCdn(observed, baselineFiles, source), task.edits ?? [], baseline);
       store = openLocalStore(join(env.RUNNER_TEMP, 'publisher.sqlite'), 'live-' + context.run, { create: true, profile });
       release = seal ? { ...seal.content, candidate: rebuildLiveRelease(store, seal.content.plan,
-        seal.content.approvedSha, implementation) } : planLiveRelease(store, task, implementation);
+        seal.content.approvedSha, implementation) } : planLiveRelease(store,
+        task.release ? { schemaVersion: 1, edits: source.batch.changes } : task, implementation);
       check(release.plan?.release.parent && !release.noChange, 'Only V1 successor patches are supported');
     }
     const candidate = sitePlan(observed, baselineFiles, web, env.ROLLBACK, release);
@@ -157,7 +159,7 @@ async function main(phase, trace) {
       summary('Hosting ' + plan.mode + ' · baseline ' + observed.head.versionId + ' · ' + plan.files.length
         + ' files · SHA-256 `' + approvedSha + '`');
       if (content) summary('SAFE CONTENT PATCH · SEQ ' + content.plan.release.releaseSeq + ' · '
-        + content.plan.operations.length + ' edits · SHA-256 `' + content.approvedSha + '`');
+        + (content.plan.budget.prayerEdits ?? content.plan.operations.length) + ' edits · SHA-256 `' + content.approvedSha + '`');
       appendFileSync(env.GITHUB_OUTPUT, 'sha=' + digest(record) + '\n');
       return;
     }

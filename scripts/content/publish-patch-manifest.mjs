@@ -34,7 +34,7 @@ export function planPatchManifest({ patch, documents, current, indexes, now = Da
   return planDocumentManifest({ changes: patch.changes, documents, current, indexes, now });
 }
 
-// Only the fenced catalog plan supplies whole-document preimages. The field
+// Only a fenced batch plan (`catalog`) supplies whole-document preimages, so it may create and delete. The field
 // patch CLI above retains its existing-update-only contract.
 export function planDocumentManifest({ changes, documents, current, indexes, now, catalog = false }) {
   check(current?.schemaVersion === CONTENT_SCHEMA_VERSION, 'Content schema mismatch');
@@ -53,7 +53,6 @@ export function planDocumentManifest({ changes, documents, current, indexes, now
     check(index.digest === collectionDigest(index.hashes) && advertised.digest === index.digest,
       `Published digests disagree for ${name}`);
     const ids = [...new Set(changes.filter((c) => c.collection === name).map((c) => c.document))].sort();
-    if (catalog) check(['prayers', 'prayerCategories'].includes(name), 'Invalid catalog collection');
     const stored = ids.filter(id => !catalog || documents.has(name + '/' + id)).map((id) => storedDocument(id, documents.get(`${name}/${id}`)));
     const invalid = validateCollection(name, stored);
     check(!invalid.length, `Invalid documents in ${name}: ${JSON.stringify(invalid.slice(0, 3))}`);
@@ -62,7 +61,7 @@ export function planDocumentManifest({ changes, documents, current, indexes, now
     if (catalog) for (const change of changes.filter(change => change.collection === name)) {
       const { document: id, before } = change;
       check(before === null ? !(id in hashes) : hashes[id] === documentHash(storedDocument(id, before)),
-        'Catalog baseline disagrees with published index');
+        'Batch baseline disagrees with published index');
       if (!documents.has(name + '/' + id)) {
         delete hashes[id];
         delete sizes[id];

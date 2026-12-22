@@ -1,0 +1,187 @@
+// One publication prepared in the admin: whole-document Office and reading changes plus public
+// catalog edits. The Publisher reads it in the same transaction as the baseline, seals it, and
+// applies it as a single operation. Closed content never enters the sealed plan.
+import { FieldValue } from '@google-cloud/firestore';
+import { resolveAdminRole } from '../../../src/utils/adminAccess.js';
+import {
+  applyDocumentChange, assertBatch, assertCatalogSource, catalogEdits, changeKey, EDITORIAL_CHANGES, EDITORIAL_LIMITS, EDITORIAL_RELEASES,
+  EditorialError,
+} from '../../../src/utils/editorial/changes.mjs';
+import { LEGACY_PRAYER_TAG_REVISION, PRAYER_TAG_REGISTRY, PUBLIC_PRAYER_TAG_REVISION } from '../../../src/utils/prayerTags.mjs';
+import { assertPlanContent, createCanonicalCatalogWriter } from '../../lib/access-sets-v2-writer.mjs';
+import { CATALOG_PATHS, planCanonicalCatalog } from '../../lib/access-sets-v2-storage-plan.mjs';
+import { PublisherError, requireCondition, same } from './canonical.mjs';
+import { nativeValue, PRAYER_LIMITS } from './prayer-batch.mjs';
+
+const META = 'liturgicalCalendarMeta/current';
+const REVISIONS = { liturgicalProperTexts: 'properTextsRevision', liturgicalTemplates: 'templatesRevision' };
+const conflict = (ok, message) => requireCondition(ok, message, 'conflict');
+const contract = (run) => {
+  try { return run(); } catch (error) {
+    if (!(error instanceof EditorialError)) throw error;
+    throw new PublisherError(['source-changed', 'already-exists'].includes(error.code) ? 'conflict' : 'validation', error.message);
+  }
+};
+const collectionOf = path => path.split('/')[0];
+const PUBLIC = [CATALOG_PATHS.prayers[0], CATALOG_PATHS.categories[0]];
+const CLOSED = [...CATALOG_PATHS.prayers.slice(1), ...CATALOG_PATHS.categories.slice(1)];
+const CLOSED_CATEGORIES = CATALOG_PATHS.categories.slice(1);
+const REVISION_PATHS = [PUBLIC_PRAYER_TAG_REVISION, LEGACY_PRAYER_TAG_REVISION];
+
+export const guardRow = (baseline, path) => {
+  const [name, id] = path.split('/');
+  return baseline.guards[name]?.find(([key]) => key === id)?.[1];
+};
+
+async function capture(db, tx, input, serialize, spend) {
+  requireCondition(/^[A-Za-z0-9_-]{8,64}$/u.test(input.release ?? ''), 'Invalid publication ID');
+  const ref = db.collection(EDITORIAL_RELEASES).doc(input.release);
+  spend(EDITORIAL_LIMITS.changes + 3);
+  const release = (await tx.get(ref)).data();
+  conflict(release?.status === 'submitted' && typeof release.submittedBy === 'string' && release.submittedBy, 'The publication is not waiting for release');
+  const uid = release.submittedBy;
+  const role = (await tx.get(db.collection('admins').doc(uid))).data();
+  requireCondition(resolveAdminRole(uid, role) && (role?.role === 'superadmin' || role?.accessSetsV2 === true),
+    'Only a release manager may submit a publication');
+  const rows = await tx.get(ref.collection('changes').orderBy('__name__').limit(EDITORIAL_LIMITS.changes + 1));
+  const changes = rows.docs.map(doc => serialize(doc.data()));
+  requireCondition(rows.docs.every((doc, i) => doc.id === changeKey(changes[i].collection, changes[i].documentId))
+    && changes.length === Number(release.count), 'The publication is incomplete');
+  contract(() => assertBatch(changes));
+  let full = null;
+  let catalog = null;
+  const catalogRows = changes.filter(({ type }) => type !== 'document');
+  if (catalogRows.length) {
+    spend(2 * PRAYER_LIMITS.scan + 8);
+    const snapshot = await createCanonicalCatalogWriter(db).releaseSnapshot(tx, uid);
+    requireCondition(snapshot.mode === 'canonical' && snapshot.documents.has(PRAYER_TAG_REGISTRY), 'The canonical catalog is not active');
+    const drafts = {};
+    for (const change of catalogRows) {
+      if (change.type === 'catalog') contract(() => assertCatalogSource(serialize(snapshot.documents.get(change.collection + '/' + change.documentId) ?? null), change));
+      if (!change.draft) continue;
+      spend(1);
+      const draft = (await tx.get(db.collection('prayerDrafts').doc(change.draft.id))).data();
+      conflict(draft?.status === 'draft' && Number(draft.version) === change.draft.version, 'The prayer draft changed after it was submitted');
+      drafts[change.documentId] = change.draft.id;
+    }
+    const tag = catalogRows.find(({ type }) => type === 'tag');
+    full = planCanonicalCatalog(snapshot, nativeValue(catalogEdits(catalogRows)), undefined, tag ? { tagChange: nativeValue(tag.tagChange) } : { drafts });
+    requireCondition(full.operations.length && !full.impact?.blocked, 'The catalog change has no effect');
+    assertPlanContent(full.operations);
+    const operations = [];
+    const guards = [];
+    let hidden = 0;
+    for (const { path, before, after } of full.operations) {
+      const name = collectionOf(path);
+      if (PUBLIC.includes(name) || REVISION_PATHS.includes(path)) { operations.push({ path, before, after }); continue; }
+      requireCondition(tag, 'A public publication cannot change closed content');
+      hidden += 1;
+      if (!CLOSED.includes(name)) continue;
+      requireCondition(before && after, 'A tag change cannot move closed content');
+      // Only what the public projection already uses to exclude closed rows.
+      guards.push({ path, data: CLOSED_CATEGORIES.includes(name)
+        ? Object.fromEntries(['tags', 'prayerIds'].filter(key => Object.hasOwn(after, key)).map(key => [key, after[key]])) : {} });
+    }
+    const { version, beforeDigest, afterDigest, planDigest } = full;
+    catalog = serialize({ version, beforeDigest, afterDigest, planDigest, operations, guards, hidden });
+  }
+  return { ref, full, batch: { input: { release: input.release, uid }, limits: EDITORIAL_LIMITS, changes, catalog } };
+}
+
+export async function captureEditorial(...args) {
+  return (await capture(...args)).batch;
+}
+
+export function editorialOperations(batch, changes, compensation, documents) {
+  requireCondition(!compensation && same(batch.changes, changes) && same(batch.limits, EDITORIAL_LIMITS), 'Invalid editorial batch');
+  contract(() => assertBatch(changes));
+  const rows = changes.filter(({ type }) => type === 'document').map(change => {
+    const path = change.collection + '/' + change.documentId;
+    const before = documents[path]?.data ?? null;
+    return { path, before, after: contract(() => applyDocumentChange(before, change)) };
+  });
+  const meta = documents[META]?.data;
+  const revisions = Object.entries(REVISIONS).filter(([name]) => rows.some(({ path }) => collectionOf(path) === name));
+  if (meta && revisions.length) {
+    rows.push({ path: META, before: meta, after: { ...meta, ...Object.fromEntries(revisions.map(([, field]) => [field, (meta[field] ?? 0) + 1])) } });
+  }
+  return [{ kind: 'editorial-batch', edits: changes, catalog: batch.catalog, documents: rows }];
+}
+
+export const batchChanges = ({ catalog, documents = [] }) => [...(catalog?.operations ?? []), ...documents];
+
+export function projectEditorial(legacy, op) {
+  const { catalog } = op;
+  if (catalog) requireCondition(legacy.guards.accessRevision === catalog.version, 'The catalog revision changed', 'conflict');
+  for (const { path, before, after } of batchChanges(op)) {
+    if (path === LEGACY_PRAYER_TAG_REVISION) continue;
+    if (path === PUBLIC_PRAYER_TAG_REVISION) {
+      conflict(before.revision === legacy.guards.tagRevision && after.revision === before.revision + 1, 'The tag revision changed');
+      legacy.guards.tagRevision = after.revision;
+      continue;
+    }
+    const id = path.split('/')[1];
+    const row = legacy.documents[path];
+    conflict(before ? row && same(row.data, { ...before, id }) : !row, 'A document preimage changed');
+    if (after) legacy.documents[path] = { revision: (row?.revision ?? 0) + 1, data: { ...after, id } };
+    else delete legacy.documents[path];
+  }
+  for (const { path, data } of catalog?.guards ?? []) {
+    const [name, id] = path.split('/');
+    const rows = legacy.guards.exclusions[name];
+    const index = rows.findIndex(row => row.id === id);
+    conflict(index >= 0, 'A closed row is missing');
+    rows[index] = { ...data, id };
+  }
+  if (catalog) legacy.guards.accessRevision++;
+  return { catalog: catalog?.afterDigest ?? null, documents: op.documents.map(({ path, after }) => [path, after]) };
+}
+
+/** First effect of the release: everything is recaptured and compared before the first write. */
+export async function stageEditorial(db, tx, plan, { owner, updatedAt }, serialize, spend) {
+  const sealed = plan.firestore.batch;
+  const { ref, full, batch } = await capture(db, tx, sealed.input, serialize, spend);
+  conflict(same(batch, sealed), 'The publication, catalog or rights changed after approval');
+  if (full) {
+    spend(1, 1 + (batch.catalog.hidden ?? 0));
+    await createCanonicalCatalogWriter(db).stageRelease(tx, full, { owner, uid: sealed.input.uid, updatedAt });
+  }
+  for (const { path, before, after } of plan.operations[0].documents) {
+    const target = db.doc(path);
+    if (!after) tx.delete(target);
+    else if (!before) {
+      const { id: _id, ...data } = after;
+      tx.create(target, nativeValue(data));
+    } else {
+      const fields = [...new Set([...Object.keys(before), ...Object.keys(after)])]
+        .filter(field => field !== 'id' && !same(before[field] ?? null, after[field] ?? null));
+      tx.update(target, Object.fromEntries(fields.map(field =>
+        [field, Object.hasOwn(after, field) ? nativeValue(after[field]) : FieldValue.delete()])));
+    }
+  }
+  spend(0, 1);
+  tx.update(ref, { status: 'publishing', approvedSha: owner.approvedSha });
+}
+
+/** Same transaction as the new public head: the queue is cleared exactly when readers get the release. */
+export async function finishEditorial(db, tx, plan, spend) {
+  const { input, changes } = plan.firestore.batch;
+  const at = new Date(plan.release.publishedAt);
+  const refs = changes.map(({ collection, documentId }) => db.collection(EDITORIAL_CHANGES).doc(changeKey(collection, documentId)));
+  const drafts = changes.filter(({ draft }) => draft);
+  spend(refs.length + drafts.length);
+  const pending = await tx.getAll(...refs);
+  const draftRows = drafts.length ? await tx.getAll(...drafts.map(({ draft }) => db.collection('prayerDrafts').doc(draft.id))) : [];
+  const owned = pending.filter(row => row.data()?.releaseId === input.release);
+  spend(0, owned.length + 1 + 2 * drafts.length);
+  for (const row of owned) tx.delete(row.ref);
+  drafts.forEach(({ draft, documentId }, index) => {
+    if (draftRows[index].data()?.status !== 'draft') return;
+    const state = { status: 'published', version: draft.version + 1, targetPrayerId: documentId, publishedBy: input.uid };
+    tx.update(draftRows[index].ref, { ...state, publishedAt: at, updatedAt: at });
+    tx.set(draftRows[index].ref.collection('audit').doc('publish-v1-' + state.version), {
+      action: 'publish', uid: input.uid, at, fromStatus: 'draft', toStatus: 'published', version: state.version, targetPrayerId: documentId });
+  });
+  tx.update(db.collection(EDITORIAL_RELEASES).doc(input.release), {
+    status: 'published', releaseSeq: plan.release.releaseSeq, manifestSha: plan.artifacts.manifest.sha256, publishedAt: at });
+}

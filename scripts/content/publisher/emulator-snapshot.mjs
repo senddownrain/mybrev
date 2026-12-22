@@ -162,10 +162,10 @@ export async function readTransactionalSource(db, { target, fixtureSha, headPath
       guards[name] = rows;
     }
     const baseline = { controls, documents, guards, inventory };
-    const prayer = readCatalog && await readCatalog(tx, baseline, tick);
+    const batch = readCatalog && await readCatalog(tx, baseline, tick);
     boundJson(baseline, limits.bytes);
     advanceDeadline(deadline);
-    return { target, ...(prayer && { prayer }), ...(fixtureSha && { fixtureSha }), method: 'firestore-read-only-transaction', readTime: timestamp(tick),
+    return { target, ...(batch && { batch }), ...(fixtureSha && { fixtureSha }), method: 'firestore-read-only-transaction', readTime: timestamp(tick),
       barrier, baseline, baselineSha: digest(baseline) };
   }, { readOnly: true });
 }

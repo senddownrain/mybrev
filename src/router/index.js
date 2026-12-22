@@ -190,6 +190,10 @@ const routes = [
         component: () => import('@/views/Admin.vue'),
       },
       {
+        path: 'changes', name: 'AdminEditorialChanges',
+        component: () => import('@/views/admin/EditorialChanges.vue'),
+      },
+      {
         path: 'feedback', name: 'AdminFeedback',
         component: () => import('@/views/admin/Feedback.vue'),
       },
