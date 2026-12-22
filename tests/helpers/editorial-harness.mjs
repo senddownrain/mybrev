@@ -23,6 +23,7 @@ const router = createRouter({ history: createWebHistory(), routes: [
  { path: '/admin/day-editor/:id', name: 'AdminDayEditor', component: () => import('/src/views/admin/DayEditor.vue') },
  { path: '/admin/reading-editor/:id', name: 'AdminParsedReadingEditor', component: () => import('/src/views/admin/ParsedReadingEditor.vue') },
  { path: '/day/:day/ora/:id/vesper', component: () => import('/src/components/oras/Vesper.vue') },
+ { path: '/day/:day/ora/:id/laudes', component: () => import('/src/components/oras/Laudes.vue') },
  { path: '/admin/:rest(.*)*', name: 'Admin', component: { template: '<p>admin</p>' } },
 ] });
 window.testRouter = router;
