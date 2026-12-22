@@ -72,8 +72,6 @@ const reviewed = {
     'getDocsFromServer(collection(db, DRAFT_COLLECTION))', "getDocsFromServer(collection(db, DRAFT_COLLECTION, id, 'audit'))"],
   'services/novenaAdminService.js': ['Complete admin draft and published lists for the merged editor view',
     'getDocsFromServer(collection(db, NOVENA_DRAFTS_COLLECTION))', 'getDocsFromServer(collection(db, NOVENA_COLLECTION))'],
-  'views/admin/DayEditor.vue': ['Full editable Invitatory selector',
-    'getDocs(collection(db, INVITATORIUM_COLLECTION))'],
   'views/admin/ParsedReadingEditor.vue': ['All linked readings needed to save a structured set coherently; one date when a new reading looks for its twin',
     "getDocsFromServer(firestoreQuery(collection(db, 'readings'), where('_massReadingsRef.doc', '==', documentId.value)))",
     "getDocsFromServer(firestoreQuery(collection(db, 'readings'), where('_date', '==', wanted._date)))"],
