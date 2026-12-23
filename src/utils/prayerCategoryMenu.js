@@ -14,6 +14,16 @@ export function prayerCollectionMenu(categories) {
   return buildCategoryTree(categories).filter((category) => !isProtectedPrayerRow(category) || !category.parentId);
 }
 
+/** The saved sequence of a closed collection: a protected category at the top
+ * of the tree or directly under a public one. Null keeps the usual sorting,
+ * also for nested protected categories and an unknown parent. */
+export function closedCollectionOrder(category, categories) {
+  if (!isProtectedPrayerRow(category) || !category.prayerIds?.length) return null;
+  const parent = category.parentId && categories.find(({ id }) => id === category.parentId);
+  if (category.parentId && (!parent || isProtectedPrayerRow(parent))) return null;
+  return new Map(category.prayerIds.map((id, position) => [id, position]));
+}
+
 export function buildPrayerCategoryMenu(
   globalCategories = [], personalCategories = [], hiddenGlobalCategoryIds = [], permittedPrayers = null, allowRestricted = false,
 ) {

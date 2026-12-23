@@ -214,7 +214,7 @@ import { PhMagnifyingGlass, PhSlidersHorizontal, PhX, PhArrowLeft, PhCaretRight 
 import CategoryIcon from './CategoryIcon.vue';
 import PrayerCategoryComment from './PrayerCategoryComment.vue';
 import { displayCategoryIconKey } from '@/constants/prayerCategoryIcons.js';
-import { buildPrayerCategoryMenu, readerPrayerCategoryName } from '@/utils/prayerCategoryMenu.js';
+import { buildPrayerCategoryMenu, closedCollectionOrder, readerPrayerCategoryName } from '@/utils/prayerCategoryMenu.js';
 import { buildCategoryTree, categoryPageNavigation } from '@/utils/prayerCategoryTree.mjs';
 import { prayerCatalogRevision } from '@/services/prayerCatalogAccess';
 import { usePrayerCategoriesStore } from '@/stores/prayerCategories';
@@ -314,8 +314,7 @@ const filteredPrayers = computed(() => {
     ? categories.value.find((c) => c.id === selectedCategory.value.id) : selectedCategory.value;
   if (selectedCategory.value) filtered = category ? filtered.filter((p) => prayerCategoryMatch(p, category).matches) : [];
   // A closed collection with complete explicit membership uses its saved sequence.
-  const explicitOrder = !editorial && isProtectedPrayerRow(category) && !category.parentId && category.prayerIds?.length
-    ? new Map(category.prayerIds.map((id, position) => [id, position])) : null;
+  const explicitOrder = editorial ? null : closedCollectionOrder(category, categories.value);
   const useExplicitOrder = explicitOrder && filtered.every(({ id }) => explicitOrder.has(id));
   if (selectedTags.value && selectedTags.value.length > 0) {
     filtered = filtered.filter((prayer) => matchesPrayerTags(prayerTagEntries(prayer).filter((tag) => tag.visibleInFilters).map((tag) => tag.id), selectedTags.value));

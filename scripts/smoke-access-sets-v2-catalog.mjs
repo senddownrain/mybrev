@@ -272,6 +272,13 @@ catalogSmoke: try {
   await category('Для марыянаў').waitFor();
   await category('Для святароў').waitFor();
   assert.equal(await protectedLinks().count(), 2);
+  await rights(['nested']);
+  await go({ name: 'Prayers', query: { category: 'nested-collection' } });
+  const nestedRows = page.locator('[id^="prayer-row-nested-"]');
+  await nestedRows.first().waitFor();
+  assert.deepEqual(await nestedRows.evaluateAll((rows) => rows.map((row) => row.id)),
+    ['prayer-row-nested-c', 'prayer-row-nested-a', 'prayer-row-nested-b']);
+  await menu();
   await rights(['another']);
   await category('Трэці зборнік').waitFor();
   assert.equal(await protectedLinks().count(), 1);
@@ -351,7 +358,7 @@ catalogSmoke: try {
   await page.evaluate(() => window.catalogHarness.editor());
   await page.setViewportSize({ width: 1200, height: 900 });
   await go('/admin/prayers');
-  await page.waitForFunction(() => document.querySelectorAll('[id^="prayer-row-"]').length === 104);
+  await page.waitForFunction(() => document.querySelectorAll('[id^="prayer-row-"]').length === 107);
   await page.locator('[data-test="prayer-access-filter"]').click();
   await page.getByRole('option', { name: 'Айцы марыяне' }).click();
   await page.waitForFunction(() => document.querySelectorAll('[id^="prayer-row-"]').length === 56);
