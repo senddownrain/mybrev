@@ -1,0 +1,78 @@
+{
+ "liveV2Notes": 1345,
+ "dispositions": {
+  "kept-as-printed": 882,
+  "moved-to-books-references": 197,
+  "derived-from-engine": 139,
+  "kept-derivation-not-confirmed": 21,
+  "replaced-by-novena-entry": 101,
+  "merged-into-common-rule": 5
+ },
+ "derivedFamilies": [
+  {
+   "id": "om2v21-derived-eucharistic-prayer-mystery",
+   "family": "eucharistic-prayer-mystery",
+   "authority": "Рымскі Імшал, уласныя ўстаўкі ЭМ I–III (па выданні; не правяралася па афіцыйным тэксце)",
+   "notes": 24,
+   "days": 24,
+   "ok": 24
+  },
+  {
+   "id": "om2v21-derived-funeral-mass-by-rank",
+   "family": "funeral-mass-by-rank",
+   "authority": "GIRM 380–381; кан. 1248 (праверана па тэксце)",
+   "notes": 64,
+   "days": 142,
+   "ok": 142
+  },
+  {
+   "id": "om2v21-derived-skipped-memorial",
+   "family": "skipped-memorial",
+   "authority": "таблiца першынства (Агульныя нормы літургічнага года 59–61)",
+   "notes": 33,
+   "days": 33,
+   "ok": 33
+  },
+  {
+   "id": "om2v21-derived-colour",
+   "family": "colour",
+   "authority": "каляндар двіжка і АУРІ 346",
+   "notes": 10,
+   "days": 10,
+   "ok": 10
+  },
+  {
+   "id": "om2v21-derived-saturday-evening-mass",
+   "family": "saturday-evening-mass",
+   "authority": "кан. 1248 § 1",
+   "notes": 8,
+   "days": 13,
+   "ok": 13
+  }
+ ],
+ "keptGroups": 825,
+ "mergedAwayByIdenticalText": 78,
+ "scopes": {
+  "diocese-specific": 755,
+  "shared-two-dioceses": 36,
+  "norm-with-reference": 29,
+  "belarus-wide-candidate": 5
+ },
+ "groupStatuses": {
+  "needs-colleague-check": 507,
+  "checked-by-automation": 318
+ },
+ "commonEntries": 32,
+ "canonicalCheck": {
+  "days": 10228,
+  "changed": 0
+ },
+ "commonStatuses": {
+  "ready-for-approval": 30,
+  "held-owner-unknown": 1,
+  "conditional": 1
+ },
+ "commonZeroYears": [
+  "om2-cur-saint-blaise"
+ ]
+}
