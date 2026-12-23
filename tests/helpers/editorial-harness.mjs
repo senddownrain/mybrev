@@ -61,14 +61,16 @@ export async function openEditorialHarness(documents) {
   const server = await createServer({
     root, configFile: false, cacheDir: 'node_modules/.vite-day-editor-test', define: { 'process.env': {} }, logLevel: 'error',
     optimizeDeps: { entries: [], noDiscovery: true, include: ['vue', 'vue-router', 'pinia', 'vuetify', 'vuetify/components', '@vueup/vue-quill', 'node-html-parser', 'moment', '@sentry/vue', 'date-fns', 'date-fns/locale', 'markdown-it', 'turndown'] },
-    resolve: { dedupe: ['vue', 'pinia'], alias: { '@': `${root}/src`, 'firebase/firestore': `${root}/tests/helpers/day-editor-firestore-double.mjs`, 'firebase/auth': '\0editor-test-auth', vue: 'vue/dist/vue.esm-bundler.js' } },
+    resolve: { dedupe: ['vue', 'pinia'], alias: { '@': `${root}/src`, 'firebase/firestore': `${root}/tests/helpers/day-editor-firestore-double.mjs`, 'firebase/auth': '\0editor-test-auth', 'firebase/functions': '\0editor-test-functions', vue: 'vue/dist/vue.esm-bundler.js' } },
     server: { host: '127.0.0.1', port: 0 },
     plugins: [vue(), vuetify({ autoImport: true }), {
       name: 'local-editor-persistence-test', enforce: 'pre',
-      resolveId(id) { if (id === '/__editor_test_main.js') return '\0editor-test-main'; if (id === '\0editor-test-auth') return id; },
+      resolveId(id) { if (id === '/__editor_test_main.js') return '\0editor-test-main'; if (['\0editor-test-auth', '\0editor-test-functions'].includes(id)) return id; },
       load(id) {
         if (id === '\0editor-test-main') return main;
         if (id === '\0editor-test-auth') return "export const getAuth = () => ({ currentUser: { uid: 'editor' } });";
+        // A page answers for the server through window.testCall; without it every call fails.
+        if (id === '\0editor-test-functions') return "export const getFunctions = () => ({}); export const httpsCallable = () => async (body) => { if (!window.testCall) throw Object.assign(new Error('unauthenticated'), { code: 'functions/unauthenticated' }); return { data: await window.testCall(body) }; };";
       },
       transform(_source, id) { return Object.entries(STUBS).find(([path]) => id.split('?')[0].endsWith(path))?.[1]; },
       configureServer(vite) {

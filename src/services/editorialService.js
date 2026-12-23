@@ -235,10 +235,15 @@ async function editorialCall(method, params) {
     ? 'У вас няма права публікаваць. Папрасіце адміністратара.' : 'Публікацыю не прынялі. Абнавіце старонку і праверце змены.');
 }
 
+/**
+ * `null` means the server could not answer (App Check, sign-in or connection). That is not a
+ * missing right, so the page must offer to check again.
+ */
 export async function canPublishContent() {
   const db = await getPriestEditorDb();
   if (rowOf(await getDocFromServer(doc(db, 'admins', actor())))?.editorial?.publishContent !== true) return false;
-  return editorialCall('capabilities', {}).then(({ publishContent }) => publishContent, () => false);
+  return editorialCall('capabilities', {}).then(({ publishContent }) => publishContent === true,
+    (error) => (['forbidden', 'functions/not-found'].includes(error?.code) ? false : null));
 }
 
 /** Safe to repeat: the server keeps one job per release. */
