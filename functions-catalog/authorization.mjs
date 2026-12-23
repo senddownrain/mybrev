@@ -5,7 +5,8 @@ const revokedAuthCodes = new Set([
   'auth/id-token-revoked', 'auth/id-token-expired', 'auth/invalid-id-token', 'auth/user-disabled', 'auth/user-not-found',
 ]);
 
-export function createCatalogAuthorization({ db, auth, HttpsError, appId, adminRole = resolveAdminRole }) {
+export function createCatalogAuthorization({ db, auth, HttpsError, appId, adminRole = resolveAdminRole,
+  validRequest = data => actions.has(data?.action) }) {
   return async function authorize(request, diagnostic) {
     diagnostic.mark('auth', 'token');
     const uid = request.auth?.uid;
@@ -18,7 +19,7 @@ export function createCatalogAuthorization({ db, auth, HttpsError, appId, adminR
       throw new HttpsError('unauthenticated', 'app-check-required');
     }
     diagnostic.mark('validation', 'request');
-    if (!actions.has(request.data?.action)) throw new HttpsError('invalid-argument', 'invalid-writer-action');
+    if (!validRequest(request.data)) throw new HttpsError('invalid-argument', 'invalid-writer-action');
     if (request.rawRequest.rawBody?.byteLength > 7_000_000) throw new HttpsError('invalid-argument', 'writer-request-too-large');
 
     // Rejected administrators cost one targeted metadata read. The writer

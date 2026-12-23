@@ -288,6 +288,21 @@ test('Access Sets V2 authorization in local Auth and Firestore emulators', {
     assert.ok((await get(oldPriest, 'priestProtectedPrayers/s1-priest')).exists());
   });
 
+  await t.test('publication jobs and the right to publish stay on the server', async () => {
+    const job = 'priestContentControl/editorialV1/jobs/r1';
+    await seed.doc(job).set({ status: 'queued', uid: editor.uid });
+    await seed.doc('priestContentControl/editorialV1').set({ schemaVersion: 1 });
+    for (const actor of [guest, ordinary, editor, manager]) {
+      await deny(get(actor, job));
+      await deny(list(actor, 'priestContentControl/editorialV1/jobs'));
+      await deny(get(actor, 'priestContentControl/editorialV1'));
+      await deny(setDoc(doc(actor.db, 'priestContentControl/editorialV1/jobs/r2'), { status: 'queued' }));
+      await deny(updateDoc(doc(actor.db, job), { status: 'published' }));
+      await deny(setDoc(doc(actor.db, 'admins', editor.uid), { editorial: { publishContent: true } }, { merge: true }));
+    }
+    assert.equal((await seed.doc(job).get()).data().status, 'queued');
+  });
+
   await t.test('canonical collection queries are reserved for staff and emergency suspension preserves legacy', async () => {
     const canonicalQuery = query(collection(oldPriest.db, 'protectedPrayers'), where('effectiveAccessSets', 'array-contains', 'priest'), limit(10));
     await deny(getDocs(canonicalQuery));

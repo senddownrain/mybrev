@@ -11,6 +11,7 @@ import { openPublisherEmulator, sourceValue } from '../../scripts/content/publis
 import { createLivePublication, liveProfile, LIVE_LIMITS, planLiveRelease, readLiveSource } from '../../scripts/content/publisher/firestore-live.mjs';
 import { openLocalStore } from '../../scripts/content/publisher/local-store.mjs';
 import { COLLECTIONS } from '../../scripts/content/release-builder/format.mjs';
+import { runNextJob } from '../../scripts/content/publisher/editorial-worker.mjs';
 import { changeKey, EDITORIAL_CHANGES, EDITORIAL_RELEASES } from '../../src/utils/editorial/changes.mjs';
 
 const root = new URL('../../outputs/c12b/', import.meta.url);
@@ -54,7 +55,7 @@ async function seedManifest(db) {
   await batch.commit();
 }
 
-export async function openEditorialEmulator({ manager = 'manager', editor = 'editor', projectId = `demo-c12b-${randomBytes(5).toString('hex')}`, documents = {}, clock = Date.now } = {}) {
+export async function openEditorialEmulator({ manager = 'manager', editor = 'editor', publisher = 'publisher', projectId = `demo-c12b-${randomBytes(5).toString('hex')}`, documents = {}, clock = Date.now } = {}) {
   prepareFixtureFiles();
   const db = openPublisherEmulator(projectId);
   await seedPublisherEmulator(db, readFileSync(new URL('source-synthetic-input-1.json', root)));
@@ -65,6 +66,7 @@ export async function openEditorialEmulator({ manager = 'manager', editor = 'edi
   await seedManifest(db);
   await db.doc(`admins/${manager}`).set({ role: 'superadmin' });
   await db.doc(`admins/${editor}`).set({ role: 'admin' });
+  await db.doc(`admins/${publisher}`).set({ role: 'admin', editorial: { publishContent: true } });
 
   const binding = { target: { projectId: db.projectId, databaseId: '(default)' }, principal: 'isolated-test-principal' };
   const implementation = 'b'.repeat(64);
@@ -73,6 +75,7 @@ export async function openEditorialEmulator({ manager = 'manager', editor = 'edi
   let rootAlias = null;
   let hosting = null;
   let count = 0;
+  const unfinished = new Map();
 
   async function plan(input, { reserveUntil = '2099-01-01T00:00:00.000Z' } = {}) {
     const read = await readLiveSource(db, binding, undefined, input);
@@ -119,6 +122,20 @@ export async function openEditorialEmulator({ manager = 'manager', editor = 'edi
 
   return {
     db, plan, publish,
+    /** One turn of the server worker with the same release phases. */
+    work: ({ beforeCommit } = {}) => runNextJob(db, async (id) => {
+      let started = Boolean(unfinished.get(id));
+      try {
+        const planned = unfinished.get(id) ?? await plan({ release: id });
+        if (!started) await planned.reserve();
+        unfinished.set(id, planned);
+        const resume = started;
+        started = true;
+        const { release } = await planned.apply({ resume, beforeCommit });
+        unfinished.delete(id);
+        return { started, releaseSeq: release.releaseSeq };
+      } catch (error) { return { started, error }; }
+    }),
     files: () => cdn.files,
     rootAlias: () => rootAlias,
     /** Public rows of the active generation, read from its immutable objects. */

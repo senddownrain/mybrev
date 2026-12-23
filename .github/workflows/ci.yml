@@ -251,7 +251,7 @@ jobs:
           node scripts/c6/run-release-window.mjs | tee "$RUNNER_TEMP/c6-window.log"
           grep -qx '# skipped 0' "$RUNNER_TEMP/c6-window.log"
           npx --yes firebase-tools@15.28.1 emulators:exec --only firestore --project demo-c12b-ci \
-            "node --test --test-reporter=tap --test-concurrency=1 tests/trusted-publisher.emulator.mjs tests/corpus-discovery.emulator.mjs tests/editorial-publication.emulator.mjs tests/publisher-recovery.emulator.mjs tests/publisher-read-budget.emulator.mjs" | tee "$RUNNER_TEMP/c12b.log"
+            "node --test --test-reporter=tap --test-concurrency=1 tests/trusted-publisher.emulator.mjs tests/corpus-discovery.emulator.mjs tests/editorial-publication.emulator.mjs tests/editorial-publish.emulator.mjs tests/publisher-recovery.emulator.mjs tests/publisher-read-budget.emulator.mjs" | tee "$RUNNER_TEMP/c12b.log"
           grep -qx '# skipped 0' "$RUNNER_TEMP/c12b.log"
 
       - name: Firestore emergency rules and protected Access Sets

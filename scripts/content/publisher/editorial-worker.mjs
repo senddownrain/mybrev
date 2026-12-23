@@ -1,0 +1,42 @@
+// Takes queued publications one at a time. A refusal before the first write returns the edits to the
+// editor; anything later keeps the same job, and the next run continues the same release.
+import { PublisherError } from './canonical.mjs';
+import { EDITORIAL_CHANGES, EDITORIAL_JOBS, EDITORIAL_RELEASES } from '../../../src/utils/editorial/changes.mjs';
+
+const REFUSED = { conflict: 'staleSource', validation: 'invalid', budget: 'budgetExceeded' };
+
+async function giveBack(db, id, code) {
+  return db.runTransaction(async (tx) => {
+    const jobRef = db.doc(`${EDITORIAL_JOBS}/${id}`);
+    const releaseRef = db.collection(EDITORIAL_RELEASES).doc(id);
+    const [job, release, locked] = [await tx.get(jobRef), await tx.get(releaseRef),
+      await tx.get(db.collection(EDITORIAL_CHANGES).where('releaseId', '==', id))];
+    const withdrawn = release.data()?.status === 'cancelled';
+    if (job.data()?.status !== 'queued' || !(withdrawn || release.data()?.status === 'submitted')) return null;
+    const status = withdrawn ? 'cancelled' : 'failed';
+    tx.update(jobRef, { status, ...(!withdrawn && { problem: code }) });
+    if (!withdrawn) tx.update(releaseRef, { status: 'failed', problem: code, cancelledAt: new Date() });
+    locked.docs.forEach((row) => tx.update(row.ref, { releaseId: null }));
+    return { releaseId: id, status, ...(!withdrawn && { problem: code }) };
+  });
+}
+
+/**
+ * @param {(releaseId: string) => Promise<{started: boolean, error?: Error, releaseSeq?: number}>} publish
+ *   runs or continues this release; `started` is true once its window was reserved
+ */
+export async function runNextJob(db, publish) {
+  const jobs = db.collection(EDITORIAL_JOBS);
+  // A release that has begun always goes first: nobody else can write until it ends.
+  const open = (await jobs.where('status', 'in', ['publishing', 'queued']).get()).docs;
+  const [next] = open.sort((a, b) => (b.data().status === 'publishing') - (a.data().status === 'publishing')
+    || a.data().queuedAt.toMillis() - b.data().queuedAt.toMillis());
+  if (!next) return null;
+  const { started, error, releaseSeq } = await publish(next.id);
+  if (!error) return { releaseId: next.id, status: 'published', releaseSeq };
+  if (!started && error instanceof PublisherError && REFUSED[error.code]) {
+    const returned = await giveBack(db, next.id, REFUSED[error.code]);
+    if (returned) return returned;
+  }
+  return { releaseId: next.id, status: 'retry', problem: error.code ?? 'unconfirmed' };
+}
