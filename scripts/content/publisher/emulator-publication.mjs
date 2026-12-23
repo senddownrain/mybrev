@@ -19,7 +19,7 @@ import {
 
 const CURRENT = 'contentManifest/current';
 const journalPath = (sha) => 'contentReleaseJournal/' + sha;
-const proofPath = (sha, step) => journalPath(sha) + '/proofs/' + step;
+export const proofPath = (sha, step) => journalPath(sha) + '/proofs/' + step;
 const conflict = (ok, message) => requireCondition(ok, message, 'conflict');
 const uncertain = (ok, message) => requireCondition(ok, message, 'reconciliation-required');
 const stamp = ({ seconds, nanoseconds }) => new Timestamp(seconds, nanoseconds);
@@ -116,6 +116,32 @@ function exactObserved(row, expected, proof, mask) {
     'Committed bytes or ownership evidence changed');
 }
 
+/**
+ * One transaction: the exact owner, its journal, an unchanged revision and head, and no proof of any step.
+ * The new fence and the closed journal stop an executor that is still running.
+ */
+export function cancelReservation(db, plan, approvedSha, { headPath, reserveSha, cancelSha, spend }) {
+  const owner = { approvedSha, releaseSeq: plan.release.releaseSeq };
+  const steps = [...plan.operations.map((_, index) => 'op-' + index), 'manifest'];
+  return db.runTransaction(async (tx) => {
+    const { ref, barrier } = await readReleaseBarrier(tx, db);
+    const journalRef = db.doc(journalPath(approvedSha));
+    spend(3 + steps.length);
+    const [row, head, ...proofs] = await tx.getAll(journalRef, db.doc(headPath), ...steps.map(step => db.doc(proofPath(approvedSha, step))));
+    const journal = row.exists ? sourceValue(row.data()) : null;
+    conflict(journal && same(journal.owner, owner) && journal.reserveSha === reserveSha, 'This reservation does not exist');
+    if (journal.cancelled) return { status: 'cancelled', approvedSha };
+    uncertain(!journal.finished && journal.head === null && proofs.every(({ exists }) => !exists)
+      && barrier.revision === plan.firestore.barrier.revision
+      && same(head.exists ? sourceValue(head.data()) : null, plan.release.parent), 'The release has already changed data. Resume it');
+    const next = finalizeBarrier(barrier, journal.barrier);
+    spend(0, 2);
+    tx.set(ref, next);
+    tx.set(journalRef, { ...journal, cancelled: { approvalSha: cancelSha, reason: 'reservation-expired', fence: next.fence } });
+    return { status: 'cancelled', approvedSha };
+  }, { maxAttempts: 1 });
+}
+
 export function firestorePublicationTransport(db, plan, approvedSha, expected, {
   headPath = HEAD_PATH, readSource = () => readPublisherSnapshot(db, EMULATOR_FIXTURE_SHA),
   spend = () => {}, verifyHosting, checkPreparedHosting, reserveSha, canReserve = true,
@@ -134,6 +160,7 @@ export function firestorePublicationTransport(db, plan, approvedSha, expected, {
         const journal = sourceValue(row.data());
         uncertain(same(journal.owner, owner), 'Firestore journal belongs to another operation');
         uncertain(journal.reserveSha === reserveSha, 'Firestore reservation approval changed');
+        conflict(!journal.cancelled, 'This reservation was cancelled. Plan the release again');
         if (journal.finished) {
           uncertain(same(sourceValue(head.data()), journal.head), 'Finalized Firestore head differs');
           return journal;
