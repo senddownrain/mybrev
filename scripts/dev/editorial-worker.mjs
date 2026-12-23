@@ -66,11 +66,13 @@ const publish = createReleaseJob({
 
 const db = await devFirestore(target, principal);
 try {
+  const watch = process.argv.includes('--watch');
+  let result;
   do {
-    let result;
+    if (result && result.status !== 'published') await delay(60_000);
     try { result = await runNextJob(db, publish); } catch (error) { result = { status: 'retry', problem: error.code ?? error.message }; }
     if (result) log(JSON.stringify(result));
-    if (!process.argv.includes('--watch')) { if (result?.status === 'retry') process.exitCode = 1; break; }
-    if (result?.status !== 'published') await delay(60_000);
-  } while (true);
+    result ??= { status: 'idle' };
+  } while (watch);
+  if (result.status === 'retry') process.exitCode = 1;
 } finally { await db.terminate(); }
