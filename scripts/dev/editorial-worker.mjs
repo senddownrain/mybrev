@@ -68,11 +68,14 @@ const db = await devFirestore(target, principal);
 try {
   const watch = process.argv.includes('--watch');
   let result;
+  let failures = 0;
   do {
-    if (result && result.status !== 'published') await delay(60_000);
+    // Every attempt may read the whole catalog, so repeated failures wait longer: up to half an hour.
+    if (result && result.status !== 'published') await delay(Math.min(60_000 * 2 ** failures, 30 * 60_000));
     try { result = await runNextJob(db, publish); } catch (error) { result = { status: 'retry', problem: error.code ?? error.message }; }
     if (result) log(JSON.stringify(result));
     result ??= { status: 'idle' };
+    failures = result.status === 'retry' ? failures + 1 : 0;
   } while (watch);
   if (result.status === 'retry') process.exitCode = 1;
 } finally { await db.terminate(); }
