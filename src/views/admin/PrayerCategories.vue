@@ -380,7 +380,7 @@ import { DEFAULT_CATEGORY_ICON_KEY, displayCategoryIconKey, normalizeCategoryIco
 import { ADMIN_TAG_SAVE_DEADLINE } from '@/utils/adminCatalogDeadline.mjs';
 import { firestoreErrorCode, firestoreErrorMessage } from '@/utils/firestoreErrors.mjs';
 import { prayerTagNameKey } from '@/utils/prayerTags.mjs';
-import { previewPrayerTagChange, savePrayerTagChange, verifyPrayerTagChange } from '@/services/prayerStorageService';
+import { previewPrayerTagChange, savePrayerTagChange, stagePrayerTagChange, verifyPrayerTagChange } from '@/services/prayerStorageService';
 import { createPrayerCategory, updatePrayerCategory, deletePrayerCategory, restoreDefaultPrayerCategories } from '@/services/prayerCategoryService';
 import { matchesPrayerAccessFilter, prayerAccessFilters, prayerAccessLabel, storedPrayerAccess } from '@/utils/prayerAccessPresentation.mjs';
 import { directCategoryPrayers, prayerCategoryMatch, MAX_CATEGORY_DEPTH } from '@/utils/prayerCategoryMembership.mjs';
@@ -617,10 +617,9 @@ async function saveCategory() {
 
   savingDialog.value = true;
   try {
-    if (editingId.value) await updatePrayerCategory(editingId.value, category);
-    else await createPrayerCategory(category);
+    const { staged } = (editingId.value ? await updatePrayerCategory(editingId.value, category) : await createPrayerCategory(category)) || {};
     closeCategoryDialog();
-    if (await reload()) notifySuccess('Катэгорыя захавана');
+    if (await reload()) notifySuccess(staged ? stagedNotice : 'Катэгорыя захавана');
     else notifyError(reloadNotice);
   } catch (error) {
     if (clearOnAccessError(error, owner)) return;
@@ -635,9 +634,9 @@ async function removeCategory() {
   const owner = session.value;
   deletingCategory.value = true;
   try {
-    await deletePrayerCategory(categoryToDelete.value.id);
+    const { staged } = await deletePrayerCategory(categoryToDelete.value.id) || {};
     categoryToDelete.value = null;
-    if (await reload()) notifySuccess('Катэгорыя выдалена');
+    if (await reload()) notifySuccess(staged ? stagedNotice : 'Катэгорыя выдалена');
     else notifyError(reloadNotice);
   } catch (error) {
     if (clearOnAccessError(error, owner)) return;
@@ -707,6 +706,7 @@ function tagErrorMessage(error) {
   }
 }
 
+const stagedNotice = 'Захавана ў «Зменах на публікацыю»';
 const reloadNotice = 'Змены захаваны. Не ўдалося абнавіць спіс. Праверце злучэнне і паўтарыце праверку.';
 const settlingNotice = 'Сервер яшчэ можа заканчваць захаванне. Пачакайце хвіліну і паўтарыце праверку.';
 const unconfirmedNotice = 'Вынік захавання не пацверджаны. Праверце стан на серверы перад наступнай зменай.';
@@ -793,6 +793,12 @@ async function submitTagEditor() {
       if (owner === session.value) tagPreview.value = result;
       return;
     }
+    if (await stagePrayerTagChange(change, `Тэг «${preview.impact.oldName || preview.impact.name}»`)) {
+      if (owner !== session.value) return;
+      tagEditor.value = null;
+      notifySuccess(stagedNotice);
+      return;
+    }
     const version = await savePrayerTagChange(change, preview);
     if (owner !== session.value) return;
     const refreshed = await refreshTags(owner, version);
@@ -830,6 +836,7 @@ async function changeTagVisibility(tag, visibleInFilters) {
     preview = await previewPrayerTagChange(change);
     if (owner !== session.value) return;
     startedAt = Date.now();
+    if (await stagePrayerTagChange(change, `Бачнасць тэга «${tag.name}»`)) return notifySuccess(stagedNotice);
     const version = await savePrayerTagChange(change, preview);
     if (await refreshTags(owner, version, visibility)) notifySuccess('Бачнасць тэга захавана');
   } catch (error) {

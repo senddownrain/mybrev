@@ -81,8 +81,9 @@ export const usePrayersStore = defineStore('prayers', () => {
    */
   async function deletePrayerAction(id) {
     try {
-      await prayerService.deletePrayer(id);
+      const result = await prayerService.deletePrayer(id);
       requestContentRefresh();
+      return result;
     } catch (err) {
       error.value = err;
       throw err;
