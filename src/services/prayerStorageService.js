@@ -216,18 +216,14 @@ export async function readAdminPrayerContent({ coherent = false, minVersion = 0 
   const db = await getPriestEditorWriteDb();
   const readVersion = () => withFirestoreQuota(() => getLiteDoc(liteDoc(db, CONTENT_CONTROL)))
     .then((snapshot) => snapshot.data()?.version ?? 0);
-  const before = coherent ? await readVersion() : 0;
+  const before = await readVersion();
   if (before < minVersion) throw new Error('content-snapshot-drift');
   const mode = await withFirestoreQuota(() => createAccessSetsV2Gateway(db).readMode());
-  // Staging does not change the published rows: only the small queue is read again.
-  if (mode === 'canonical' && loaded && !coherent && Date.now() - stagedAt < 60_000) {
-    const changes = await readPendingChanges();
-    const queued = new Set(changes.map((change) => change.id));
-    // A change that left the queue was published or withdrawn: the published rows are read again.
-    if (loaded.queue.every((id) => queued.has(id))) {
-      loaded = { ...loaded, queue: [...queued], shown: overlayCatalog(loaded.published, changes) };
-      return loaded.shown;
-    }
+  // Staging does not change the published rows: only the small queue is read again. Every publication and
+  // trusted write of the catalog moves its version, and then the published rows are read again too.
+  if (mode === 'canonical' && loaded?.version === before && !coherent && Date.now() - stagedAt < 60_000) {
+    loaded = { ...loaded, shown: overlayCatalog(loaded.published, await readPendingChanges()) };
+    return loaded.shown;
   }
   const privatePaths = mode === 'legacy' ? PRAYER_STORAGE : canonicalPaths;
   const [content, tags] = await Promise.all([
@@ -240,7 +236,7 @@ export async function readAdminPrayerContent({ coherent = false, minVersion = 0 
   const published = { ...content, mode, tagRegistry: tags };
   const changes = mode === 'canonical' ? await readPendingChanges() : [];
   const shown = mode === 'canonical' ? overlayCatalog(published, changes) : published;
-  loaded = { published, shown, queue: changes.map((change) => change.id) };
+  loaded = { published, shown, version: before };
   return shown;
 }
 
