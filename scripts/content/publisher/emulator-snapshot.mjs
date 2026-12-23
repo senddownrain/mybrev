@@ -74,13 +74,17 @@ function verifyProfile(profile, fixtureSha) {
   'Missing pinned synthetic fixture evidence');
 }
 
-export async function readPublisherSnapshot(db, fixtureSha) {
+export async function readPublisherSnapshot(db, fixtureSha, points) {
   const target = emulatorTarget(db);
   requireCondition(isSha(fixtureSha), 'A pinned synthetic fixture SHA is required');
-  return readTransactionalSource(db, { target, fixtureSha, headPath: HEAD_PATH, limits: LIMITS });
+  return readTransactionalSource(db, { target, fixtureSha, headPath: HEAD_PATH, limits: LIMITS, points });
 }
 
-export async function readTransactionalSource(db, { target, fixtureSha, headPath, limits, spend = () => {}, readCatalog }) {
+/**
+ * The whole source at one readTime, or with `points` ({ documents, guards }) only its controls, the named
+ * documents and, on request, the closed-prayer lists.
+ */
+export async function readTransactionalSource(db, { target, fixtureSha, headPath, limits, spend = () => {}, readCatalog, points }) {
   const deadline = Date.now() + limits.deadlineMs;
   return db.runTransaction(async (tx) => {
     const paths = [BARRIER_PATH, ...(fixtureSha ? [PROFILE_PATH] : []), headPath, ...Object.values(CONTROL_PATHS), 'contentManifest/current',
@@ -148,7 +152,16 @@ export async function readTransactionalSource(db, { target, fixtureSha, headPath
         cursor = response.docs.at(-1).id;
       }
     };
-    for (const name of COLLECTIONS) {
+    if (points?.documents.length) {
+      spend(points.documents.length);
+      for (const row of await tx.getAll(...points.documents.map(path => db.doc(path)))) {
+        proveReadTime(tick, row.readTime);
+        if (!row.exists) continue;
+        const record = observed(row);
+        documents[row.ref.path] = { ...record, data: { ...record.data, id: row.id } };
+      }
+    }
+    for (const name of points ? [] : COLLECTIONS) {
       const rows = await scan(name);
       inventory[name] = rows.length;
       for (const [id, record] of rows) {
@@ -156,7 +169,7 @@ export async function readTransactionalSource(db, { target, fixtureSha, headPath
         documents[name + '/' + id] = { ...record, data: { ...record.data, id } };
       }
     }
-    for (const name of PRAYER_EXPORT_GUARDS) {
+    for (const name of !points || points.guards ? PRAYER_EXPORT_GUARDS : []) {
       const rows = await scan(name, name.endsWith('Categories') ? ['tags', 'prayerIds'] : []);
       requireCondition(!fixtureSha || rows.length === profile.guardInventory[name], 'Incomplete synthetic exclusion source');
       guards[name] = rows;

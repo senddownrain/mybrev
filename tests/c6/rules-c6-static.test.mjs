@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { COLLECTIONS } from '../../scripts/content/release-builder/format.mjs';
 import { buildCandidate } from '../../scripts/c6/build-candidate-rules.mjs';
 
 const root = new URL('../../', import.meta.url);
@@ -20,6 +21,11 @@ function listIn(source, fn) {
 function literalTopLevelMatches(source) {
   return [...source.matchAll(/^ {4}match \/([A-Za-z][A-Za-z0-9_]*)\//gmu)].map((m) => m[1]);
 }
+
+test('the freeze covers every collection the Publisher projects', () => {
+  // After the reservation the Publisher no longer rereads the whole catalog and relies on this list.
+  assert.deepEqual([...V1].sort(), [...COLLECTIONS]);
+});
 
 test('candidate is exactly the generator output of the active rules', () => {
   assert.equal(candidate, buildCandidate(active));

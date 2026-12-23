@@ -122,9 +122,9 @@ function assertBoundClient(db, binding) {
 }
 
 // `batchInput` is an import batch ({ uid, edits }) or an admin publication ({ release }).
-export async function readLiveSource(db, binding = configs.get(db), spend = accounting(), batchInput) {
+export async function readLiveSource(db, binding = configs.get(db), spend = accounting(), batchInput, points) {
   assertBoundClient(db, binding);
-  const result = await readTransactionalSource(db, { target: binding.target, headPath: LIVE_HEAD, limits: firestoreLimits, spend,
+  const result = await readTransactionalSource(db, { target: binding.target, headPath: LIVE_HEAD, limits: firestoreLimits, spend, points,
     readCatalog: batchInput && (tx => (batchInput.release ? captureEditorial : captureBatch)(db, tx, batchInput, sourceValue, spend)) });
   const current = result.baseline.controls['contentManifest/current'].data;
   const legacyDrift = {};
@@ -134,7 +134,7 @@ export async function readLiveSource(db, binding = configs.get(db), spend = acco
       && Object.keys(index.hashes).length === spec.count && exactKeys(index.sizes, Object.keys(index.hashes))
       && index.digest === spec.digest && collectionDigest(index.hashes) === index.digest,
     'Legacy manifest index and current disagree');
-    if (COLLECTIONS.includes(collection)) {
+    if (!points && COLLECTIONS.includes(collection)) {
       legacyDrift[collection] = Object.entries(index.hashes).filter(([id, hash]) => {
         const row = result.baseline.documents[collection + '/' + id];
         return !row || documentHash(storedDocument(id, row.data)) !== hash;
@@ -357,7 +357,7 @@ export function createLivePublication(db, store, plan, approvedSha, {
   const expected = legacyChanges(plan);
   const port = (reserveSha, canReserve, spend) => {
     return firestorePublicationTransport(db, plan, approvedSha, expected, { headPath: LIVE_HEAD, spend,
-      reserveSha, canReserve, readSource: () => readLiveSource(db, binding, reads => spend(reads, 0)),
+      reserveSha, canReserve, readSource: points => readLiveSource(db, binding, reads => spend(reads, 0), undefined, points),
       checkPreparedHosting, verifyHosting });
   };
   return Object.freeze({
@@ -381,7 +381,7 @@ export function createLivePublication(db, store, plan, approvedSha, {
       const localJournal = store.read(tx => tx.get('journal/' + approvedSha));
       conflict(resume ? Boolean(localJournal) : !localJournal, 'An existing live release requires an independently approved resume');
       const spend = accounting();
-      // Ownership needs two documents. The first effect compares the whole frozen baseline itself.
+      // Ownership needs two documents. The frozen baseline is compared as a whole once, before the first effect.
       const { owner, head } = await readWindow(db, spend);
       conflict(same(owner, { approvedSha, releaseSeq: plan.release.releaseSeq })
         || (resume && owner === null

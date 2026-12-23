@@ -75,6 +75,7 @@ export async function openEditorialEmulator({ manager = 'manager', editor = 'edi
   let rootAlias = null;
   let hosting = null;
   let count = 0;
+  let lastPlanned = null;
   const unfinished = new Map();
 
   async function plan(input, { reserveUntil = '2099-01-01T00:00:00.000Z' } = {}) {
@@ -83,6 +84,7 @@ export async function openEditorialEmulator({ manager = 'manager', editor = 'edi
     const store = openLocalStore(join(dir, `${count}.sqlite`), 'live-editorial', { create: true, profile: liveProfile(read, cdn, [], { sha: 'a'.repeat(64) }) });
     const sealed = planLiveRelease(store, { schemaVersion: 1, edits: read.batch?.changes ?? [] }, implementation);
     if (sealed.noChange) { store.close(); return { noChange: true }; }
+    lastPlanned = sealed.approvedSha;
     const grant = (phase, expiresAt = '2099-01-01T00:00:00.000Z') => ({ phase, ...binding, planSha: sealed.approvedSha, implementation, expiresAt, limits: LIVE_LIMITS });
     let effectHook;
     const reserveApproval = grant('reserve', reserveUntil);
@@ -137,6 +139,8 @@ export async function openEditorialEmulator({ manager = 'manager', editor = 'edi
       } catch (error) { return { started, error }; }
     }),
     files: () => cdn.files,
+    /** Whether a planned release reached the public site. */
+    activated: () => hosting !== null && hosting === lastPlanned,
     rootAlias: () => rootAlias,
     /** Public rows of the active generation, read from its immutable objects. */
     rows(collection) {

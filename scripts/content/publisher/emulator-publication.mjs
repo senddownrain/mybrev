@@ -143,7 +143,7 @@ export function cancelReservation(db, plan, approvedSha, { headPath, reserveSha,
 }
 
 export function firestorePublicationTransport(db, plan, approvedSha, expected, {
-  headPath = HEAD_PATH, readSource = () => readPublisherSnapshot(db, EMULATOR_FIXTURE_SHA),
+  headPath = HEAD_PATH, readSource = (points) => readPublisherSnapshot(db, EMULATOR_FIXTURE_SHA, points),
   spend = () => {}, verifyHosting, checkPreparedHosting, reserveSha, canReserve = true,
 } = {}) {
   const journalRef = db.doc(journalPath(approvedSha));
@@ -246,8 +246,29 @@ export function firestorePublicationTransport(db, plan, approvedSha, expected, {
   const manifestWrites = expected.manifest.map(([path, value]) => ({ path, previous: plan.firestore.baseline.controls[path], value }));
   const groups = [...operationWrites.map((writes, index) => ['op-' + index, writes]), ['manifest', manifestWrites]];
 
-  async function readback({ upTo, finalized }) {
-    const read = await readSource();
+  // The whole source is compared once, after the window closes direct writes. Until then a client can write
+  // without moving the revision. From then on Rules refuse clients, trusted writers refuse a foreign owner,
+  // and every transaction here requires the exact owner, fence and revision.
+  async function verifyFrozenSource() {
+    if (window.verified || window.finished) return;
+    await readback({ upTo: 0, finalized: false, whole: true });
+    window = await run(async (tx) => {
+      const { barrier } = await readReleaseBarrier(tx, db);
+      spend(2, 0);
+      const journal = sourceValue((await tx.get(journalRef)).data());
+      assertReleaseOwner(barrier, window.barrier);
+      uncertain(same(journal, window), 'Firestore journal changed');
+      const next = { ...window, verified: plan.firestore.baselineSha };
+      spend(0, 1, next);
+      tx.set(journalRef, next);
+      return next;
+    });
+  }
+
+  /** Without `whole`: the controls and manifests, everything this release writes, and `guards` on request. */
+  async function readback({ upTo, finalized, whole = false, guards = false }) {
+    const touched = groups.flatMap(([, writes]) => writes).filter(({ mask, document }) => mask || document).map(({ path }) => path);
+    const read = await readSource(whole ? undefined : { documents: touched, guards });
     if (!finalized) assertReleaseOwner(read.barrier, window.barrier);
     const wanted = structuredClone(plan.firestore.baseline);
     delete wanted.controls[BARRIER_PATH];
@@ -276,6 +297,11 @@ export function firestorePublicationTransport(db, plan, approvedSha, expected, {
         delete records[path].updateTime.__firestoreType;
       }
     }
+    if (!whole) {
+      wanted.documents = Object.fromEntries(touched.filter(path => wanted.documents[path]).map(path => [path, wanted.documents[path]]));
+      wanted.inventory = {};
+      if (!guards) wanted.guards = {};
+    }
     uncertain(same(wanted, read.baseline), 'Firestore inventory, guards or exact readback differs');
   }
 
@@ -283,21 +309,22 @@ export function firestorePublicationTransport(db, plan, approvedSha, expected, {
     await bind(epoch);
     if (step === 'reserve') {
       uncertain(!window.finished, 'Cannot reserve a completed release');
-      await readback({ upTo: 0, finalized: false });
+      await verifyFrozenSource();
       return;
     }
     const groupIndex = groups.findIndex(([name]) => name === step);
     if (groupIndex !== -1) {
-      // Check the whole frozen snapshot before the first effect. A lost
-      // acknowledgement may already have durably committed this group.
       if (groupIndex === 0) await checkPreparedHosting?.();
+      await verifyFrozenSource();
+      // A lost acknowledgement may already have durably committed this group.
       spend(1, 0);
       const proof = await db.doc(proofPath(approvedSha, step)).get();
       await readback({ upTo: groupIndex + Number(proof.exists), finalized: false });
       await record(step, groups[groupIndex][1]);
       return;
     }
-    await readback({ upTo: groups.length, finalized: window.finished });
+    // Closed prayers are compared again right before their exclusions become public.
+    await readback({ upTo: groups.length, finalized: window.finished, guards: step === 'head' });
     if (step === 'head') {
       await verifyHosting?.(true);
       return;
