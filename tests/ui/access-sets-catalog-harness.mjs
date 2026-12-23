@@ -41,6 +41,13 @@ const prayers = sets.flatMap(({ id: set }, n) => Array.from({ length: [46, 56, 1
     ...(set === 'marian' && i === 2 && { text: 'Л. За нашую краіну\nУ. Пане, пачуй нас.\n\n_Прыёмка рубрыкі._', textFormat: 'mybrev-markdown' }),
   },
 )));
+// A closed collection inside a public category, saved in a non-alphabetical order.
+categories.push(content('nested-collection', 'nested', {
+  name: 'Synthetic nested collection', parentId: 'public-category', prayerIds: ['nested-c', 'nested-a', 'nested-b'],
+}));
+prayers.push(...['a', 'b', 'c'].map((key) => content('nested-' + key, 'nested', {
+  title: 'nested prayer ' + key, text: 'nested synthetic prayer text ' + key, categoryIds: ['nested-collection'],
+})));
 const calls = { confirm: 0, list: 0, get: 0 };
 const gateway = {
   async listIds(kind, setId, { pageSize, after }) {
