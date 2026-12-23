@@ -159,6 +159,7 @@ export function booksLabel(day) {
   if (!books) return '';
   return [
     books.lectionaryVolume ? `Лекцыянарый т. ${books.lectionaryVolume}` : '',
+    books.lectionarySupplement || '',
     books.hoursVolume ? `Літургія гадзінаў т. ${books.hoursVolume}` : '',
   ].filter(Boolean).join(' · ');
 }
@@ -271,6 +272,10 @@ const GROUP_BY_ID = new Map(NOTE_GROUPS.map((group, index) => [group.id, { ...gr
 
 /** Selectors that repeat a note on every day of a period (period introductions). */
 const PERIOD_SELECTORS = new Set(['period', 'period-phase']);
+export function isPeriodNote(selector) {
+  if (selector?.type === 'all') return isPeriodNote(selector.selectors?.[0]);
+  return PERIOD_SELECTORS.has(selector?.type);
+}
 
 function noteYears(note) {
   return new Set((note.observed || []).flatMap((item) => item.dates || []).map((date) => Number(String(date).slice(0, 4))));
@@ -309,7 +314,7 @@ export function announcesOtherDate(text, iso) {
 
 function noteText(note, diocese) {
   const variant = (note.variants || []).find((item) => item.diocese === diocese);
-  return String(variant?.text || note.text || '').trim();
+  return String(variant?.text || note.text || note.title || '').trim();
 }
 
 function noteSource(note, diocese) {
@@ -349,7 +354,7 @@ export function groupOrdoNotes(notes = [], { date, diocese } = {}) {
       needsReview: note.classification === 'NEEDS_REVIEW',
       tags: note.tags || [],
     };
-    if (PERIOD_SELECTORS.has(note.selector?.type)) {
+    if (isPeriodNote(note.selector)) {
       periodNotes.push(item);
       return;
     }

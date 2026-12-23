@@ -20,6 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import zlib from 'node:zlib';
+import { pathToFileURL } from 'node:url';
 import { openFirestoreSnapshot } from '../lib/firestore-snapshot.mjs';
 import { storedDocument } from '../content/lib/app-content.mjs';
 import { generateLiturgicalYear } from '../../src/utils/ordo/index.js';
@@ -32,6 +33,7 @@ import { canonicalJson } from '../content/lib/app-content.mjs';
 import { createHash } from 'node:crypto';
 import { FIRST_VESPER_FIELDS, OFFICE_TEXT_FIELDS, TE_DEUM_FIELD } from '../../src/constants/officeFields.js';
 import { FIELD_RULE_SOURCES } from '../../src/utils/ordo/fieldRules.js';
+import { groupOrdoNotes } from '../../src/utils/ordoScreen.js';
 
 export const PARITY_DIOCESES = Object.freeze(['minsk-mohilev', 'grodno', 'pinsk', 'vitebsk']);
 // 2: final phase — Office/Mass split (`sources`, office of `officeOptions`),
@@ -39,7 +41,7 @@ export const PARITY_DIOCESES = Object.freeze(['minsk-mohilev', 'grodno', 'pinsk'
 export const PARITY_SCHEMA_VERSION = 2;
 
 function parseArgs(argv) {
-  const options = { snapshot: 'backups/firestore-snapshot', out: null, from: 2025, to: 2032, hours: true, notesFile: null };
+  const options = { snapshot: 'backups/firestore-snapshot', out: null, from: 2025, to: 2032, hours: true, notesFile: null, noteDetails: false };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === '--snapshot') options.snapshot = argv[++index];
@@ -47,6 +49,7 @@ function parseArgs(argv) {
     else if (arg === '--from') options.from = Number(argv[++index]);
     else if (arg === '--to') options.to = Number(argv[++index]);
     else if (arg === '--no-hours') options.hours = false;
+    else if (arg === '--note-details') options.noteDetails = true;
     // The notes of a build not yet published (e.g. src/data/ordo/notes.json).
     else if (arg === '--notes-file') options.notesFile = argv[++index];
   }
@@ -169,6 +172,25 @@ async function main() {
             ...(item.reference ? { reference: true } : {}),
           })),
         };
+        if (options.noteDetails) {
+          const bookValues = (books) => [books?.lectionaryVolume || null, books?.hoursVolume || null, books?.lectionarySupplement || null];
+          record.noteDetails = day.ordoNotes.map((note) => [
+            note.id, note.variants?.find((variant) => variant.diocese === diocese)?.text || note.text,
+            note.scope.level, note.selector.type,
+          ]).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
+          const visible = groupOrdoNotes(day.ordoNotes, { date: day.date, diocese });
+          record.visibleNotes = [
+            ...visible.periodNotes.map((note) => [note.id, note.text, true]),
+            ...visible.groups.flatMap((group) => group.notes.map((note) => [note.id, note.text, false])),
+          ].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
+          record.booksContext = [
+            bookValues(day.books), bookValues(day.booksForFirstVespers),
+            ...[day.primary, ...day.alternatives].map(({ id }) => [
+              id, ...[undefined, 'weekday', 'proper', 'common'].map((purpose) => bookValues(day.booksForReadings?.(id, purpose))),
+            ]),
+            ...['christmas-vigil', 'pentecost-vigil', 'vigil'].map((variant) => bookValues(day.booksForReadings?.(day.primary.id, undefined, variant))),
+          ];
+        }
         if (source) record.hours = hoursOf(contentFor(source, day.date, { diocese }));
         days[diocese].push(record);
         count += 1;
@@ -195,6 +217,6 @@ async function main() {
   }, null, 2));
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main().catch((error) => { console.error(error); process.exitCode = 1; });
 }

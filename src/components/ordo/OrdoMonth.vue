@@ -9,7 +9,7 @@
     <ol class="month-list">
       <li v-for="item in days" :key="item.date" :ref="(element) => registerDay(item.date, element)">
         <router-link
-          :to="ordoRouteFor(item.date)"
+          :to="dayRoute(item.date)"
           class="month-day"
           :class="{ 'month-day--today': item.date === today, 'month-day--sunday': item.isSunday }"
           :aria-current="item.date === today ? 'date' : undefined"
@@ -69,16 +69,27 @@ function go(delta) {
   router.push(ordoMonthRoute(shiftOrdoMonth(cursor.value, delta), today));
 }
 
+function dayRoute(date) {
+  const target = ordoRouteFor(date);
+  return date === route.query.day
+    ? { ...target, query: { diocese: route.query.diocese, option: route.query.option } }
+    : target;
+}
+
 const dayElements = new Map();
 function registerDay(date, element) {
   if (element) dayElements.set(date, element); else dayElements.delete(date);
 }
-// Opening the current month lands on today.
+// Prefer the day the user returned from. Browser Back owns saved positions.
 async function scrollToToday() {
-  if (ordoMonthKey(cursor.value) !== today.slice(0, 7)) return;
+  if (window.history.state?.scroll) return;
+  const month = ordoMonthKey(cursor.value);
+  const requested = typeof route.query.day === 'string' && route.query.day.slice(0, 7) === month
+    ? route.query.day : today;
+  if (requested.slice(0, 7) !== month) return;
   await nextTick();
   // After the router has reset the scroll position of the new page.
-  window.setTimeout(() => dayElements.get(today)?.scrollIntoView({ block: 'center' }), 80);
+  window.setTimeout(() => dayElements.get(requested)?.scrollIntoView({ block: 'center' }), 80);
 }
 onMounted(scrollToToday);
 watch(() => ordoMonthKey(cursor.value), scrollToToday);
