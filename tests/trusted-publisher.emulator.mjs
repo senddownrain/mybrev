@@ -242,20 +242,24 @@ test('a direct change between plan and freeze blocks the first Firestore edit', 
   assert.equal(after.barrier.directWritesFrozen, true);
 });
 
-test('live Firestore profile proves bootstrap, resumes the same owner and compensates with a new sequence', async (t) => {
+test('live Firestore profile proves bootstrap, resumes the same owner and compensates with a new sequence', t => runLive(t, false));
+test('prayer profile preserves sources, recovers a lost catalog commit and compensates', t => runLive(t, true));
+
+async function runLive(t, prayers) {
   const db = await seed(t);
   const { authorizeFirestore, createLivePublication, liveProfile, LIVE_HEAD, LIVE_LIMITS, planLiveRelease, readLiveSource } =
     await import('../scripts/content/publisher/firestore-live.mjs');
   const { digest: approvalDigest } = await import('../scripts/content/publisher/canonical.mjs');
   const binding = { target: { projectId: db.projectId, databaseId: '(default)' }, principal: 'isolated-test-principal' };
   const implementation = 'b'.repeat(64);
-  const read = () => readLiveSource(db, binding);
+  if (prayers) await seedCatalog(db);
+  const read = input => readLiveSource(db, binding, undefined, input);
   const dir = mkdtempSync(join(tmpdir(), 'c12c-live-'));
   const path = join(dir, 'publisher.sqlite');
   const baseline = { sha: 'a'.repeat(64) };
   const first = await read();
-  const open = async (previous, fields) => openLocalStore(path, 'live-contract', {
-    create: true, profile: liveProfile(await read(), previous, fields, baseline),
+  const open = async (previous, fields, input) => openLocalStore(path, 'live-contract', {
+    create: true, profile: liveProfile(await read(input), previous, fields, baseline),
   });
   let store = await open({ release: null, files: {} }, []);
   t.after(() => {
@@ -308,6 +312,60 @@ test('live Firestore profile proves bootstrap, resumes the same owner and compen
   assert.equal(after.baseline.controls[LIVE_HEAD].data.releaseSeq, 1);
   assert.equal(after.barrier.directWritesFrozen, false);
 
+  if (prayers) {
+    const patch = { title: 'Test', text: 'Example', tags: ['New'], textFormat: 'mybrev-markdown',
+      textFormatVersion: 1, source: 'Manual attribution' };
+    const edits = [
+      { kind: 'categories', id: 'group', action: 'create', patch: { name: 'Group', tags: ['New'], order: 2 } },
+      ...Array.from({ length: 7 }, (_, i) => ({ kind: 'prayers', id: 'test-' + i, action: 'create',
+        patch: { ...patch, title: 'Test ' + i } })),
+      { kind: 'prayers', id: 'existing', action: 'update', patch: { tags: ['Old', 'New'] } },
+    ];
+    const input = { uid: 'operator', edits };
+    store.close();
+    for (const invalid of [
+      [...edits, ...edits],
+      [{ ...edits[0], patch: { name: 'Group', accessSets: ['restricted'] } }],
+      [{ ...edits.at(-1), patch: { tags: ['New'] } }],
+      [{ ...edits.at(-1), patch: { sourceManual: false } }],
+    ]) await assert.rejects(readLiveSource(db, binding, undefined, { ...input, edits: invalid }), /scope/u);
+    store = await open(bootstrap.candidate.cdn, [], input);
+    const sealed = planLiveRelease(store, { schemaVersion: 1, edits }, implementation);
+    assert.equal(sealed.plan.budget.prayerEdits, edits.length);
+    assert.equal(sealed.plan.budget.catalogWrites, edits.length + 1);
+    assert.equal(sealed.plan.legacySha, approvalDigest(sealed.candidate.legacyAlias.data));
+    assert.equal(sealed.candidate.legacyAlias.data.prayers.length, 8);
+    assert.equal(sealed.candidate.legacyAlias.data.tagRevision, 2);
+    assert.equal(sealed.plan.operations.length, 1);
+    const successor = evaluate(sealed);
+    await successor.live.reserve(successor.reserveApproval, successor.reserveSha);
+    await assert.rejects(successor.apply(false, step => { if (step === 'op-0') throw Error('lost'); }), /unconfirmed/u);
+    const receipt = await successor.apply(true);
+    assert.equal(receipt.release.catalogTagRevision, 2);
+    const data = (await read()).baseline;
+    assert.equal(data.controls['contentManifest/prayers'].data.hashes['test-0']?.length, 16);
+    assert.equal(data.controls['contentManifest/current'].data.collections.prayers.count, 8);
+    assert.equal(data.documents['prayers/test-0'].data.sourceManual, true);
+    assert.equal(data.documents['prayers/existing'].data.source, 'Original');
+    assert.deepEqual(data.documents['prayers/existing'].data.copyrightNotices, ['Retained']);
+    assert.equal(data.documents['prayers/existing'].data.prayerTagRefs[1].id, 'tag-new');
+    assert.equal(data.controls['priestContentControl/state'].data.version, 2);
+    assert.equal(JSON.parse(sealed.candidate.cdn.files['content-release/v1/public-prayers-v1.json']).prayers.length, 8);
+    store.close();
+    store = await open(sealed.candidate.cdn, [], input);
+    assert.equal(planLiveRelease(store, { schemaVersion: 1, edits }, implementation).noChange, true);
+    store.close();
+    store = await open(sealed.candidate.cdn, [], { ...input, prior: sealed.plan.operations[0].catalog, previousSha: receipt.approvedSha });
+    const rollback = planLiveRelease(store, undefined, implementation, receipt.approvedSha);
+    const inverse = evaluate(rollback);
+    await inverse.live.reserve(inverse.reserveApproval, inverse.reserveSha);
+    assert.equal((await inverse.apply()).release.catalogTagRevision, 3);
+    const restored = (await read()).baseline;
+    assert.equal(restored.documents['prayers/test-0'], undefined);
+    assert.deepEqual(restored.documents['prayers/existing'].data, first.baseline.documents['prayers/existing'].data);
+    assert.equal(restored.controls['contentManifest/current'].data.collections.prayers.count, 1);
+    return;
+  }
   const fields = [{ path: dayPath, field: 'laudesAnt1' }];
   const task = { schemaVersion: 1, edits: [{ ...fields[0], kind: 'set', value: '<p>Reviewed test antiphon</p>' }] };
   store.close();
@@ -329,6 +387,84 @@ test('live Firestore profile proves bootstrap, resumes the same owner and compen
   assert.equal(thirdReceipt.release.restoresReleaseSeq, 1);
   assert.equal(thirdReceipt.artifacts.contentVersion, firstReceipt.artifacts.contentVersion);
   assert.deepEqual((await read()).baseline.documents[dayPath].data, first.baseline.documents[dayPath].data);
+}
+
+async function seedCatalog(db) {
+  const { describeDocuments, storedDocument } = await import('../scripts/content/lib/app-content.mjs');
+  const batch = db.batch();
+  for (const name of ['prayers', 'prayerCategories', ...Object.keys(fixture.snapshot.guards.exclusions)]) {
+    for (const doc of (await db.collection(name).get()).docs) batch.delete(doc.ref);
+  }
+  const rows = { prayers: { title: 'Example', text: 'Original', textFormat: 'mybrev-markdown',
+    textFormatVersion: 1, source: 'Original', copyrightNotices: ['Retained'], tags: ['Old'] },
+  prayerCategories: { name: 'Parent', tags: [], order: 1 } };
+  for (const [name, data] of Object.entries(rows)) {
+    batch.create(db.doc(name + '/existing'), data);
+    const { hashes, sizes, ...summary } = describeDocuments([storedDocument('existing', data)]);
+    batch.create(db.doc('contentManifest/' + name), { hashes, sizes, digest: summary.digest, version: 1 });
+    batch.update(db.doc('contentManifest/current'), { ['collections.' + name]: { ...summary, version: 1 } });
+  }
+  batch.create(db.doc('admins/operator'), { role: 'superadmin' });
+  batch.create(db.doc('priestContentControl/prayerTags'), {
+    tags: [{ name: 'New', id: 'tag-new', visibleInFilters: false, publicAliases: [], reservedNames: [] }],
+  });
+  await batch.commit();
+}
+
+test('protected batch is isolated, fenced, verified on retry and reversible', async t => {
+  const { publishProtected } = await import('../scripts/content/publisher/protected-prayers.mjs');
+  const db = await seed(t);
+  await seedCatalog(db);
+  const setId = 'independent';
+  const binding = { projectId: db.projectId };
+  const profile = { allowedSets: [setId], revision: 1 };
+  const seedSet = db.batch();
+  seedSet.create(db.doc('accessSetsV2/' + setId), { status: 'active' });
+  seedSet.create(db.doc('accessProfilesV2/' + setId), { ...profile, status: 'active' });
+  seedSet.create(db.doc('accessProfilesV2/' + setId + '/client/entitlements'), profile);
+  await seedSet.commit();
+  const ids = Array.from({ length: 15 }, (_, i) => 'private-' + i);
+  const edits = [
+    { kind: 'categories', id: 'group', action: 'create',
+      patch: { name: 'Private', prayerIds: ids, parentId: 'existing', accessSets: [setId] } },
+    ...ids.map((id, order) => ({ kind: 'prayers', id, action: 'create',
+      patch: { title: id, order, text: 'Private', categoryIds: ['group'], accessSets: [setId],
+        textFormat: 'mybrev-markdown', textFormatVersion: 1, source: 'Private' } })),
+  ];
+  const input = { uid: 'operator', setId, edits };
+  const run = (input, approved) => publishProtected(db, binding, input, approved);
+  const planned = await run(input);
+  const altered = structuredClone(input);
+  altered.edits[1].patch.accessSets = ['priest'];
+  await assert.rejects(run(altered));
+  const unordered = structuredClone(input);
+  unordered.edits[2].patch.order = unordered.edits[1].patch.order;
+  await assert.rejects(run(unordered), /scope/u);
+  await assert.rejects(run(input, { ...planned, sha: '9'.repeat(64) }));
+  assert.equal((await db.collection('protectedPrayers').get()).size, 0);
+  const gate = db.doc(BARRIER_PATH);
+  const original = (await gate.get()).data();
+  await gate.update({ owner, directWritesFrozen: true });
+  await assert.rejects(run(input, planned), /frozen/u);
+  await gate.set(original);
+  const other = db.doc('accessProfilesV2/another');
+  await other.create(profile);
+  await assert.rejects(run(input, planned), /scope/u);
+  await other.delete();
+  await assert.rejects(run({ ...input, prior: planned.body.catalog, previousSha: planned.sha }));
+  assert.equal((await run(input, planned)).verified, true);
+  assert.equal((await run(input, planned)).version, 2);
+  assert.equal((await db.collection('accessSetsV2/' + setId + '/prayers').get()).size, 15);
+  assert.equal((await db.collection('prayers').get()).size, 1);
+  assert.equal((await db.collection('priestProtectedPrayers').get()).size, 0);
+  assert.equal((await db.doc('priestContentControl/publicPrayerTags').get()).get('revision'), 1n);
+  assert.equal((await db.doc('protectedPrayers/private-0').get()).get('contentHash').length, 64);
+  const inverse = { ...input, prior: planned.body.catalog, previousSha: planned.sha };
+  await assert.rejects(run({ ...inverse, previousSha: '0'.repeat(64) }), /scope/u);
+  const rollback = await run(inverse);
+  assert.equal((await run(inverse, rollback)).version, 3);
+  assert.equal((await db.collection('protectedPrayers').get()).size, 0);
+  assert.equal((await db.collection('accessSetsV2/' + setId + '/prayers').get()).size, 0);
 });
 
 test('CLI validates independent approval, applies the one-shard edit, and rejects production target IDs', async (t) => {
