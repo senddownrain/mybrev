@@ -64,6 +64,29 @@ test('every kind of edit leaves the copy equal to a complete scan', { concurrenc
   assert.equal(JSON.stringify(documents).includes(CLOSED_TEXT), false, 'closed texts never enter the copy');
 });
 
+test('a tag shared with a closed prayer is hidden, shown and renamed from the copy', { concurrency: true }, async (t) => {
+  const r = await start(t);
+  const change = (tagChange) => ({ schemaVersion: 1, type: 'tag', collection: 'prayerTags', documentId: 'tag-shared', action: 'update', tagChange: { id: 'tag-shared', ...tagChange } });
+  for (const [id, tagChange] of Object.entries({
+    'tag-hide': { type: 'visibility', visibleInFilters: false },
+    'tag-show': { type: 'visibility', visibleInFilters: true },
+    'tag-rename': { type: 'rename', name: 'Новая назва' },
+  })) {
+    await r.submit(id, [change(tagChange)]);
+    const planned = await r.publish(id);
+    assert.ok(planned.sealed.plan.firestore.base, id);
+    await identical(r);
+    const [tag] = (await r.source('priestContentControl/prayerTags')).tags;
+    assert.equal(tag.visibleInFilters, id !== 'tag-hide');
+    // Hiding keeps the tag on the prayer and only turns the public filter off.
+    const [ref] = r.rows('prayers')['p-existing'].prayerTagRefs;
+    assert.deepEqual([ref.name, ref.visibleInFilters], [tag.name, tag.visibleInFilters], id);
+  }
+  assert.deepEqual(r.rows('prayers')['p-existing'].tags, ['Новая назва']);
+  assert.equal((await r.source('protectedPrayers/p-closed')).text, CLOSED_TEXT);
+  assert.equal(JSON.stringify(r.files()).includes(CLOSED_TEXT), false);
+});
+
 test('an answer lost after any step ends in the same release and a valid copy', { concurrency: true }, async (t) => {
   const r = await start(t);
   for (const lost of ['op-0', 'manifest', 'head', 'receipt']) {
