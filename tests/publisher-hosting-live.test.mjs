@@ -307,6 +307,61 @@ test('Web readback tolerates absent live statistics only for the sealed release 
   assert.equal(behavior.posts, 1);
 });
 
+test('A resumed release recognizes its own activation under a new approval, and nobody else\'s', async () => {
+  const { port, behavior } = fakeHosting(original);
+  const observed = await port.observe();
+  const baselineFiles = await port.readTree(observed);
+  const candidate = planLiveHosting({ observed, baselineFiles, mode: 'code-only',
+    candidateFiles: { ...baselineFiles, 'index.html': Buffer.from('new Web') } });
+  const prepared = await prepareLiveHosting(port, candidate, candidate.approvedSha);
+  const attempts = new Set();
+  const markAttempt = sha => !attempts.has(sha) && Boolean(attempts.add(sha));
+  const activate = (expiresAt, wasAttempted) => {
+    const approval = { planSha: candidate.approvedSha, versionId: prepared.versionId, exclusivityEvidenceSha: 'a'.repeat(64), expiresAt };
+    return activateLiveHosting(port, candidate, prepared, approval, digest(approval), { markAttempt, wasAttempted });
+  };
+  behavior.lose = true;
+  await assert.rejects(activate('2099-01-01T00:00:00.000Z'), /lost acknowledgement/u);
+  behavior.lose = false;
+  const [firstSha] = attempts;
+  await assert.rejects(activate('2099-01-02T00:00:00.000Z', () => false), /changed concurrently/u);
+  const resumed = await activate('2099-01-03T00:00:00.000Z', sha => attempts.has(sha));
+  assert.equal(resumed.status, 'bytes-verified');
+  // The proof names the approval that activated, so every later replay seals the same evidence.
+  assert.equal(resumed.activationSha, firstSha);
+  assert.equal(behavior.posts, 1);
+  await assert.rejects(activate('2020-01-01T00:00:00.000Z', () => true), /approval/u);
+});
+
+test('Broken reads are asked again, mutations are not, and an outage is not a difference', async () => {
+  let calls = 0;
+  let fail = () => null;
+  const channel = { name: 'sites/demo-hosting/channels/live', url: 'https://demo-hosting.web.app',
+    release: { name: 'sites/demo-hosting/releases/r1', version: { name: 'sites/demo-hosting/versions/v1' } } };
+  const port = createHostingTransport({ target, bearer: async () => 'token', request: async () => {
+    calls++;
+    const failure = fail(calls);
+    if (failure instanceof Error) throw failure;
+    return new globalThis.Response(JSON.stringify(failure ? {} : channel), { status: failure ?? 200 });
+  } });
+  const head = { ...target, versionId: 'v1', releaseName: channel.release.name, origin: channel.url };
+  fail = (n) => [new Error('ECONNRESET'), 503][n - 1];
+  await port.assertHead(head);
+  assert.equal(calls, 3);
+  calls = 0;
+  fail = () => 503;
+  await assert.rejects(port.assertHead(head), { code: 'unconfirmed' });
+  assert.equal(calls, 3);
+  calls = 0;
+  fail = () => 403;
+  await assert.rejects(port.assertHead(head), { code: 'reconciliation-required' });
+  assert.equal(calls, 1);
+  calls = 0;
+  fail = () => new Error('ECONNRESET');
+  await assert.rejects(port.uploadVersion({}, { 'index.html': Buffer.from('x') }), /ECONNRESET/u);
+  assert.equal(calls, 1);
+});
+
 test('Unreleased FINALIZED versions use the sealed count and still verify all pages and hashes', async () => {
   const { port, behavior } = fakeHosting();
   const observed = await port.observe();
