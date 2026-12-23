@@ -271,6 +271,22 @@ export function planLiveHosting({ observed, baselineFiles, candidateFiles, mode,
   return { plan, approvedSha: digest(plan), files, config, publication };
 }
 
+// The Publisher owns only the V1 subtree. The composed site is sealed for its readback, while the
+// outer plan keeps the actual pre-release inventory. Older clients read the root prayer alias, so a
+// catalog publication moves it together with V1 under the same approval.
+export function planContentSite({ observed, baselineFiles, site = baselineFiles, release, candidateFiles, legacyAlias }) {
+  const files = { ...site };
+  if (legacyAlias) {
+    requireCondition(release.plan.legacySha === legacyAlias.sha && digest(legacyAlias.data) === legacyAlias.sha, 'Unsealed legacy prayer alias');
+    files[LEGACY_HOSTING_ALIAS] = Buffer.from(JSON.stringify(legacyAlias.data));
+  }
+  const result = planLiveHosting({ observed: { ...observed, inventory: hostingDescriptors(files) }, baselineFiles: files, candidateFiles,
+    mode: 'content', publisherPlan: release.plan, publisherSha: release.approvedSha });
+  result.plan.baselineSha = digest({ baseline: hostingDescriptors(baselineFiles), inventory: observed.inventory, config: observed.config });
+  result.approvedSha = digest(result.plan);
+  return result;
+}
+
 export async function prepareLiveHosting(transport, candidate, approvedSha) {
   requireCondition(isSha(approvedSha) && digest(candidate.plan) === approvedSha
     && same(transport.target, { siteId: candidate.plan.baseline.siteId, channel: candidate.plan.baseline.channel })

@@ -19,6 +19,7 @@ import { documentPolicy, readV1Cdn, V1, verifyV1Files, writeV1Cdn } from './v1-p
 
 import { buildPublicPrayerCatalog } from '../../../src/utils/publicPrayerCatalog.mjs';
 import { captureBatch, prayerOperations, projectBatch } from './prayer-batch.mjs';
+import { captureEditorial, editorialOperations, projectEditorial } from './editorial-batch.mjs';
 
 const { canonical, digest, exactKeys, isSha, requireCondition, same } = canonicalApi;
 export const LIVE_PROFILE = 'v1-trusted-firestore';
@@ -31,7 +32,7 @@ const firestoreLimits = Object.freeze({ documents: 6500, pageSize: 400, bytes: 1
 export const LIVE_LIMITS = Object.freeze({
   ...V1.limits, documents: firestoreLimits.documents, operations: 4, snapshotBytes: 240 * MiB, planBytes: 160 * MiB,
   artifactBytes: 96 * MiB, files: 1024, releases: Number.MAX_SAFE_INTEGER, millisecondsPerRun: 20 * 60_000,
-  readUnits: 550_000, sdkReadAttempts: 5, writes: 100, transactionBytes: 8 * MiB,
+  readUnits: 550_000, sdkReadAttempts: 5, writes: 220, transactionBytes: 8 * MiB,
 });
 const legacyGuard = 'v1-trusted-guards';
 const fieldCollections = new Set(['days', 'liturgicalProperTexts', 'liturgicalTemplates', 'invitatoriums']);
@@ -119,10 +120,11 @@ function assertBoundClient(db, binding) {
   'Firestore client does not match the reviewed target and principal');
 }
 
-export async function readLiveSource(db, binding = configs.get(db), spend = accounting(), prayerInput) {
+// `batchInput` is an import batch ({ uid, edits }) or an admin publication ({ release }).
+export async function readLiveSource(db, binding = configs.get(db), spend = accounting(), batchInput) {
   assertBoundClient(db, binding);
   const result = await readTransactionalSource(db, { target: binding.target, headPath: LIVE_HEAD, limits: firestoreLimits, spend,
-    readCatalog: prayerInput && (tx => captureBatch(db, tx, prayerInput, sourceValue, spend)) });
+    readCatalog: batchInput && (tx => (batchInput.release ? captureEditorial : captureBatch)(db, tx, batchInput, sourceValue, spend)) });
   const current = result.baseline.controls['contentManifest/current'].data;
   const legacyDrift = {};
   for (const [collection, spec] of Object.entries(current.collections)) {
@@ -224,7 +226,7 @@ export function liveProfile(read, cdn, fields, hostingBaseline) {
     requireCondition(fieldCollections.has(path.split('/')[0]) && OFFICE_CONTENT_FIELDS.includes(field)
       && typeof read.baseline.documents[path]?.data[field] === 'string', 'Only existing scoped Office text fields are eligible for SAFE CONTENT PATCH');
   }
-  if (read.prayer) requireCondition(cdn.release && !fields.length, 'Prayer batches require a V1 parent and exclusive scope');
+  if (read.batch) requireCondition(cdn.release && !fields.length, 'Batches require a V1 parent and exclusive scope');
   const profile = {
     ...V1, name: LIVE_PROFILE, schemaVersion: 4, storeVersion: 4, guardVersion: legacyGuard,
     bootstrapRelease: true, limits: LIVE_LIMITS,
@@ -249,9 +251,14 @@ export function liveProfile(read, cdn, fields, hostingBaseline) {
       return artifacts;
     },
     compare: undefined,
-    ...(read.prayer && {
-      planBatch: (edits, compensation) => prayerOperations(read.prayer, edits, compensation),
-      projectBatch,
+    ...(read.batch && {
+      ...(read.batch.input.release ? {
+        planBatch: (edits, compensation) => editorialOperations(read.batch, edits, compensation, read.baseline.documents),
+        projectBatch: projectEditorial,
+      } : {
+        planBatch: (edits, compensation) => prayerOperations(read.batch, edits, compensation),
+        projectBatch,
+      }),
       verifyCompensation(artifacts, compensation) {
         // The restored projection must be byte-identical. Tag revisions remain monotonic.
         if (compensation) conflict(same(artifacts.objects, compensation.objects), 'Prayer rollback projection differs');
@@ -261,12 +268,12 @@ export function liveProfile(read, cdn, fields, hostingBaseline) {
       return { releaseSeq: lastReservedSeq + 1, parent: compatibilityParent,
         publishedAt: new Date(Date.parse(legacy.source.readTime) + (lastReservedSeq + 1) * 1000).toISOString(),
         catalogTagRevision: legacy.guards.tagRevision,
-        ...(compensation && !read.prayer && { restoresReleaseSeq: compensation.restoresReleaseSeq }),
+        ...(compensation && !read.batch && { restoresReleaseSeq: compensation.restoresReleaseSeq }),
       };
     },
     build(legacy, release) {
       const generation = trustedArtifacts(legacy, release);
-      if (!read.prayer) return generation;
+      if (!read.batch?.catalog) return generation;
       const rows = name => inPathOrder(legacy.documents).filter(([path]) => path.startsWith(name + '/'))
         .map(([, row]) => row.data);
       const guards = legacy.guards.exclusions;

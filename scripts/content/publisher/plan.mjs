@@ -139,7 +139,7 @@ export function preparePlan(snapshot, task, implementation, services = INTEGRATI
     ...(candidate.legacyAlias && { legacySha: candidate.legacyAlias.sha }),
     release, operations, artifacts: candidate.artifacts, ...(diff && { diff }), compensates: compensation?.approvedSha ?? null,
     budget: { limits: profile.limits, documents: Object.keys(expected.documents).length, operations: operations.length,
-      ...(profile.planBatch && { prayerEdits: task.edits.length, catalogWrites: operations[0].catalog.operations.length }),
+      ...(profile.planBatch && { prayerEdits: task.edits.length, catalogWrites: operations[0].catalog?.operations.length ?? 0 }),
       artifactBytes: candidate.bytes },
   };
   const approvedSha = digest(plan);

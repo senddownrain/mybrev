@@ -33,6 +33,7 @@ const visibleEditors = computed(() => editors
   .filter((item) => !item.superAdmin || auth.isSuperAdmin)
   .map((item) => (item.feedback ? { ...item, title: feedbackTitle.value, description: auth.isSuperAdmin ? 'Усе паведамленні з Web, Android і iOS, катэгорыі, статусы.' : item.description } : item)));
 const editors = [
+  { title: 'Змены на публікацыю', description: 'Падрыхтаваныя праўкі: праверыць, скасаваць або перадаць на публікацыю.', icon: 'mdi-send-check-outline', to: { name: 'AdminEditorialChanges' } },
   { feedback: true, title: 'Звароты па тэкстах', description: 'Паведамленні ад чытачоў: памылкі і прапановы па тэкстах.', icon: 'mdi-message-alert-outline', to: { name: 'AdminFeedback' } },
   { title: 'Асаблівы доступ', description: 'Наборы малітваў, профілі, коды і дазволы прылад.', icon: 'mdi-key', to: { name: 'AdminAccessSets' } },
   { title: 'Аналітыка', description: 'Статыстыка выкарыстання малітоўніка і яго раздзелаў.', icon: 'mdi-chart-box-outline', to: { name: 'AdminAnalytics' }, superAdmin: true },
@@ -40,14 +41,14 @@ const editors = [
   { title: 'Спеўнік', description: 'Знайсці спеў і адкрыць яго асобны рэдактар.', icon: 'mdi-playlist-music', to: { name: 'Songs' } },
   {
     title: 'Стварыць чытанне',
-    description: 'Стварыць новы дакумент чытанняў у калекцыі readings.',
+    description: 'Чытанні Імшы для дня, свята або літургічнага перыяду.',
     icon: 'mdi-book-open-page-variant',
     to: { name: 'AdminParsedReadingEditor', params: { id: 'new' } },
   },
   { title: 'Каталог малітваў', description: 'Пошук і рэдагаванне агульнадаступных малітваў і малітваў з асаблівым доступам.', icon: 'mdi-book-open-variant', to: { name: 'AdminPrayers' } },
   {
     title: 'Стварыць малітву',
-    description: 'Стварыць новую малітву ў калекцыі prayers.',
+    description: 'Новы тэкст з назвай, крыніцай і катэгорыямі.',
     icon: 'mdi-hands-pray',
     to: { name: 'PrayerAdd' },
   },
