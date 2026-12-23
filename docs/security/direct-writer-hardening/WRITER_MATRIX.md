@@ -2,13 +2,13 @@
 
 Сгенерировано `node scripts/direct-writer-matrix.mjs` из [`writers.json`](writers.json). Не редактировать вручную; `tests/direct-writer-inventory.test.mjs` проверяет актуальность, полноту и заявленные привязки npm/workflow.
 
-Всего 84. По статусу: barrier 3 · candidate 8 · closed 26 · emulator-only 11 · fenced 14 · guarded 1 · library 3 · local-planner 2 · out-of-v1 6 · transition 7 · unguarded 3. По окну: emulator 19 · iam:production-environment 9 · iam:service-account 2 · n/a 26 · release-barrier 16 · release-barrier:transition 4 · rules:c6-candidate 7 · rules:none 1.
+Всего 85. По статусу: barrier 3 · candidate 8 · closed 26 · emulator-only 12 · fenced 14 · guarded 1 · library 3 · local-planner 2 · out-of-v1 6 · transition 7 · unguarded 3. По окну: emulator 20 · iam:production-environment 9 · iam:service-account 2 · n/a 26 · release-barrier 16 · release-barrier:transition 4 · rules:c6-candidate 7 · rules:none 1.
 
 **NO-GO для trusted Publisher apply: 15 путей** — каждый должен войти в барьер C1.2b в той же транзакции либо быть проверяемо закрыт на окно preflight→readback.
 
 ## Решение по каждому пути
 
-Ровно одно на путь: blocked 1 · closed 26 · outside-v1 21 · rules-candidate 7 · transaction 29.
+Ровно одно на путь: blocked 1 · closed 26 · outside-v1 22 · rules-candidate 7 · transaction 29.
 
 - `transaction` — Takes part in contentReleaseControl/writers inside the same write transaction (C1.2b contract, #370).
 - `rules-candidate` — C6 candidate Rules prove closure during freeze; current Rules remain active until the owner deploys the candidate.
@@ -57,6 +57,7 @@
 | [`scripts/s2-smoke-access.mjs`](../../../scripts/s2-smoke-access.mjs) | outside-v1 | Refuses any target except a demo-* project on a local emulator. |
 | [`scripts/serve-screens-emulator.mjs`](../../../scripts/serve-screens-emulator.mjs) | outside-v1 | Refuses any target except a demo-* project on a local emulator. |
 | [`scripts/smoke-access-sets-admin.mjs`](../../../scripts/smoke-access-sets-admin.mjs) | outside-v1 | Refuses any target except a demo-* project on a local emulator. |
+| [`scripts/smoke-editorial-e2e.mjs`](../../../scripts/smoke-editorial-e2e.mjs) | outside-v1 | Refuses any target except a demo-* project on a local emulator. |
 | [`scripts/smoke-novena-admin.mjs`](../../../scripts/smoke-novena-admin.mjs) | outside-v1 | Refuses any target except a demo-* project on a local emulator. |
 | [`scripts/smoke-prayer-categories.mjs`](../../../scripts/smoke-prayer-categories.mjs) | outside-v1 | Refuses any target except a demo-* project on a local emulator. |
 | [`scripts/smoke-prayer-drafts-ui.mjs`](../../../scripts/smoke-prayer-drafts-ui.mjs) | outside-v1 | Refuses any target except a demo-* project on a local emulator. |
@@ -201,6 +202,7 @@
 | [`scripts/s2-smoke-access.mjs`](../../../scripts/s2-smoke-access.mjs) | emulator-harness | accessSetsV2, priestContentControl, priestProtectedPrayers, protectedPrayers | - | demo project | none | none | - | - | - | emulator-only | emulator | OK (emulator) | - |
 | [`scripts/serve-screens-emulator.mjs`](../../../scripts/serve-screens-emulator.mjs) | emulator-harness | liturgicalProperTexts, liturgicalTemplates | - | demo project | none | backup | - | - | - | emulator-only | emulator | OK (emulator) | - |
 | [`scripts/smoke-access-sets-admin.mjs`](../../../scripts/smoke-access-sets-admin.mjs) | emulator-harness | accessSetsV2, prayerCategories, prayerDrafts, prayers, priestContentControl, priestProtectedCategories, protectedCategories, protectedPrayers | npm:test:access-sets-admin-ui | demo project | none | readback/verify | - | - | - | emulator-only | emulator | OK (emulator) | - |
+| [`scripts/smoke-editorial-e2e.mjs`](../../../scripts/smoke-editorial-e2e.mjs) | emulator-harness | priestContentControl, editorialChanges, editorialReleases | npm:test:editorial-e2e | demo project | none | readback/verify | - | - | - | emulator-only | emulator | OK (emulator) | - |
 | [`scripts/smoke-novena-admin.mjs`](../../../scripts/smoke-novena-admin.mjs) | emulator-harness | novenaDefinitions, prayers | npm:test:novena:ui | demo project | none | none | - | - | - | emulator-only | emulator | OK (emulator) | - |
 | [`scripts/smoke-prayer-categories.mjs`](../../../scripts/smoke-prayer-categories.mjs) | emulator-harness | accessSetsV2, prayerCategories, prayers, priestContentControl, priestProtectedCategories, priestProtectedPrayers, protectedCategories, protectedPrayers | npm:smoke:prayer-categories | demo project | none | readback/verify | - | - | - | emulator-only | emulator | OK (emulator) | - |
 | [`scripts/smoke-prayer-drafts-ui.mjs`](../../../scripts/smoke-prayer-drafts-ui.mjs) | emulator-harness | prayerCategories, prayerDrafts, prayers, priestContentControl | - | demo project | none | dry-run/apply flag | - | - | - | emulator-only | emulator | OK (emulator) | - |
