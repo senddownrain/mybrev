@@ -77,6 +77,8 @@ async function apply() {
   console.log(ops.length, 'public mutations,', changed.length, 'manifest changes');
   assert(ops.length < 19000);
   if (!options.apply) return;
+  // This writer goes around the barrier, so the Publisher must compare the whole catalog next time.
+  await db.doc('contentReleaseControl/base').delete();
   while (ops.length) {
     const batch = db.batch();
     let bytes = 0;

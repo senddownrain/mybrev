@@ -139,6 +139,12 @@ export async function openEditorialEmulator({ manager = 'manager', editor = 'edi
       } catch (error) { return { started, error }; }
     }),
     files: () => cdn.files,
+    /** The complete source, scanned document by document even when the Publisher trusts its copy. */
+    scan: () => readLiveSource(db, binding, undefined, undefined, undefined, { full: true }),
+    /** What the next plan would read. `base` is set when it trusts the copy. */
+    read: () => readLiveSource(db, binding),
+    /** What the owner does after the Rules that honour this document are released. */
+    closeClients: () => db.doc('contentReleaseControl/clients').set({ schemaVersion: 1 }),
     /** Whether a planned release reached the public site. */
     activated: () => hosting !== null && hosting === lastPlanned,
     rootAlias: () => rootAlias,

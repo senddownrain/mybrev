@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { COLLECTIONS } from '../../scripts/content/release-builder/format.mjs';
+import { OPEN_COLLECTIONS } from '../../scripts/content/publisher/source-base.mjs';
 import { buildCandidate } from '../../scripts/c6/build-candidate-rules.mjs';
 
 const root = new URL('../../', import.meta.url);
@@ -27,6 +28,11 @@ test('the freeze covers every collection the Publisher projects', () => {
   assert.deepEqual([...V1].sort(), [...COLLECTIONS]);
 });
 
+test('Rules leave open exactly the collections the Publisher always reads live', () => {
+  const exceptions = [...candidate.matchAll(/collection == '(\w+)' \|\| !clientWritesClosed\(\)/gu)].map((m) => m[1]);
+  assert.deepEqual(exceptions, [...OPEN_COLLECTIONS]);
+});
+
 test('candidate is exactly the generator output of the active rules', () => {
   assert.equal(candidate, buildCandidate(active));
 });
@@ -41,7 +47,7 @@ test('every candidate change is marked and nothing else differs', () => {
   for (const line of candidate.split('\n')) {
     if (line.includes('BEGIN C6 CANDIDATE')) inBlock = true;
     const ok = inBlock || a.has(line) || line.includes('C6 CANDIDATE')
-      || /^ {4,}(match \/contentReleaseControl\/writers \{|allow get: if isAdmin\(\);|\}|&& \(!publicationFrozenCollection\(collection\) \|\| directEditorialWritesOpen\(\)\);|'novenaDefinitions', 'novenaDrafts',|allow get: if !explicitlyRuled\(collection\) && isAdmin\(\);)$/u.test(line);
+      || /^ {4,}(match \/contentReleaseControl\/writers \{|allow get: if isAdmin\(\);|\}|&& \(!publicationFrozenCollection\(collection\) \|\| \(directEditorialWritesOpen\(\)|&& \(collection == 'liturgicalYearOverrides' \|\| !clientWritesClosed\(\)\)\)\);|'novenaDefinitions', 'novenaDrafts',|allow get: if !explicitlyRuled\(collection\) && isAdmin\(\);)$/u.test(line);
     assert.ok(ok, `unmarked candidate line: ${line}`);
     if (line.includes('END C6 CANDIDATE')) inBlock = false;
   }

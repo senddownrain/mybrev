@@ -27,6 +27,8 @@ const collectionOf = path => path.split('/')[0];
 const PUBLIC = [CATALOG_PATHS.prayers[0], CATALOG_PATHS.categories[0]];
 const CLOSED = [...CATALOG_PATHS.prayers.slice(1), ...CATALOG_PATHS.categories.slice(1)];
 const CLOSED_CATEGORIES = CATALOG_PATHS.categories.slice(1);
+const publicCatalog = documents => new Map(Object.entries(documents).filter(([path]) => PUBLIC.includes(collectionOf(path)))
+  .map(([path, { data: { id: _id, ...data } }]) => [path, nativeValue(data)]));
 const REVISION_PATHS = [PUBLIC_PRAYER_TAG_REVISION, LEGACY_PRAYER_TAG_REVISION];
 
 export const guardRow = (baseline, path) => {
@@ -34,7 +36,8 @@ export const guardRow = (baseline, path) => {
   return baseline.guards[name]?.find(([key]) => key === id)?.[1];
 };
 
-async function capture(db, tx, input, serialize, spend) {
+// `source` is the public catalog the caller already holds. `confirm` rereads the touched documents of a trusted copy.
+async function capture(db, tx, input, serialize, spend, source) {
   requireCondition(/^[A-Za-z0-9_-]{8,64}$/u.test(input.release ?? ''), 'Invalid publication ID');
   const ref = db.collection(EDITORIAL_RELEASES).doc(input.release);
   spend(EDITORIAL_LIMITS.changes + 4);
@@ -54,12 +57,14 @@ async function capture(db, tx, input, serialize, spend) {
     && changes.length === Number(release.count), 'The publication is incomplete');
   conflict(!job || job.changesSha === changesSha(changes), 'The changes differ from the confirmed ones');
   contract(() => assertBatch(changes));
+  await source?.confirm?.([META, ...changes.filter(({ type }) => type !== 'tag').map(row => row.collection + '/' + row.documentId)]);
   let full = null;
   let catalog = null;
   const catalogRows = changes.filter(({ type }) => type !== 'document');
   if (catalogRows.length) {
-    spend(2 * PRAYER_LIMITS.scan + 8);
-    const snapshot = await createCanonicalCatalogWriter(db).releaseSnapshot(tx, uid, job ? mayPublish : undefined);
+    spend((source ? 1 : 2) * PRAYER_LIMITS.scan + 8);
+    const snapshot = await createCanonicalCatalogWriter(db).releaseSnapshot(tx, uid, job ? mayPublish : undefined,
+      source && publicCatalog(source.documents));
     requireCondition(snapshot.mode === 'canonical' && snapshot.documents.has(PRAYER_TAG_REGISTRY), 'The canonical catalog is not active');
     const drafts = {};
     for (const change of catalogRows) {
@@ -74,6 +79,7 @@ async function capture(db, tx, input, serialize, spend) {
     full = planCanonicalCatalog(snapshot, nativeValue(catalogEdits(catalogRows)), undefined, tag ? { tagChange: nativeValue(tag.tagChange) } : { drafts });
     requireCondition(full.operations.length && !full.impact?.blocked, 'The catalog change has no effect');
     assertPlanContent(full.operations);
+    await source?.confirm?.(full.operations.map(({ path }) => path).filter(path => PUBLIC.includes(collectionOf(path))));
     const operations = [];
     const guards = [];
     let hidden = 0;
@@ -146,7 +152,9 @@ export function projectEditorial(legacy, op) {
 /** First effect of the release: everything is recaptured and compared before the first write. */
 export async function stageEditorial(db, tx, plan, { owner, updatedAt }, serialize, spend) {
   const sealed = plan.firestore.batch;
-  const { ref, full, batch } = await capture(db, tx, sealed.input, serialize, spend);
+  const { ref, full, batch } = await capture(db, tx, sealed.input, serialize, spend,
+    // The window holds the sealed catalog, and every document written here is compared by its updateTime.
+    plan.firestore.base && { documents: plan.firestore.baseline.documents });
   conflict(same(batch, sealed), 'The publication, catalog or rights changed after approval');
   if (full) {
     spend(1, 1 + (batch.catalog.hidden ?? 0));

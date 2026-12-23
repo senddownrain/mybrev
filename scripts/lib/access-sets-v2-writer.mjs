@@ -32,7 +32,7 @@ export function assertPlanContent(operations) {
 // Admin Firestore instance, owned by a trusted operator/service. No default
 // app initialization or endpoint registration happens when importing S4.
 export function createCanonicalCatalogWriter(db, adminRole = resolveAdminRole) {
-  async function readSnapshot(transaction, uid, tagChange = false, mayRelease = null) {
+  async function readSnapshot(transaction, uid, tagChange = false, mayRelease = null, publicRows = null) {
     if (mayRelease && (typeof uid !== 'string' || !uid || uid.includes('/'))) fail('unauthenticated');
     const [role, rollout, control, tags, tagRevision, legacyTagRevision] = await transaction.getAll(
       db.collection('admins').doc(uid), db.doc(CATALOG_ROLLOUT), db.doc(CONTENT_CONTROL),
@@ -56,7 +56,9 @@ export function createCanonicalCatalogWriter(db, adminRole = resolveAdminRole) {
       ...registry.docs.flatMap((doc) => CATALOG_KINDS.map((kind) => `${doc.ref.path}/${kind}`)),
     ];
     const documents = new Map();
-    for (const path of paths) {
+    for (const [path, row] of publicRows ?? []) documents.set(path, row);
+    const held = publicRows ? CATALOG_KINDS.map((kind) => CATALOG_PATHS[kind][0]) : [];
+    for (const path of paths.filter((name) => !held.includes(name))) {
       if (reads >= MAX_CATALOG_SCAN_READS) fail('catalog-scan-limit');
       const page = await transaction.get(db.collection(path).limit(MAX_CATALOG_SCAN_READS - reads + 1));
       reads += Math.max(1, page.size);
@@ -167,8 +169,9 @@ export function createCanonicalCatalogWriter(db, adminRole = resolveAdminRole) {
 
   return {
     // Trusted Publisher only. Its transaction already owns the fenced window.
-    // The caller may name another right only for a sealed batch that changes public texts.
-    releaseSnapshot: (transaction, uid, mayRelease = releaseManager) => readSnapshot(transaction, uid, false, mayRelease),
+    // The caller may name another right only for a sealed batch that changes public texts, and may pass
+    // the public rows it already holds for this very state instead of reading them twice.
+    releaseSnapshot: (transaction, uid, mayRelease = releaseManager, publicRows) => readSnapshot(transaction, uid, false, mayRelease, publicRows),
     async stageRelease(transaction, plan, { owner, uid, updatedAt }) {
       const gate = (await transaction.get(db.doc(RELEASE_BARRIER_PATH))).data();
       if (!validReleaseBarrier(gate) || !gate.directWritesFrozen || gate.owner?.approvedSha !== owner.approvedSha

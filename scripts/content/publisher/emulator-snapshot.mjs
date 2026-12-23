@@ -4,9 +4,11 @@ import { boundJson, COLLECTIONS, FIXTURE_PROFILE, isId } from '../release-builde
 import { createReleaseBuilder } from '../release-builder/builder.mjs';
 import * as canonicalApi from './canonical.mjs';
 import { BARRIER_PATH, barrierOf } from './release-barrier.mjs';
+import { BASE_PATH, CLIENTS_PATH, closedAt, isOpen, openBase, OPEN_COLLECTIONS } from './source-base.mjs';
 import { documentPolicy } from './v1-profile.mjs';
 
 const { digest, exactKeys, isSha, requireCondition, same } = canonicalApi;
+export const BASE_DIVERGED = 'base-diverged';
 const syntheticTargets = new WeakMap();
 export const PROFILE_PATH = 'contentReleaseControl/emulatorProfile';
 export const HEAD_PATH = 'contentReleaseControl/emulatorHead';
@@ -82,9 +84,10 @@ export async function readPublisherSnapshot(db, fixtureSha, points) {
 
 /**
  * The whole source at one readTime, or with `points` ({ documents, guards }) only its controls, the named
- * documents and, on request, the closed-prayer lists.
+ * documents and, on request, the closed-prayer lists with the collections clients still edit. With `base`
+ * the last verified copy replaces the scan when nothing could have changed around it.
  */
-export async function readTransactionalSource(db, { target, fixtureSha, headPath, limits, spend = () => {}, readCatalog, points }) {
+export async function readTransactionalSource(db, { target, fixtureSha, headPath, limits, spend = () => {}, readCatalog, points, base = false }) {
   const deadline = Date.now() + limits.deadlineMs;
   return db.runTransaction(async (tx) => {
     const paths = [BARRIER_PATH, ...(fixtureSha ? [PROFILE_PATH] : []), headPath, ...Object.values(CONTROL_PATHS), 'contentManifest/current',
@@ -129,6 +132,15 @@ export async function readTransactionalSource(db, { target, fixtureSha, headPath
         rows.forEach((row, i) => { proveReadTime(tick, row.readTime); controls[extra[i]] = observed(row); });
       }
     }
+    let clients;
+    let trusted = null;
+    if (!fixtureSha) {
+      spend(2);
+      const [baseRow, clientsRow] = await tx.getAll(db.doc(BASE_PATH), db.doc(CLIENTS_PATH));
+      clients = closedAt(clientsRow);
+      trusted = base && !points && await openBase(tx, db, { baseRow, clientsRow, barrier, release: head, spend,
+        now: tick.toMillis(), prove: row => proveReadTime(tick, row.readTime) });
+    }
     let remaining = limits.documents;
     const scan = async (name, projection) => {
       const rows = [];
@@ -152,18 +164,29 @@ export async function readTransactionalSource(db, { target, fixtureSha, headPath
         cursor = response.docs.at(-1).id;
       }
     };
-    if (points?.documents.length) {
-      spend(points.documents.length);
-      for (const row of await tx.getAll(...points.documents.map(path => db.doc(path)))) {
+    const pick = async (paths) => {
+      if (!paths.length) return {};
+      spend(paths.length);
+      const picked = {};
+      for (const row of await tx.getAll(...paths.map(path => db.doc(path)))) {
         proveReadTime(tick, row.readTime);
         if (!row.exists) continue;
         const record = observed(row);
-        documents[row.ref.path] = { ...record, data: { ...record.data, id: row.id } };
+        picked[row.ref.path] = { ...record, data: { ...record.data, id: row.id } };
       }
+      return picked;
+    };
+    if (points) Object.assign(documents, await pick(points.documents));
+    if (trusted) {
+      Object.assign(documents, trusted.documents);
+      for (const name of COLLECTIONS) inventory[name] = 0;
+      for (const path of Object.keys(documents)) inventory[path.split('/')[0]] += 1;
     }
-    for (const name of points ? [] : COLLECTIONS) {
+    // The fixture has no such split: there every collection is scanned.
+    const open = fixtureSha ? [] : OPEN_COLLECTIONS;
+    for (const name of points ? (points.guards ? open : []) : trusted ? open : COLLECTIONS) {
       const rows = await scan(name);
-      inventory[name] = rows.length;
+      if (!points) inventory[name] = rows.length;
       for (const [id, record] of rows) {
         requireCondition(record.data.id === undefined || record.data.id === id, 'Source document ID disagrees with its path');
         documents[name + '/' + id] = { ...record, data: { ...record.data, id } };
@@ -175,10 +198,20 @@ export async function readTransactionalSource(db, { target, fixtureSha, headPath
       guards[name] = rows;
     }
     const baseline = { controls, documents, guards, inventory };
-    const batch = readCatalog && await readCatalog(tx, baseline, tick);
+    // Documents this release touches are read live even when the copy is trusted. A difference means that
+    // somebody wrote around every rule, so the copy is not used at all.
+    const confirmed = new Set();
+    const confirm = trusted ? async (paths) => {
+      const next = [...new Set(paths)].filter(path => !isOpen(path) && !confirmed.has(path));
+      const live = await pick(next);
+      requireCondition(next.every(path => same(live[path] ?? null, documents[path] ?? null)),
+        'A document changed around the release barrier', BASE_DIVERGED);
+      next.forEach(path => confirmed.add(path));
+    } : undefined;
+    const batch = readCatalog && await readCatalog(tx, { documents, confirm });
     boundJson(baseline, limits.bytes);
     advanceDeadline(deadline);
-    return { target, ...(batch && { batch }), ...(fixtureSha && { fixtureSha }), method: 'firestore-read-only-transaction', readTime: timestamp(tick),
+    return { target, ...(batch && { batch }), ...(trusted && { base: trusted.binding }), ...(points && { clients }), ...(fixtureSha && { fixtureSha }), method: 'firestore-read-only-transaction', readTime: timestamp(tick),
       barrier, baseline, baselineSha: digest(baseline) };
   }, { readOnly: true });
 }
