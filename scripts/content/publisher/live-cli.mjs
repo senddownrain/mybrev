@@ -204,6 +204,7 @@ async function main() {
         const verifyHosting = (allowActivation) => activateLiveHosting(transport, candidate, prepared, request.activationApproval,
           request.activationSha, {
             observeOnly: !allowActivation,
+            wasAttempted: (sha) => Boolean(lstatSync(join(dir, 'hosting-' + sha + '.attempt'), { throwIfNoEntry: false })),
             markAttempt: (sha) => {
               try { writePrivate(join(dir, 'hosting-' + sha + '.attempt'), Buffer.from(sha)); return true; }
               catch (error) { if (error.code === 'EEXIST') return false; throw error; }

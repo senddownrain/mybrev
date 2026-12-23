@@ -133,6 +133,17 @@ export function prepareHostingVersion(manifest, approvedSha, baselineFiles, cand
 // The injected read-only transport must report the actual channel version
 // independently of CDN bytes, reject redirects, and enforce maxBytes while
 // reading the decompressed response. No retry or version change is implicit.
+/** Runs `work` for every item, at most eight at a time. The first failure stops the rest. */
+export async function inParallel(items, work, limit = 8) {
+  let next = 0;
+  let failed = false;
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (!failed && next < items.length) {
+      try { await work(items[next++]); } catch (error) { failed = true; throw error; }
+    }
+  }));
+}
+
 export async function readBackHostingVersion(manifest, approvedSha, { versionId, observeVersion, readBytes }) {
   requireCondition(isSha(approvedSha) && digest(manifest) === approvedSha
     && typeof versionId === 'string' && version.test(versionId) && typeof observeVersion === 'function'
@@ -149,19 +160,23 @@ export async function readBackHostingVersion(manifest, approvedSha, { versionId,
   const files = Object.create(null);
   let total = 0;
   await assertVersion();
-  for (const entry of manifest.versionFiles) {
-    const { path, bytes, sha256: sha } = entry;
-    requireCondition(validHostingPath(path)
-      && !Object.hasOwn(files, path) && Number.isSafeInteger(bytes) && bytes >= 0 && bytes <= MAX_SITE_FILE
+  const seen = new Set();
+  for (const { path, bytes, sha256: sha } of manifest.versionFiles) {
+    requireCondition(validHostingPath(path) && !seen.has(path)
+      && Number.isSafeInteger(bytes) && bytes >= 0 && bytes <= MAX_SITE_FILE
       && isSha(sha), 'Invalid Hosting artifact descriptor');
     total += bytes;
     requireCondition(total <= MAX_SITE_BYTES, 'Hosting readback byte budget exceeded');
+    seen.add(path);
+    files[path] = null;
+  }
+  await inParallel(manifest.versionFiles, async ({ path, bytes, sha256: sha }) => {
     const response = await readBytes(manifest.target, path, { maxBytes: bytes });
     requireCondition(response?.status === 200 && response.redirected === false && response.path === path
       && Buffer.isBuffer(response.bytes) && response.bytes.length === bytes && sha256(response.bytes) === sha,
     'Hosting readback did not return the exact approved bytes');
     files[path] = response.bytes;
-  }
+  });
   requireCondition(same(hostingDescriptors(files), manifest.versionFiles), 'Hosting readback inventory differs');
   verifyLegacyAlias(files);
   const verified = verifyRelease(files, manifest.parent, manifest.partitionProfile);

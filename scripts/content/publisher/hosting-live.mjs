@@ -4,7 +4,7 @@ import { verifyDeployPreserves } from '../../backup-recovery/hosting-retention.m
 import { validatePublicPrayerCatalog } from '../../../src/utils/publicPrayerCatalog.mjs';
 import { LEGACY_HOSTING_ALIAS, V1_HOSTING_PREFIX } from '../release-builder/format.mjs';
 import { canonical, digest, exactKeys, isSha, PublisherError, requireCondition, same, sha256 } from './canonical.mjs';
-import { hostingDescriptors, planHostingVersion, prepareHostingVersion, readBackHostingVersion, validHostingPath } from './hosting-version.mjs';
+import { hostingDescriptors, inParallel, planHostingVersion, prepareHostingVersion, readBackHostingVersion, validHostingPath } from './hosting-version.mjs';
 
 const api = 'https://firebasehosting.googleapis.com/v1beta1/';
 const maxCalls = 85_000;
@@ -14,19 +14,24 @@ const maxFiles = 40_000;
 const maxFile = 32 * 1024 ** 2;
 const maxRun = 20 * 60_000;
 const maxResponse = 16 * 1024 ** 2;
+const readAttempts = 3;
 const resourceId = /^[a-zA-Z0-9_-]{1,128}$/u;
 const hostname = /^[a-z0-9-]+\.web\.app$/u;
 const apiCodes = new Set(['PERMISSION_DENIED', 'UNAUTHENTICATED', 'NOT_FOUND', 'INVALID_ARGUMENT', 'FAILED_PRECONDITION',
   'ALREADY_EXISTS', 'RESOURCE_EXHAUSTED', 'ABORTED', 'INTERNAL', 'UNAVAILABLE', 'DEADLINE_EXCEEDED']);
 export class HostingError extends PublisherError {
-  constructor(message, reason) {
-    super('reconciliation-required', message);
+  constructor(message, reason, code = 'reconciliation-required') {
+    super(code, message);
     this.reason = reason;
   }
 }
 const fail = (ok, message, reason) => {
   if (!ok) throw new HostingError(message, reason);
 };
+const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+// The server or the network failed, not the release: the answer is unknown, not different.
+const transient = (status) => status === 429 || status >= 500;
+const activationMessage = 'publisher activation ';
 const staticPath = (path) => '/' + path.split('/').map(encodeURIComponent).join('/');
 const fileMap = (entries) => Object.fromEntries(entries.map(({ path, hash }) => [staticPath(path), hash]));
 const v1HeaderGlob = '/content-release/v1/**';
@@ -67,7 +72,17 @@ export function createHostingTransport({ target, bearer, request = globalThis.fe
     transferred += bytes;
     requireCondition(calls <= maxCalls && transferred <= maxBytes && now() - started < maxRun, 'Hosting transport budget exceeded', 'budget');
   };
-  async function send(operation, url, { method = 'GET', body, authenticated = true, max = maxResponse, contentType = 'application/json' } = {}) {
+  // A read changes nothing, so a broken connection is asked again. A mutation is never repeated.
+  async function send(operation, url, options = {}) {
+    const attempts = (options.method ?? 'GET') === 'GET' ? readAttempts : 1;
+    for (let attempt = 1; ; attempt++) {
+      try { return await sendOnce(operation, url, options); } catch (error) {
+        if (attempt >= attempts || (error instanceof PublisherError && error.code !== 'unconfirmed')) throw error;
+        await pause(500 * attempt);
+      }
+    }
+  }
+  async function sendOnce(operation, url, { method = 'GET', body, authenticated = true, max = maxResponse, contentType = 'application/json' } = {}) {
     trace?.request(operation);
     calls++;
     spend(body?.length);
@@ -84,7 +99,7 @@ export function createHostingTransport({ target, bearer, request = globalThis.fe
     trace?.request(operation, response.status);
     const ok = response.status >= 200 && response.status < 300 && !response.redirected;
     if (!ok) {
-      fail(authenticated && response.status >= 400, 'Unexpected Hosting response');
+      fail((authenticated || transient(response.status)) && response.status >= 400, 'Unexpected Hosting response');
       max = Math.min(max, 8192);
     }
     let size = 0;
@@ -101,7 +116,8 @@ export function createHostingTransport({ target, bearer, request = globalThis.fe
     if (!ok) {
       let reason;
       try { reason = JSON.parse(bytes)?.error?.status; } catch { /* Non-JSON errors use the HTTP status. */ }
-      throw new HostingError('Unexpected Hosting response', apiCodes.has(reason) ? reason : undefined);
+      throw new HostingError('Unexpected Hosting response', apiCodes.has(reason) ? reason : undefined,
+        transient(response.status) ? 'unconfirmed' : undefined);
     }
     return bytes;
   }
@@ -186,7 +202,8 @@ export function createHostingTransport({ target, bearer, request = globalThis.fe
   async function readTree(observed) {
     await assertHead(observed.head);
     const files = Object.create(null);
-    for (const { path } of observed.inventory) files[path] = await read(observed.head, path);
+    for (const { path } of observed.inventory) files[path] = null;
+    await inParallel(observed.inventory, async ({ path }) => { files[path] = await read(observed.head, path); });
     hostingDescriptors(files);
     await assertHead(observed.head);
     return files;
@@ -222,24 +239,26 @@ export function createHostingTransport({ target, bearer, request = globalThis.fe
     fail(same(version.inventory, entries) && same(version.config, config), 'Finalized Hosting inventory or config differs');
     return id;
   }
-  async function activate(expected, versionId, activationSha, observeOnly, fileCount) {
+  async function activate(expected, versionId, activationSha, observeOnly, fileCount, wasAttempted = () => false) {
     trace?.stage('activate');
     const name = versionPath(versionId);
-    const message = 'publisher activation ' + activationSha;
-    const readback = releaseName => {
+    const message = activationMessage + activationSha;
+    const readback = async (releaseName, sha) => {
       trace?.stage('readback');
-      return observe({ versionId, releaseName, fileCount });
+      return { ...await observe({ versionId, releaseName, fileCount }), activationSha: sha };
     };
-    // A previous response may have been lost. The release marker binds replay to this exact operation.
+    // A previous response may have been lost. The release marker binds replay to this exact operation:
+    // the same prepared version, activated under this approval or an earlier one recorded here.
     const current = await json('channels.get', channel);
-    if (current.release?.version?.name === name && current.release.message === message) {
-      return readback(current.release.name);
+    const marker = current.release?.message?.startsWith(activationMessage) ? current.release.message.slice(activationMessage.length) : '';
+    if (current.release?.version?.name === name && isSha(marker) && (marker === activationSha || wasAttempted(marker))) {
+      return readback(current.release.name, marker);
     }
     fail(!observeOnly, 'The previous Hosting activation attempt has no matching published release');
     await assertHead(expected);
     const release = await json('releases.create', channel + '/releases?' + new URLSearchParams({ versionName: name }), 'POST', { message });
     fail(release.version?.name === name && release.message === message, 'Hosting acknowledgement is inconclusive');
-    return readback(release.name);
+    return readback(release.name, activationSha);
   }
   return { target: { ...target }, observe, readTree, assertHead, inventory, uploadVersion, activate, read };
 }
@@ -309,7 +328,7 @@ export async function verifyPreparedLiveHosting(transport, candidate, prepared) 
 }
 
 export async function activateLiveHosting(transport, candidate, prepared, approval, activationSha, {
-  markAttempt, observeOnly = false, now = Date.now(),
+  markAttempt, wasAttempted, observeOnly = false, now = Date.now(),
 } = {}) {
   const { plan, approvedSha } = candidate;
   requireCondition(isSha(activationSha) && digest(approval) === activationSha
@@ -327,7 +346,7 @@ export async function activateLiveHosting(transport, candidate, prepared, approv
   const preparedVersion = await verifyPreparedLiveHosting(transport, candidate, prepared);
   const firstAttempt = !observeOnly && await markAttempt(activationSha) === true;
   const fileCount = preparedVersion.inventory.length;
-  const observed = await transport.activate(plan.baseline, prepared.versionId, activationSha, !firstAttempt, fileCount);
+  const observed = await transport.activate(plan.baseline, prepared.versionId, activationSha, !firstAttempt, fileCount, wasAttempted);
   fail(observed.head.versionId === prepared.versionId && same(observed.inventory, preparedVersion.inventory)
     && same(observed.config, candidate.config), 'Activated version inventory differs');
   if (plan.publication) {
@@ -348,7 +367,7 @@ export async function activateLiveHosting(transport, candidate, prepared, approv
     const files = await transport.readTree(observed);
     fail(same(hostingDescriptors(files), plan.files), 'Hosting readback byte descriptors differ');
   }
-  return { status: 'bytes-verified', planSha: approvedSha, activationSha, head: observed.head };
+  return { status: 'bytes-verified', planSha: approvedSha, activationSha: observed.activationSha, head: observed.head };
 }
 
 export function carryHostingContent(previous, siteBuild, { mode, legacyCatalog, approvedLegacySha }) {

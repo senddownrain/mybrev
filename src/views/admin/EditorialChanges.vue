@@ -74,8 +74,12 @@
           <v-btn v-if="publisher" color="primary" variant="flat" size="large" class="text-none" :disabled="!selected.length" :loading="busy" data-test="publish-content" @click="publish">
             Апублікаваць{{ selected.length ? ` (${selected.length})` : '' }}
           </v-btn>
+          <div v-else-if="publisher === null" role="status" data-test="publish-unchecked">
+            <p>Не атрымалася праверыць доступ да публікацыі. Вашы праўкі захаваныя. Паўтарыце праверку, а калі не дапаможа, абнавіце старонку.</p>
+            <v-btn variant="tonal" class="text-none mt-3" :loading="checking" data-test="recheck-publish" @click="recheck">Праверыць яшчэ раз</v-btn>
+          </div>
           <p v-else-if="!manager">Апублікаваць змены можа рэдактар з правам публікацыі. Вашы праўкі захаваныя.</p>
-          <v-btn v-else color="primary" variant="flat" size="large" class="text-none" :disabled="!selected.length" :loading="busy" data-test="submit-release" @click="submit">
+          <v-btn v-if="manager && publisher !== true" color="primary" variant="flat" size="large" class="text-none" :disabled="!selected.length" :loading="busy" data-test="submit-release" @click="submit">
             Перадаць на публікацыю{{ selected.length ? ` (${selected.length})` : '' }}
           </v-btn>
         </div>
@@ -126,7 +130,8 @@ const POLL = [5, 10, 20, 30];
 const changes = ref([]);
 const releases = ref([]);
 const manager = ref(false);
-const publisher = ref(false);
+const publisher = ref(false); // null: the server has not confirmed or denied the right
+const checking = ref(false);
 const loading = ref(true);
 const loadError = ref('');
 const busy = ref(false);
@@ -184,6 +189,11 @@ async function load() {
   } finally {
     loading.value = false;
   }
+}
+
+async function recheck() {
+  checking.value = true;
+  try { publisher.value = await canPublishContent(); } catch { publisher.value = null; } finally { checking.value = false; }
 }
 
 async function run(action, done) {

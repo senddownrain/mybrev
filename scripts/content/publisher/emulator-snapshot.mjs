@@ -36,6 +36,11 @@ export function emulatorTarget(db) {
   return target;
 }
 
+// 50 days are about 5 MB, which one connection reads well within the 30 seconds of a call.
+const SCAN_RANGE = 50;
+const SCAN_PARALLEL = 8;
+// Firestore orders IDs by their UTF-8 bytes.
+const byteOrder = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
 const timestamp = (time) => ({ seconds: time.seconds, nanoseconds: time.nanoseconds });
 const advanceDeadline = (deadline) => requireCondition(Date.now() < deadline, 'Snapshot deadline exceeded', 'budget');
 const positive = (value) => Number.isSafeInteger(value) && value > 0;
@@ -142,16 +147,26 @@ export async function readTransactionalSource(db, { target, fixtureSha, headPath
         now: tick.toMillis(), prove: row => proveReadTime(tick, row.readTime) });
     }
     let remaining = limits.documents;
-    const scan = async (name, projection) => {
+    // Firestore ends a transaction after 270 seconds, too soon for one large collection after another over
+    // an ordinary connection. The published index only chooses where to cut: the first and the last range
+    // are open, so every document is read whatever the index says.
+    const ranges = (name) => {
+      const ids = Object.keys(controls['contentManifest/' + name]?.data.hashes ?? {}).sort(byteOrder);
+      const cuts = ids.filter((id, index) => index && index % SCAN_RANGE === 0 && isId(id));
+      return [...cuts, undefined].map((to, index) => ({ name, from: cuts[index - 1], to, size: cuts.length ? SCAN_RANGE + 10 : limits.pageSize }));
+    };
+    const scanRange = async ({ name, projection, from, to, size: page }) => {
       const rows = [];
       let cursor;
       for (;;) {
         advanceDeadline(deadline);
-        const size = Math.min(limits.pageSize ?? remaining + 1, remaining + 1);
-        const ordered = db.collection(name).orderBy('__name__');
-        const base = (cursor ? ordered.startAfter(cursor) : ordered).limit(size);
+        const size = Math.min(page ?? remaining + 1, remaining + 1);
+        let query = db.collection(name).orderBy('__name__');
+        if (cursor) query = query.startAfter(cursor); else if (from) query = query.startAt(from);
+        if (to) query = query.endBefore(to);
+        query = query.limit(size);
         spend(size);
-        const response = await tx.get(projection ? base.select(...projection) : base);
+        const response = await tx.get(projection ? query.select(...projection) : query);
         proveReadTime(tick, response.readTime);
         requireCondition(response.size <= remaining, 'Snapshot document budget exceeded', 'budget');
         remaining -= response.size;
@@ -163,6 +178,20 @@ export async function readTransactionalSource(db, { target, fixtureSha, headPath
         if (response.size < size) return rows;
         cursor = response.docs.at(-1).id;
       }
+    };
+    /** Rows of each collection in ID order. */
+    const scan = async (requests) => {
+      const parts = requests.flatMap(({ name, projection }) => ranges(name).map((range) => ({ ...range, projection })));
+      const results = new Array(parts.length);
+      let next = 0;
+      await Promise.all(Array.from({ length: SCAN_PARALLEL }, async () => {
+        while (next < parts.length) { const index = next++; results[index] = await scanRange(parts[index]); }
+      }));
+      return requests.map(({ name }) => {
+        const rows = parts.flatMap((part, index) => part.name === name ? results[index] : []);
+        requireCondition(rows.every(([id], index) => !index || byteOrder(rows[index - 1][0], id) < 0), 'Snapshot ranges overlap');
+        return rows;
+      });
     };
     const pick = async (paths) => {
       if (!paths.length) return {};
@@ -184,16 +213,20 @@ export async function readTransactionalSource(db, { target, fixtureSha, headPath
     }
     // The fixture has no such split: there every collection is scanned.
     const open = fixtureSha ? [] : OPEN_COLLECTIONS;
-    for (const name of points ? (points.guards ? open : []) : trusted ? open : COLLECTIONS) {
-      const rows = await scan(name);
+    const names = points ? (points.guards ? open : []) : trusted ? open : COLLECTIONS;
+    const closed = !points || points.guards ? PRAYER_EXPORT_GUARDS : [];
+    const scanned = await scan([...names.map((name) => ({ name })),
+      ...closed.map((name) => ({ name, projection: name.endsWith('Categories') ? ['tags', 'prayerIds'] : [] }))]);
+    for (const [index, name] of names.entries()) {
+      const rows = scanned[index];
       if (!points) inventory[name] = rows.length;
       for (const [id, record] of rows) {
         requireCondition(record.data.id === undefined || record.data.id === id, 'Source document ID disagrees with its path');
         documents[name + '/' + id] = { ...record, data: { ...record.data, id } };
       }
     }
-    for (const name of !points || points.guards ? PRAYER_EXPORT_GUARDS : []) {
-      const rows = await scan(name, name.endsWith('Categories') ? ['tags', 'prayerIds'] : []);
+    for (const [index, name] of closed.entries()) {
+      const rows = scanned[names.length + index];
       requireCondition(!fixtureSha || rows.length === profile.guardInventory[name], 'Incomplete synthetic exclusion source');
       guards[name] = rows;
     }
