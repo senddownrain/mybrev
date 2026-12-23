@@ -8,17 +8,20 @@ import { parentOf, readPointer } from '../release-builder/verify.mjs';
 import * as canonicalApi from './canonical.mjs';
 import { normalizeCapturedSource } from './corpus-local.mjs';
 import { isCorpusTarget } from './corpus-read-plan.mjs';
-import { firestorePublicationTransport, legacyChanges } from './emulator-publication.mjs';
-import { CONTROL_PATHS, readTransactionalSource, sourceValue } from './emulator-snapshot.mjs';
+import { cancelReservation, firestorePublicationTransport, legacyChanges, proofPath } from './emulator-publication.mjs';
+import { BASE_DIVERGED, CONTROL_PATHS, readTransactionalSource, sourceValue } from './emulator-snapshot.mjs';
 import { validateCapturedProjection } from '../release-builder/projection.mjs';
 import { preparePlan, validateApproval } from './plan.mjs';
+import { BASE_PARTS } from './source-base.mjs';
 import { withLegacyManifest } from './profile.mjs';
+import { readReleaseBarrier } from './release-barrier.mjs';
 import { prepareRollback, publishWithTransport, verifyAgainstSnapshot } from './publisher.mjs';
 import { readSnapshot } from './local-store.mjs';
 import { documentPolicy, readV1Cdn, V1, verifyV1Files, writeV1Cdn } from './v1-profile.mjs';
 
 import { buildPublicPrayerCatalog } from '../../../src/utils/publicPrayerCatalog.mjs';
 import { captureBatch, prayerOperations, projectBatch } from './prayer-batch.mjs';
+import { captureEditorial, editorialOperations, projectEditorial } from './editorial-batch.mjs';
 
 const { canonical, digest, exactKeys, isSha, requireCondition, same } = canonicalApi;
 export const LIVE_PROFILE = 'v1-trusted-firestore';
@@ -31,7 +34,7 @@ const firestoreLimits = Object.freeze({ documents: 6500, pageSize: 400, bytes: 1
 export const LIVE_LIMITS = Object.freeze({
   ...V1.limits, documents: firestoreLimits.documents, operations: 4, snapshotBytes: 240 * MiB, planBytes: 160 * MiB,
   artifactBytes: 96 * MiB, files: 1024, releases: Number.MAX_SAFE_INTEGER, millisecondsPerRun: 20 * 60_000,
-  readUnits: 550_000, sdkReadAttempts: 5, writes: 100, transactionBytes: 8 * MiB,
+  readUnits: 550_000, sdkReadAttempts: 5, writes: 220 + 2 * BASE_PARTS, transactionBytes: 8 * MiB,
 });
 const legacyGuard = 'v1-trusted-guards';
 const fieldCollections = new Set(['days', 'liturgicalProperTexts', 'liturgicalTemplates', 'invitatoriums']);
@@ -119,10 +122,18 @@ function assertBoundClient(db, binding) {
   'Firestore client does not match the reviewed target and principal');
 }
 
-export async function readLiveSource(db, binding = configs.get(db), spend = accounting(), prayerInput) {
+// `batchInput` is an import batch ({ uid, edits }) or an admin publication ({ release }).
+// `full` scans every collection even when the last verified copy is trusted.
+export async function readLiveSource(db, binding = configs.get(db), spend = accounting(), batchInput, points, { full = false } = {}) {
   assertBoundClient(db, binding);
-  const result = await readTransactionalSource(db, { target: binding.target, headPath: LIVE_HEAD, limits: firestoreLimits, spend,
-    readCatalog: prayerInput && (tx => captureBatch(db, tx, prayerInput, sourceValue, spend)) });
+  const readSource = base => readTransactionalSource(db, { target: binding.target, headPath: LIVE_HEAD, limits: firestoreLimits, spend, points, base,
+    readCatalog: batchInput && ((tx, source) => batchInput.release ? captureEditorial(db, tx, batchInput, sourceValue, spend, source)
+      : captureBatch(db, tx, batchInput, sourceValue, spend)) });
+  let result;
+  try { result = await readSource(!points && !full); } catch (error) {
+    if (error?.code !== BASE_DIVERGED) throw error;
+    result = await readSource(false);
+  }
   const current = result.baseline.controls['contentManifest/current'].data;
   const legacyDrift = {};
   for (const [collection, spec] of Object.entries(current.collections)) {
@@ -131,7 +142,7 @@ export async function readLiveSource(db, binding = configs.get(db), spend = acco
       && Object.keys(index.hashes).length === spec.count && exactKeys(index.sizes, Object.keys(index.hashes))
       && index.digest === spec.digest && collectionDigest(index.hashes) === index.digest,
     'Legacy manifest index and current disagree');
-    if (COLLECTIONS.includes(collection)) {
+    if (!points && COLLECTIONS.includes(collection)) {
       legacyDrift[collection] = Object.entries(index.hashes).filter(([id, hash]) => {
         const row = result.baseline.documents[collection + '/' + id];
         return !row || documentHash(storedDocument(id, row.data)) !== hash;
@@ -224,7 +235,7 @@ export function liveProfile(read, cdn, fields, hostingBaseline) {
     requireCondition(fieldCollections.has(path.split('/')[0]) && OFFICE_CONTENT_FIELDS.includes(field)
       && typeof read.baseline.documents[path]?.data[field] === 'string', 'Only existing scoped Office text fields are eligible for SAFE CONTENT PATCH');
   }
-  if (read.prayer) requireCondition(cdn.release && !fields.length, 'Prayer batches require a V1 parent and exclusive scope');
+  if (read.batch) requireCondition(cdn.release && !fields.length, 'Batches require a V1 parent and exclusive scope');
   const profile = {
     ...V1, name: LIVE_PROFILE, schemaVersion: 4, storeVersion: 4, guardVersion: legacyGuard,
     bootstrapRelease: true, limits: LIVE_LIMITS,
@@ -249,9 +260,14 @@ export function liveProfile(read, cdn, fields, hostingBaseline) {
       return artifacts;
     },
     compare: undefined,
-    ...(read.prayer && {
-      planBatch: (edits, compensation) => prayerOperations(read.prayer, edits, compensation),
-      projectBatch,
+    ...(read.batch && {
+      ...(read.batch.input.release ? {
+        planBatch: (edits, compensation) => editorialOperations(read.batch, edits, compensation, read.baseline.documents),
+        projectBatch: projectEditorial,
+      } : {
+        planBatch: (edits, compensation) => prayerOperations(read.batch, edits, compensation),
+        projectBatch,
+      }),
       verifyCompensation(artifacts, compensation) {
         // The restored projection must be byte-identical. Tag revisions remain monotonic.
         if (compensation) conflict(same(artifacts.objects, compensation.objects), 'Prayer rollback projection differs');
@@ -261,12 +277,12 @@ export function liveProfile(read, cdn, fields, hostingBaseline) {
       return { releaseSeq: lastReservedSeq + 1, parent: compatibilityParent,
         publishedAt: new Date(Date.parse(legacy.source.readTime) + (lastReservedSeq + 1) * 1000).toISOString(),
         catalogTagRevision: legacy.guards.tagRevision,
-        ...(compensation && !read.prayer && { restoresReleaseSeq: compensation.restoresReleaseSeq }),
+        ...(compensation && !read.batch && { restoresReleaseSeq: compensation.restoresReleaseSeq }),
       };
     },
     build(legacy, release) {
       const generation = trustedArtifacts(legacy, release);
-      if (!read.prayer) return generation;
+      if (!read.batch?.catalog) return generation;
       const rows = name => inPathOrder(legacy.documents).filter(([path]) => path.startsWith(name + '/'))
         .map(([, row]) => row.data);
       const guards = legacy.guards.exclusions;
@@ -321,8 +337,17 @@ export function rebuildLiveRelease(store, plan, planSha, implementation) {
   return rebuilt.candidate;
 }
 
+function readWindow(db, spend) {
+  return db.runTransaction(async (tx) => {
+    spend(2);
+    const { barrier } = await readReleaseBarrier(tx, db);
+    const head = await tx.get(db.doc(LIVE_HEAD));
+    return { owner: barrier.owner, head: head.exists ? sourceValue(head.data()) : null };
+  }, { readOnly: true });
+}
+
 export function createLivePublication(db, store, plan, approvedSha, {
-  implementation, checkPreparedHosting, verifyHosting, binding = configs.get(db),
+  implementation, checkPreparedHosting, verifyHosting, assertNotActivated, binding = configs.get(db), clock = Date.now,
 }) {
   assertBoundClient(db, binding);
   const source = plan.firestore;
@@ -333,41 +358,62 @@ export function createLivePublication(db, store, plan, approvedSha, {
   requireCondition(typeof checkPreparedHosting === 'function' && typeof verifyHosting === 'function',
     'A sealed Hosting candidate and independent readback are required');
   const context = { ...binding, planSha: approvedSha, implementation };
+  const authorize = (envelope, sha, phase, now = clock()) => authorizeFirestore(envelope, sha, { ...context, phase, now });
+  // The approval that reserved the window, checked as identity only.
+  const identify = (envelope, sha) => authorize(envelope, sha, 'reserve', 0);
+  const expired = envelope => clock() >= Date.parse(envelope.expiresAt);
   const expected = legacyChanges(plan);
   const port = (reserveSha, canReserve, spend) => {
     return firestorePublicationTransport(db, plan, approvedSha, expected, { headPath: LIVE_HEAD, spend,
-      reserveSha, canReserve, readSource: () => readLiveSource(db, binding, reads => spend(reads, 0)),
+      reserveSha, canReserve, readSource: points => readLiveSource(db, binding, reads => spend(reads, 0), undefined, points, { full: true }),
+      keepBase: true,
       checkPreparedHosting, verifyHosting });
   };
   return Object.freeze({
     async reserve(approval, sha) {
-      authorizeFirestore(approval, sha, { ...context, phase: 'reserve' });
+      authorize(approval, sha, 'reserve');
       conflict(!store.read(tx => tx.get('journal/' + approvedSha)), 'Release already started locally');
       await verifyAgainstSnapshotForReserve(store, plan, approvedSha, implementation);
       await checkPreparedHosting();
       await port(sha, true, accounting())('reserve', 0);
     },
     async apply({ reserveApproval, reserveSha, applyApproval, applySha, resume = false, beforeCommit }) {
-      authorizeFirestore(reserveApproval, reserveSha, { ...context, phase: 'reserve' });
-      authorizeFirestore(applyApproval, applySha, { ...context, phase: resume ? 'resume' : 'apply' });
+      const phase = resume ? 'resume' : 'apply';
+      identify(reserveApproval, reserveSha);
+      authorize(applyApproval, applySha, phase);
+      // An expired reservation cannot start anything. Once its first write is proven, stopping halfway is
+      // worse than finishing: the same release continues under a fresh resume approval.
+      if (expired(reserveApproval)) {
+        conflict(resume && (await db.doc(proofPath(approvedSha, 'op-0')).get()).exists,
+          'The reservation approval expired before the first write. Cancel the reservation and plan again');
+      }
       const localJournal = store.read(tx => tx.get('journal/' + approvedSha));
       conflict(resume ? Boolean(localJournal) : !localJournal, 'An existing live release requires an independently approved resume');
       const spend = accounting();
-      const read = await readLiveSource(db, binding, spend);
-      conflict(same(read.barrier.owner, { approvedSha, releaseSeq: plan.release.releaseSeq })
-        || (resume && read.barrier.owner === null
-          && same(read.baseline.controls[LIVE_HEAD]?.data ?? null,
-            { releaseSeq: plan.release.releaseSeq, sha256: plan.artifacts.manifest.sha256 })),
+      // Ownership needs two documents. The frozen baseline is compared as a whole once, before the first effect.
+      const { owner, head } = await readWindow(db, spend);
+      conflict(same(owner, { approvedSha, releaseSeq: plan.release.releaseSeq })
+        || (resume && owner === null
+          && same(head, { releaseSeq: plan.release.releaseSeq, sha256: plan.artifacts.manifest.sha256 })),
         'Live apply requires a reserved Firestore window for the exact release');
       const effect = port(reserveSha, false, spend);
       return publishWithTransport(store, plan, approvedSha, {
         apply: true, resume, implementation,
         beforeCommit: async (step, epoch) => {
-          authorizeFirestore(applyApproval, applySha, { ...context, phase: resume ? 'resume' : 'apply' });
+          authorize(applyApproval, applySha, phase);
           await effect(step, epoch);
           await beforeCommit?.(step, epoch);
         },
       });
+    },
+    /** Open the window again after an expired reservation that wrote nothing. */
+    async cancel({ reserveApproval, reserveSha, cancelApproval, cancelSha }) {
+      identify(reserveApproval, reserveSha);
+      authorize(cancelApproval, cancelSha, 'cancel');
+      conflict(expired(reserveApproval), 'The reservation is still valid. Finish it or wait until it expires');
+      requireCondition(typeof assertNotActivated === 'function', 'An independent Hosting check is required');
+      await assertNotActivated();
+      return cancelReservation(db, plan, approvedSha, { headPath: LIVE_HEAD, reserveSha, cancelSha, spend: accounting() });
     },
   });
 }

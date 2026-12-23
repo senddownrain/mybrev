@@ -304,7 +304,7 @@ function projectTagRevisions(before, after, registry, sets, legacy = false) {
   }
 }
 
-export function planCanonicalCatalog(snapshot, edits, draftId, { allowEmpty = false, tagChange, preview = false } = {}) {
+export function planCanonicalCatalog(snapshot, edits, draftId, { allowEmpty = false, tagChange, preview = false, drafts = {} } = {}) {
   if (!Number.isSafeInteger(snapshot.version) || snapshot.version < 0 || snapshot.version >= Number.MAX_SAFE_INTEGER) {
     fail('invalid-content-version');
   }
@@ -334,6 +334,12 @@ export function planCanonicalCatalog(snapshot, edits, draftId, { allowEmpty = fa
       fail('invalid-draft-publication');
     }
     content.prayers.find((row) => row.id === edits[0].id).sourceDraftId = draftId;
+  }
+  // Trusted Publisher only: prayers of one batch that come from reviewed drafts.
+  for (const [id, draft] of Object.entries(drafts)) {
+    const row = content.prayers.find((item) => item.id === id);
+    if (!row || !validCatalogId(draft)) fail('invalid-draft-publication');
+    row.sourceDraftId = draft;
   }
   const access = (rows) => legacy ? legacyAccess(rows) : evaluateAccessSets(rows, activeSets);
   let effective;

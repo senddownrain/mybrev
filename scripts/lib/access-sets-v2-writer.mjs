@@ -15,6 +15,7 @@ import { advanceReleaseBarrier, checkLegacyReleaseBarrier, checkReleaseBarrier, 
 
 const MAX_CATALOG_SCAN_READS = 2500;
 const fail = (code) => { throw catalogError(code); };
+const releaseManager = (record) => record?.role === 'superadmin' || record?.accessSetsV2 === true;
 const contentCollections = new Map([
   ...CATALOG_PATHS.prayers.map(path => [path, 'prayers']),
   ...CATALOG_PATHS.categories.map(path => [path, 'prayerCategories']),
@@ -31,13 +32,13 @@ export function assertPlanContent(operations) {
 // Admin Firestore instance, owned by a trusted operator/service. No default
 // app initialization or endpoint registration happens when importing S4.
 export function createCanonicalCatalogWriter(db, adminRole = resolveAdminRole) {
-  async function readSnapshot(transaction, uid, tagChange = false, release = false) {
-    if (release && (typeof uid !== 'string' || !uid || uid.includes('/'))) fail('unauthenticated');
+  async function readSnapshot(transaction, uid, tagChange = false, mayRelease = null, publicRows = null) {
+    if (mayRelease && (typeof uid !== 'string' || !uid || uid.includes('/'))) fail('unauthenticated');
     const [role, rollout, control, tags, tagRevision, legacyTagRevision] = await transaction.getAll(
       db.collection('admins').doc(uid), db.doc(CATALOG_ROLLOUT), db.doc(CONTENT_CONTROL),
       db.doc(PRAYER_TAG_REGISTRY), db.doc(PUBLIC_PRAYER_TAG_REVISION), db.doc(LEGACY_PRAYER_TAG_REVISION),
     );
-    if (release && role.data()?.role !== 'superadmin' && role.data()?.accessSetsV2 !== true) fail('permission-denied');
+    if (mayRelease && !mayRelease(role.data())) fail('permission-denied');
     if (!adminRole(uid, role.data())) fail('permission-denied');
     const rolloutData = rollout.data();
     const mode = rolloutData?.mode ?? 'legacy';
@@ -55,7 +56,9 @@ export function createCanonicalCatalogWriter(db, adminRole = resolveAdminRole) {
       ...registry.docs.flatMap((doc) => CATALOG_KINDS.map((kind) => `${doc.ref.path}/${kind}`)),
     ];
     const documents = new Map();
-    for (const path of paths) {
+    for (const [path, row] of publicRows ?? []) documents.set(path, row);
+    const held = publicRows ? CATALOG_KINDS.map((kind) => CATALOG_PATHS[kind][0]) : [];
+    for (const path of paths.filter((name) => !held.includes(name))) {
       if (reads >= MAX_CATALOG_SCAN_READS) fail('catalog-scan-limit');
       const page = await transaction.get(db.collection(path).limit(MAX_CATALOG_SCAN_READS - reads + 1));
       reads += Math.max(1, page.size);
@@ -166,7 +169,9 @@ export function createCanonicalCatalogWriter(db, adminRole = resolveAdminRole) {
 
   return {
     // Trusted Publisher only. Its transaction already owns the fenced window.
-    releaseSnapshot: (transaction, uid) => readSnapshot(transaction, uid, false, true),
+    // The caller may name another right only for a sealed batch that changes public texts, and may pass
+    // the public rows it already holds for this very state instead of reading them twice.
+    releaseSnapshot: (transaction, uid, mayRelease = releaseManager, publicRows) => readSnapshot(transaction, uid, false, mayRelease, publicRows),
     async stageRelease(transaction, plan, { owner, uid, updatedAt }) {
       const gate = (await transaction.get(db.doc(RELEASE_BARRIER_PATH))).data();
       if (!validReleaseBarrier(gate) || !gate.directWritesFrozen || gate.owner?.approvedSha !== owner.approvedSha
@@ -184,7 +189,7 @@ export function createCanonicalCatalogWriter(db, adminRole = resolveAdminRole) {
     async protectedRelease(uid, prepare, approvedSha) {
       return db.runTransaction(async tx => {
         const ticket = await checkReleaseBarrier(tx, db);
-        const snapshot = await readSnapshot(tx, uid, false, true);
+        const snapshot = await readSnapshot(tx, uid, false, releaseManager);
         if (snapshot.mode !== 'canonical') fail('canonical-writer-locked');
         const result = await prepare(tx, snapshot);
         if (!approvedSha || result.verified) return result;

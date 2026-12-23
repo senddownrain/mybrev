@@ -52,6 +52,8 @@ const db = initializeFirestore(app, { preferRest: true });
 assert.equal(db.projectId, projectId);
 
 async function apply() {
+  // The Publisher compares the whole catalog once and then relies on closed writes.
+  assert(!(await db.doc('contentReleaseControl/writers').get()).data()?.owner, 'A publication is running. Seed after it finishes');
   const ref = db.doc('contentManifest/current');
   const previous = (await ref.get()).data();
   const { current, changed } = planManifest(stats, previous, Date.parse(manifest.publishedAt));
@@ -75,6 +77,8 @@ async function apply() {
   console.log(ops.length, 'public mutations,', changed.length, 'manifest changes');
   assert(ops.length < 19000);
   if (!options.apply) return;
+  // This writer goes around the barrier, so the Publisher must compare the whole catalog next time.
+  await db.doc('contentReleaseControl/base').delete();
   while (ops.length) {
     const batch = db.batch();
     let bytes = 0;

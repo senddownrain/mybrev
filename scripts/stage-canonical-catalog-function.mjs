@@ -87,6 +87,12 @@ if (directWriter) inputs.push(
   'src/utils/ordo/definitions.js',
   'src/data/ordo/calendar-definitions.json',
 );
+if (dev) inputs.push(
+  'functions-catalog/editorial-content.mjs',
+  'scripts/content/publisher/canonical.mjs',
+  'scripts/lib/editorial-seal.mjs',
+  'src/utils/editorial/changes.mjs',
+);
 // The Functions Emulator creates .env.local for parameter defaults. Both
 // packaging configurations exclude it from the deploy source.
 const allowed = new Set([...inputs, 'package.json', 'package-lock.json', '.gcloudignore', '.env.local']);

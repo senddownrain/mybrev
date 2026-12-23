@@ -3,7 +3,7 @@ import { TextDecoder } from 'node:util';
 import { verifyDeployPreserves } from '../../backup-recovery/hosting-retention.mjs';
 import { validatePublicPrayerCatalog } from '../../../src/utils/publicPrayerCatalog.mjs';
 import { LEGACY_HOSTING_ALIAS, V1_HOSTING_PREFIX } from '../release-builder/format.mjs';
-import { digest, exactKeys, isSha, PublisherError, requireCondition, same, sha256 } from './canonical.mjs';
+import { canonical, digest, exactKeys, isSha, PublisherError, requireCondition, same, sha256 } from './canonical.mjs';
 import { hostingDescriptors, planHostingVersion, prepareHostingVersion, readBackHostingVersion, validHostingPath } from './hosting-version.mjs';
 
 const api = 'https://firebasehosting.googleapis.com/v1beta1/';
@@ -269,6 +269,23 @@ export function planLiveHosting({ observed, baselineFiles, candidateFiles, mode,
   const plan = { schemaVersion: 1, mode, baseline: head, baselineSha: digest({ baseline, inventory, config: observed.config }),
     configSha: digest(config), files: descriptors, publication: publication?.planSha256 ?? null, approvedLegacySha: approvedLegacySha ?? null };
   return { plan, approvedSha: digest(plan), files, config, publication };
+}
+
+// The Publisher owns only the V1 subtree. The composed site is sealed for its readback, while the
+// outer plan keeps the actual pre-release inventory. Older clients read the root prayer alias, so a
+// catalog publication moves it together with V1 under the same approval.
+export function planContentSite({ observed, baselineFiles, site = baselineFiles, release, candidateFiles, legacyAlias }) {
+  const files = { ...site };
+  if (legacyAlias) {
+    requireCondition(release.plan.legacySha === legacyAlias.sha && digest(legacyAlias.data) === legacyAlias.sha, 'Unsealed legacy prayer alias');
+    // The same bytes as the V1 alias: the DEV deploy compares both files.
+    files[LEGACY_HOSTING_ALIAS] = Buffer.from(canonical(legacyAlias.data) + '\n');
+  }
+  const result = planLiveHosting({ observed: { ...observed, inventory: hostingDescriptors(files) }, baselineFiles: files, candidateFiles,
+    mode: 'content', publisherPlan: release.plan, publisherSha: release.approvedSha });
+  result.plan.baselineSha = digest({ baseline: hostingDescriptors(baselineFiles), inventory: observed.inventory, config: observed.config });
+  result.approvedSha = digest(result.plan);
+  return result;
 }
 
 export async function prepareLiveHosting(transport, candidate, approvedSha) {

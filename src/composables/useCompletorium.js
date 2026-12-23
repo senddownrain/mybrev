@@ -1,5 +1,6 @@
 import { useLiturgicalDay } from '@/composables/useLiturgicalDay';
 import { getCompletoriumById } from '@/services/staticLiturgicalService';
+import { useEditorialPreview } from '@/composables/editorialPreview';
 import { createReadSession } from '@/utils/contentCache';
 import { getCompletoriumWeekday } from '@/utils/liturgicalOffice';
 
@@ -24,6 +25,7 @@ export function getCompletoriumId(periodType, dayOfWeek, day, firstVespers = fal
 
 export function useCompletorium() {
   const { computeLiturgicalContextForDate } = useLiturgicalDay();
+  const preview = useEditorialPreview();
 
   /**
    * Load compline for the date's period and weekday. The weekday comes from
@@ -38,7 +40,7 @@ export function useCompletorium() {
       throw new Error('Не атрымалася вызначыць перыяд або дзень тыдня для камплеты.');
     }
 
-    const session = createReadSession();
+    const session = Object.assign(createReadSession(), preview && { release: preview.reader });
     const completorium = await getCompletoriumById(id, { session });
     if (!completorium) {
       throw new Error(`Камплета ${id} не знойдзена ў калекцыі completoriums.`);

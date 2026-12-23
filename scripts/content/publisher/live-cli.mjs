@@ -9,12 +9,13 @@ import {
   authorizeFirestore, createLivePublication, devFirestore, devImpersonation, hostingCdn, liveProfile, LIVE_LIMITS, planLiveRelease,
   publisherFirestore, readLiveSource, rebuildLiveRelease,
 } from './firestore-live.mjs';
-import { activateLiveHosting, createHostingTransport, planLiveHosting, prepareLiveHosting, verifyPreparedLiveHosting } from './hosting-live.mjs';
+import { activateLiveHosting, createHostingTransport, planContentSite, planLiveHosting, prepareLiveHosting, verifyPreparedLiveHosting } from './hosting-live.mjs';
 import { checkEdits } from './prayer-batch.mjs';
 import { publishProtected } from './protected-prayers.mjs';
 import { hostingDescriptors } from './hosting-version.mjs';
 import { v1Implementation } from './identity.mjs';
 import { openLocalStore, withLocalWriterAsync } from './local-store.mjs';
+import { publisherStatus } from './publisher.mjs';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const maxPrivateBytes = 768 * 1024 ** 2;
@@ -64,7 +65,7 @@ async function liveCredentials(target, principal) {
 
 async function main() {
   const [phase, directory, requestName, requestSha, ...extra] = process.argv.slice(2);
-  requireCondition(['plan', 'prepare', 'reserve', 'apply', 'resume', 'protected-plan', 'protected-apply', 'protected-resume'].includes(phase) && extra.length === 0
+  requireCondition(['plan', 'prepare', 'reserve', 'status', 'apply', 'resume', 'cancel', 'protected-plan', 'protected-apply', 'protected-resume'].includes(phase) && extra.length === 0
     && namePattern.test(requestName ?? '') && isSha(requestSha), 'Expected a live phase, private directory, request name and exact request SHA');
   const dir = checkPrivateDirectory(directory);
   const request = readPrivateJson(join(dir, requestName + '.request.json'), 4 * 1024 ** 2);
@@ -108,6 +109,7 @@ async function main() {
   const authority = { phase: 'plan', target, principal, implementation,
     planSha: digest({ target, principal, hosting, stateId: request.stateId, task: request.task ?? null,
       ...(request.prayerUid !== undefined && { prayerUid: request.prayerUid }),
+      ...(request.editorialRelease !== undefined && { editorialRelease: request.editorialRelease }),
       previousSha: request.previousSha ?? null, fields: request.fields ?? [], expectedContentVersion: request.expectedContentVersion ?? null }) };
   if (phase === 'plan') authorizeFirestore(request.readApproval, request.readSha, authority);
   if (phase === 'plan' && request.prayerUid !== undefined && !request.previousSha) {
@@ -132,10 +134,14 @@ async function main() {
           if (request.previousSha) {
             requireCondition(namePattern.test(request.previousReleaseName), 'Expected prior prayer release');
             const prior = readPrivateJson(join(dir, request.previousReleaseName + '.sealed.json'), LIVE_LIMITS.planBytes);
-            requireCondition(digest(prior.plan) === request.previousSha && prior.plan.firestore.prayer, 'Incorrect prayer receipt');
+            requireCondition(digest(prior.plan) === request.previousSha && prior.plan.firestore.batch, 'Incorrect prayer receipt');
             const [{ edits, catalog }] = prior.plan.operations;
             input = { uid: request.prayerUid, edits, prior: catalog, previousSha: request.previousSha };
           }
+        }
+        if (request.editorialRelease !== undefined) {
+          requireCondition(!input && !request.task && !request.fields && !request.previousSha, 'An admin publication is an exclusive scope');
+          input = { release: request.editorialRelease };
         }
         firestore = await readLiveSource(db, undefined, undefined, input);
         site = { observed, files: Object.fromEntries(Object.entries(files).map(([path, bytes]) => [path, bytes.toString('base64')])) };
@@ -152,25 +158,28 @@ async function main() {
       requireCondition(same(baseline.head, hosting.baseline), 'Hosting baseline no longer matches request');
       if (sealed) requireCondition(same(sealed.plan.hostingBaseline, baseline), 'Private Hosting baseline changed');
       const cdn = hostingCdn(site.observed, baselineFiles, firestore);
-      const fields = firestore.prayer ? [] : sealed ? sealed.plan.operations.map(({ path, fieldMask }) => ({ path, field: fieldMask[0] }))
+      const fields = firestore.batch ? [] : sealed ? sealed.plan.operations.map(({ path, fieldMask }) => ({ path, field: fieldMask[0] }))
         : request.task?.edits ?? request.fields ?? [];
       const profile = liveProfile(firestore, cdn, fields, baseline);
       const store = openLocalStore(statePath(dir, request.stateId + '.sqlite'), request.stateId, { create: true, profile });
       try {
         const build = sealed
           ? rebuildLiveRelease(store, sealed.plan, sealed.approvedSha, implementation)
-          : planLiveRelease(store, request.task, implementation, request.previousSha);
+          : planLiveRelease(store, request.editorialRelease ? { schemaVersion: 1, edits: firestore.batch.changes } : request.task,
+            implementation, request.previousSha);
         if (build.noChange) return { phase: 'no-change' };
         const release = sealed ?? { plan: build.plan, approvedSha: build.approvedSha };
         const generation = sealed ? build : build.candidate;
-        const candidate = planLiveHosting({ observed: site.observed, baselineFiles, candidateFiles: asBuffers(generation.cdn.files),
+        const editorial = Boolean(firestore.batch?.input.release);
+        const candidate = editorial ? planContentSite({ observed: site.observed, baselineFiles, release,
+          candidateFiles: asBuffers(generation.cdn.files), legacyAlias: generation.legacyAlias }) : planLiveHosting({ observed: site.observed, baselineFiles, candidateFiles: asBuffers(generation.cdn.files),
           mode: release.plan.release.parent ? 'content' : 'bootstrap', publisherPlan: release.plan, publisherSha: release.approvedSha });
         if (phase === 'plan') {
           if (release.plan.release.parent === null) {
             requireCondition(isSha(request.expectedContentVersion)
               && release.plan.artifacts.contentVersion === request.expectedContentVersion, 'Bootstrap projection differs from the verified corpus');
           }
-          if (generation.legacyAlias) {
+          if (generation.legacyAlias && !editorial) {
             saveOrMatch(join(dir, request.releaseName + '.legacy.json'), generation.legacyAlias.data);
           }
           saveOrMatch(paths.site, site);
@@ -190,6 +199,7 @@ async function main() {
           saveOrMatch(paths.prepared, prepared);
           return prepared;
         }
+        if (phase === 'status') return publisherStatus(store, release.approvedSha);
         const prepared = readPrivateJson(paths.prepared, 4096);
         const verifyHosting = (allowActivation) => activateLiveHosting(transport, candidate, prepared, request.activationApproval,
           request.activationSha, {
@@ -204,7 +214,13 @@ async function main() {
           await transport.assertHead(candidate.plan.baseline);
         };
         const live = createLivePublication(db, store, release.plan, release.approvedSha,
-          { implementation, checkPreparedHosting, verifyHosting });
+          { implementation, checkPreparedHosting, verifyHosting,
+            assertNotActivated: async () => requireCondition((await transport.observe()).head.versionId !== prepared.versionId,
+              'The prepared Hosting version is already public', 'conflict') });
+        if (phase === 'cancel') {
+          return await live.cancel({ reserveApproval: request.reserveApproval, reserveSha: request.reserveSha,
+            cancelApproval: request.cancelApproval, cancelSha: request.cancelSha });
+        }
         if (phase === 'reserve') {
           await live.reserve(request.reserveApproval, request.reserveSha);
           return { status: 'reserved', publisherSha: release.approvedSha };

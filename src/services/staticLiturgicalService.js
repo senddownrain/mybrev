@@ -51,6 +51,7 @@ function readStaticResource(key, collectionName, read, options) {
 
 /** V1 mode: the pinned release reader; editors (`editor: true`) keep reading Firestore. */
 async function releaseFor({ session, editor } = {}) {
+  if (session?.release) return session.release;
   if (!isContentReleaseV1() || editor) return null;
   return (await import('@/utils/contentRelease/liturgical.js')).pinnedRelease(session);
 }

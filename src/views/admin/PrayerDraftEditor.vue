@@ -207,7 +207,7 @@ async function publish() {
       ...(form.value.accessSets !== undefined && { accessSets: form.value.accessSets }),
     });
     publishOpen.value = false;
-    message.value = { type: 'success', text: result.alreadyPublished ? 'Гэты чарнавік ужо быў апублікаваны.' : `Апублікавана: /prayer/${result.id}` };
+    message.value = { type: 'success', text: result.staged ? 'Захавана ў «Зменах на публікацыю». Чарнавік закрыецца, калі публікацыя завершыцца.' : result.alreadyPublished ? 'Гэты чарнавік ужо быў апублікаваны.' : `Апублікавана: /prayer/${result.id}` };
     await load();
   } catch (error) { message.value = { type: 'error', text: describeError(error) }; await load().catch(() => {}); } finally { busy.value = ''; }
 }

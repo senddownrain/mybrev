@@ -59,7 +59,8 @@
                 />
               </v-col>
               <v-col v-else-if="!set.referenceOnly" cols="12">
-                <v-textarea v-model="section.text" label="Тэкст (дазволены HTML: p, br, em, strong)" rows="6" auto-grow variant="outlined" hide-details />
+                <label class="reading-editor__field-label">Тэкст</label>
+                <CheckedQuillEditor v-model:content="section.text" profile="reading" />
                 <v-btn v-if="section.kind === 'gospel'" variant="text" size="small" class="text-none mt-1" @click="setPassion(section, section.text || '')">Размеціць па ролях</v-btn>
               </v-col>
               <v-col v-if="!set.referenceOnly" cols="12" md="6">
@@ -115,6 +116,7 @@
 
 <script setup>
 import { computed, ref } from 'vue';
+import CheckedQuillEditor from '@/components/admin/CheckedQuillEditor.vue';
 import { SET_CONTEXTS } from '@/utils/massReadingSets';
 import {
   changedSetFields, emptySection, emptySet, markupToPassion, moveItem, passionToMarkup,

@@ -10,7 +10,9 @@
 // writers update it through the Admin SDK. A missing document, or a valid open
 // barrier, keeps today's editor behaviour, so the candidate is backward
 // compatible until the barrier is used. Anything else fails closed. Path and
-// schema belong to C1.2b (#370 REVISION_BARRIER.md); this file adds no marker.
+// schema belong to C1.2b (#370 REVISION_BARRIER.md). The optional marker
+// `contentReleaseControl/clients` closes direct client writes for good; without it
+// the candidate behaves exactly like the Rules released on 2026-12-23.
 
 import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -43,6 +45,12 @@ const BARRIER_FUNCTIONS = `    // BEGIN C6 CANDIDATE — not deployed. One barri
         && barrier.data.fence <= 9007199254740991
         && barrier.data.directWritesFrozen == false && barrier.data.owner == null);
     }
+    // While contentReleaseControl/clients exists, published texts change only through the Publisher
+    // and trusted writers. That lets the Publisher trust its last verified copy instead of a scan.
+    // Year overrides keep their direct editor: the Publisher always reads them live.
+    function clientWritesClosed() {
+      return exists(/databases/$(database)/documents/contentReleaseControl/clients);
+    }
     // END C6 CANDIDATE
 `;
 
@@ -55,7 +63,7 @@ const patches = [
   {
     why: 'prayers/categories/priestProtected* writers honour the barrier',
     find: '      return isAdmin()\n        && legacyCatalogEditing()\n        && !exists(/databases/$(database)/documents/priestContentControl/prayerTags)\n',
-    replace: () => '      return isAdmin()\n        && legacyCatalogEditing()\n        && directEditorialWritesOpen() // C6 CANDIDATE\n        && !exists(/databases/$(database)/documents/priestContentControl/prayerTags)\n',
+    replace: () => '      return isAdmin()\n        && legacyCatalogEditing()\n        && directEditorialWritesOpen() && !clientWritesClosed() // C6 CANDIDATE\n        && !exists(/databases/$(database)/documents/priestContentControl/prayerTags)\n',
   },
   {
     why: 'catalog version bump honours the barrier',
@@ -75,7 +83,7 @@ const patches = [
   {
     why: 'admin catch-all write closes during the publication window',
     find: '      allow get, write: if !explicitlyRuled(collection) && isAdmin();\n',
-    replace: () => '      allow get: if !explicitlyRuled(collection) && isAdmin();\n      allow write: if !explicitlyRuled(collection) && isAdmin() // C6 CANDIDATE\n        && (!publicationFrozenCollection(collection) || directEditorialWritesOpen());\n',
+    replace: () => '      allow get: if !explicitlyRuled(collection) && isAdmin();\n      allow write: if !explicitlyRuled(collection) && isAdmin() // C6 CANDIDATE\n        && (!publicationFrozenCollection(collection) || (directEditorialWritesOpen()\n          && (collection == \'liturgicalYearOverrides\' || !clientWritesClosed())));\n',
   },
 ];
 

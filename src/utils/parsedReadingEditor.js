@@ -97,7 +97,8 @@ export function createParsedReadingDraft(data = {}, seed = {}) {
     feast: normalizeFeastCode(data._feast ?? seed.feast),
     periodType: data._periodType ?? seed.periodType ?? 'ordinary',
     // Lent «week 0» (the days after Ash Wednesday) is stored with a null week: it stays null.
-    periodWeekNumber: data._periodWeekNumber === null ? null : Number(data._periodWeekNumber ?? seed.periodWeekNumber ?? 1),
+    periodWeekNumber: data._periodWeekNumber === null || (data._periodWeekNumber === undefined && seed.periodWeekNumber === null)
+      ? null : Number(data._periodWeekNumber ?? seed.periodWeekNumber ?? 1),
     dayOfWeek: Number(data._dayOfWeek ?? seed.dayOfWeek ?? 1),
     variant: data._variant ?? '',
     linkedDayId,
@@ -137,12 +138,9 @@ export function createAdditionalReadingSection(sections = []) {
   return { key: nextReadingSectionKey(sections), ...emptyReadingSection() };
 }
 
-export function buildParsedReadingPayload(draft, original = {}) {
-  const payload = { ...original };
-
-  for (const key of Object.keys(payload)) {
-    if (READING_SECTION_PATTERN.test(key)) delete payload[key];
-  }
+/** The day, cycle and variant of a reading; its texts stay as they are. */
+export function applyReadingIdentity(source, draft) {
+  const payload = { ...source };
   delete payload.id;
   delete payload._sourceCategory;
   delete payload._date;
@@ -151,7 +149,7 @@ export function buildParsedReadingPayload(draft, original = {}) {
   delete payload._periodWeekNumber;
   delete payload._dayOfWeek;
 
-  if (text(draft.title) || original.title !== undefined) payload.title = text(draft.title);
+  if (text(draft.title) || source.title !== undefined) payload.title = text(draft.title);
   payload.year = normalizeReadingCycle(draft.year) || null;
 
   const variant = text(draft.variant);
@@ -173,6 +171,14 @@ export function buildParsedReadingPayload(draft, original = {}) {
     payload._periodType = text(draft.periodType).toLowerCase();
     payload._periodWeekNumber = draft.periodWeekNumber === null ? null : Number(draft.periodWeekNumber);
     payload._dayOfWeek = Number(draft.dayOfWeek);
+  }
+  return payload;
+}
+
+export function buildParsedReadingPayload(draft, original = {}) {
+  const payload = applyReadingIdentity(original, draft);
+  for (const key of Object.keys(payload)) {
+    if (READING_SECTION_PATTERN.test(key)) delete payload[key];
   }
 
   for (const section of draft.readingSections || []) {
@@ -209,13 +215,18 @@ export function buildParsedReadingPayload(draft, original = {}) {
   return payload;
 }
 
-export function validateParsedReadingDraft(draft) {
+export function validateReadingIdentity(draft) {
   const errors = [];
   if (!text(draft.title)) errors.push('Укажыце назву дня або святкавання.');
 
-  const selector = readingSelector(buildParsedReadingPayload(draft));
+  const selector = readingSelector(applyReadingIdentity({}, draft));
   const hasDayLink = text(draft.linkedDayId) || draft.linkedDayIds?.length;
   if (!selector && !hasDayLink) errors.push('Укажыце, да якога дня адносяцца чытанні.');
+  return errors;
+}
+
+export function validateParsedReadingDraft(draft) {
+  const errors = validateReadingIdentity(draft);
 
   const reading1 = draft.readingSections?.find((section) => section.key === 'reading1');
   for (const [field, label] of [

@@ -28,7 +28,7 @@ service cloud.firestore {
     function contentWrite() {
       return isAdmin()
         && legacyCatalogEditing()
-        && directEditorialWritesOpen() // C6 CANDIDATE
+        && directEditorialWritesOpen() && !clientWritesClosed() // C6 CANDIDATE
         && !exists(/databases/$(database)/documents/priestContentControl/prayerTags)
         && (!exists(/databases/$(database)/documents/priestContentControl/state)
           || get(/databases/$(database)/documents/priestContentControl/state).data.lockUid == '')
@@ -120,6 +120,12 @@ service cloud.firestore {
         && barrier.data.fence is int && barrier.data.fence >= 0
         && barrier.data.fence <= 9007199254740991
         && barrier.data.directWritesFrozen == false && barrier.data.owner == null);
+    }
+    // While contentReleaseControl/clients exists, published texts change only through the Publisher
+    // and trusted writers. That lets the Publisher trust its last verified copy instead of a scan.
+    // Year overrides keep their direct editor: the Publisher always reads them live.
+    function clientWritesClosed() {
+      return exists(/databases/$(database)/documents/contentReleaseControl/clients);
     }
     // END C6 CANDIDATE
     match /admins/{uid} { allow read: if own(uid); allow write: if false; }
@@ -566,7 +572,8 @@ service cloud.firestore {
     match /{collection}/{document=**} {
       allow get: if !explicitlyRuled(collection) && isAdmin();
       allow write: if !explicitlyRuled(collection) && isAdmin() // C6 CANDIDATE
-        && (!publicationFrozenCollection(collection) || directEditorialWritesOpen());
+        && (!publicationFrozenCollection(collection) || (directEditorialWritesOpen()
+          && (collection == 'liturgicalYearOverrides' || !clientWritesClosed())));
       allow list: if !explicitlyRuled(collection) && publicListAllowed(collection) && isAdmin();
     }
   }

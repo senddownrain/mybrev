@@ -43,6 +43,8 @@ Firestore approval содержит `phase`, `target`, `principal`, `planSha`, `
 
 Для компенсации сохранить каталог состояния, назначить новый releaseName, передать previousReleaseName и previousSha вместо task. Закрытый input для digest включает исходные edits, prior из сохранённого catalog и previousSha. Нужен свежий план и отдельные одобрения. Любая последующая несовместимая ревизия блокирует откат. Публичная компенсация восстанавливает объекты с новым seq и монотонной ревизией тегов. Повторить проверку legacy-refresh. Управление кодами остаётся отдельной операцией Access Sets V2.
 
+Публикация из админки обновляет корневой `public-prayers-v1.json` в той же версии Hosting и теми же байтами, что и V1 alias. Отдельный `legacy-refresh` после неё не нужен.
+
 ## Cloud acceptance pending
 
 До облачного вызова закрыть T1/T2, B1–B3, I1–I3 из G5. Затем отдельно подтвердить P1–P3 и H1–H2 на точных SHA, target и бюджете. API Hosting не поддерживает CAS по baseline версии. I1 должен закрыть все внешние пути активации. Native/App Check и cloud rollback остаются отдельными проверками C1/R1. Источники и критерии приведены в [G5 release gate](../backup-recovery/RELEASE_GATE.md).

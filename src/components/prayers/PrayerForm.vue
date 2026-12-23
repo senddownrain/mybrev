@@ -479,16 +479,17 @@ async function handleSave() {
   try {
     const payload = await validateAndBuildPayload();
     if (!payload) return;
+    let staged;
     if (isEditMode.value) {
-      await updatePrayer(route.params.id, payload);
-      notifySuccess('Малітва абноўлена');
+      staged = (await updatePrayer(route.params.id, payload)).staged;
+      notifySuccess(staged ? 'Праўка захавана ў «Зменах на публікацыю»' : 'Малітва абноўлена');
     } else {
-      await addPrayer(payload);
-      notifySuccess('Малітва дададзена');
+      staged = (await addPrayer(payload)).staged;
+      notifySuccess(staged ? 'Новая малітва захавана ў «Зменах на публікацыю»' : 'Малітва дададзена');
     }
     initialSnapshot.value = currentSnapshot.value;
     allowNavigation.value = true;
-    await router.push(isEditMode.value
+    await router.push(isEditMode.value && !staged
       ? { name: 'PrayerView', params: { id: route.params.id } }
       : { name: 'AdminPrayers' });
   } catch (error) {
