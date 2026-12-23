@@ -1,4 +1,5 @@
 /** Create → publish → read back → update → delete for the three editors, through the live Publisher profile. */
+import { canonical } from '../scripts/content/publisher/canonical.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { catalogChange, documentChange } from '../src/utils/editorial/changes.mjs';
@@ -81,6 +82,8 @@ test('Prayers: create, update and delete reach V1, the root alias and the app ma
   await r.publish('pray-create');
   assert.equal(r.rows('prayers')['p-new'].title, patch.title);
   assert.equal(r.rootAlias().prayers.length, 2);
+  // The DEV deploy requires both aliases to have the same bytes; planContentSite writes this form.
+  assert.equal(canonical(r.rootAlias()) + '\n', r.files()['content-release/v1/public-prayers-v1.json']);
 
   await r.submit('pray-update', [catalogChange('prayers', 'p-new', 'update', await r.source('prayers/p-new'), { title: 'Выпраўленая малітва', tags: [] })]);
   await r.publish('pray-update');

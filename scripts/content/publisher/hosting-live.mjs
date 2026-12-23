@@ -3,7 +3,7 @@ import { TextDecoder } from 'node:util';
 import { verifyDeployPreserves } from '../../backup-recovery/hosting-retention.mjs';
 import { validatePublicPrayerCatalog } from '../../../src/utils/publicPrayerCatalog.mjs';
 import { LEGACY_HOSTING_ALIAS, V1_HOSTING_PREFIX } from '../release-builder/format.mjs';
-import { digest, exactKeys, isSha, PublisherError, requireCondition, same, sha256 } from './canonical.mjs';
+import { canonical, digest, exactKeys, isSha, PublisherError, requireCondition, same, sha256 } from './canonical.mjs';
 import { hostingDescriptors, planHostingVersion, prepareHostingVersion, readBackHostingVersion, validHostingPath } from './hosting-version.mjs';
 
 const api = 'https://firebasehosting.googleapis.com/v1beta1/';
@@ -278,7 +278,8 @@ export function planContentSite({ observed, baselineFiles, site = baselineFiles,
   const files = { ...site };
   if (legacyAlias) {
     requireCondition(release.plan.legacySha === legacyAlias.sha && digest(legacyAlias.data) === legacyAlias.sha, 'Unsealed legacy prayer alias');
-    files[LEGACY_HOSTING_ALIAS] = Buffer.from(JSON.stringify(legacyAlias.data));
+    // The same bytes as the V1 alias: the DEV deploy compares both files.
+    files[LEGACY_HOSTING_ALIAS] = Buffer.from(canonical(legacyAlias.data) + '\n');
   }
   const result = planLiveHosting({ observed: { ...observed, inventory: hostingDescriptors(files) }, baselineFiles: files, candidateFiles,
     mode: 'content', publisherPlan: release.plan, publisherSha: release.approvedSha });

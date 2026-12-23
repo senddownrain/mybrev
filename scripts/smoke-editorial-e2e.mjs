@@ -52,6 +52,8 @@ async function keepFiles(seq) {
   }
 }
 await emulator.publish();
+// The mode after the owner closes direct client writes. Needs the candidate Rules.
+if (process.env.E2E_CLOSED_WRITES) await emulator.closeClients();
 await keepFiles(1);
 
 class HttpsError extends Error { constructor(code, message) { super(message); this.code = code; } }

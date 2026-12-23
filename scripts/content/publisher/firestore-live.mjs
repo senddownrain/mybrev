@@ -9,9 +9,10 @@ import * as canonicalApi from './canonical.mjs';
 import { normalizeCapturedSource } from './corpus-local.mjs';
 import { isCorpusTarget } from './corpus-read-plan.mjs';
 import { cancelReservation, firestorePublicationTransport, legacyChanges, proofPath } from './emulator-publication.mjs';
-import { CONTROL_PATHS, readTransactionalSource, sourceValue } from './emulator-snapshot.mjs';
+import { BASE_DIVERGED, CONTROL_PATHS, readTransactionalSource, sourceValue } from './emulator-snapshot.mjs';
 import { validateCapturedProjection } from '../release-builder/projection.mjs';
 import { preparePlan, validateApproval } from './plan.mjs';
+import { BASE_PARTS } from './source-base.mjs';
 import { withLegacyManifest } from './profile.mjs';
 import { readReleaseBarrier } from './release-barrier.mjs';
 import { prepareRollback, publishWithTransport, verifyAgainstSnapshot } from './publisher.mjs';
@@ -33,7 +34,7 @@ const firestoreLimits = Object.freeze({ documents: 6500, pageSize: 400, bytes: 1
 export const LIVE_LIMITS = Object.freeze({
   ...V1.limits, documents: firestoreLimits.documents, operations: 4, snapshotBytes: 240 * MiB, planBytes: 160 * MiB,
   artifactBytes: 96 * MiB, files: 1024, releases: Number.MAX_SAFE_INTEGER, millisecondsPerRun: 20 * 60_000,
-  readUnits: 550_000, sdkReadAttempts: 5, writes: 220, transactionBytes: 8 * MiB,
+  readUnits: 550_000, sdkReadAttempts: 5, writes: 220 + 2 * BASE_PARTS, transactionBytes: 8 * MiB,
 });
 const legacyGuard = 'v1-trusted-guards';
 const fieldCollections = new Set(['days', 'liturgicalProperTexts', 'liturgicalTemplates', 'invitatoriums']);
@@ -122,10 +123,17 @@ function assertBoundClient(db, binding) {
 }
 
 // `batchInput` is an import batch ({ uid, edits }) or an admin publication ({ release }).
-export async function readLiveSource(db, binding = configs.get(db), spend = accounting(), batchInput) {
+// `full` scans every collection even when the last verified copy is trusted.
+export async function readLiveSource(db, binding = configs.get(db), spend = accounting(), batchInput, points, { full = false } = {}) {
   assertBoundClient(db, binding);
-  const result = await readTransactionalSource(db, { target: binding.target, headPath: LIVE_HEAD, limits: firestoreLimits, spend,
-    readCatalog: batchInput && (tx => (batchInput.release ? captureEditorial : captureBatch)(db, tx, batchInput, sourceValue, spend)) });
+  const readSource = base => readTransactionalSource(db, { target: binding.target, headPath: LIVE_HEAD, limits: firestoreLimits, spend, points, base,
+    readCatalog: batchInput && ((tx, source) => batchInput.release ? captureEditorial(db, tx, batchInput, sourceValue, spend, source)
+      : captureBatch(db, tx, batchInput, sourceValue, spend)) });
+  let result;
+  try { result = await readSource(!points && !full); } catch (error) {
+    if (error?.code !== BASE_DIVERGED) throw error;
+    result = await readSource(false);
+  }
   const current = result.baseline.controls['contentManifest/current'].data;
   const legacyDrift = {};
   for (const [collection, spec] of Object.entries(current.collections)) {
@@ -134,7 +142,7 @@ export async function readLiveSource(db, binding = configs.get(db), spend = acco
       && Object.keys(index.hashes).length === spec.count && exactKeys(index.sizes, Object.keys(index.hashes))
       && index.digest === spec.digest && collectionDigest(index.hashes) === index.digest,
     'Legacy manifest index and current disagree');
-    if (COLLECTIONS.includes(collection)) {
+    if (!points && COLLECTIONS.includes(collection)) {
       legacyDrift[collection] = Object.entries(index.hashes).filter(([id, hash]) => {
         const row = result.baseline.documents[collection + '/' + id];
         return !row || documentHash(storedDocument(id, row.data)) !== hash;
@@ -357,7 +365,8 @@ export function createLivePublication(db, store, plan, approvedSha, {
   const expected = legacyChanges(plan);
   const port = (reserveSha, canReserve, spend) => {
     return firestorePublicationTransport(db, plan, approvedSha, expected, { headPath: LIVE_HEAD, spend,
-      reserveSha, canReserve, readSource: () => readLiveSource(db, binding, reads => spend(reads, 0)),
+      reserveSha, canReserve, readSource: points => readLiveSource(db, binding, reads => spend(reads, 0), undefined, points, { full: true }),
+      keepBase: true,
       checkPreparedHosting, verifyHosting });
   };
   return Object.freeze({
@@ -381,7 +390,7 @@ export function createLivePublication(db, store, plan, approvedSha, {
       const localJournal = store.read(tx => tx.get('journal/' + approvedSha));
       conflict(resume ? Boolean(localJournal) : !localJournal, 'An existing live release requires an independently approved resume');
       const spend = accounting();
-      // Ownership needs two documents. The first effect compares the whole frozen baseline itself.
+      // Ownership needs two documents. The frozen baseline is compared as a whole once, before the first effect.
       const { owner, head } = await readWindow(db, spend);
       conflict(same(owner, { approvedSha, releaseSeq: plan.release.releaseSeq })
         || (resume && owner === null

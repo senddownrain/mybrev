@@ -9,6 +9,7 @@ import { planDocumentManifest, planPatchManifest } from '../publish-patch-manife
 import { valueHash } from '../../liturgy/lib/field-patch.mjs';
 import { digest, requireCondition, same } from './canonical.mjs';
 import { emulatorProfile, EMULATOR_FIXTURE_SHA } from './emulator-profile.mjs';
+import { BASE_PATH, baseHead, CLIENTS_PATH, closedAt, dropParts, isOpen, storeParts } from './source-base.mjs';
 import { builderSnapshot, emulatorTarget, HEAD_PATH, readPublisherSnapshot, sourceValue } from './emulator-snapshot.mjs';
 import { readSnapshot } from './local-store.mjs';
 import { buildPlan } from './plan.mjs';
@@ -143,8 +144,8 @@ export function cancelReservation(db, plan, approvedSha, { headPath, reserveSha,
 }
 
 export function firestorePublicationTransport(db, plan, approvedSha, expected, {
-  headPath = HEAD_PATH, readSource = () => readPublisherSnapshot(db, EMULATOR_FIXTURE_SHA),
-  spend = () => {}, verifyHosting, checkPreparedHosting, reserveSha, canReserve = true,
+  headPath = HEAD_PATH, readSource = (points) => readPublisherSnapshot(db, EMULATOR_FIXTURE_SHA, points),
+  spend = () => {}, verifyHosting, checkPreparedHosting, reserveSha, canReserve = true, keepBase = false,
 } = {}) {
   const journalRef = db.doc(journalPath(approvedSha));
   const owner = { approvedSha, releaseSeq: plan.release.releaseSeq };
@@ -246,8 +247,36 @@ export function firestorePublicationTransport(db, plan, approvedSha, expected, {
   const manifestWrites = expected.manifest.map(([path, value]) => ({ path, previous: plan.firestore.baseline.controls[path], value }));
   const groups = [...operationWrites.map((writes, index) => ['op-' + index, writes]), ['manifest', manifestWrites]];
 
-  async function readback({ upTo, finalized }) {
-    const read = await readSource();
+  // The whole source is compared once, after the window closes direct writes. Until then a client can write
+  // without moving the revision. From then on Rules refuse clients, trusted writers refuse a foreign owner,
+  // and every transaction here requires the exact owner, fence and revision.
+  // A plan made from the trusted copy already had clients closed. While that same closure still stands, and
+  // the reservation found the planned revision and fence, nothing is left for the whole comparison to find.
+  async function verifyFrozenSource() {
+    if (window.verified || window.finished) return;
+    const trusted = plan.firestore.base;
+    const read = trusted && await readback({ upTo: 0, finalized: false, guards: true });
+    if (!trusted || !same(read.clients ?? null, trusted.clients)) await readback({ upTo: 0, finalized: false, whole: true });
+    window = await run(async (tx) => {
+      const { barrier } = await readReleaseBarrier(tx, db);
+      spend(2, 0);
+      const journal = sourceValue((await tx.get(journalRef)).data());
+      assertReleaseOwner(barrier, window.barrier);
+      uncertain(same(journal, window), 'Firestore journal changed');
+      const next = { ...window, verified: plan.firestore.baselineSha };
+      spend(0, 1, next);
+      tx.set(journalRef, next);
+      return next;
+    });
+  }
+
+  /**
+   * Without `whole`: the controls and manifests, everything this release writes, and with `guards` the closed
+   * lists and the collections clients still edit.
+   */
+  async function readback({ upTo, finalized, whole = false, guards = false }) {
+    const touched = groups.flatMap(([, writes]) => writes).filter(({ mask, document }) => mask || document).map(({ path }) => path);
+    const read = await readSource(whole ? undefined : { documents: touched, guards });
     if (!finalized) assertReleaseOwner(read.barrier, window.barrier);
     const wanted = structuredClone(plan.firestore.baseline);
     delete wanted.controls[BARRIER_PATH];
@@ -276,28 +305,51 @@ export function firestorePublicationTransport(db, plan, approvedSha, expected, {
         delete records[path].updateTime.__firestoreType;
       }
     }
+    if (!whole) {
+      const compared = new Set([...touched, ...(guards && headPath !== HEAD_PATH ? Object.keys(wanted.documents).filter(isOpen) : [])]);
+      wanted.documents = Object.fromEntries([...compared].filter(path => wanted.documents[path]).map(path => [path, wanted.documents[path]]));
+      wanted.inventory = {};
+      if (!guards) wanted.guards = {};
+    }
     uncertain(same(wanted, read.baseline), 'Firestore inventory, guards or exact readback differs');
+    return { clients: read.clients, touched, documents: read.baseline.documents };
+  }
+
+  /** The proven source after this release, for the next plan. Only an optimization: a failure never stops a release. */
+  async function nextBase({ clients, touched, documents }) {
+    if (!keepBase || !clients) return null;
+    const next = { ...plan.firestore.baseline.documents };
+    for (const path of touched) {
+      if (documents[path]) next[path] = documents[path];
+      else delete next[path];
+    }
+    const { base, readTime } = plan.firestore;
+    try {
+      const parts = await storeParts(db, next, { present: base?.parts, spend });
+      return parts && { parts, clients, fullAt: base?.fullAt ?? readTime.seconds * 1000 };
+    } catch { return null; }
   }
 
   return async (step, epoch) => {
     await bind(epoch);
     if (step === 'reserve') {
       uncertain(!window.finished, 'Cannot reserve a completed release');
-      await readback({ upTo: 0, finalized: false });
+      await verifyFrozenSource();
       return;
     }
     const groupIndex = groups.findIndex(([name]) => name === step);
     if (groupIndex !== -1) {
-      // Check the whole frozen snapshot before the first effect. A lost
-      // acknowledgement may already have durably committed this group.
       if (groupIndex === 0) await checkPreparedHosting?.();
+      await verifyFrozenSource();
+      // A lost acknowledgement may already have durably committed this group.
       spend(1, 0);
       const proof = await db.doc(proofPath(approvedSha, step)).get();
       await readback({ upTo: groupIndex + Number(proof.exists), finalized: false });
       await record(step, groups[groupIndex][1]);
       return;
     }
-    await readback({ upTo: groups.length, finalized: window.finished });
+    // Closed prayers are compared again right before their exclusions become public.
+    const proven = await readback({ upTo: groups.length, finalized: window.finished, guards: step === 'head' });
     if (step === 'head') {
       await verifyHosting?.(true);
       return;
@@ -308,10 +360,19 @@ export function firestorePublicationTransport(db, plan, approvedSha, expected, {
       if (window.finished) uncertain(window.hostingSha === digest(hosting), 'Finalized Hosting proof changed');
     }
     if (window.finished) return;
+    const base = await nextBase(proven);
+    let replaced = [];
     window = await run(async (tx) => {
       const { ref, barrier } = await readReleaseBarrier(tx, db);
       spend(3, 0);
       const headRef = db.doc(headPath);
+      if (base) {
+        spend(2, 1);
+        const [old, clients] = await tx.getAll(db.doc(BASE_PATH), db.doc(CLIENTS_PATH));
+        // Recorded only if clients stay closed after this very transaction opens the window.
+        base.valid = same(closedAt(clients), base.clients);
+        replaced = old.data()?.parts ?? [];
+      }
       const [row, headRow] = await stored(tx, [journalRef, headRef]);
       uncertain(same(sourceValue(row.data()), window) && same(headRow.exists ? sourceValue(headRow.data()) : null, plan.release.parent),
         'Firestore publication changed before finalization');
@@ -319,11 +380,14 @@ export function firestorePublicationTransport(db, plan, approvedSha, expected, {
         ...(hosting && { hostingSha: digest(hosting) }) };
       if (plan.firestore.batch?.input.release) await finishEditorial(db, tx, plan, spend);
       spend(0, 3, next);
-      tx.set(ref, finalizeBarrier(barrier, window.barrier));
+      const opened = finalizeBarrier(barrier, window.barrier);
+      tx.set(ref, opened);
       tx.set(headRef, next.head);
+      if (base?.valid) tx.set(db.doc(BASE_PATH), baseHead({ ...base, barrier: opened, release: next.head }));
       tx.set(journalRef, next);
       return next;
     });
+    if (base?.valid) await dropParts(db, replaced, base.parts, spend);
   };
 }
 
