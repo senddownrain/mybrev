@@ -101,8 +101,9 @@
         class="top-action-start"
       />
 
-      <v-btn v-if="isHoursHome" :to="homeCalendarRoute"
+      <v-btn v-if="isHoursHome" :to="homeCalendarRoute" prepend-icon="mdi-calendar"
         variant="flat" class="top-action-start hours-calendar-action">Каляндар</v-btn>
+      <div id="ordo-month-action" class="top-action-start" v-show="route.name === 'OrdoByDate'" />
 
       <template v-if="isSongViewPage">
         <v-btn :icon="settings.favoriteSongs.includes(route.params.id) ? 'mdi-heart' : 'mdi-heart-outline'" :color="settings.favoriteSongs.includes(route.params.id) ? 'red' : undefined" class="top-circle-btn" variant="flat" :aria-label="settings.favoriteSongs.includes(route.params.id) ? 'Выдаліць з абраных' : 'Дадаць у абраныя'" @click="settings.toggleFavoriteSong(route.params.id)" />
@@ -630,7 +631,10 @@ const applyFilter = () => {
   margin-left: auto !important;
 }
 
-.hours-calendar-action {
+.hours-calendar-action, :deep(.ordo-month-action) {
+  min-height: 44px;
+  border: 1px solid var(--nav-border);
+  border-radius: 999px;
   background: var(--nav-surface);
   color: var(--chrome-accent);
   letter-spacing: normal;

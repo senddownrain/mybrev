@@ -470,7 +470,7 @@ test('the Ordo main page is one month; the Hours screen links to the Ordo', () =
   assert.match(month, /scrollToToday/);
   assert.ok(!/generateLiturgicalYear|v-for="month in/.test(month), 'no year-long list');
   const hours = read('src/layouts/default/Default.vue');
-  assert.match(hours, /:to="homeCalendarRoute"\s+[\s\S]*?>Каляндар<\/v-btn>/u);
+  assert.match(hours, /:to="homeCalendarRoute"\s+prepend-icon="mdi-calendar"[\s\S]*?>Каляндар<\/v-btn>/u);
   assert.match(read('src/components/ordo/OrdoDay.vue'), /:to="monthRoute"[\s\S]*?Месяц/u);
   assert.match(hours, /name: 'OrdoByDate', params: \{ date: route\.params\.day \|\| moment\(\)\.format\('YYYY-MM-DD'\) \}/);
   assert.ok(!read('src/components/ItemsList.vue').includes('ordo-shortcut'));
@@ -533,6 +533,6 @@ test('day union: shared data once, differences with diocesan badges', () => {
   const day = read('src/components/ordo/OrdoDay.vue');
   assert.match(day, /v-if="union\.differs"/);
   // Links carry the diocesan context without touching the stored setting.
-  assert.match(day, /contextDiocese\.value !== ordoDiocese\.value \? \{ diocese: contextDiocese\.value \} : \{\}/);
+  assert.match(day, /diocese !== ordoDiocese\.value \? \{ diocese \} : \{\}/);
   assert.ok(!/setOrdoDiocese|settings\.setDiocese/.test(day));
 });
