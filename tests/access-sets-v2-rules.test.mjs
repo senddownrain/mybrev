@@ -163,6 +163,42 @@ test('Access Sets V2 authorization in local Auth and Firestore emulators', {
     await deny(get(oldPriest, 'protectedPrayers/s1-marian'));
   });
 
+  await t.test('a separate closed collection added later opens only with its own code and changes no active device', async () => {
+    const sister = await client();
+    const before = await Promise.all([priest, marian, combined].map(actor => actor.gateway.readGrant(actor.uid)));
+    await admin.saveSet('sisters', { name: 'Synthetic Sisters' });
+    assert.equal(await admin.saveProfile('sisters', { name: 'sisters', status: 'active', allowedSets: ['sisters'] }), 1);
+    const code = await admin.issueCode({ profileId: 'sisters', prefix: 'SIST' });
+    const batch = seed.batch();
+    for (const [kind, path] of [['prayers', 'protectedPrayers'], ['categories', 'protectedCategories']]) {
+      batch.set(seed.doc(path + '/s1-sisters'), { title: 'Synthetic content', effectiveAccessSets: ['sisters'] });
+      batch.set(seed.doc('accessSetsV2/sisters/' + kind + '/s1-sisters'), {});
+    }
+    await batch.commit();
+
+    await deny(get(sister, 'protectedPrayers/s1-sisters'));
+    await sister.gateway.activate(sister.uid, code.code, device);
+    assert.deepEqual((await sister.gateway.readEntitlements(sister.uid)).allowedSets, ['sisters']);
+    assert.deepEqual((await sister.gateway.listIds('prayers', 'sisters')).ids, ['s1-sisters']);
+    for (const path of readerPaths) {
+      assert.ok((await get(sister, path + '/s1-sisters')).exists());
+      for (const id of ['s1-priest', 's1-marian', 's1-multi']) await deny(get(sister, path + '/' + id));
+      for (const actor of [guest, ordinary, oldPriest, priest, marian, combined]) await deny(get(actor, path + '/s1-sisters'));
+    }
+    for (const actor of [guest, ordinary, oldPriest, priest, marian, combined]) {
+      await deny(actor.gateway.listIds('prayers', 'sisters'));
+    }
+    for (const id of ['priest', 'marian']) await deny(sister.gateway.listIds('prayers', id));
+    await deny(get(sister, 'priestProtectedPrayers/s1-priest'));
+
+    assert.deepEqual(await Promise.all([priest, marian, combined].map(actor => actor.gateway.readGrant(actor.uid))), before);
+    assert.deepEqual((await combined.gateway.readEntitlements(combined.uid)).allowedSets, ['marian', 'priest']);
+    await sister.gateway.revokeOwn(sister.uid);
+    await deny(get(sister, 'protectedPrayers/s1-sisters'));
+    assert.ok((await get(marian, 'protectedPrayers/s1-marian')).exists());
+    await Promise.all(readerPaths.map(path => seed.doc(path + '/s1-sisters').delete()));
+  });
+
   await t.test('grants omit proof and clients cannot change their authoritative rights', async () => {
     const grant = await marian.gateway.readGrant(marian.uid);
     assert.deepEqual(Object.keys(grant).sort(), [
