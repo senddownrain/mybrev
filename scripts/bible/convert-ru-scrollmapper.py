@@ -171,6 +171,11 @@ def main():
             chapters = chapters + ep_jer_chapters
             print(f'  → Appended Epistle of Jeremiah as Baruch ch {len(chapters)}')
 
+        # The source keeps Ps 114:9 inside verse 8 and leaves 9 empty.
+        if book_id == 'ps':
+            head, tail = chapters[113][7].split(' Буду ходить ')
+            chapters[113][7:] = [head, 'Буду ходить ' + tail]
+
         verse_count = sum(len(ch) for ch in chapters)
         print(f'  {order_1:2}. {book_id:5}  {ru_name:35}  {len(chapters):3} ch  {verse_count:5} v')
 
