@@ -69,9 +69,9 @@ async function liveCredentials(target, principal) {
 /** On a runner the disk disappears, so the state is stored in the private bucket before an effect. */
 function cloudPersist(target, principal, directory) {
   if (process.env.PUBLISHER_CLOUD === undefined) return async () => {};
-  const client = devCloudClient(target, principal, 'devstorage.read_write');
+  let client;
   const state = createCloudState({ bucket: process.env.PUBLISHER_STATE_BUCKET, directory,
-    bearer: async () => (await (await client).getAccessToken()).token });
+    bearer: async () => (await (client ??= await devCloudClient(target, principal, 'devstorage.read_write')).getAccessToken()).token });
   return () => state.flush();
 }
 

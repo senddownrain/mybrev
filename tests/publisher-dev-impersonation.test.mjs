@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { Impersonated, JWT, UserRefreshClient } from 'google-auth-library';
-import { devFirestore, devImpersonation } from '../scripts/content/publisher/firestore-live.mjs';
+import { devFirestore, devImpersonation, devRuntime } from '../scripts/content/publisher/firestore-live.mjs';
 
 const target = { projectId: 'malitounik-dev', databaseId: '(default)' };
 const principal = 'dev-publisher@malitounik-dev.iam.gserviceaccount.com';
@@ -78,4 +78,21 @@ test('DEV Hosting workflow rejects other operations and identities before readin
     assert.equal(result.status, 1);
     assert.match(result.stderr, error);
   }
+});
+
+test('the Cloud Run job confirms its account once, and a refusal is asked again', async () => {
+  const target = { projectId: 'malitounik-dev', databaseId: '(default)' };
+  const principal = 'dev-publisher@malitounik-dev.iam.gserviceaccount.com';
+  const saved = process.env.GOOGLE_APPLICATION_CREDENTIALS;
+  delete process.env.GOOGLE_APPLICATION_CREDENTIALS;
+  try {
+    let calls = 0;
+    let email = 'other@malitounik-dev.iam.gserviceaccount.com';
+    const request = async () => { calls++; return new globalThis.Response(email); };
+    await assert.rejects(devRuntime(target, principal, 'datastore', request), /another account/u);
+    email = principal;
+    await devRuntime(target, principal, 'datastore', request);
+    await devRuntime(target, principal, 'firebase.hosting', request);
+    assert.equal(calls, 2);
+  } finally { if (saved !== undefined) process.env.GOOGLE_APPLICATION_CREDENTIALS = saved; }
 });

@@ -105,3 +105,20 @@ test('a site deployed after the plan needs a new plan, and a running deploy stop
   const { started, error } = await busy.publish(ID);
   assert.deepEqual([started, error instanceof PublisherError, busy.calls.length], [false, false, 0]);
 });
+
+test('a plan of an earlier Publisher code is planned again, a reserved one continues', async () => {
+  const w = world();
+  const stop = (phase) => { w.fail = [phase, 'before', lost()]; };
+  const saved = () => w.files.values().next().value;
+  stop('prepare');
+  await w.publish(ID);
+  saved().implementation = 'older';
+  w.calls.length = 0;
+  stop('apply');
+  await w.publish(ID);
+  assert.deepEqual(w.calls, ['plan', 'prepare', 'reserve', 'status', 'apply']);
+  saved().implementation = 'older';
+  w.calls.length = 0;
+  assert.equal((await w.publish(ID)).releaseSeq, 3);
+  assert.deepEqual(w.calls, ['status', 'apply']);
+});
