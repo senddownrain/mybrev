@@ -9,7 +9,7 @@ import { getPriestEditorDb } from '@/plugins/priestFirebase';
 import { checkDocumentContent } from '@/utils/contentPolicy/documents.mjs';
 import {
   applyDocumentChange, assertBatch, assertCatalogSource, assertChange, CATALOG_KIND, catalogChange, changeKey, documentChange,
-  EDITORIAL_CHANGES, EDITORIAL_RELEASES, EditorialError, inverseChange, missingCompanions, sameValue,
+  EDITORIAL_CHANGES, EDITORIAL_RELEASES, EditorialError, inverseChange, isDraft, missingCompanions, sameValue,
 } from '@/utils/editorial/changes.mjs';
 
 const COLLECTION_OF = Object.fromEntries(Object.entries(CATALOG_KIND).map(([name, kind]) => [kind, name]));
@@ -151,6 +151,7 @@ export async function submitRelease(selected, all) {
   if (missing.length) {
     throw new EditorialError('incomplete-group', `Разам з гэтымі зменамі трэба выбраць: ${missing.map((row) => row.title).join(', ')}.`);
   }
+  if (selected.some(isDraft)) throw new EditorialError('draft', 'Чарнавік плана нельга апублікаваць. Адкрыйце яго, вычытайце і падрыхтуйце да публікацыі.');
   assertBatch(selected.map(contractOf));
   const db = await getPriestEditorDb();
   const ref = doc(collection(db, EDITORIAL_RELEASES));

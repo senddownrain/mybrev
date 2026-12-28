@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import { createServer } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import vuetify from 'vite-plugin-vuetify';
@@ -16,7 +17,9 @@ import { getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { createCatalogAuthorization } from '../functions-catalog/authorization.mjs';
 import { createEditorialContent, validEditorialRequest } from '../functions-catalog/editorial-content.mjs';
+import { createPlanJob } from './content/publisher/bible-plans-job.mjs';
 import { CLOSED_TEXT, openEditorialEmulator } from '../tests/helpers/editorial-release.mjs';
+import { openFakeHosting } from '../tests/helpers/fake-hosting.mjs';
 
 const [fsHost, authHost] = [process.env.FIRESTORE_EMULATOR_HOST || '', process.env.FIREBASE_AUTH_EMULATOR_HOST || ''];
 for (const host of [fsHost, authHost]) assert.match(host, /^(127\.0\.0\.1|localhost):\d+$/u, 'Local emulators required');
@@ -55,6 +58,9 @@ await emulator.publish();
 // The mode after the owner closes direct client writes. Needs the candidate Rules.
 if (process.env.E2E_CLOSED_WRITES) await emulator.closeClients();
 await keepFiles(1);
+// Bible plans go through the same queue and worker to their own catalog.
+const hosting = openFakeHosting({ 'index.html': Buffer.from('app'), 'public-prayers-v1.json': Buffer.from(emulator.rootAlias() ?? emulator.files()['content-release/v1/public-prayers-v1.json']) });
+const plans = createPlanJob({ db: emulator.db, openTransport: hosting.open, exclusive: async () => 'e'.repeat(64) });
 
 class HttpsError extends Error { constructor(code, message) { super(message); this.code = code; } }
 // The callable as the browser sees it. Only App Check attestation is simulated: it has no emulator.
@@ -103,8 +109,8 @@ const server = await createServer({
       vite.middlewares.use((req, res, next) => {
         const path = req.url.split('?')[0].slice(1);
         if (req.method === 'POST' && path === `${projectId}/europe-west1/editorialContent`) { callable(req, res); return; }
-        if (!path.startsWith('content-release/')) { next(); return; }
-        const body = emulator.files()[path];
+        if (!/^(content-release|bible-plans)\//u.test(path)) { next(); return; }
+        const body = (path.startsWith('bible-plans/') ? hosting : emulator).files()[path];
         res.statusCode = body === undefined ? 404 : 200;
         res.setHeader('Content-Type', 'application/json');
         res.setHeader('Cache-Control', 'no-store');
@@ -247,7 +253,74 @@ async function officePart(page, text) {
   await page.locator('[data-test="save-day"]').click();
 }
 
+/** Plans of the app → a draft → proofread → published → corrected → archived. */
+async function plansScenario() {
+  const page = await open('/admin/bible-plans', publisher);
+  const release = async (count) => {
+    await go(page, '/admin/changes');
+    await page.locator('[data-test="pending-change"]').nth(count - 1).waitFor();
+    for (const box of await page.locator('[data-test="pending-change"] input[type="checkbox"]:not([disabled])').all()) await box.check();
+    await page.locator('[data-test="publish-content"]').click();
+    await page.locator('[data-test="active-release"]').waitFor();
+    const done = await emulator.work({ plans });
+    assert.equal(done.status, 'published', JSON.stringify(done));
+    await page.getByText(`Біблійныя планы апублікаваны, выпуск ${done.releaseSeq}`).waitFor();
+  };
+  const current = () => { const files = hosting.files(); return JSON.parse(files[`bible-plans/v1/objects/${JSON.parse(files['bible-plans/v1/current.json']).sha256}.json`]); };
+  await page.locator('[data-test="import-bundled"]').click();
+  await page.getByText('Планы падрыхтаваны.').waitFor();
+  assert.equal(await page.locator('[data-test="plan-row"]').count(), 2);
+  await shot(page, 'plans-list');
+  await release(3);
+  assert.ok(isDeepStrictEqual(current(), JSON.parse(await readFile(new URL('../shared/bible-plans/bundled-catalog.json', import.meta.url)))), 'the published catalog differs from the app');
+  pass('plans: both plans of the app are published byte for byte');
+
+  await go(page, '/admin/bible-plans/new');
+  await page.getByLabel('Ідэнтыфікатар').fill('demo-plan');
+  await page.getByLabel('Назва', { exact: true }).fill('Дэма план');
+  await page.locator('[data-test="plan-issues"]').waitFor();
+  await page.locator('[data-test="save-draft"]').click();
+  await page.waitForURL(`${base}/admin/bible-plans/demo-plan`);
+  await page.getByText('Чарнавік захаваны.', { exact: true }).waitFor();
+  await go(page, '/admin/changes');
+  assert.equal(await page.locator('[data-test="pending-change"] input[type="checkbox"]').first().isDisabled(), true, 'a draft cannot be chosen');
+  await go(page, '/admin/bible-plans/demo-plan');
+  await page.getByLabel('Апісанне').fill('Праверка раздзела');
+  await page.getByLabel('Уступ перад чытаннем').fill('Уступ дэма дня.');
+  await page.locator('[data-test="add-day"]').click();
+  await page.locator('[data-test="plan-valid"]').waitFor();
+  assert.equal(await page.locator('[data-test="save-ready"]').isDisabled(), true, 'needs the proofreading mark');
+  await page.locator('[data-test="toggle-preview"]').click();
+  await page.locator('[data-test="plan-preview"]').waitFor();
+  await page.locator('[data-test="proofread"] input').check();
+  await shot(page, 'plan-editor');
+  await page.locator('[data-test="save-ready"]').click();
+  await page.getByText('План гатовы.').waitFor();
+  await release(1);
+  assert.deepEqual(current().plans.at(-1).days.map(({ id }) => id), ['day-1', 'day-2']);
+
+  await go(page, '/admin/bible-plans/demo-plan');
+  await page.getByLabel('Назва', { exact: true }).fill('Дэма план, выпраўлены');
+  await page.locator('[data-test="plan-valid"]').waitFor();
+  await page.locator('[data-test="proofread"] input').check();
+  await page.locator('[data-test="save-ready"]').click();
+  await page.getByText('План гатовы.').waitFor();
+  await release(1);
+  assert.deepEqual([current().plans.at(-1).revision, current().plans.at(-1).title], [2, 'Дэма план, выпраўлены']);
+  await go(page, '/admin/bible-plans/demo-plan');
+  await page.getByRole('button', { name: 'Вярнуць гэты змест' }).click();
+  await page.locator('[data-test="plan-valid"]').waitFor();
+  assert.equal(await page.getByLabel('Назва', { exact: true }).inputValue(), 'Дэма план', 'the earlier text comes back as a new revision');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await shot(page, 'plan-editor-mobile');
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no sideways scrolling on a phone');
+  await page.context().close();
+  pass('plans: a new plan is drafted, proofread, published, corrected and can be returned');
+}
+
 try {
+  await plansScenario();
+  if (process.env.E2E_ONLY_PLANS) { assert.deepEqual(errors, []); throw Object.assign(new Error('Only plans were asked for'), { stop: true }); }
   // An editor prepares; a release manager publishes.
   work = await open('/admin/office?date=2026-10-28', editor);
   await work.locator(`[data-test="create-${DAY}"]`).click();
@@ -369,12 +442,13 @@ try {
   pass('release 4: the records are gone, an old prayer link explains it, no closed text is public');
   assert.deepEqual(errors, []);
 } catch (error) {
-  for (const [name, page] of [['work', work], ['last', current]]) {
+  if (error.stop) console.log(error.message);
+  else for (const [name, page] of [['work', work], ['last', current]]) {
     if (!page || page.isClosed()) continue;
     console.log('FAIL', name, page.url(), (await page.locator('body').innerText().catch(() => '')).slice(0, 900));
     if (shots) await page.screenshot({ path: `${shots}/fail-${name}.png` }).catch(() => {});
   }
-  throw error;
+  if (!error.stop) throw error;
 } finally {
   await browser.close();
   await server.close();

@@ -56,7 +56,8 @@ export function createPlanJob({ db, openTransport, exclusive, onStep = async () 
       for (const { documentId, action } of changes) if (action === 'delete') tx.delete(db.doc(`${REVIEWS}/${documentId}`));
       for (const [id, review] of Object.entries(release.reviews)) tx.set(db.doc(`${REVIEWS}/${id}`), { report: JSON.stringify(review) });
       const result = { status: 'published', releaseSeq: sealed.pointer.releaseSeq, publishedAt: new Date(now()) };
-      tx.update(db.collection(EDITORIAL_RELEASES).doc(releaseId), { ...result, catalogSha: sealed.pointer.sha256, parentCatalogSha: sealed.parentSha });
+      tx.update(db.collection(EDITORIAL_RELEASES).doc(releaseId), { ...result, catalogSha: sealed.pointer.sha256,
+        parentCatalogSha: sealed.parentSha, plans: release.plans });
       tx.update(jobRef, result);
     });
   }

@@ -140,7 +140,8 @@ export async function openEditorialEmulator({ manager = 'manager', editor = 'edi
   return {
     db, plan, publish,
     /** One turn of the server worker with the same release phases. */
-    work: ({ beforeCommit } = {}) => runNextJob(db, async (id) => {
+    work: ({ beforeCommit, plans } = {}) => runNextJob(db, async (id, kind) => {
+      if (kind === 'bible-plans') return plans(id);
       let started = Boolean(unfinished.get(id));
       try {
         const planned = unfinished.get(id) ?? await plan({ release: id });

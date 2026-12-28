@@ -176,6 +176,9 @@ export function catalogEdits(changes) {
 /** Plans have their own catalog and version numbers, so they are never published together with other content. */
 export const releaseKind = (changes) => (changes.some(({ type }) => type === 'plan') ? 'bible-plans' : 'content');
 
+/** A plan nobody has confirmed as proofread. The Publisher refuses it as well. */
+export const isDraft = ({ type, plan, review }) => type === 'plan' && Boolean(plan) && !review;
+
 /** Rules of one publication; group members and dependent creations travel together. */
 export function assertBatch(changes) {
   if (!Array.isArray(changes) || !changes.length) fail('empty-batch', 'Выберыце хаця б адну змену.');
