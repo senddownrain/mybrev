@@ -4,7 +4,7 @@ import { createCanonicalCatalogWriter } from '../../lib/access-sets-v2-writer.mj
 import { LEGACY_PRAYER_TAG_REVISION, PUBLIC_PRAYER_TAG_REVISION } from '../../../src/utils/prayerTags.mjs';
 import { CONTENT_CONTROL } from '../../../src/utils/prayerStoragePlan.mjs';
 import { captureBatch, nativeValue } from './prayer-batch.mjs';
-import { batchChanges, finishEditorial, guardRow, stageEditorial } from './editorial-batch.mjs';
+import { batchChanges, finishEditorial, guardRow, reopenEditorial, stageEditorial } from './editorial-batch.mjs';
 import { planDocumentManifest, planPatchManifest } from '../publish-patch-manifest.mjs';
 import { valueHash } from '../../liturgy/lib/field-patch.mjs';
 import { digest, requireCondition, same } from './canonical.mjs';
@@ -139,6 +139,57 @@ export function cancelReservation(db, plan, approvedSha, { headPath, reserveSha,
     spend(0, 2);
     tx.set(ref, next);
     tx.set(journalRef, { ...journal, cancelled: { approvalSha: cancelSha, reason: 'reservation-expired', fence: next.fence } });
+    return { status: 'cancelled', approvedSha };
+  }, { maxAttempts: 1 });
+}
+
+/**
+ * The first write is proven, but its readback can never pass, so the release can be neither resumed nor
+ * cancelled. One transaction returns every document to its sealed preimage and opens the window. It refuses
+ * unless this release still owns the window, nothing followed its first write, and nobody touched those rows.
+ * Counters that only grow (catalog and tag revisions, the barrier) stay advanced.
+ */
+export function undoFirstWrite(db, plan, approvedSha, { headPath, reserveSha, undoSha, spend }) {
+  const owner = { approvedSha, releaseSeq: plan.release.releaseSeq };
+  const { writes, manifest } = legacyChanges(plan);
+  conflict(plan.operations.length === 1 && plan.firestore.batch?.input.release && writes.every(({ guard }) => !guard),
+    'Only an admin publication without closed rows can be undone');
+  const documents = writes.filter(({ document }) => document);
+  return db.runTransaction(async (tx) => {
+    const { ref, barrier } = await readReleaseBarrier(tx, db);
+    const journalRef = db.doc(journalPath(approvedSha));
+    spend(8 + writes.length + manifest.length);
+    const [row, head, first, next] = await tx.getAll(journalRef, db.doc(headPath),
+      ...['op-0', 'manifest'].map(step => db.doc(proofPath(approvedSha, step))));
+    const journal = row.exists ? sourceValue(row.data()) : null;
+    conflict(journal && same(journal.owner, owner) && journal.reserveSha === reserveSha, 'This reservation does not exist');
+    if (journal.cancelled) return { status: 'cancelled', approvedSha };
+    assertReleaseOwner(barrier, journal.barrier);
+    uncertain(!journal.finished && journal.head === null && !next.exists && barrier.revision === plan.firestore.barrier.revision + 1
+      && same(head.exists ? sourceValue(head.data()) : null, plan.release.parent), 'The release went further than its first write');
+    uncertain(first.exists && same(sourceValue(first.data()), { step: 'op-0', owner,
+      sha256: digest(Object.fromEntries(writes.map(({ path, value }) => [path, value]))) }), 'Missing or invalid Firestore proof');
+    const rows = await tx.getAll(...writes.map(({ path }) => db.doc(path)), ...manifest.map(([path]) => db.doc(path)));
+    writes.forEach(({ value }, index) => uncertain(value === null ? !rows[index].exists
+      : rows[index].exists && rows[index].updateTime.isEqual(first.updateTime), 'A document changed after the first write'));
+    manifest.forEach(([path], index) => {
+      const sealed = plan.firestore.baseline.controls[path];
+      const live = rows[writes.length + index];
+      uncertain(sealed ? live.exists && live.updateTime.isEqual(stamp(sealed.updateTime)) : !live.exists, 'The manifest changed after the plan');
+    });
+    const reopen = await reopenEditorial(db, tx, plan, approvedSha);
+    const advanced = advanceOwnedBarrier(barrier, journal.barrier);
+    const opened = finalizeBarrier(advanced, advanced);
+    spend(0, documents.length + 4, documents.map(({ previous }) => previous?.data ?? null));
+    writes.forEach(({ path, previous, document }, index) => {
+      if (!document) return;
+      if (!previous) return void tx.delete(db.doc(path));
+      const { id, ...data } = previous.data;
+      tx.set(db.doc(path), nativeValue(rows[index].data()?.id === undefined ? data : { ...data, id }));
+    });
+    reopen();
+    tx.set(ref, opened);
+    tx.set(journalRef, { ...journal, cancelled: { approvalSha: undoSha, reason: 'first-write-undone', fence: opened.fence } });
     return { status: 'cancelled', approvedSha };
   }, { maxAttempts: 1 });
 }

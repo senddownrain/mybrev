@@ -54,3 +54,14 @@ export async function cancelRelease({ load, save, call, approve }) {
   save({ ...state, cancelled: true });
   return result;
 }
+
+/** Only on the operator's request: the first write is proven, but the release cannot be finished. */
+export async function undoRelease({ load, save, call, approve }) {
+  const state = load();
+  conflict(state?.reserveApproval && !state.receipt, 'There is no started release to undo');
+  if (state.cancelled) return;
+  const undoApproval = approve('undo', state.publisherSha);
+  await call('undo', { publisherSha: state.publisherSha, hostingSha: state.hostingSha, reserveApproval: state.reserveApproval,
+    reserveSha: digest(state.reserveApproval), undoApproval, undoSha: digest(undoApproval) });
+  save({ ...state, cancelled: true });
+}
