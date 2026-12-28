@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { Firestore, Timestamp } from '@google-cloud/firestore';
 import { GoogleAuth, Impersonated, UserRefreshClient } from 'google-auth-library';
 import { OFFICE_CONTENT_FIELDS } from '../../../src/constants/officeFields.js';
@@ -64,11 +65,26 @@ export function federatedFirestore(target, principal, filename) {
   return boundFirestore(target, principal, { keyFilename: filename });
 }
 
+const DEV_PUBLISHER = 'dev-publisher@malitounik-dev.iam.gserviceaccount.com';
+const DEV_POOL = '//iam.googleapis.com/projects/1014733316034/locations/global/workloadIdentityPools/';
+
+// GitHub Actions: a short-lived federated token of dev-publisher, never a key.
+export function devFederation(target, principal, scope, filename = process.env.GOOGLE_APPLICATION_CREDENTIALS) {
+  const config = typeof filename === 'string' ? JSON.parse(readFileSync(filename, 'utf8')) : null;
+  requireCondition(isCorpusTarget(target) && target.projectId === 'malitounik-dev' && target.databaseId === '(default)'
+    && !process.env.FIRESTORE_EMULATOR_HOST && principal === DEV_PUBLISHER && config?.type === 'external_account'
+    && config.audience?.startsWith(DEV_POOL) && !config.private_key
+    && config.service_account_impersonation_url === 'https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/'
+      + DEV_PUBLISHER + ':generateAccessToken', 'Expected the federated DEV Publisher');
+  return new GoogleAuth({ keyFilename: filename, scopes: ['https://www.googleapis.com/auth/' + scope] }).getClient();
+}
+
 // DEV issues no service account keys. The operator's own ADC login impersonates
 // a DEV service account and every token is short-lived. Production is refused.
 export async function devImpersonation(target, principal, scope, loadSource = () => new GoogleAuth({
   scopes: ['https://www.googleapis.com/auth/cloud-platform'],
 }).getClient()) {
+  if (process.env.PUBLISHER_CLOUD === 'malitounik-dev') return devFederation(target, principal, scope);
   requireCondition(isCorpusTarget(target) && target.projectId === 'malitounik-dev' && target.databaseId === '(default)'
     && !process.env.FIRESTORE_EMULATOR_HOST && !process.env.GOOGLE_APPLICATION_CREDENTIALS
     && /^[a-z][a-z0-9-]{4,28}[a-z0-9]@malitounik-dev\.iam\.gserviceaccount\.com$/u.test(principal),
@@ -377,7 +393,7 @@ export function createLivePublication(db, store, plan, approvedSha, {
       await checkPreparedHosting();
       await port(sha, true, accounting())('reserve', 0);
     },
-    async apply({ reserveApproval, reserveSha, applyApproval, applySha, resume = false, beforeCommit }) {
+    async apply({ reserveApproval, reserveSha, applyApproval, applySha, resume = false, persist, beforeCommit }) {
       const phase = resume ? 'resume' : 'apply';
       identify(reserveApproval, reserveSha);
       authorize(applyApproval, applySha, phase);
@@ -400,6 +416,8 @@ export function createLivePublication(db, store, plan, approvedSha, {
       return publishWithTransport(store, plan, approvedSha, {
         apply: true, resume, implementation,
         beforeCommit: async (step, epoch) => {
+          // The journal of this step must survive the runner before the step has an effect.
+          await persist?.();
           authorize(applyApproval, applySha, phase);
           await effect(step, epoch);
           await beforeCommit?.(step, epoch);

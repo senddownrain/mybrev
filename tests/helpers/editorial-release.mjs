@@ -1,6 +1,6 @@
 /** The real live Publisher profile on the Firestore emulator, with synthetic records and in-memory Hosting. */
 import { randomBytes } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FieldValue } from '@google-cloud/firestore';
@@ -10,6 +10,7 @@ import { prepareFixtureFiles, seedPublisherEmulator } from '../../scripts/conten
 import { openPublisherEmulator, sourceValue } from '../../scripts/content/publisher/emulator-snapshot.mjs';
 import { createLivePublication, liveProfile, LIVE_LIMITS, planLiveRelease, readLiveSource } from '../../scripts/content/publisher/firestore-live.mjs';
 import { openLocalStore } from '../../scripts/content/publisher/local-store.mjs';
+import { publisherStatus } from '../../scripts/content/publisher/publisher.mjs';
 import { COLLECTIONS } from '../../scripts/content/release-builder/format.mjs';
 import { runNextJob } from '../../scripts/content/publisher/editorial-worker.mjs';
 import { changeKey, EDITORIAL_CHANGES, EDITORIAL_RELEASES } from '../../src/utils/editorial/changes.mjs';
@@ -81,7 +82,9 @@ export async function openEditorialEmulator({ manager = 'manager', editor = 'edi
   async function plan(input, { reserveUntil = '2099-01-01T00:00:00.000Z' } = {}) {
     const read = await readLiveSource(db, binding, undefined, input);
     count += 1;
-    const store = openLocalStore(join(dir, `${count}.sqlite`), 'live-editorial', { create: true, profile: liveProfile(read, cdn, [], { sha: 'a'.repeat(64) }) });
+    const profile = liveProfile(read, cdn, [], { sha: 'a'.repeat(64) });
+    let file = join(dir, `${count}.sqlite`);
+    let store = openLocalStore(file, 'live-editorial', { create: true, profile });
     const sealed = planLiveRelease(store, { schemaVersion: 1, edits: read.batch?.changes ?? [] }, implementation);
     if (sealed.noChange) { store.close(); return { noChange: true }; }
     lastPlanned = sealed.approvedSha;
@@ -89,24 +92,36 @@ export async function openEditorialEmulator({ manager = 'manager', editor = 'edi
     let effectHook;
     const reserveApproval = grant('reserve', reserveUntil);
     const reserveSha = digest(reserveApproval);
-    const live = createLivePublication(db, store, sealed.plan, sealed.approvedSha, { binding, implementation, clock, checkPreparedHosting: async () => { await effectHook?.('op-0'); },
+    const connect = () => createLivePublication(db, store, sealed.plan, sealed.approvedSha, { binding, implementation, clock, checkPreparedHosting: async () => { await effectHook?.('op-0'); },
       assertNotActivated: async () => { if (hosting === sealed.approvedSha) throw new Error('Hosting is active'); },
       verifyHosting: async (activate) => {
         if (activate) hosting = sealed.approvedSha;
         if (hosting !== sealed.approvedSha) throw new Error('Hosting is not active');
         return { status: 'bytes-verified', hosting };
       } });
+    let live = connect();
     return {
       sealed,
+      journal: () => readFileSync(file),
+      status: () => publisherStatus(store, sealed.approvedSha),
+      /** A new runner that has only these bytes of the private journal. */
+      restart(bytes) {
+        store.close();
+        file = join(dir, `${count += 1}.sqlite`);
+        writeFileSync(file, bytes);
+        store = openLocalStore(file, 'live-editorial', { create: true, profile });
+        live = connect();
+        return publisherStatus(store, sealed.approvedSha).phase;
+      },
       reserve: () => live.reserve(reserveApproval, reserveSha),
       cancel() {
         const cancelApproval = grant('cancel');
         return live.cancel({ reserveApproval, reserveSha, cancelApproval, cancelSha: digest(cancelApproval) });
       },
-      async apply({ resume = false, beforeCommit, beforeEffect } = {}) {
+      async apply({ resume = false, persist, beforeCommit, beforeEffect } = {}) {
         effectHook = beforeEffect;
         const applyApproval = grant(resume ? 'resume' : 'apply');
-        const receipt = await live.apply({ reserveApproval, reserveSha, applyApproval, applySha: digest(applyApproval), resume, beforeCommit });
+        const receipt = await live.apply({ reserveApproval, reserveSha, applyApproval, applySha: digest(applyApproval), resume, persist, beforeCommit });
         cdn = sealed.candidate.cdn;
         rootAlias = sealed.candidate.legacyAlias?.data ?? rootAlias;
         store.close();

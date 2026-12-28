@@ -4,9 +4,10 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GoogleAuth } from 'google-auth-library';
 import { canonical, digest, isSha, parseCanonical, requireCondition, same } from './canonical.mjs';
+import { createCloudState } from './cloud-state.mjs';
 import { checkPrivateDirectory, writePrivate, writePrivateJson } from './corpus-private.mjs';
 import {
-  authorizeFirestore, createLivePublication, devFirestore, devImpersonation, hostingCdn, liveProfile, LIVE_LIMITS, planLiveRelease,
+  authorizeFirestore, createLivePublication, devFederation, devFirestore, devImpersonation, hostingCdn, liveProfile, LIVE_LIMITS, planLiveRelease,
   publisherFirestore, readLiveSource, rebuildLiveRelease,
 } from './firestore-live.mjs';
 import { activateLiveHosting, createHostingTransport, planContentSite, planLiveHosting, prepareLiveHosting, verifyPreparedLiveHosting } from './hosting-live.mjs';
@@ -61,6 +62,15 @@ async function liveCredentials(target, principal) {
     db: publisherFirestore({ target, principal, credential }),
     hosting: () => new GoogleAuth({ credentials: credential, scopes: ['https://www.googleapis.com/auth/firebase.hosting'] }).getClient(),
   };
+}
+
+/** On a runner the disk disappears, so the state is stored in the private bucket before an effect. */
+function cloudPersist(target, principal, directory) {
+  if (process.env.PUBLISHER_CLOUD === undefined) return async () => {};
+  const client = devFederation(target, principal, 'devstorage.read_write');
+  const state = createCloudState({ bucket: process.env.PUBLISHER_STATE_BUCKET, directory,
+    bearer: async () => (await (await client).getAccessToken()).token });
+  return () => state.flush();
 }
 
 async function main() {
@@ -118,6 +128,7 @@ async function main() {
   }
   const { db, hosting: hostingClient } = await liveCredentials(target, principal);
   const auth = await hostingClient();
+  const persist = cloudPersist(target, principal, dir);
   const transport = createHostingTransport({ target: hosting.target, bearer: async () => (await auth.getAccessToken()).token });
   try {
     return await withLocalWriterAsync(statePath(dir, request.stateId + '.lock.sqlite'), async () => {
@@ -205,9 +216,11 @@ async function main() {
           request.activationSha, {
             observeOnly: !allowActivation,
             wasAttempted: (sha) => Boolean(lstatSync(join(dir, 'hosting-' + sha + '.attempt'), { throwIfNoEntry: false })),
-            markAttempt: (sha) => {
-              try { writePrivate(join(dir, 'hosting-' + sha + '.attempt'), Buffer.from(sha)); return true; }
+            markAttempt: async (sha) => {
+              try { writePrivate(join(dir, 'hosting-' + sha + '.attempt'), Buffer.from(sha)); }
               catch (error) { if (error.code === 'EEXIST') return false; throw error; }
+              await persist();
+              return true;
             },
           });
         const checkPreparedHosting = async () => {
@@ -227,7 +240,7 @@ async function main() {
           return { status: 'reserved', publisherSha: release.approvedSha };
         }
         return await live.apply({ reserveApproval: request.reserveApproval, reserveSha: request.reserveSha,
-          applyApproval: request.applyApproval, applySha: request.applySha, resume: phase === 'resume' });
+          applyApproval: request.applyApproval, applySha: request.applySha, resume: phase === 'resume', persist });
       } finally {
         store.close();
       }
