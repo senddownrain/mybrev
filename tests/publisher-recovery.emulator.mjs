@@ -64,3 +64,28 @@ test('a release with its first write finishes under a fresh resume approval and 
   assert.equal(receipt.release.releaseSeq, 2);
   assert.equal((await barrier(r)).owner, null);
 });
+
+test('a runner that disappears at any step is continued by another one from the stored journal', { concurrency: true }, async (t) => {
+  for (const lostAt of ['op-0', 'manifest', 'head', 'receipt']) {
+    for (const effect of [false, true]) {
+      const { r, planned, expire } = await start(t);
+      let stored = planned.journal();
+      await planned.reserve();
+      await assert.rejects(planned.apply({
+        // The cloud worker stores the journal here, before every effect.
+        persist: async () => {
+          stored = planned.journal();
+          const { pendingStep } = planned.status();
+          if (!effect && pendingStep === lostAt) throw new Error('The runner disappeared before the effect');
+        },
+        beforeCommit: async (step) => { if (effect && step === lostAt) throw new Error('The runner disappeared after the effect'); },
+      }), undefined, `${lostAt} ${effect}`);
+      assert.notEqual(planned.restart(stored), 'planned', 'the new runner must know that the release has started');
+      if (effect || lostAt !== 'op-0') expire();
+      const receipt = await planned.apply({ resume: true });
+      assert.equal(receipt.release.releaseSeq, 2, `${lostAt} ${effect}`);
+      assert.equal((await r.source('prayers/p-existing')).title, 'Выпраўлена');
+      assert.equal((await barrier(r)).owner, null);
+    }
+  }
+});

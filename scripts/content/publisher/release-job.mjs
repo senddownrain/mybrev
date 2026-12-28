@@ -6,6 +6,9 @@ import { cancelRelease, runRelease } from './release-runner.mjs';
 const HOUR = 3_600_000;
 const GRACE = 10 * 60_000;
 
+/** Admin IDs are not valid file names. All private files of a release start with this. */
+export const releaseFilePrefix = (releaseId) => 'ed-' + digest({ releaseId }).slice(0, 16);
+
 /**
  * @param {object} io
  * @param {(name: string) => object|null} io.load
@@ -20,8 +23,7 @@ export function createReleaseJob({ target, principal, site, limits, implementati
     expiresAt: new Date(now() + HOUR).toISOString() });
 
   return async function publish(releaseId) {
-    // Admin IDs are not valid file names.
-    const base = 'ed-' + digest({ releaseId }).slice(0, 16);
+    const base = releaseFilePrefix(releaseId);
     const file = base + '.job.json';
     let job = load(file) ?? { attempt: 0 };
     const keep = (patch) => { job = { ...job, ...patch }; save(file, job); };
