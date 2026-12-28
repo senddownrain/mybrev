@@ -18,6 +18,8 @@ import { v1Implementation } from './identity.mjs';
 import { openLocalStore, withLocalWriterAsync } from './local-store.mjs';
 import { publisherStatus } from './publisher.mjs';
 
+let lastRequest = 'none';
+const trace = { request: (operation, status) => { lastRequest = operation + ' ' + (status ?? 'no-answer'); }, stage() {} };
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const maxPrivateBytes = 768 * 1024 ** 2;
 const namePattern = /^[a-z][a-z0-9-]{0,40}$/u;
@@ -129,7 +131,7 @@ async function main() {
   const { db, hosting: hostingClient } = await liveCredentials(target, principal);
   const auth = await hostingClient();
   const persist = cloudPersist(target, principal, dir);
-  const transport = createHostingTransport({ target: hosting.target, bearer: async () => (await auth.getAccessToken()).token });
+  const transport = createHostingTransport({ target: hosting.target, bearer: async () => (await auth.getAccessToken()).token, trace });
   try {
     return await withLocalWriterAsync(statePath(dir, request.stateId + '.lock.sqlite'), async () => {
       let site;
@@ -205,7 +207,10 @@ async function main() {
             await verifyPreparedLiveHosting(transport, candidate, prepared);
             return prepared;
           }
-          writePrivate(paths.prepared + '.attempt', Buffer.from(request.hostingSha));
+          // A version left by an interrupted upload was never activated, so the same approved bytes may be uploaded again.
+          if (!lstatSync(paths.prepared + '.attempt', { throwIfNoEntry: false })) {
+            writePrivate(paths.prepared + '.attempt', Buffer.from(request.hostingSha));
+          }
           const prepared = await prepareLiveHosting(transport, candidate, request.hostingSha);
           saveOrMatch(paths.prepared, prepared);
           return prepared;
@@ -251,6 +256,8 @@ async function main() {
 }
 
 main().then(result => console.log(canonical(result))).catch(error => {
+  // Names and codes only: a message may quote content.
+  console.error('detail ' + [error?.name, error?.code, error?.reason, error?.cause?.code].filter(Boolean).join(' ') + ', last request: ' + lastRequest);
   console.error(error instanceof Error && typeof error.code === 'string' ? error.code : 'Live Publisher phase stopped');
   process.exitCode = 1;
 });
