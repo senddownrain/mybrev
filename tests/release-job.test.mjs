@@ -6,10 +6,10 @@ import { createReleaseJob } from '../scripts/content/publisher/release-job.mjs';
 const MINUTE = 60_000;
 
 /** The Publisher phases of one server: a reservation, a journal per attempt and one live Hosting version. */
-function world() {
+function world({ undo } = {}) {
   const w = { time: Date.parse('2026-12-23T10:00:00Z'), files: new Map(), calls: [], head: 'v1', owner: null, journal: {}, fail: null, deploying: false };
   w.publish = createReleaseJob({
-    target: { projectId: 't' }, principal: 'p', site: { siteId: 't' }, limits: {}, implementation: 'i', now: () => w.time,
+    target: { projectId: 't' }, principal: 'p', site: { siteId: 't' }, limits: {}, implementation: 'i', undo, now: () => w.time,
     load: (name) => structuredClone(w.files.get(name) ?? null), save: (name, value) => w.files.set(name, structuredClone(value)),
     observeHosting: async () => ({ versionId: w.head }),
     idleDeploys: async () => { if (w.deploying) throw new Error('A DEV deploy is running'); return 'evidence'; },
@@ -28,6 +28,7 @@ function world() {
       if (phase === 'status') value = { phase: w.journal[name] ?? 'planned' };
       if (phase === 'reserve') { assert.ok(!w.owner || w.owner === name); w.owner = name; }
       if (phase === 'cancel') { if (w.owner !== name) throw new PublisherError('conflict', 'no reservation'); if (w.journal[name]) throw new PublisherError('reconciliation-required', 'has effects'); w.owner = null; }
+      if (phase === 'undo') { assert.equal(w.owner, name); assert.equal(digest(request.undoApproval), request.undoSha); w.owner = null; }
       if (phase === 'apply' || phase === 'resume') {
         assert.equal(phase === 'resume', Boolean(w.journal[name]));
         assert.equal(w.owner, name);
@@ -121,4 +122,15 @@ test('a plan of an earlier Publisher code is planned again, a reserved one conti
   w.calls.length = 0;
   assert.equal((await w.publish(ID)).releaseSeq, 3);
   assert.deepEqual(w.calls, ['status', 'apply']);
+});
+
+test('the operator undoes exactly one started release; it is planned again and published', async () => {
+  const w = world({ undo: ID });
+  w.fail = ['apply', 'middle', new PublisherError('reconciliation-required', 'readback differs')];
+  assert.equal((await w.publish(ID)).error.code, 'reconciliation-required');
+  w.calls.length = 0;
+  assert.deepEqual(await w.publish(ID), { started: true, releaseSeq: 3 });
+  assert.deepEqual(w.calls, ['undo', 'plan', 'prepare', 'reserve', 'status', 'apply']);
+  await w.publish(ID);
+  assert.equal(w.calls.length, 6, 'a finished release is not undone');
 });

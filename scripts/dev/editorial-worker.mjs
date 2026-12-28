@@ -80,6 +80,7 @@ async function callPhase(name, phase, request) {
 const releaseJob = createReleaseJob({
   target, principal, site, limits: LIVE_LIMITS, implementation: v1Implementation(root, { emulator: true, discovery: true }),
   load: loadPrivate, save: savePrivate, callPhase, observeHosting, idleDeploys,
+  undo: process.env.PUBLISHER_UNDO,
 });
 
 async function publish(releaseId) {
