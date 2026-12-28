@@ -69,7 +69,10 @@ async function callPhase(name, phase, request) {
     return JSON.parse(stdout);
   } catch (error) {
     // The CLI prints only a code, never content.
-    const code = String(error.stderr ?? '').trim().split('\n').at(-1);
+    const lines = String(error.stderr ?? '').trim().split('\n');
+    const code = lines.at(-1);
+    const detail = lines.findLast((line) => /^detail [\w .,:-]{1,200}$/u.test(line));
+    log(name, phase, detail ?? 'no detail', error.signal ?? '');
     throw new PublisherError(/^[a-z-]{1,40}$/u.test(code) ? code : 'unconfirmed', `Publisher phase ${phase} stopped`);
   }
 }
