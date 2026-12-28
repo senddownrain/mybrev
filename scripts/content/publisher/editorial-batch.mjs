@@ -168,7 +168,8 @@ export async function stageEditorial(db, tx, plan, { owner, updatedAt }, seriali
       tx.create(target, nativeValue(data));
     } else {
       const fields = [...new Set([...Object.keys(before), ...Object.keys(after)])]
-        .filter(field => field !== 'id' && !same(before[field] ?? null, after[field] ?? null));
+        // An empty field and a missing one are different bytes for the readback.
+        .filter(field => field !== 'id' && !(Object.hasOwn(before, field) === Object.hasOwn(after, field) && same(before[field], after[field])));
       tx.update(target, Object.fromEntries(fields.map(field =>
         [field, Object.hasOwn(after, field) ? nativeValue(after[field]) : FieldValue.delete()])));
     }
@@ -176,6 +177,20 @@ export async function stageEditorial(db, tx, plan, { owner, updatedAt }, seriali
   spend(0, 2);
   tx.update(ref, { status: 'publishing', approvedSha: owner.approvedSha });
   if (sealed.input.job) tx.update(db.doc(EDITORIAL_JOBS + '/' + sealed.input.release), { status: 'publishing', approvedSha: owner.approvedSha });
+}
+
+/** The publication waits again: the same confirmed changes, sealed by the job as before. */
+export async function reopenEditorial(db, tx, plan, approvedSha) {
+  const { input } = plan.firestore.batch;
+  const ref = db.collection(EDITORIAL_RELEASES).doc(input.release);
+  const jobRef = db.doc(EDITORIAL_JOBS + '/' + input.release);
+  const [release, job] = (await tx.getAll(ref, jobRef)).map(row => row.data());
+  const ours = row => row?.status === 'publishing' && row.approvedSha === approvedSha;
+  conflict(ours(release) && (input.job ? ours(job) : !job), 'The publication no longer belongs to this release');
+  return () => {
+    tx.update(ref, { status: 'submitted', approvedSha: FieldValue.delete() });
+    if (input.job) tx.update(jobRef, { status: 'queued', approvedSha: FieldValue.delete() });
+  };
 }
 
 /** Same transaction as the new public head: the queue is cleared exactly when readers get the release. */

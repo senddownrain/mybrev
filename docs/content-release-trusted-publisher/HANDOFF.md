@@ -59,7 +59,7 @@ node $cli apply @local --plan undo --approved-sha $approvedUndo --apply
 node $cli retention @local --pins 1
 ```
 
-`resume` принимает аргументы исходного `apply`. При `reconciliation-required` сохранить точный plan, SQLite и Firestore journal/proofs. Сопоставить owner, fence, revision и updateTimes на обеих сторонах перед ручным решением, окно остаётся закрытым. Удалять состояние для повтора разрешается только для одноразового изолированного fixture с повторным seed в новом demo project.
+`resume` принимает аргументы исходного `apply`. При `reconciliation-required` сохранить точный plan, SQLite и Firestore journal/proofs. Сопоставить owner, fence, revision и updateTimes на обеих сторонах перед ручным решением, окно остаётся закрытым. Если доказана только первая запись публикации из админки, а её сверка не может сойтись, оператор возвращает документы к запечатанным исходным значениям фазой `undo` (на DEV: один запуск задания `dev-publisher` с `PUBLISHER_UNDO=<ID публикации>`). Она проверяет владельца окна, доказательство и время каждой записи, неизменность manifest и отсутствие активации Hosting, иначе ничего не пишет. После неё те же правки планируются заново. Удалять состояние для повтора разрешается только для одноразового изолированного fixture с повторным seed в новом demo project.
 
 Лимиты Emulator: 200 исходных и guard документов на согласованное чтение, 1 MiB snapshot, 20 секунд на чтение, до 2 операций, до 512 KiB plan, 3 попытки на шаг и 120 секунд orchestration. Форматные лимиты C3 и ограниченный SQLite архив наследуются от C1.2a. Реализация Firestore SDK и обоих портов входит в identity.
 

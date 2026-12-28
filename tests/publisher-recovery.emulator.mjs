@@ -1,7 +1,7 @@
 /** An interrupted publication: lost answers, an expired reservation and the narrow way to cancel it. */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { catalogChange } from '../src/utils/editorial/changes.mjs';
+import { catalogChange, documentChange } from '../src/utils/editorial/changes.mjs';
 import { openEditorialEmulator } from './helpers/editorial-release.mjs';
 
 const code = (expected) => (error) => { assert.equal(error.code, expected, error.message); return true; };
@@ -88,4 +88,55 @@ test('a runner that disappears at any step is continued by another one from the 
       assert.equal((await barrier(r)).owner, null);
     }
   }
+});
+
+test('an empty field that the editor removed disappears, so the readback passes', { concurrency: true }, async (t) => {
+  const { r, planned, expire } = await start(t);
+  await planned.reserve();
+  expire();
+  await planned.cancel();
+  const id = 'r-empty';
+  const row = { _date: '20.11', title: 'Чытанне', _periodWeekNumber: null, _dayOfWeek: null, gospel: { kind: 'gospel', bible: 'Мц 1', text: '<p>Тэкст</p>' } };
+  await r.submit('null-create', [documentChange('readings', id, null, row)]);
+  await r.publish('null-create');
+  const before = await r.source('readings/' + id);
+  const { _periodWeekNumber, _dayOfWeek, ...after } = before;
+  assert.deepEqual([_periodWeekNumber, _dayOfWeek], [null, null]);
+  await r.submit('null-fields', [documentChange('readings', id, before, { ...after, title: 'Праверка' })]);
+  assert.equal((await r.publish('null-fields')).receipt.release.releaseSeq, 3);
+  const stored = await r.source('readings/' + id);
+  assert.deepEqual(['_periodWeekNumber' in stored, '_dayOfWeek' in stored, stored.title], [false, false, 'Праверка']);
+});
+
+test('a first write that cannot be finished returns to its preimage and the same edits are published', { concurrency: true }, async (t) => {
+  const { r, planned, source } = await start(t);
+  const open = await barrier(r);
+  await planned.reserve();
+  await assert.rejects(planned.undo(), code('reconciliation-required'), 'nothing was written: that is a cancellation');
+  await assert.rejects(planned.apply({ beforeCommit: async (step) => { if (step === 'op-0') throw new Error('The answer was lost'); } }));
+  assert.equal((await r.source('prayers/p-existing')).title, 'Выпраўлена');
+  await planned.undo();
+  assert.deepEqual(await r.source('prayers/p-existing'), source);
+  const after = await barrier(r);
+  assert.deepEqual([after.owner, after.directWritesFrozen, after.revision > open.revision, after.fence > open.fence], [null, false, true, true]);
+  await planned.undo();
+  assert.deepEqual(await barrier(r), after, 'a repeated undo changes nothing');
+  await assert.rejects(planned.apply({ resume: true }), 'the old executor cannot continue');
+  assert.equal((await r.publish('recover-1')).receipt.release.releaseSeq, 2);
+  assert.equal((await r.source('prayers/p-existing')).title, 'Выпраўлена');
+});
+
+test('an undo refuses a document touched by somebody else and a release that went further', { concurrency: true }, async (t) => {
+  const one = await start(t);
+  const stop = (at) => ({ beforeCommit: async (step) => { if (step === at) throw new Error('The answer was lost'); } });
+  await one.planned.reserve();
+  await assert.rejects(one.planned.apply(stop('op-0')));
+  await one.r.db.doc('prayers/p-existing').update({ title: 'Чужая' });
+  await assert.rejects(one.planned.undo(), code('reconciliation-required'));
+  assert.equal((await one.r.source('prayers/p-existing')).title, 'Чужая');
+  const two = await start(t);
+  await two.planned.reserve();
+  await assert.rejects(two.planned.apply(stop('manifest')));
+  await assert.rejects(two.planned.undo(), code('reconciliation-required'));
+  assert.notEqual((await barrier(two.r)).owner, null, 'the window stays closed');
 });

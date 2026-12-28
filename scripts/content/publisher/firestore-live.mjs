@@ -9,7 +9,7 @@ import { parentOf, readPointer } from '../release-builder/verify.mjs';
 import * as canonicalApi from './canonical.mjs';
 import { normalizeCapturedSource } from './corpus-local.mjs';
 import { isCorpusTarget } from './corpus-read-plan.mjs';
-import { cancelReservation, firestorePublicationTransport, legacyChanges, proofPath } from './emulator-publication.mjs';
+import { cancelReservation, firestorePublicationTransport, legacyChanges, proofPath, undoFirstWrite } from './emulator-publication.mjs';
 import { BASE_DIVERGED, CONTROL_PATHS, readTransactionalSource, sourceValue } from './emulator-snapshot.mjs';
 import { validateCapturedProjection } from '../release-builder/projection.mjs';
 import { preparePlan, validateApproval } from './plan.mjs';
@@ -379,6 +379,24 @@ function readWindow(db, spend) {
     const head = await tx.get(db.doc(LIVE_HEAD));
     return { owner: barrier.owner, head: head.exists ? sourceValue(head.data()) : null };
   }, { readOnly: true });
+}
+
+/**
+ * After its first write a release that cannot be resumed is returned to the sealed preimage. The plan may come
+ * from an earlier Publisher: nothing is computed from it, only its own preimages are put back.
+ */
+export async function undoLivePublication(db, { plan, approvedSha }, {
+  reserveApproval, reserveSha, undoApproval, undoSha, implementation, assertNotActivated, binding = configs.get(db), now = Date.now(),
+}) {
+  assertBoundClient(db, binding);
+  const source = plan.firestore;
+  conflict(binding && digest(plan) === approvedSha && same(binding.target, source?.target) && binding.principal === source?.principal
+    && source.method === 'firestore-read-only-transaction' && digest(source.baseline) === source.baselineSha, 'Invalid or wrong-target Firestore seal');
+  authorizeFirestore(reserveApproval, reserveSha, { ...binding, planSha: approvedSha, implementation: plan.implementation, phase: 'reserve', now: 0 });
+  authorizeFirestore(undoApproval, undoSha, { ...binding, planSha: approvedSha, implementation, phase: 'undo', now });
+  requireCondition(typeof assertNotActivated === 'function', 'An independent Hosting check is required');
+  await assertNotActivated();
+  return undoFirstWrite(db, plan, approvedSha, { headPath: LIVE_HEAD, reserveSha, undoSha, spend: accounting() });
 }
 
 export function createLivePublication(db, store, plan, approvedSha, {
