@@ -175,7 +175,7 @@ export default defineConfig(async ({ command, mode }) => {
         // Use the installed shell offline. A recovery navigation asks Hosting
         // for a fresh shell, and asset URLs must never receive an HTML fallback.
         navigateFallbackDenylist: [/^\/(?:privacy(?:\.html)?\/?(?:\?|$)|assets\/)/, /\/[^/?]*\.[^/?]+(?:\?|$)/, /[?&]app-retry=/],
-        globPatterns: ['index.html', 'registerSW.js', 'manifest.webmanifest', 'assets/*.{js,css,woff2}'],
+        globPatterns: ['index.html', 'registerSW.js', 'manifest.webmanifest', 'app-store-icon.png', 'assets/*.{js,css,woff2}'],
         manifestTransforms: [(entries) => ({
           manifest: entries.filter(({ url }) => !url.startsWith('assets/') || offlineAssets.has(url)),
         })],
