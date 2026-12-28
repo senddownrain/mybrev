@@ -62,9 +62,9 @@ export function createReleaseJob({ target, principal, site, limits, implementati
       if (!job.state?.receipt && !started) {
         const baseline = await observeHosting();
         // Without a saved plan the private files of an interrupted attempt may not match a new one,
-        // and a site deployed since then needs a new plan too.
-        if (!job.state?.publisherSha || job.state.cancelled || !same(job.hosting.baseline, baseline)) {
-          keep({ attempt: job.attempt + 1, state: null, hosting: { target: site, baseline } });
+        // and a site or a Publisher released since then needs a new plan too.
+        if (!job.state?.publisherSha || job.state.cancelled || job.implementation !== implementation || !same(job.hosting.baseline, baseline)) {
+          keep({ attempt: job.attempt + 1, state: null, implementation, hosting: { target: site, baseline } });
         }
       }
       const receipt = await runRelease(io());

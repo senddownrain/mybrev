@@ -79,14 +79,19 @@ export function devFederation(target, principal, scope, filename = process.env.G
   return new GoogleAuth({ keyFilename: filename, scopes: ['https://www.googleapis.com/auth/' + scope] }).getClient();
 }
 
-// The Cloud Run job runs as dev-publisher itself; the platform confirms who it is.
+// The Cloud Run job runs as dev-publisher itself; the platform confirms who it is. It is asked once per
+// process: a phase computes for minutes, and a connection left open meanwhile is dead afterwards.
+const confirmed = new WeakSet();
 export async function devRuntime(target, principal, scope, request = fetch) {
   requireCondition(isCorpusTarget(target) && target.projectId === 'malitounik-dev' && target.databaseId === '(default)'
     && !process.env.FIRESTORE_EMULATOR_HOST && !process.env.GOOGLE_APPLICATION_CREDENTIALS && principal === DEV_PUBLISHER,
   'Expected the DEV Publisher job');
-  const answer = await request('http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/email',
-    { headers: { 'Metadata-Flavor': 'Google' }, signal: globalThis.AbortSignal.timeout(10_000) });
-  requireCondition(answer.ok && (await answer.text()).trim() === DEV_PUBLISHER, 'The job runs under another account');
+  if (!confirmed.has(request)) {
+    const answer = await request('http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/email',
+      { headers: { 'Metadata-Flavor': 'Google' }, signal: globalThis.AbortSignal.timeout(10_000) });
+    requireCondition(answer.ok && (await answer.text()).trim() === DEV_PUBLISHER, 'The job runs under another account');
+    confirmed.add(request);
+  }
   return new Compute({ scopes: ['https://www.googleapis.com/auth/' + scope] });
 }
 
