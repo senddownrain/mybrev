@@ -7,7 +7,7 @@ import { canonical, digest, isSha, parseCanonical, requireCondition, same } from
 import { createCloudState } from './cloud-state.mjs';
 import { checkPrivateDirectory, writePrivate, writePrivateJson } from './corpus-private.mjs';
 import {
-  authorizeFirestore, createLivePublication, devFederation, devFirestore, devImpersonation, hostingCdn, liveProfile, LIVE_LIMITS, planLiveRelease,
+  authorizeFirestore, createLivePublication, devCloudClient, devFirestore, devImpersonation, hostingCdn, liveProfile, LIVE_LIMITS, planLiveRelease,
   publisherFirestore, readLiveSource, rebuildLiveRelease,
 } from './firestore-live.mjs';
 import { activateLiveHosting, createHostingTransport, planContentSite, planLiveHosting, prepareLiveHosting, verifyPreparedLiveHosting } from './hosting-live.mjs';
@@ -67,7 +67,7 @@ async function liveCredentials(target, principal) {
 /** On a runner the disk disappears, so the state is stored in the private bucket before an effect. */
 function cloudPersist(target, principal, directory) {
   if (process.env.PUBLISHER_CLOUD === undefined) return async () => {};
-  const client = devFederation(target, principal, 'devstorage.read_write');
+  const client = devCloudClient(target, principal, 'devstorage.read_write');
   const state = createCloudState({ bucket: process.env.PUBLISHER_STATE_BUCKET, directory,
     bearer: async () => (await (await client).getAccessToken()).token });
   return () => state.flush();

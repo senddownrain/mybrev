@@ -5,11 +5,11 @@ import { createEditorialContent, validEditorialRequest } from '../functions-cata
 import { catalogChange } from '../src/utils/editorial/changes.mjs';
 import { CLOSED_TEXT, openEditorialEmulator } from './helpers/editorial-release.mjs';
 
-async function start(t) {
+async function start(t, options = {}) {
   const r = await openEditorialEmulator();
   t.after(() => r.close());
   await r.publish();
-  const handle = createEditorialContent({ db: r.db, authorize: async () => {} });
+  const handle = createEditorialContent({ db: r.db, authorize: async () => {}, ...options });
   const as = (uid) => (method, params) => {
     const data = { schemaVersion: 1, method, params };
     assert.ok(validEditorialRequest(data));
@@ -77,4 +77,29 @@ test('a worker that stopped after the first write continues the same release bef
   assert.equal(broken.status, 'retry');
   assert.equal((await job(r, 'resume-1')).status, 'publishing');
   assert.deepEqual(await r.work(), { releaseId: 'resume-1', status: 'published', releaseSeq: 2 });
+});
+
+test('«Апублікаваць» starts the Publisher once; a failed start is repeated from the next opened page', { concurrency: true }, async (t) => {
+  let now = Date.now();
+  let fail = true;
+  let starts = 0;
+  const { r, publisher, editor, rename } = await start(t, { clock: () => new Date(now),
+    startPublisher: async () => { starts += 1; if (fail) throw new Error('synthetic'); } });
+  await rename('wake-first', 'Першая');
+  assert.equal((await publisher('publish', { releaseId: 'wake-first' })).value.status, 'queued', 'the publication does not depend on the start');
+  assert.equal(starts, 1);
+  fail = false;
+  await editor('capabilities', {});
+  assert.equal(starts, 1, 'only a publisher may start it');
+  await publisher('capabilities', {});
+  await publisher('capabilities', {});
+  await publisher('publish', { releaseId: 'wake-first' });
+  assert.equal(starts, 2, 'a started Publisher is left alone');
+  now += 3 * 3_600_000;
+  await publisher('capabilities', {});
+  assert.equal(starts, 3, 'an unfinished publication is picked up again');
+  assert.equal((await r.work()).status, 'published');
+  now += 3 * 3_600_000;
+  await publisher('capabilities', {});
+  assert.equal(starts, 3, 'an empty queue starts nothing');
 });

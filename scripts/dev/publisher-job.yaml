@@ -1,0 +1,34 @@
+# Cloud Run job dev-publisher: gcloud run jobs replace scripts/dev/publisher-job.yaml --region=europe-west1 --project=malitounik-dev
+# It takes the current protected develop on every start, so a merge needs no rebuild.
+apiVersion: run.googleapis.com/v1
+kind: Job
+metadata:
+  name: dev-publisher
+  labels: { cloud.googleapis.com/location: europe-west1 }
+spec:
+  template:
+    spec:
+      taskCount: 1
+      template:
+        spec:
+          serviceAccountName: dev-publisher@malitounik-dev.iam.gserviceaccount.com
+          timeoutSeconds: 7200
+          maxRetries: 1
+          containers:
+            - image: docker.io/library/node:24-bookworm@sha256:94e2ee3f505eff24c7ce2b866a6df9285f9652c42c9beefd1070ec3effc13e1f
+              command: [bash, -euc]
+              args:
+                - |
+                  git clone --quiet --depth 1 --branch develop https://github.com/senddownrain/mybrev.git /tmp/web
+                  cd /tmp/web
+                  git log -1 --format='mybrev %H'
+                  npm ci --ignore-scripts --no-audit --no-fund --loglevel=error
+                  rm -rf .git "$HOME/.npm"
+                  install -d -m 700 "$RUNNER_TEMP/publisher"
+                  exec node scripts/dev/editorial-worker.mjs
+              env:
+                - { name: PUBLISHER_CLOUD, value: malitounik-dev }
+                - { name: PUBLISHER_STATE_BUCKET, value: malitounik-dev-publisher-state }
+                - { name: RUNNER_TEMP, value: /tmp/run }
+              # The disk of a job is its memory.
+              resources: { limits: { cpu: '2', memory: 8Gi } }

@@ -1,5 +1,5 @@
 // «Апублікаваць» in the admin. The browser only names a prepared batch; the server checks the right to
-// publish, seals the exact changes and queues them for the trusted Publisher. No GitHub, no approvals here.
+// publish, seals the exact changes, queues them and starts the trusted Publisher. No GitHub, no approvals here.
 import { exactKeys } from '../scripts/content/publisher/canonical.mjs';
 import { changesSha, mayPublish, plainValue } from '../scripts/lib/editorial-seal.mjs';
 import { resolveAdminRole } from '../src/utils/adminAccess.js';
@@ -7,13 +7,32 @@ import { assertBatch, changeKey, EDITORIAL_JOBS, EDITORIAL_LIMITS, EDITORIAL_REL
 
 const METHODS = ['capabilities', 'publish'];
 const problem = (code) => Object.assign(new Error(code), { editorialCode: code });
+// A started Publisher ends within two hours. After that an unfinished publication may start it again.
+const WAKE_AGAIN = 2.25 * 3_600_000;
 const check = (ok, code = 'invalid') => { if (!ok) throw problem(code); };
 
 export const validEditorialRequest = (data) => exactKeys(data, ['method', 'params', 'schemaVersion'])
   && data.schemaVersion === 1 && METHODS.includes(data.method);
 
-/** `authorize` is the shared Auth, App Check and revoked-session check; it throws for everybody else. */
-export function createEditorialContent({ db, authorize, adminRole = resolveAdminRole, clock = () => new Date() }) {
+/**
+ * `authorize` is the shared Auth, App Check and revoked-session check; it throws for everybody else.
+ * `startPublisher` only starts the job that reads the queue; it passes nothing to it.
+ */
+export function createEditorialContent({ db, authorize, startPublisher = null, adminRole = resolveAdminRole, clock = () => new Date() }) {
+  /** A failure leaves the publication queued: the next opened page of a publisher starts the job again. */
+  async function wake() {
+    if (!startPublisher) return;
+    try {
+      const open = (await db.collection(EDITORIAL_JOBS).where('status', 'in', ['queued', 'publishing']).limit(20).get()).docs;
+      const waiting = open.filter((job) => !(clock() - (job.data().wokenAt?.toMillis() ?? 0) < WAKE_AGAIN));
+      if (!waiting.length) return;
+      // Written before the start, so that it never meets a transaction of the Publisher.
+      const mark = (wokenAt) => Promise.all(waiting.map((job) => job.ref.update({ wokenAt })));
+      await mark(clock());
+      try { await startPublisher(); } catch { await mark(null); }
+    } catch { /* The publication is still queued. */ }
+  }
+
   async function permissions(tx, uid) {
     const record = (await tx.get(db.collection('admins').doc(uid))).data();
     check(adminRole(uid, record), 'forbidden');
@@ -52,10 +71,14 @@ export function createEditorialContent({ db, authorize, adminRole = resolveAdmin
       const { method, params } = request.data;
       if (method === 'capabilities') {
         check(exactKeys(params, []));
-        return { ok: true, value: { publishContent: mayPublish(await db.runTransaction((tx) => permissions(tx, uid), { readOnly: true })) } };
+        const publishContent = mayPublish(await db.runTransaction((tx) => permissions(tx, uid), { readOnly: true }));
+        if (publishContent) await wake();
+        return { ok: true, value: { publishContent } };
       }
       check(exactKeys(params, ['releaseId']));
-      return { ok: true, value: await publish(uid, params) };
+      const value = await publish(uid, params);
+      await wake();
+      return { ok: true, value };
     } catch (error) {
       if (!error.editorialCode) throw error;
       return { ok: false, error: { code: error.editorialCode } };
