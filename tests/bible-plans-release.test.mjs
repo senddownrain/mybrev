@@ -76,7 +76,7 @@ test('an unchecked, broken or unreviewed plan never becomes public', async () =>
 test('plans travel alone and only in their own shape', async () => {
   const plan = await change(null, demo('plan-a'));
   assert.throws(() => assertBatch([plan, { schemaVersion: 1, type: 'document', collection: 'days', documentId: 'd', action: 'create', before: null, set: { title: 'x' }, remove: [] }]),
-    code('plans-exclusive'));
+    code('mixed-kinds'));
   for (const patch of [{ documentId: 'plan-b' }, { plan: plan.plan + ' ' }, { collection: 'days' }, { action: 'update' }, { before: {} }, { order: [] }, { documentId: '../x' }]) {
     assert.throws(() => assertChange({ ...plan, ...patch }), code('invalid-change'), JSON.stringify(Object.keys(patch)));
   }

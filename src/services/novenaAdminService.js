@@ -1,11 +1,13 @@
 /**
  * Admin reads and writes of novena definitions. Reading costs the two small
- * novena collections only; prayer texts come from the public catalog, and
- * publication re-reads just the referenced prayers from the server.
+ * novena collections and the queue; prayer texts come from the public catalog.
+ * Only drafts are written here: a definition becomes public through the
+ * publication queue, see editorialService.
  */
 import { collection, doc, getDocFromServer, getDocsFromServer, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { db } from '@/plugins/firebase';
 import { useAuthStore } from '@/stores/auth';
+import { editorialErrorMessage, readPendingChange, readPendingChanges, stageDocuments } from '@/services/editorialService';
 import { getPublicPrayerContent } from '@/services/prayerContentService';
 import { NOVENA_COLLECTION, NOVENA_DRAFTS_COLLECTION, pickDefinition, publicationErrors } from '@/utils/novena/document.mjs';
 import { publicationDocument, stableJson } from '@/utils/novena/drafts.mjs';
@@ -22,8 +24,9 @@ export async function loadNovenaPrayers() {
 }
 
 export async function loadNovenaData() {
-  const [prayers, drafts, published] = await Promise.all([
+  const [prayers, pending, drafts, published] = await Promise.all([
     loadNovenaPrayers(),
+    readPendingChanges(),
     getDocsFromServer(collection(db, NOVENA_DRAFTS_COLLECTION)),
     getDocsFromServer(collection(db, NOVENA_COLLECTION)),
   ]);
@@ -31,6 +34,7 @@ export async function loadNovenaData() {
     prayers,
     drafts: byId(drafts),
     published: byId(published),
+    pending: new Map(pending.filter((row) => row.collection === NOVENA_COLLECTION).map((row) => [row.documentId, row])),
   };
 }
 
@@ -58,47 +62,28 @@ export async function saveNovenaDraft(draft, loaded) {
   });
 }
 
-const referencedIds = (draft) => [...new Set([draft.sourcePrayerId,
-  ...[...draft.template, ...draft.days.flatMap((day) => day.blocks)].map((block) => block.prayerId).filter(Boolean)])];
-
-/** Current server versions of the referenced public prayers only. */
-async function livePrayers(draft, cache = new Map()) {
-  const read = (id) => {
-    if (!cache.has(id)) {
-      const request = getDocFromServer(doc(db, 'prayers', id));
-      request.catch(() => cache.delete(id));
-      cache.set(id, request);
-    }
-    return cache.get(id);
-  };
-  const snapshots = await Promise.all(referencedIds(draft).map(read));
-  return new Map(snapshots.filter((item) => item.exists()).map((item) => [item.id, { ...item.data(), id: item.id }]));
-}
-
-/** `cache` shares the prayer reads of one batch. */
-export async function publishNovena(draft, loaded, { cache } = {}) {
+/**
+ * Hand the structure over to the publication queue. The Publisher reads the referenced prayers again, gives the
+ * version number and writes the public definition. `published` is the definition the editor saw.
+ */
+export async function prepareNovena(draft, { stored, published, pending, prayers }) {
   if (draft.blockers?.length) throw new Error('Ёсць неразвязаныя заўвагі генератара.');
-  const prayers = await livePrayers(draft, cache);
   const errors = publicationErrors(pickDefinition(draft), prayers);
   if (errors.length) throw new Error(`Праверка не пройдзена: ${errors.join(', ')}`);
-  const id = draft.novenaId;
-  await runTransaction(db, async (transaction) => {
-    const [stored, current] = [await transaction.get(draftRef(id)), await transaction.get(publishedRef(id))];
-    if (!unchanged(stored.data(), loaded)) throw new Error(CHANGED);
-    const previous = current.data() || null;
-    const next = publicationDocument(draft, previous);
-    if (!previous || stableJson(previous) !== stableJson(next)) transaction.set(publishedRef(id), next);
-    transaction.set(draftRef(id), draftDocument({ ...draft, contentVersion: next.contentVersion, everPublished: true }));
-  });
+  await saveNovenaDraft(draft, stored);
+  await stage(draft.novenaId, published, publicationDocument({ ...draft, everPublished: stored?.everPublished ?? draft.everPublished }, published), draft.title, pending);
 }
 
-export async function unpublishNovena(id) {
-  await runTransaction(db, async (transaction) => {
-    transaction.delete(publishedRef(id));
-  });
+/** The public definition goes away with the next publication; the draft stays. */
+export const withdrawNovena = (id, published, pending) => stage(id, published, null, published.title, pending);
+
+async function stage(id, source, next, title, pending) {
+  try {
+    await stageDocuments([{ collection: NOVENA_COLLECTION, documentId: id, source, next, title, version: pending?.version }]);
+  } catch (error) { throw new Error(editorialErrorMessage(error), { cause: error }); }
 }
 
 export async function fetchStoredNovena(id) {
-  const [draft, published] = await Promise.all([getDocFromServer(draftRef(id)), getDocFromServer(publishedRef(id))]);
-  return { draft: draft.data() || null, published: published.data() || null };
+  const [draft, published, pending] = await Promise.all([getDocFromServer(draftRef(id)), getDocFromServer(publishedRef(id)), readPendingChange(NOVENA_COLLECTION, id)]);
+  return { draft: draft.data() || null, published: published.data() || null, pending };
 }

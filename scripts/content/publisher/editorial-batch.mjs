@@ -7,6 +7,7 @@ import {
   applyDocumentChange, assertBatch, assertCatalogSource, catalogEdits, changeKey, EDITORIAL_CHANGES, EDITORIAL_JOBS, EDITORIAL_LIMITS, EDITORIAL_RELEASES,
   EditorialError, releaseKind,
 } from '../../../src/utils/editorial/changes.mjs';
+import { normalizeYearOverride, validateYearOverride } from '../../../src/utils/ordo/yearOverrides.js';
 import { LEGACY_PRAYER_TAG_REVISION, PRAYER_TAG_REGISTRY, PUBLIC_PRAYER_TAG_REVISION } from '../../../src/utils/prayerTags.mjs';
 import { assertPlanContent, createCanonicalCatalogWriter } from '../../lib/access-sets-v2-writer.mjs';
 import { CATALOG_PATHS, planCanonicalCatalog } from '../../lib/access-sets-v2-storage-plan.mjs';
@@ -64,11 +65,24 @@ export async function readChanges(tx, ref, release, serialize) {
   return changes;
 }
 
+/** The queue rows of a finished publication. An edit prepared meanwhile belongs to another one and stays. */
+export async function readOwned(tx, db, changes, releaseId) {
+  const rows = await tx.getAll(...changes.map(({ collection, documentId }) => db.collection(EDITORIAL_CHANGES).doc(changeKey(collection, documentId))));
+  return rows.filter(row => row.data()?.releaseId === releaseId);
+}
+
+/** The queue, the release and its job end in the transaction that makes the content public. */
+export function closeSubmission(tx, db, releaseId, owned, job, release = {}) {
+  owned.forEach(row => tx.delete(row.ref));
+  tx.update(db.collection(EDITORIAL_RELEASES).doc(releaseId), { status: 'published', ...job, ...release });
+  tx.update(db.doc(EDITORIAL_JOBS + '/' + releaseId), { status: 'published', ...job });
+}
+
 // `source` is the public catalog the caller already holds. `confirm` rereads the touched documents of a trusted copy.
 async function capture(db, tx, input, serialize, spend, source) {
   spend(EDITORIAL_LIMITS.changes + 4);
   const { ref, job, uid, changes } = await readSubmission(tx, db, input.release, serialize);
-  requireCondition(releaseKind(changes) === 'content', 'Bible plans have their own release');
+  requireCondition(releaseKind(changes) === 'content', 'This content has its own release');
   await source?.confirm?.([META, ...changes.filter(({ type }) => type !== 'tag').map(row => row.collection + '/' + row.documentId)]);
   let full = null;
   let catalog = null;
@@ -122,7 +136,12 @@ export function editorialOperations(batch, changes, compensation, documents) {
   const rows = changes.filter(({ type }) => type === 'document').map(change => {
     const path = change.collection + '/' + change.documentId;
     const before = documents[path]?.data ?? null;
-    return { path, before, after: contract(() => applyDocumentChange(before, change)) };
+    const after = contract(() => applyDocumentChange(before, change));
+    if (after && change.collection === 'liturgicalYearOverrides') {
+      const [problem] = validateYearOverride(normalizeYearOverride(after));
+      requireCondition(!problem, 'Invalid year override: ' + problem, 'validation');
+    }
+    return { path, before, after };
   });
   const meta = documents[META]?.data;
   const revisions = Object.entries(REVISIONS).filter(([name]) => rows.some(({ path }) => collectionOf(path) === name));

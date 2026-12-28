@@ -24,7 +24,7 @@ import { buildPublicPrayerCatalog } from '../../../src/utils/publicPrayerCatalog
 import { captureBatch, prayerOperations, projectBatch } from './prayer-batch.mjs';
 import { captureEditorial, editorialOperations, projectEditorial } from './editorial-batch.mjs';
 
-const { canonical, digest, exactKeys, isSha, requireCondition, same } = canonicalApi;
+const { canonical, digest, exactKeys, isSha, PublisherError, requireCondition, same } = canonicalApi;
 export const LIVE_PROFILE = 'v1-trusted-firestore';
 export const LIVE_HEAD = 'contentReleaseControl/head';
 const configs = new WeakMap();
@@ -207,8 +207,8 @@ function trustedArtifacts(legacy, release) {
     requireCondition(result?.ok && result.policyVersion === POLICY_VERSION, 'The C2 policy rejected public content');
     return result.checkedHtml;
   };
-  const { records: projected, alias } = validateCapturedProjection(records, legacy.guards.exclusions,
-    release, check, spend, checkDocument, (_code, run) => run());
+  const { records: projected, alias } = refused(() => validateCapturedProjection(records, legacy.guards.exclusions,
+    release, check, spend, checkDocument, (_code, run) => run()));
   const bundle = packProjection(projected, release, PROFILES.A, canonicalApi, spend);
   const files = {
     [pointerPath]: bundle.pointer, [prefix + bundle.manifestPath]: bundle.manifest,
@@ -217,6 +217,17 @@ function trustedArtifacts(legacy, release) {
   };
   const { artifacts } = verifyV1Files(files, release.parent, LIVE_LIMITS.files);
   return { cdn: { release, files }, artifacts, bytes: Object.values(files).reduce((sum, text) => sum + Buffer.byteLength(text), 0) };
+}
+
+/**
+ * The rules of the public projection throw plain errors. For the queue such content is refused for good and returns
+ * to the editor; only a slow machine is a reason to try the same release again.
+ */
+function refused(run) {
+  try { return run(); } catch (error) {
+    if (error instanceof PublisherError || /time budget/u.test(error.message)) throw error;
+    throw new PublisherError('validation', error.message);
+  }
 }
 
 function legacyOf(read, profile) {

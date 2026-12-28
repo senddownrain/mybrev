@@ -12,6 +12,7 @@ import { createLivePublication, liveProfile, LIVE_LIMITS, planLiveRelease, readL
 import { openLocalStore } from '../../scripts/content/publisher/local-store.mjs';
 import { publisherStatus } from '../../scripts/content/publisher/publisher.mjs';
 import { COLLECTIONS } from '../../scripts/content/release-builder/format.mjs';
+import { createNovenaJob } from '../../scripts/content/publisher/novenas-job.mjs';
 import { runNextJob } from '../../scripts/content/publisher/editorial-worker.mjs';
 import { changeKey, EDITORIAL_CHANGES, EDITORIAL_RELEASES } from '../../src/utils/editorial/changes.mjs';
 
@@ -140,8 +141,8 @@ export async function openEditorialEmulator({ manager = 'manager', editor = 'edi
   return {
     db, plan, publish,
     /** One turn of the server worker with the same release phases. */
-    work: ({ beforeCommit, plans } = {}) => runNextJob(db, async (id, kind) => {
-      if (kind === 'bible-plans') return plans(id);
+    work: ({ beforeCommit, plans, novenas = createNovenaJob({ db }) } = {}) => runNextJob(db, async (id, kind) => {
+      if (kind !== 'content') return (kind === 'novenas' ? novenas : plans)(id);
       let started = Boolean(unfinished.get(id));
       try {
         const planned = unfinished.get(id) ?? await plan({ release: id });

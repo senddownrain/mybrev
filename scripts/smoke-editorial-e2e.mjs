@@ -253,6 +253,23 @@ async function officePart(page, text) {
   await page.locator('[data-test="save-day"]').click();
 }
 
+/** A decision about the year waits in the queue and does not change the calendar of readers. */
+async function yearScenario() {
+  const page = await open('/admin/ordo/year-overrides', publisher);
+  await page.getByLabel('Год', { exact: true }).fill('2027');
+  await page.getByRole('checkbox', { name: /Уключыць выключэнне francis-xavier/u }).click();
+  await page.locator('[data-test="override-pending"]').waitFor();
+  const change = (await emulator.db.collection('editorialChanges').where('collection', '==', 'liturgicalYearOverrides').get()).docs[0];
+  assert.equal(change.data().set.enabled, false);
+  assert.notEqual((await emulator.source(`liturgicalYearOverrides/${change.data().documentId}`)).enabled, false, 'nothing is written directly');
+  await shot(page, 'year-overrides');
+  await go(page, '/admin/changes');
+  await page.getByRole('button', { name: 'Скасаваць' }).click();
+  await page.getByText('Змена скасавана.').waitFor();
+  await page.context().close();
+  pass('year overrides: a decision is prepared, shown as waiting and can be dropped');
+}
+
 /** Plans of the app → a draft → proofread → published → corrected → archived. */
 async function plansScenario() {
   const page = await open('/admin/bible-plans', publisher);
@@ -319,6 +336,7 @@ async function plansScenario() {
 }
 
 try {
+  await yearScenario();
   await plansScenario();
   if (process.env.E2E_ONLY_PLANS) { assert.deepEqual(errors, []); throw Object.assign(new Error('Only plans were asked for'), { stop: true }); }
   // An editor prepares; a release manager publishes.

@@ -92,7 +92,7 @@
           <li v-for="release in history" :key="release.id" class="changes-item" data-test="release-history">
             <div class="changes-item__row">
               <div class="changes-item__main">
-                <strong>{{ release.status === 'published' ? `${release.kind === 'bible-plans' ? 'Біблійныя планы апублікаваны' : 'Апублікавана'}, выпуск ${release.releaseSeq}` : release.status === 'failed' ? 'Не апублікавана' : 'Адклікана' }}</strong>
+                <strong>{{ release.status === 'published' ? publishedLabel(release) : release.status === 'failed' ? 'Не апублікавана' : 'Адклікана' }}</strong>
                 <span>{{ formatDate(release.publishedAt || release.cancelledAt || release.submittedAt) }} · {{ (release.titles || []).map(({ title }) => title).join(', ') }}</span>
                 <span v-if="release.status === 'failed'">{{ PROBLEMS[release.problem] || PROBLEMS.invalid }} Праўкі зноў у спісе падрыхтаваных.</span>
               </div>
@@ -112,7 +112,7 @@ import {
 } from '@/services/editorialService';
 import { PLAN_ORDER, planOf } from '@/utils/biblePlans/changes.mjs';
 import { daysCount } from '@/utils/biblePlans/editor.mjs';
-import { isDraft, releaseKind } from '@/utils/editorial/changes.mjs';
+import { isDraft, splitReleases } from '@/utils/editorial/changes.mjs';
 import { fieldLabel, isServiceField, plainValue } from '@/utils/editorial/labels.mjs';
 import { logger } from '@/utils/logger';
 import moment from '@/utils/moment-be';
@@ -122,7 +122,7 @@ const ACTION_LABELS = { create: 'Новы запіс', update: 'Праўка', d
 const COLLECTION_LABELS = {
   prayers: 'малітва', prayerCategories: 'катэгорыя', prayerTags: 'тэг', readings: 'чытанні', days: 'літургічны дзень',
   liturgicalProperTexts: 'уласныя тэксты свята', liturgicalTemplates: 'агульныя тэксты', invitatoriums: 'псальм Закліку', completoriums: 'Камплета',
-  biblePlans: 'біблійны план',
+  biblePlans: 'біблійны план', novenaDefinitions: 'навэнна', liturgicalYearOverrides: 'выключэнне года',
 };
 const STEPS = {
   plan: 'Чытаем матэрыялы і збіраем выпуск.', prepare: 'Рыхтуем файлы для чытачоў.', reserve: 'Замацоўваем выпуск.', apply: 'Публікуем.', resume: 'Працягваем публікацыю пасля перапынку.',
@@ -154,6 +154,8 @@ const history = computed(() => releases.value.filter(({ status }) => ['published
 const releaseCode = (id) => JSON.stringify({ schemaVersion: 1, release: id });
 const formatDate = (value) => (value?.toDate ? moment(value.toDate()).format('D MMMM YYYY, HH:mm') : '');
 const revertible = (release) => !(release.titles || []).some(({ collection }) => ['prayerTags', 'biblePlans'].includes(collection));
+const publishedLabel = ({ kind, releaseSeq }) => (kind === 'novenas' ? 'Навэнны апублікаваны, у праграму трапяць з новым наборам тэкстаў'
+  : `${kind === 'bible-plans' ? 'Біблійныя планы апублікаваны' : 'Апублікавана'}, выпуск ${releaseSeq}`);
 const selectable = computed(() => ready.value.filter((row) => !isDraft(row)));
 
 function changesCount(count) {
@@ -170,6 +172,8 @@ function editorRoute(change) {
   if (change.collection === 'prayerCategories') return { name: 'AdminPrayerCategories' };
   if (change.collection === 'readings') return { name: 'AdminParsedReadingEditor', params: { id } };
   if (change.collection === 'prayerTags') return null;
+  if (change.collection === 'novenaDefinitions') return { name: 'AdminNovenaEditor', params: { id } };
+  if (change.collection === 'liturgicalYearOverrides') return { name: 'AdminYearOverrides' };
   return { name: 'AdminDayEditor', params: { id }, query: { source: change.collection } };
 }
 
@@ -232,9 +236,7 @@ async function run(action, done) {
   }
 }
 
-/** Bible plans have their own release, so a mixed choice becomes two publications. */
-const batches = () => ['content', 'bible-plans'].map((kind) => changes.value.filter((row) => selected.value.includes(row.id) && releaseKind([row]) === kind))
-  .filter(({ length }) => length);
+const batches = () => splitReleases(changes.value.filter((row) => selected.value.includes(row.id)));
 const submit = () => run(async () => {
   for (const batch of batches()) await submitRelease(batch, ready.value);
   selected.value = [];

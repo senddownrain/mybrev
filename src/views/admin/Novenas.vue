@@ -27,19 +27,19 @@
     <div v-if="candidates.length || batch" class="bulk">
       <v-btn color="primary" variant="tonal" rounded="pill" class="text-none" data-testid="novena-publish-all"
         :disabled="loading || publishing || !candidates.length" :loading="publishing" @click="confirming = true">
-        Апублікаваць усе гатовыя ({{ candidates.length }})
+        Падрыхтаваць усе гатовыя ({{ candidates.length }})
       </v-btn>
       <span v-if="publishing" class="muted">{{ progress }} з {{ total }}</span>
     </div>
     <v-alert v-if="batch" :type="batch.failed.length ? 'warning' : 'success'" variant="tonal" density="comfortable" class="mb-4" data-testid="novena-batch">
-      Апублікавана: {{ batch.published.length }}. Не атрымалася: {{ batch.failed.length }}.
+      Падрыхтавана да публікацыі: {{ batch.published.length }}. Не атрымалася: {{ batch.failed.length }}.
       <template v-if="batch.skipped"> Спынена пасля некалькіх памылак запар, не апрацавана: {{ batch.skipped }}.</template>
       <div v-for="item in batch.failed.slice(0, 5)" :key="item.id">{{ item.title }}: {{ item.message }}</div>
     </v-alert>
 
     <v-dialog v-model="confirming" max-width="460">
       <v-card>
-        <v-card-title class="text-wrap">Апублікаваць {{ candidates.length }} навэнн?</v-card-title>
+        <v-card-title class="text-wrap">Падрыхтаваць {{ candidates.length }} навэнн да публікацыі?</v-card-title>
         <v-card-text>
           Трэкер будзе ўключаны для кожнай. Папярэдне праверце парадак дзён: пасля выпуску кантэнту яго ўбачаць карыстальнікі.
           Ужо апублікаваныя, знятыя з публікацыі і навэнны з заўвагамі не зменяцца.
@@ -47,7 +47,7 @@
         <v-card-actions>
           <v-spacer />
           <v-btn variant="text" class="text-none" @click="confirming = false">Скасаваць</v-btn>
-          <v-btn color="primary" class="text-none" data-testid="novena-publish-all-confirm" @click="publishAll">Апублікаваць</v-btn>
+          <v-btn color="primary" class="text-none" data-testid="novena-publish-all-confirm" @click="publishAll">Падрыхтаваць</v-btn>
         </v-card-actions>
       </v-card>
     </v-dialog>
@@ -80,7 +80,7 @@
 import { computed, onMounted, ref, shallowRef } from 'vue';
 import { RouterLink } from 'vue-router';
 import { errorLabel, isExcluded, scheduleLabel, TYPE_LABELS } from '@/components/admin/novena/labels';
-import { loadNovenaData, publishNovena } from '@/services/novenaAdminService';
+import { loadNovenaData, prepareNovena } from '@/services/novenaAdminService';
 import { pickDefinition, publicationErrors } from '@/utils/novena/document.mjs';
 import { bulkCandidates, generatedDraft, novenaSources, publicationDocument, publishInTurn, stableJson } from '@/utils/novena/drafts.mjs';
 
@@ -93,13 +93,13 @@ const check = ref('all');
 const type = ref('all');
 
 const checkLabels = { ready: 'Гатовая', blocked: 'Заўвагі', excluded: 'Убудаваная' };
-const stateLabels = { published: 'Апублікавана', changed: 'Апублікавана · ёсць змены', draft: 'Чарнавік', generated: 'Не захавана', none: '—' };
+const stateLabels = { published: 'Апублікавана', pending: 'Чакае публікацыі', changed: 'Апублікавана · ёсць змены', draft: 'Чарнавік', generated: 'Не захавана', none: '—' };
 const all = { value: 'all', title: 'Усе' };
-const stateItems = [all, ...Object.entries(stateLabels).slice(0, 4).map(([value, title]) => ({ value, title }))];
+const stateItems = [all, ...Object.entries(stateLabels).slice(0, 5).map(([value, title]) => ({ value, title }))];
 const checkItems = [all, ...Object.entries(checkLabels).map(([value, title]) => ({ value, title }))];
 const typeItems = [all, ...Object.entries(TYPE_LABELS).map(([value, title]) => ({ value, title }))];
 
-function describe(id, prayers, drafts, published) {
+function describe(id, { prayers, drafts, published, pending }) {
   const live = published.get(id) || null;
   const stored = drafts.get(id) || null;
   const source = prayers.get(id);
@@ -115,7 +115,7 @@ function describe(id, prayers, drafts, published) {
     current = same ? 'published' : 'changed';
   }
   return {
-    id, title, problems, published: live, state: current, record, stored,
+    id, title, problems, published: live, state: pending.has(id) ? 'pending' : current, record, stored,
     check: problems.length ? 'blocked' : 'ready',
     days: record.durationDays,
     uniqueDays: (record.days || []).some((day) => day.blocks.length),
@@ -129,7 +129,7 @@ const rows = computed(() => {
   if (!data.value) return [];
   const { prayers, drafts, published } = data.value;
   const ids = new Set([...novenaSources([...prayers.values()]).map((item) => item.id), ...drafts.keys(), ...published.keys()]);
-  return [...ids].map((id) => describe(id, prayers, drafts, published))
+  return [...ids].map((id) => describe(id, data.value))
     .sort((a, b) => String(a.title).localeCompare(String(b.title), 'be'));
 });
 const filtered = computed(() => {
@@ -166,9 +166,8 @@ async function publishAll() {
   batch.value = null;
   progress.value = 0;
   total.value = list.length;
-  const cache = new Map();
   try {
-    batch.value = await publishInTurn(list, (draft, loaded) => publishNovena(draft, loaded, { cache }), {
+    batch.value = await publishInTurn(list, (draft, stored) => prepareNovena(draft, { stored, published: null, pending: null, prayers: data.value.prayers }), {
       onProgress: (done) => { progress.value = done; },
     });
     await reload();
