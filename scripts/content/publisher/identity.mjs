@@ -15,6 +15,7 @@ export function v1Implementation(root, { emulator = false, discovery = false } =
   };
   const directories = [
     'scripts/content/publisher', 'scripts/content/release-builder', 'scripts/content/lib', 'src/utils', 'src/constants',
+    'shared/bible-plans',
   ];
   for (const dir of directories) {
     const path = join(root, dir);

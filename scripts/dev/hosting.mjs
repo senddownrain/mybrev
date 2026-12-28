@@ -8,6 +8,7 @@ import { readPointer, verifyManifest } from '../../src/utils/contentRelease/veri
 import { devOrigin, devProject, readDevFirebaseConfig } from './web-config.mjs';
 
 const root = '/content-release/v1/';
+const plans = '/bible-plans/v1/';
 const aliases = ['/public-prayers-v1.json', root + 'public-prayers-v1.json'];
 const initRoot = '/__/firebase/';
 const stage = 'outputs/dev-site';
@@ -42,7 +43,7 @@ async function contentFiles(version) {
   do {
     const page = await hosting(version + '/files?' + new URLSearchParams({ pageSize: '1000', pageToken: token }));
     for (const { path, hash } of page.files ?? []) {
-      if (!path.startsWith(root) && path !== aliases[0] && !path.startsWith(initRoot)) continue;
+      if (!path.startsWith(root) && !path.startsWith(plans) && path !== aliases[0] && !path.startsWith(initRoot)) continue;
       assert(/^\/[a-zA-Z0-9._/-]+$/.test(path) && path.slice(1).split('/').every(part => part && part !== '.' && part !== '..'), 'Invalid DEV CDN path');
       assert(/^[a-f0-9]{64}$/.test(hash), 'Invalid Hosting file hash');
       files.set(path, hash);

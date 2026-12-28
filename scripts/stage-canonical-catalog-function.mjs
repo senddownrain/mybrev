@@ -92,6 +92,10 @@ if (dev) inputs.push(
   'scripts/content/publisher/canonical.mjs',
   'scripts/lib/editorial-seal.mjs',
   'src/utils/editorial/changes.mjs',
+  'src/utils/biblePlans/changes.mjs',
+  'shared/bible-plans/profile.mjs',
+  'src/utils/contentRelease/jcs.mjs',
+  'src/utils/contentRelease/format.mjs',
 );
 // The Functions Emulator creates .env.local for parameter defaults. Both
 // packaging configurations exclude it from the deploy source.

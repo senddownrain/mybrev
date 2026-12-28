@@ -22,7 +22,7 @@ async function giveBack(db, id, code) {
 }
 
 /**
- * @param {(releaseId: string) => Promise<{started: boolean, error?: Error, releaseSeq?: number}>} publish
+ * @param {(releaseId: string, kind: string) => Promise<{started: boolean, error?: Error, releaseSeq?: number}>} publish
  *   runs or continues this release; `started` is true once its window was reserved
  */
 export async function runNextJob(db, publish) {
@@ -32,7 +32,7 @@ export async function runNextJob(db, publish) {
   const [next] = open.sort((a, b) => (b.data().status === 'publishing') - (a.data().status === 'publishing')
     || a.data().queuedAt.toMillis() - b.data().queuedAt.toMillis());
   if (!next) return null;
-  const { started, error, releaseSeq } = await publish(next.id);
+  const { started, error, releaseSeq } = await publish(next.id, next.data().kind ?? 'content');
   if (!error) return { releaseId: next.id, status: 'published', releaseSeq };
   if (!started && error instanceof PublisherError && REFUSED[error.code]) {
     const returned = await giveBack(db, next.id, REFUSED[error.code]);
