@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { Firestore, Timestamp } from '@google-cloud/firestore';
-import { GoogleAuth, Impersonated, UserRefreshClient } from 'google-auth-library';
+import { Compute, GoogleAuth, Impersonated, UserRefreshClient } from 'google-auth-library';
 import { OFFICE_CONTENT_FIELDS } from '../../../src/constants/officeFields.js';
 import { collectionDigest, documentHash, storedDocument } from '../lib/app-content.mjs';
 import { packProjection, releaseFields } from '../release-builder/builder.mjs';
@@ -79,12 +79,26 @@ export function devFederation(target, principal, scope, filename = process.env.G
   return new GoogleAuth({ keyFilename: filename, scopes: ['https://www.googleapis.com/auth/' + scope] }).getClient();
 }
 
+// The Cloud Run job runs as dev-publisher itself; the platform confirms who it is.
+export async function devRuntime(target, principal, scope, request = fetch) {
+  requireCondition(isCorpusTarget(target) && target.projectId === 'malitounik-dev' && target.databaseId === '(default)'
+    && !process.env.FIRESTORE_EMULATOR_HOST && !process.env.GOOGLE_APPLICATION_CREDENTIALS && principal === DEV_PUBLISHER,
+  'Expected the DEV Publisher job');
+  const answer = await request('http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/email',
+    { headers: { 'Metadata-Flavor': 'Google' }, signal: globalThis.AbortSignal.timeout(10_000) });
+  requireCondition(answer.ok && (await answer.text()).trim() === DEV_PUBLISHER, 'The job runs under another account');
+  return new Compute({ scopes: ['https://www.googleapis.com/auth/' + scope] });
+}
+
+/** The identity of dev-publisher in either cloud runner. */
+export const devCloudClient = (target, principal, scope) => (process.env.CLOUD_RUN_JOB ? devRuntime : devFederation)(target, principal, scope);
+
 // DEV issues no service account keys. The operator's own ADC login impersonates
 // a DEV service account and every token is short-lived. Production is refused.
 export async function devImpersonation(target, principal, scope, loadSource = () => new GoogleAuth({
   scopes: ['https://www.googleapis.com/auth/cloud-platform'],
 }).getClient()) {
-  if (process.env.PUBLISHER_CLOUD === 'malitounik-dev') return devFederation(target, principal, scope);
+  if (process.env.PUBLISHER_CLOUD === 'malitounik-dev') return devCloudClient(target, principal, scope);
   requireCondition(isCorpusTarget(target) && target.projectId === 'malitounik-dev' && target.databaseId === '(default)'
     && !process.env.FIRESTORE_EMULATOR_HOST && !process.env.GOOGLE_APPLICATION_CREDENTIALS
     && /^[a-z][a-z0-9-]{4,28}[a-z0-9]@malitounik-dev\.iam\.gserviceaccount\.com$/u.test(principal),

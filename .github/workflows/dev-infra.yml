@@ -15,7 +15,7 @@ jobs:
     if: github.repository == 'senddownrain/mybrev' && github.ref == 'refs/heads/develop'
     environment: development
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 60
     env:
       PROJECT: ${{ vars.FIREBASE_PROJECT_ID }}
       ROOT: ${{ vars.CONTENT_RELEASE_V1_ROOT }}
@@ -62,7 +62,7 @@ jobs:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
           service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
           token_format: access_token
-          access_token_lifetime: 1200s
+          access_token_lifetime: 3600s
       - name: Verify Firebase identity and CDN
         env:
           TOKEN: ${{ steps.auth.outputs.access_token }}
@@ -83,6 +83,11 @@ jobs:
           test "$VITE_APP" = "$WEB_APP"
           test "$MODE" = v1
           curl -fsS "${ROOT}current.json" | jq -e '.schemaVersion == 1 and .releaseSeq >= 1' >/dev/null
+      - name: Wait for a running content release
+        env:
+          HOSTING_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          PUBLISHER_STATE_BUCKET: ${{ vars.DEV_PUBLISHER_STATE_BUCKET }}
+        run: node scripts/dev/hosting-lock.mjs acquire
       - name: Stage and publish complete DEV Hosting site
         env:
           HOSTING_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
@@ -98,3 +103,9 @@ jobs:
         run: |
           node scripts/dev/hosting.mjs smoke
           node scripts/dev/smoke-web.mjs
+      - name: Let content releases continue
+        if: always() && steps.auth.outcome == 'success'
+        env:
+          HOSTING_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          PUBLISHER_STATE_BUCKET: ${{ vars.DEV_PUBLISHER_STATE_BUCKET }}
+        run: node scripts/dev/hosting-lock.mjs release

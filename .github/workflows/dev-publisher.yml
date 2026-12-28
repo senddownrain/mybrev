@@ -1,5 +1,5 @@
 name: DEV Publisher
-# Publishes one release that an editor confirmed with «Апублікаваць» in the DEV admin.
+# Spare manual start. Normally «Апублікаваць» starts the Cloud Run job dev-publisher, which does the same.
 on:
   workflow_dispatch:
 

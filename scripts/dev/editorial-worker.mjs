@@ -1,6 +1,7 @@
 // Releases to malitounik-dev what editors confirmed with «Апублікаваць». It drives the trusted Publisher
 // phase by phase as dev-publisher and never writes content itself. On the operator's computer it uses their
-// impersonation; in GitHub Actions (PUBLISHER_CLOUD) a federated token and private state in a bucket.
+// impersonation. In the cloud (PUBLISHER_CLOUD) it is a Cloud Run job that «Апублікаваць» starts, or a manual
+// GitHub run: private state in a bucket, a lock shared with site deploys, and the whole queue in one run.
 //   node scripts/dev/editorial-worker.mjs [--watch]
 import { execFile } from 'node:child_process';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
@@ -13,7 +14,8 @@ import { canonical, digest, PublisherError } from '../content/publisher/canonica
 import { createCloudState } from '../content/publisher/cloud-state.mjs';
 import { checkPrivateDirectory } from '../content/publisher/corpus-private.mjs';
 import { runNextJob } from '../content/publisher/editorial-worker.mjs';
-import { devFederation, devFirestore, devImpersonation, LIVE_LIMITS } from '../content/publisher/firestore-live.mjs';
+import { devCloudClient, devFirestore, devImpersonation, LIVE_LIMITS } from '../content/publisher/firestore-live.mjs';
+import { createHostingLease } from '../content/publisher/hosting-lease.mjs';
 import { createHostingTransport } from '../content/publisher/hosting-live.mjs';
 import { v1Implementation } from '../content/publisher/identity.mjs';
 import { createReleaseJob, releaseFilePrefix } from '../content/publisher/release-job.mjs';
@@ -26,8 +28,11 @@ const principal = 'dev-publisher@malitounik-dev.iam.gserviceaccount.com';
 const cloud = process.env.PUBLISHER_CLOUD !== undefined;
 const dir = checkPrivateDirectory(cloud ? join(process.env.RUNNER_TEMP, 'publisher') : join(homedir(), '.malitounik-dev/publisher'));
 let storage;
-const state = cloud ? createCloudState({ bucket: process.env.PUBLISHER_STATE_BUCKET, directory: dir,
-  bearer: async () => (await (storage ??= await devFederation(target, principal, 'devstorage.read_write')).getAccessToken()).token }) : null;
+const bearer = async () => (await (storage ??= await devCloudClient(target, principal, 'devstorage.read_write')).getAccessToken()).token;
+const bucket = process.env.PUBLISHER_STATE_BUCKET;
+const state = cloud ? createCloudState({ bucket, directory: dir, bearer }) : null;
+const runId = process.env.CLOUD_RUN_EXECUTION ? `${process.env.CLOUD_RUN_EXECUTION}-${process.env.CLOUD_RUN_TASK_ATTEMPT}` : process.env.GITHUB_RUN_ID;
+const lease = cloud ? createHostingLease({ bucket, bearer, owner: 'publisher-' + runId }) : null;
 const log = (...parts) => console.log(new Date().toISOString(), ...parts);
 
 function savePrivate(name, value) {
@@ -39,11 +44,10 @@ const loadPrivate = (name) => existsSync(join(dir, name)) ? JSON.parse(readFileS
 
 /** A deploy of DEV Hosting and a release must not overlap. */
 async function idleDeploys() {
+  if (lease) return lease.evidence();
   const { stdout } = await run('gh', ['run', 'list', '--workflow', 'dev-infra.yml', '--limit', '5', '--json', 'status,databaseId'], { cwd: root });
   const runs = JSON.parse(stdout);
-  // In the cloud both workflows share one concurrency group: a deploy that has not started waits for this run.
-  const active = cloud ? ({ status }) => status === 'in_progress' : ({ status }) => status !== 'completed';
-  if (runs.some(active)) throw new Error('A DEV deploy is running');
+  if (runs.some(({ status }) => status !== 'completed')) throw new Error('A DEV deploy is running');
   return digest(runs);
 }
 
@@ -53,6 +57,7 @@ async function observeHosting() {
 }
 
 async function callPhase(name, phase, request) {
+  lease?.evidence();
   const file = `${name}-${phase}`;
   savePrivate(file + '.request.json', request);
   await state?.flush();
@@ -81,8 +86,28 @@ async function publish(releaseId) {
   return result;
 }
 
-const db = await devFirestore(target, principal);
-try {
+/** Everything in the queue. Starting again in a new container is cheaper than waiting here for long. */
+async function drain(db) {
+  await lease.acquire({ wait: 40 * 60_000 });
+  const renewal = setInterval(() => lease.renew().catch((error) => log('lock', error.code ?? 'unconfirmed')), 2 * 60_000);
+  try {
+    for (let failures = 0; failures < 4;) {
+      let result;
+      try { result = await runNextJob(db, publish); } catch (error) { result = { status: 'retry', problem: error.code ?? 'unexpected' }; }
+      log(JSON.stringify(result ?? { status: 'idle' }));
+      if (!result) return true;
+      failures = result.status === 'retry' ? failures + 1 : 0;
+      if (failures && failures < 4) await delay(60_000 * 2 ** (failures - 1));
+    }
+    return false;
+  } finally {
+    clearInterval(renewal);
+    await lease.release().catch((error) => log('lock', error.code ?? 'unconfirmed'));
+  }
+}
+
+/** On the operator's computer: one job, or every new one with --watch. */
+async function local(db) {
   const watch = process.argv.includes('--watch');
   let result;
   let failures = 0;
@@ -94,5 +119,10 @@ try {
     result ??= { status: 'idle' };
     failures = result.status === 'retry' ? failures + 1 : 0;
   } while (watch);
-  if (result.status === 'retry') process.exitCode = 1;
+  return result.status !== 'retry';
+}
+
+const db = await devFirestore(target, principal);
+try {
+  if (!await (cloud ? drain : local)(db)) process.exitCode = 1;
 } finally { await db.terminate(); }

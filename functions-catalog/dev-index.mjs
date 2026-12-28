@@ -40,12 +40,26 @@ export const canonicalCatalog = bindCanonicalCatalogCallable({
   },
 });
 
-// Queues a prepared publication. scripts/dev/editorial-worker.mjs releases it.
+/** Starts the Cloud Run job dev-publisher. This account may start only that job and passes nothing to it. */
+async function startPublisher() {
+  const signal = globalThis.AbortSignal.timeout(15_000);
+  const token = await fetch('http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token',
+    { headers: { 'Metadata-Flavor': 'Google' }, signal });
+  const { access_token: bearer } = await token.json();
+  const response = await fetch(`https://run.googleapis.com/v2/projects/${projectId}/locations/${options.region}/jobs/dev-publisher:run`,
+    { method: 'POST', headers: { Authorization: 'Bearer ' + bearer }, redirect: 'error', signal });
+  if (!response.ok) {
+    reportError({ severity: 'ERROR', message: 'dev-publisher was not started', status: response.status });
+    throw new Error('dev-publisher was not started');
+  }
+}
+
+// Queues a prepared publication and starts the Publisher: scripts/dev/editorial-worker.mjs.
 export const editorialContent = bindCanonicalCatalogCallable({
   onCall, HttpsError, reportError, options,
   async loadHandler() {
     const { db, auth } = connect();
-    return createEditorialContent({ db, adminRole,
+    return createEditorialContent({ db, adminRole, startPublisher,
       authorize: createCatalogAuthorization({ db, auth, HttpsError, appId, adminRole, validRequest: validEditorialRequest }) });
   },
 });
