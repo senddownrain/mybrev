@@ -211,10 +211,7 @@
           <span class="drawer-store-copy"><span class="drawer-store-kicker">Праграма для Android</span><strong>Google Play</strong></span>
         </a>
         <a class="drawer-store-badge" href="https://apps.apple.com/app/id6846332534">
-          <svg class="drawer-store-icon" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-            <rect x="8" y="2.5" width="16" height="27" rx="3.5" stroke="currentColor" stroke-width="2.3"/>
-            <path d="M13 6h6M14 26h4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
-          </svg>
+          <img class="drawer-store-icon drawer-store-icon--app-store" src="/app-store-icon.png" alt="" width="30" height="30" />
           <span class="drawer-store-copy"><span class="drawer-store-kicker">Праграма для iPhone</span><strong>App Store</strong></span>
         </a>
       </div>
@@ -621,6 +618,11 @@ onBeforeUnmount(() => {
   flex: 0 0 30px;
   width: 30px;
   height: 30px;
+}
+
+.drawer-store-icon--app-store {
+  box-sizing: border-box;
+  padding: 2px;
 }
 
 .drawer-store-copy {
