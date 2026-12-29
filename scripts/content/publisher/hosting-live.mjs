@@ -1,6 +1,6 @@
 import { gzipSync } from 'node:zlib';
 import { TextDecoder } from 'node:util';
-import { verifyDeployPreserves } from '../../backup-recovery/hosting-retention.mjs';
+import { PLANS_ROOT, verifyDeployPreserves } from '../../backup-recovery/hosting-retention.mjs';
 import { validatePublicPrayerCatalog } from '../../../src/utils/publicPrayerCatalog.mjs';
 import { LEGACY_HOSTING_ALIAS, V1_HOSTING_PREFIX } from '../release-builder/format.mjs';
 import { canonical, digest, exactKeys, isSha, PublisherError, requireCondition, same, sha256 } from './canonical.mjs';
@@ -58,6 +58,16 @@ function withV1Headers(config, paths) {
     });
   }
   return { ...config, headers };
+}
+
+/** The plan pointer is always asked again; an object is named by its bytes. */
+function withPlanHeaders(config) {
+  const own = '^/' + PLANS_ROOT + '/';
+  const rule = (path, cache) => ({ regex: own + path, headers: { 'Content-Type': 'application/json; charset=utf-8',
+    'X-Content-Type-Options': 'nosniff', 'Cache-Control': cache } });
+  return { ...config, headers: [...(config.headers ?? []).filter(({ glob, regex }) => !glob?.startsWith('/' + PLANS_ROOT) && !regex?.startsWith(own)),
+    rule('current[.]json$', 'no-cache, max-age=0, must-revalidate'),
+    rule('objects/[a-f0-9]{64}[.]json$', 'public, max-age=31536000, immutable')] };
 }
 
 export function createHostingTransport({ target, bearer, request = globalThis.fetch, now = Date.now, trace }) {
@@ -269,7 +279,7 @@ export function planLiveHosting({ observed, baselineFiles, candidateFiles, mode,
   const paths = inventory.map(({ path }) => path);
   requireCondition(same(paths, baseline.map(({ path }) => path)), 'Hosting inventory does not cover the exact baseline bytes');
   const target = { siteId: head.siteId, channel: head.channel };
-  requireCondition(['code-only', 'app-rollback', 'legacy-refresh', 'bootstrap', 'content'].includes(mode), 'An explicit Hosting release mode is required');
+  requireCondition(['code-only', 'app-rollback', 'legacy-refresh', 'bootstrap', 'content', 'bible-plans'].includes(mode), 'An explicit Hosting release mode is required');
   let files = candidateFiles;
   let publication = null;
   if (mode === 'bootstrap' || mode === 'content') {
@@ -284,7 +294,7 @@ export function planLiveHosting({ observed, baselineFiles, candidateFiles, mode,
   requireCondition(violations.length === 0, 'Hosting preservation guard rejected the complete site tree');
   validatePublicPrayerCatalog(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(files[LEGACY_HOSTING_ALIAS])));
   const descriptors = hostingDescriptors(files);
-  const config = publication ? withV1Headers(observed.config, descriptors.map(({ path }) => path)) : observed.config;
+  const config = publication ? withV1Headers(observed.config, descriptors.map(({ path }) => path)) : mode === 'bible-plans' ? withPlanHeaders(observed.config) : observed.config;
   const plan = { schemaVersion: 1, mode, baseline: head, baselineSha: digest({ baseline, inventory, config: observed.config }),
     configSha: digest(config), files: descriptors, publication: publication?.planSha256 ?? null, approvedLegacySha: approvedLegacySha ?? null };
   return { plan, approvedSha: digest(plan), files, config, publication };
@@ -372,10 +382,11 @@ export async function activateLiveHosting(transport, candidate, prepared, approv
 
 export function carryHostingContent(previous, siteBuild, { mode, legacyCatalog, approvedLegacySha }) {
   requireCondition(['code-only', 'app-rollback', 'legacy-refresh'].includes(mode), 'An explicit web release mode is required');
-  requireCondition(Object.keys(siteBuild).every(path => path !== LEGACY_HOSTING_ALIAS
+  const plans = path => path === 'bible-plans' || path.startsWith('bible-plans/');
+  requireCondition(Object.keys(siteBuild).every(path => path !== LEGACY_HOSTING_ALIAS && !plans(path)
     && path !== V1_HOSTING_PREFIX.slice(0, -1) && !path.startsWith(V1_HOSTING_PREFIX)), 'Site build attempts to replace managed content');
   const preserved = Object.fromEntries(Object.entries(previous).filter(([path]) =>
-    path === LEGACY_HOSTING_ALIAS || path.startsWith(V1_HOSTING_PREFIX)));
+    path === LEGACY_HOSTING_ALIAS || path.startsWith(V1_HOSTING_PREFIX) || plans(path)));
   // Firebase adds its SDK configuration at finalization. Seal the observed
   // bytes up front so the full inventory stays identical through activation.
   for (const path of ['__/firebase/init.js', '__/firebase/init.json']) {

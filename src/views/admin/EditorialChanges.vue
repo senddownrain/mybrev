@@ -19,6 +19,7 @@
       <section v-for="release in active" :key="release.id" class="changes-release" :aria-label="`Публікацыя ${release.id}`" data-test="active-release">
         <h2>{{ release.status === 'publishing' ? 'Публікацыя выконваецца' : release.queuedAt ? 'Публікацыя ў чарзе' : 'Перададзена на публікацыю' }}</h2>
         <p>{{ changesCount(release.count) }}, {{ formatDate(release.submittedAt) }}</p>
+        <p v-if="release.queuedAt && STEPS[release.step]" data-test="release-step"><strong>{{ STEPS[release.step] }}</strong></p>
         <p v-if="release.queuedAt">Нічога рабіць не трэба. Стан абнаўляецца сам, старонку можна закрыць.</p>
         <p v-else-if="publisher && release.status === 'submitted'">Праверце змены і апублікуйце іх або адклічыце.</p>
         <ol v-else-if="release.status === 'submitted'" class="changes-steps">
@@ -40,7 +41,7 @@
         <div class="changes-section__head">
           <h2 id="ready-title">Падрыхтаваныя</h2>
           <v-btn v-if="ready.length > 1" variant="text" class="text-none" @click="toggleAll">
-            {{ selected.length === ready.length ? 'Зняць выбар' : 'Выбраць усе' }}
+            {{ selected.length === selectable.length ? 'Зняць выбар' : 'Выбраць усе' }}
           </v-btn>
         </div>
         <p v-if="!ready.length" class="changes-empty">
@@ -49,10 +50,10 @@
         <ul v-else class="changes-list">
           <li v-for="change in ready" :key="change.id" class="changes-item" data-test="pending-change">
             <div class="changes-item__row">
-              <v-checkbox-btn v-model="selected" :value="change.id" :aria-label="`Выбраць: ${change.title}`" />
+              <v-checkbox-btn v-model="selected" :value="change.id" :disabled="isDraft(change)" :aria-label="`Выбраць: ${change.title}`" />
               <button type="button" class="changes-item__main" :aria-expanded="opened === change.id" @click="toggle(change)">
                 <strong>{{ change.title }}</strong>
-                <span>{{ ACTION_LABELS[change.action] }} · {{ COLLECTION_LABELS[change.collection] }}<template v-if="change.group"> · звязаныя дакументы</template></span>
+                <span>{{ ACTION_LABELS[change.action] }} · {{ COLLECTION_LABELS[change.collection] }}<template v-if="isDraft(change)"> · чарнавік, яшчэ не вычытаны</template><template v-if="change.group"> · звязаныя дакументы</template></span>
               </button>
               <v-btn v-if="editorRoute(change)" :to="editorRoute(change)" variant="text" class="text-none">Выправіць</v-btn>
               <v-btn variant="text" class="text-none" :disabled="busy" @click="discard(change)">Скасаваць</v-btn>
@@ -91,7 +92,7 @@
           <li v-for="release in history" :key="release.id" class="changes-item" data-test="release-history">
             <div class="changes-item__row">
               <div class="changes-item__main">
-                <strong>{{ release.status === 'published' ? `Апублікавана, выпуск ${release.releaseSeq}` : release.status === 'failed' ? 'Не апублікавана' : 'Адклікана' }}</strong>
+                <strong>{{ release.status === 'published' ? `${release.kind === 'bible-plans' ? 'Біблійныя планы апублікаваны' : 'Апублікавана'}, выпуск ${release.releaseSeq}` : release.status === 'failed' ? 'Не апублікавана' : 'Адклікана' }}</strong>
                 <span>{{ formatDate(release.publishedAt || release.cancelledAt || release.submittedAt) }} · {{ (release.titles || []).map(({ title }) => title).join(', ') }}</span>
                 <span v-if="release.status === 'failed'">{{ PROBLEMS[release.problem] || PROBLEMS.invalid }} Праўкі зноў у спісе падрыхтаваных.</span>
               </div>
@@ -109,6 +110,9 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import {
   canPublishContent, canSubmitRelease, discardChanges, editorialErrorMessage, publishRelease, readPendingChanges, readReleases, stageRevert, submitRelease, withdrawRelease,
 } from '@/services/editorialService';
+import { PLAN_ORDER, planOf } from '@/utils/biblePlans/changes.mjs';
+import { daysCount } from '@/utils/biblePlans/editor.mjs';
+import { isDraft, releaseKind } from '@/utils/editorial/changes.mjs';
 import { fieldLabel, isServiceField, plainValue } from '@/utils/editorial/labels.mjs';
 import { logger } from '@/utils/logger';
 import moment from '@/utils/moment-be';
@@ -118,6 +122,11 @@ const ACTION_LABELS = { create: 'Новы запіс', update: 'Праўка', d
 const COLLECTION_LABELS = {
   prayers: 'малітва', prayerCategories: 'катэгорыя', prayerTags: 'тэг', readings: 'чытанні', days: 'літургічны дзень',
   liturgicalProperTexts: 'уласныя тэксты свята', liturgicalTemplates: 'агульныя тэксты', invitatoriums: 'псальм Закліку', completoriums: 'Камплета',
+  biblePlans: 'біблійны план',
+};
+const STEPS = {
+  plan: 'Чытаем матэрыялы і збіраем выпуск.', prepare: 'Рыхтуем файлы для чытачоў.', reserve: 'Замацоўваем выпуск.', apply: 'Публікуем.', resume: 'Працягваем публікацыю пасля перапынку.',
+  retry: 'Публікацыя перапынілася і паўторыцца сама. Праўкі захаваныя.',
 };
 
 const PROBLEMS = {
@@ -144,7 +153,8 @@ const active = computed(() => releases.value.filter(({ status }) => ['submitted'
 const history = computed(() => releases.value.filter(({ status }) => ['published', 'cancelled', 'failed'].includes(status)).slice(0, 10));
 const releaseCode = (id) => JSON.stringify({ schemaVersion: 1, release: id });
 const formatDate = (value) => (value?.toDate ? moment(value.toDate()).format('D MMMM YYYY, HH:mm') : '');
-const revertible = (release) => !(release.titles || []).some(({ collection }) => collection === 'prayerTags');
+const revertible = (release) => !(release.titles || []).some(({ collection }) => ['prayerTags', 'biblePlans'].includes(collection));
+const selectable = computed(() => ready.value.filter((row) => !isDraft(row)));
 
 function changesCount(count) {
   const last = count % 10;
@@ -155,6 +165,7 @@ function changesCount(count) {
 function editorRoute(change) {
   if (change.action === 'delete') return null;
   const id = change.documentId;
+  if (change.collection === 'biblePlans') return id === PLAN_ORDER ? { name: 'AdminBiblePlans' } : { name: 'AdminBiblePlanEditor', params: { id } };
   if (change.collection === 'prayers') return { name: 'PrayerEdit', params: { id } };
   if (change.collection === 'prayerCategories') return { name: 'AdminPrayerCategories' };
   if (change.collection === 'readings') return { name: 'AdminParsedReadingEditor', params: { id } };
@@ -162,7 +173,15 @@ function editorRoute(change) {
   return { name: 'AdminDayEditor', params: { id }, query: { source: change.collection } };
 }
 
+function planRows(change) {
+  const plan = planOf(change);
+  const rows = plan ? [['title', 'Назва', plan.title], ['description', 'Апісанне', plan.description], ['days', 'Аб’ём', daysCount(plan.days.length)]]
+    : change.order ? [['order', 'Парадак', change.order.join('\n')], ['season', 'Прапаноўваць першым', change.recommendations.map(({ planId, from, through }) => `${planId}: ${from} – ${through}`).join('\n')]] : [];
+  return rows.map(([field, label, after]) => ({ field, label, before: null, after }));
+}
+
 function diffRows(change) {
+  if (change.type === 'plan') return planRows(change);
   const after = change.type === 'document' ? change.set : change.type === 'catalog' ? change.patch || {} : change.tagChange;
   const before = change.before || {};
   return [...new Set([...Object.keys(before), ...Object.keys(after), ...(change.remove || [])])]
@@ -174,7 +193,7 @@ function diffRows(change) {
 }
 
 const toggle = (change) => { opened.value = opened.value === change.id ? '' : change.id; };
-const toggleAll = () => { selected.value = selected.value.length === ready.value.length ? [] : ready.value.map(({ id }) => id); };
+const toggleAll = () => { selected.value = selected.value.length === selectable.value.length ? [] : selectable.value.map(({ id }) => id); };
 
 async function load() {
   loading.value = true;
@@ -182,7 +201,7 @@ async function load() {
   try {
     [changes.value, releases.value, manager.value, publisher.value] = await Promise.all([
       readPendingChanges(), readReleases(), canSubmitRelease(), canPublishContent()]);
-    selected.value = selected.value.filter((id) => ready.value.some((row) => row.id === id));
+    selected.value = selected.value.filter((id) => selectable.value.some((row) => row.id === id));
   } catch (error) {
     logger.error('[EditorialChanges] load failed:', { code: error?.code });
     loadError.value = editorialErrorMessage(error, 'Не атрымалася загрузіць змены. Праверце злучэнне.');
@@ -213,14 +232,18 @@ async function run(action, done) {
   }
 }
 
+/** Bible plans have their own release, so a mixed choice becomes two publications. */
+const batches = () => ['content', 'bible-plans'].map((kind) => changes.value.filter((row) => selected.value.includes(row.id) && releaseKind([row]) === kind))
+  .filter(({ length }) => length);
 const submit = () => run(async () => {
-  await submitRelease(changes.value.filter((row) => selected.value.includes(row.id)), ready.value);
+  for (const batch of batches()) await submitRelease(batch, ready.value);
   selected.value = [];
 }, 'Змены перададзены. Засталося запусціць выпуск.');
 const publish = () => run(async () => {
-  const id = await submitRelease(changes.value.filter((row) => selected.value.includes(row.id)), ready.value);
+  const ids = [];
+  for (const batch of batches()) ids.push(await submitRelease(batch, ready.value));
   selected.value = [];
-  await publishRelease(id);
+  for (const id of ids) await publishRelease(id);
   follow();
 }, 'Публікацыя ў чарзе. Чытачы ўбачаць змены праз некалькі хвілін.');
 const publishSubmitted = (release) => run(async () => { await publishRelease(release.id); follow(); }, 'Публікацыя ў чарзе.');

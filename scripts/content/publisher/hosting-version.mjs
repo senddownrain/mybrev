@@ -1,5 +1,5 @@
 import { TextDecoder } from 'node:util';
-import { verifyDeployPreserves } from '../../backup-recovery/hosting-retention.mjs';
+import { PLANS_POINTER, PLANS_ROOT, plansObject, verifyDeployPreserves } from '../../backup-recovery/hosting-retention.mjs';
 import { validatePublicPrayerCatalog } from '../../../src/utils/publicPrayerCatalog.mjs';
 import { keys, LEGACY_HOSTING_ALIAS, LIMITS, objectPath, releasePath, V1_HOSTING_ALIAS, V1_HOSTING_PREFIX } from '../release-builder/format.mjs';
 import { parentOf, verifyCandidateSync } from '../release-builder/verify.mjs';
@@ -29,7 +29,8 @@ export function hostingDescriptors(files) {
   return paths.map((path) => {
     const bytes = files[path];
     requireCondition(validHostingPath(path) && Buffer.isBuffer(bytes)
-      && (!path.startsWith(root) || hostingPath(path)), 'Unexpected Hosting path or bytes');
+      && (!path.startsWith(root) || hostingPath(path))
+      && (!path.startsWith(PLANS_ROOT + '/') || path === PLANS_POINTER || path === plansObject(sha256(bytes))), 'Unexpected Hosting path or bytes');
     const limit = path === pointer ? LIMITS.pointer : [alias, legacyAlias].includes(path) ? LIMITS.alias
       : path.startsWith(root + 'releases/') ? LIMITS.manifest : path.startsWith(root) ? LIMITS.object : MAX_SITE_FILE;
     total += bytes.length;

@@ -3,7 +3,7 @@
 import { exactKeys } from '../scripts/content/publisher/canonical.mjs';
 import { changesSha, mayPublish, plainValue } from '../scripts/lib/editorial-seal.mjs';
 import { resolveAdminRole } from '../src/utils/adminAccess.js';
-import { assertBatch, changeKey, EDITORIAL_JOBS, EDITORIAL_LIMITS, EDITORIAL_RELEASES, EditorialError } from '../src/utils/editorial/changes.mjs';
+import { assertBatch, changeKey, EDITORIAL_JOBS, EDITORIAL_LIMITS, EDITORIAL_RELEASES, EditorialError, releaseKind } from '../src/utils/editorial/changes.mjs';
 
 const METHODS = ['capabilities', 'publish'];
 const problem = (code) => Object.assign(new Error(code), { editorialCode: code });
@@ -58,7 +58,8 @@ export function createEditorialContent({ db, authorize, startPublisher = null, a
         throw error;
       }
       const at = clock();
-      tx.create(jobRef, { schemaVersion: 1, status: 'queued', uid, submittedBy: release.data().submittedBy, changesSha: changesSha(changes), queuedAt: at });
+      tx.create(jobRef, { schemaVersion: 1, status: 'queued', uid, submittedBy: release.data().submittedBy, changesSha: changesSha(changes), queuedAt: at,
+        kind: releaseKind(changes) });
       tx.update(ref, { queuedAt: at });
       return { releaseId, status: 'queued' };
     });

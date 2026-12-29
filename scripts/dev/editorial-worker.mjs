@@ -13,7 +13,8 @@ import { promisify } from 'node:util';
 import { canonical, digest, PublisherError } from '../content/publisher/canonical.mjs';
 import { createCloudState } from '../content/publisher/cloud-state.mjs';
 import { checkPrivateDirectory } from '../content/publisher/corpus-private.mjs';
-import { runNextJob } from '../content/publisher/editorial-worker.mjs';
+import { createPlanJob } from '../content/publisher/bible-plans-job.mjs';
+import { allowRestart, noteStep, runNextJob } from '../content/publisher/editorial-worker.mjs';
 import { devCloudClient, devFirestore, devImpersonation, LIVE_LIMITS } from '../content/publisher/firestore-live.mjs';
 import { createHostingLease } from '../content/publisher/hosting-lease.mjs';
 import { createHostingTransport } from '../content/publisher/hosting-live.mjs';
@@ -51,10 +52,11 @@ async function idleDeploys() {
   return digest(runs);
 }
 
-async function observeHosting() {
+async function openTransport() {
   const auth = await devImpersonation(target, principal, 'firebase.hosting');
-  return (await createHostingTransport({ target: site, bearer: async () => (await auth.getAccessToken()).token }).observe()).head;
+  return createHostingTransport({ target: site, bearer: async () => (await auth.getAccessToken()).token });
 }
+const observeHosting = async () => (await (await openTransport()).observe()).head;
 
 async function callPhase(name, phase, request) {
   lease?.evidence();
@@ -62,6 +64,7 @@ async function callPhase(name, phase, request) {
   savePrivate(file + '.request.json', request);
   await state?.flush();
   log(name, phase);
+  if (request.editorialRelease) await noteStep(db, request.editorialRelease, phase);
   try {
     const { stdout } = await run(process.execPath, [join(root, 'scripts/content/publisher/live-cli.mjs'), phase, dir, file, digest(request)],
       { cwd: root, maxBuffer: 64 * 1024 ** 2 });
@@ -83,7 +86,14 @@ const releaseJob = createReleaseJob({
   undo: process.env.PUBLISHER_UNDO,
 });
 
-async function publish(releaseId) {
+async function publish(releaseId, kind) {
+  if (kind === 'bible-plans') {
+    const planJob = createPlanJob({ db, openTransport, exclusive: idleDeploys, onStep: (step) => { log(releaseId, step); return noteStep(db, releaseId, step); } });
+    const result = await planJob(releaseId);
+    // Codes only: a message of the plan check names the plan and the day, never a text.
+    if (result.error) log(releaseId, result.error.code ?? result.error.name, result.error instanceof PublisherError ? result.error.message : '');
+    return result;
+  }
   await state?.restore(releaseFilePrefix(releaseId));
   const result = await releaseJob(releaseId);
   await state?.flush();
@@ -103,6 +113,7 @@ async function drain(db) {
       failures = result.status === 'retry' ? failures + 1 : 0;
       if (failures && failures < 4) await delay(60_000 * 2 ** (failures - 1));
     }
+    await allowRestart(db).catch(() => {});
     return false;
   } finally {
     clearInterval(renewal);

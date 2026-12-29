@@ -4,6 +4,8 @@
  * `editorialChanges/{collection~id}`; a submitted batch keeps an immutable copy in
  * `editorialReleases/{id}/changes`. The published source is only ever changed by the Publisher.
  */
+import { PLAN_COLLECTION, PLAN_ORDER, validPlanChange } from '../biblePlans/changes.mjs';
+
 export const EDITORIAL_CHANGES = 'editorialChanges';
 export const EDITORIAL_RELEASES = 'editorialReleases';
 /** Closed to every client by Rules; only the server queues and the Publisher finishes a job. */
@@ -82,6 +84,8 @@ export function assertChange(change) {
     if (patch && own(patch, 'accessSets') && (!Array.isArray(patch.accessSets) || patch.accessSets.length)) {
       fail('protected-change', 'Закрыты тэкст нельга перадаць у агульную публікацыю.');
     }
+  } else if (change.type === 'plan') {
+    if (change.collection !== PLAN_COLLECTION || !validPlanChange(change)) fail('invalid-change', 'Няправільны запіс біблійнага плана.');
   } else if (change.type !== 'tag' || change.collection !== TAG_COLLECTION || !isMap(change.tagChange)) {
     fail('invalid-change', 'Невядомы тып змены.');
   }
@@ -151,6 +155,8 @@ export function inverseChange(change) {
     const touched = [...Object.keys(change.set), ...change.remove];
     return { ...base, action: 'update', before: change.set, set: before, remove: touched.filter((key) => !own(before, key)).sort() };
   }
+  // The previous plan is taken from its published catalog, see biblePlansService.
+  if (type === 'plan') fail('not-reversible', 'Папярэдні план вяртаецца ў раздзеле «Біблійныя планы».');
   if (type === 'tag') fail('not-reversible', 'Змену тэга вярніце новай зменай тэга.');
   const kept = (row) => Object.fromEntries(Object.entries(editableFields(row)).filter(([key]) => !REVERSIBLE_PATCH.has(key)));
   if (action === 'create') return { ...base, action: 'delete', before: null, patch: null };
@@ -167,6 +173,12 @@ export function catalogEdits(changes) {
     .map(({ collection, documentId: id, action, patch }) => ({ kind: CATALOG_KIND[collection], id, action, ...(patch && { patch }) }));
 }
 
+/** Plans have their own catalog and version numbers, so they are never published together with other content. */
+export const releaseKind = (changes) => (changes.some(({ type }) => type === 'plan') ? 'bible-plans' : 'content');
+
+/** A plan nobody has confirmed as proofread. The Publisher refuses it as well. */
+export const isDraft = ({ type, plan, review }) => type === 'plan' && Boolean(plan) && !review;
+
 /** Rules of one publication; group members and dependent creations travel together. */
 export function assertBatch(changes) {
   if (!Array.isArray(changes) || !changes.length) fail('empty-batch', 'Выберыце хаця б адну змену.');
@@ -174,6 +186,9 @@ export function assertBatch(changes) {
   changes.forEach(assertChange);
   const keys = new Set(changes.map(({ collection, documentId }) => changeKey(collection, documentId)));
   if (keys.size !== changes.length) fail('duplicate-change', 'У пакеце ёсць дзве змены аднаго дакумента.');
+  if (releaseKind(changes) === 'bible-plans' && changes.some(({ type }) => type !== 'plan')) {
+    fail('plans-exclusive', 'Біблійныя планы публікуйце асобна ад іншых змен.');
+  }
   const tags = changes.filter(({ type }) => type === 'tag');
   if (tags.length > 1 || (tags.length && changes.some(({ type }) => type === 'catalog'))) {
     fail('tag-exclusive', 'Змену тэга публікуйце асобна ад іншых змен малітваў і катэгорый.');
@@ -193,6 +208,9 @@ export function missingCompanions(selected, all) {
   const created = (collection, id) => all.find((row) => row.collection === collection && row.documentId === id && row.action === 'create');
   for (const change of selected) {
     if (change.group) all.filter((row) => row.group === change.group).forEach(need);
+    if (change.documentId === PLAN_ORDER && change.type === 'plan') {
+      [...change.order, ...change.recommendations.map(({ planId }) => planId)].forEach((id) => need(created(PLAN_COLLECTION, id)));
+    }
     if (change.type !== 'catalog' || !change.patch) continue;
     const { categoryId, categoryIds = [], parentId, prayerIds = [] } = change.patch;
     [categoryId, parentId, ...(categoryIds || [])].filter(Boolean).forEach((id) => need(created('prayerCategories', id)));

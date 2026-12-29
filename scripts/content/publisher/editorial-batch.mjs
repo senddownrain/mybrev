@@ -5,7 +5,7 @@ import { FieldValue } from '@google-cloud/firestore';
 import { resolveAdminRole } from '../../../src/utils/adminAccess.js';
 import {
   applyDocumentChange, assertBatch, assertCatalogSource, catalogEdits, changeKey, EDITORIAL_CHANGES, EDITORIAL_JOBS, EDITORIAL_LIMITS, EDITORIAL_RELEASES,
-  EditorialError,
+  EditorialError, releaseKind,
 } from '../../../src/utils/editorial/changes.mjs';
 import { LEGACY_PRAYER_TAG_REVISION, PRAYER_TAG_REGISTRY, PUBLIC_PRAYER_TAG_REVISION } from '../../../src/utils/prayerTags.mjs';
 import { assertPlanContent, createCanonicalCatalogWriter } from '../../lib/access-sets-v2-writer.mjs';
@@ -36,27 +36,39 @@ export const guardRow = (baseline, path) => {
   return baseline.guards[name]?.find(([key]) => key === id)?.[1];
 };
 
-// `source` is the public catalog the caller already holds. `confirm` rereads the touched documents of a trusted copy.
-async function capture(db, tx, input, serialize, spend, source) {
-  requireCondition(/^[A-Za-z0-9_-]{8,64}$/u.test(input.release ?? ''), 'Invalid publication ID');
-  const ref = db.collection(EDITORIAL_RELEASES).doc(input.release);
-  spend(EDITORIAL_LIMITS.changes + 4);
+/** The queued publication with the right and the exact changes that were confirmed. Shared by every content type. */
+export async function readSubmission(tx, db, id, serialize) {
+  requireCondition(/^[A-Za-z0-9_-]{8,64}$/u.test(id ?? ''), 'Invalid publication ID');
+  const ref = db.collection(EDITORIAL_RELEASES).doc(id);
   const release = (await tx.get(ref)).data();
   conflict(release?.status === 'submitted' && typeof release.submittedBy === 'string' && release.submittedBy, 'The publication is not waiting for release');
   // Confirmed in the admin, the server job carries the right and the exact changes. Without a job a
   // release manager passes the ID to the release workflow.
-  const job = (await tx.get(db.doc(EDITORIAL_JOBS + '/' + input.release))).data();
+  const job = (await tx.get(db.doc(EDITORIAL_JOBS + '/' + id))).data();
   conflict(!job || job.status === 'queued', 'The publication job is already closed');
   const uid = job ? job.uid : release.submittedBy;
   const role = (await tx.get(db.collection('admins').doc(uid))).data();
   requireCondition(resolveAdminRole(uid, role) && (job ? mayPublish(role) : role?.role === 'superadmin' || role?.accessSetsV2 === true),
     job ? 'The right to publish was withdrawn' : 'Only a release manager may submit a publication');
+  const changes = await readChanges(tx, ref, release, serialize);
+  conflict(!job || job.changesSha === changesSha(changes), 'The changes differ from the confirmed ones');
+  contract(() => assertBatch(changes));
+  return { ref, job, uid, changes };
+}
+
+export async function readChanges(tx, ref, release, serialize) {
   const rows = await tx.get(ref.collection('changes').orderBy('__name__').limit(EDITORIAL_LIMITS.changes + 1));
   const changes = rows.docs.map(doc => serialize(doc.data()));
   requireCondition(rows.docs.every((doc, i) => doc.id === changeKey(changes[i].collection, changes[i].documentId))
     && changes.length === Number(release.count), 'The publication is incomplete');
-  conflict(!job || job.changesSha === changesSha(changes), 'The changes differ from the confirmed ones');
-  contract(() => assertBatch(changes));
+  return changes;
+}
+
+// `source` is the public catalog the caller already holds. `confirm` rereads the touched documents of a trusted copy.
+async function capture(db, tx, input, serialize, spend, source) {
+  spend(EDITORIAL_LIMITS.changes + 4);
+  const { ref, job, uid, changes } = await readSubmission(tx, db, input.release, serialize);
+  requireCondition(releaseKind(changes) === 'content', 'Bible plans have their own release');
   await source?.confirm?.([META, ...changes.filter(({ type }) => type !== 'tag').map(row => row.collection + '/' + row.documentId)]);
   let full = null;
   let catalog = null;

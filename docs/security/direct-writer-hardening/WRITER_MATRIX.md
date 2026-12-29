@@ -2,13 +2,13 @@
 
 Сгенерировано `node scripts/direct-writer-matrix.mjs` из [`writers.json`](writers.json). Не редактировать вручную; `tests/direct-writer-inventory.test.mjs` проверяет актуальность, полноту и заявленные привязки npm/workflow.
 
-Всего 88. По статусу: barrier 3 · candidate 8 · closed 26 · emulator-only 12 · fenced 14 · guarded 1 · library 3 · local-planner 2 · out-of-v1 9 · transition 7 · unguarded 3. По окну: emulator 20 · iam:production-environment 9 · iam:service-account 2 · n/a 29 · release-barrier 16 · release-barrier:transition 4 · rules:c6-candidate 7 · rules:none 1.
+Всего 89. По статусу: barrier 3 · candidate 8 · closed 26 · emulator-only 12 · fenced 14 · guarded 1 · library 3 · local-planner 2 · out-of-v1 10 · transition 7 · unguarded 3. По окну: emulator 20 · iam:production-environment 9 · iam:service-account 2 · n/a 30 · release-barrier 16 · release-barrier:transition 4 · rules:c6-candidate 7 · rules:none 1.
 
 **NO-GO для trusted Publisher apply: 15 путей** — каждый должен войти в барьер C1.2b в той же транзакции либо быть проверяемо закрыт на окно preflight→readback.
 
 ## Решение по каждому пути
 
-Ровно одно на путь: blocked 1 · closed 26 · outside-v1 25 · rules-candidate 7 · transaction 29.
+Ровно одно на путь: blocked 1 · closed 26 · outside-v1 26 · rules-candidate 7 · transaction 29.
 
 - `transaction` — Takes part in contentReleaseControl/writers inside the same write transaction (C1.2b contract, #370).
 - `rules-candidate` — C6 candidate Rules prove closure during freeze; current Rules remain active until the owner deploys the candidate.
@@ -67,6 +67,7 @@
 | [`scripts/smoke-priest-ui.mjs`](../../../scripts/smoke-priest-ui.mjs) | outside-v1 | Refuses any target except a demo-* project on a local emulator. |
 | [`scripts/smoke-responsive.mjs`](../../../scripts/smoke-responsive.mjs) | outside-v1 | Refuses any target except a demo-* project on a local emulator. |
 | [`src/services/accessSetsV2Gateway.mjs`](../../../src/services/accessSetsV2Gateway.mjs) | outside-v1 | Device grants and activation claims only, not release content. |
+| [`src/services/biblePlansService.js`](../../../src/services/biblePlansService.js) | outside-v1 | Bible plans have their own static catalog and reach it only through the trusted Publisher. |
 | [`src/services/editorialService.js`](../../../src/services/editorialService.js) | outside-v1 | Editorial changes reach a V1 collection only through the trusted Publisher. |
 | [`src/services/novenaAdminService.js`](../../../src/services/novenaAdminService.js) | outside-v1 | Novena collections only, outside the C1.2b barrier scope. |
 | [`src/services/s2AccessFirebase.js`](../../../src/services/s2AccessFirebase.js) | outside-v1 | Device grants and activation claims only, not release content. |
@@ -215,6 +216,7 @@
 | [`scripts/smoke-priest-ui.mjs`](../../../scripts/smoke-priest-ui.mjs) | emulator-harness | prayerCategories, prayers, priestContentControl, priestProtectedCategories, priestProtectedPrayers | npm:smoke:priest | demo project | none | none | - | - | - | emulator-only | emulator | OK (emulator) | - |
 | [`scripts/smoke-responsive.mjs`](../../../scripts/smoke-responsive.mjs) | emulator-harness | - | npm:smoke:responsive | demo project | none | backup | - | - | - | emulator-only | emulator | OK (emulator) | - |
 | [`src/services/accessSetsV2Gateway.mjs`](../../../src/services/accessSetsV2Gateway.mjs) | client | accessDeviceGrantsV2, accessActivationClaimsV2 | - | Rules activatingAccessV2/own uid | - | Rules | test:access-sets-v2 | access state, not editorial content | - | out-of-v1 | n/a | OK (not content) | - |
+| [`src/services/biblePlansService.js`](../../../src/services/biblePlansService.js) | client | editorialChanges | - | Rules isAdmin (catch-all); publication needs editorial.publishContent, checked again by the Publisher | version of each prepared change | assertChange, exact revision and SHA of the published plan; the Publisher checks them again | tests/bible-plans-release.test.mjs; tests/bible-plans-publish.emulator.mjs | - | scripts/content/publisher/bible-plans-job.mjs | out-of-v1 | n/a | OK (no V1 collection is written) | The catch-all freeze also closes the queue; nothing published depends on it. |
 | [`src/services/editorialService.js`](../../../src/services/editorialService.js) | client | editorialChanges, editorialReleases | - | Rules isAdmin (catch-all); release submission by a release manager, checked again by the Publisher | version of each prepared change | assertChange, exact before values; the Publisher checks the source again | tests/editorial-changes.test.mjs; tests/editorial-publication.emulator.mjs | - | scripts/content/publisher/editorial-batch.mjs | out-of-v1 | n/a | OK (no V1 collection is written) | The catch-all freeze also closes the queue; nothing published depends on it. |
 | [`src/services/novenaAdminService.js`](../../../src/services/novenaAdminService.js) | client | novenaDrafts, novenaDefinitions | - | Rules isAdmin + key allowlist | none (draft contentVersion only) | Rules key allowlist; client validation | npm run test:novena; tests/novena-rules.emulator.mjs | novena outside V1 CDN | publishNovena, saveNovenaDraft, unpublishNovena (candidates) | out-of-v1 | rules:none | OK (outside V1; owner to confirm) | trusted draft/publish/unpublish routes |
 | [`src/services/prayerDraftService.js`](../../../src/services/prayerDraftService.js) | client | prayerDrafts, prayers, priestContentControl | - | Rules isAdmin + validDraft | draft version; publish via priestContentControl/state | Rules draft schema; canonical publication policy | tests/c6-writer-compatibility.test.mjs; #366 Rules matrix | Web drafts UI | canonicalCatalog | barrier | rules:c6-candidate | NO-GO (candidate Rules activation) | Apply pinned #366 candidate before seed; prove closure during freeze with legacy credentials. |
