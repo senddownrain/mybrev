@@ -4,6 +4,7 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 import * as canonicalApi from '../scripts/content/publisher/canonical.mjs';
 import { activateLiveHosting, carryHostingContent, createHostingTransport, planLiveHosting, prepareLiveHosting, verifyPreparedLiveHosting } from '../scripts/content/publisher/hosting-live.mjs';
 import { documentPolicy } from '../scripts/content/publisher/v1-profile.mjs';
+import { hostingDescriptors, verifyArchive } from '../scripts/content/publisher/hosting-version.mjs';
 import { createReleaseBuilder } from '../scripts/content/release-builder/builder.mjs';
 import { fixtureInput } from '../scripts/content/release-builder/fixture.mjs';
 import { productionTrace, sitePlan, validateSeal } from '../scripts/content/publisher/production.mjs';
@@ -484,4 +485,30 @@ test('Hosting HTTP contract preserves both aliases through bootstrap, successor,
   behavior.incomplete = false;
   behavior.wrongTarget = true;
   await assert.rejects(port.observe(), /identity/u);
+});
+
+test('archived releases share decoded collections, but every byte of each release is still checked', () => {
+  const release = (seq, parent) => {
+    const input = fixtureInput();
+    const bundle = builder.buildArtifacts({ ...input, release: { ...input.release, releaseSeq: seq, parent } });
+    const { manifest } = JSON.parse(bundle.pointer);
+    return { ref: { releaseSeq: seq, sha256: manifest.sha256 }, files: {
+      [`${prefix}releases/${seq}-${manifest.sha256}.json`]: Buffer.from(bundle.manifest),
+      ...Object.fromEntries(Object.entries(bundle.objects).map(([path, text]) => [prefix + path, Buffer.from(text)])) } };
+  };
+  const first = release(1, null);
+  const second = release(2, first.ref);
+  const files = { ...first.files, ...second.files };
+  const checked = new Map();
+  const collections = Object.keys(JSON.parse(files[Object.keys(files).find(path => path.includes('releases/1-'))]).collections);
+  verifyArchive(files, hostingDescriptors(files), 'A', checked);
+  assert.equal(checked.size, collections.length, 'equal collections are decoded once');
+
+  const entries = hostingDescriptors(files);
+  for (const path of Object.keys(files).filter(name => name.includes('objects/'))) {
+    const broken = Buffer.from(files[path]);
+    broken[broken.length - 2] ^= 1;
+    assert.throws(() => verifyArchive({ ...files, [path]: broken }, entries, 'A', checked), /SHA-256 mismatch/u);
+    assert.throws(() => verifyArchive({ ...files, [path]: undefined }, entries, 'A', checked), /byte length mismatch/u);
+  }
 });

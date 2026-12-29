@@ -39,7 +39,7 @@ export function verifyBaseline(manifest, head) {
 // fixtures pass their own collection inventory explicitly. To establish public
 // eligibility or activate a fixture, also call verifyProjection with its input.
 function* verifyWire({
-  pointerBytes, canonicalApi, partitionProfile, head, expectedCollections = COLLECTIONS, aliasBytes,
+  pointerBytes, canonicalApi, partitionProfile, head, expectedCollections = COLLECTIONS, aliasBytes, checked,
 }) {
   checkCanonical(canonicalApi);
   requireValid(Object.hasOwn(PROFILES, partitionProfile), 'Choose partition profile A or B');
@@ -47,11 +47,15 @@ function* verifyWire({
   const { canonical, parseCanonical, sha256, digest } = canonicalApi;
   const spend = budget();
   const pointer = readPointer(pointerBytes, parseCanonical);
-  function* load(path, { bytes, sha256: hash }) {
+  function* loadBytes(path, { bytes, sha256: hash }) {
     spend(bytes);
     const raw = yield { path, bytes };
     requireValid(Buffer.isBuffer(raw) && raw.length === bytes, 'Artifact byte length mismatch');
     requireValid(sha256(raw) === hash, 'Artifact SHA-256 mismatch');
+    return raw;
+  }
+  function* load(path, ref) {
+    const raw = yield* loadBytes(path, ref);
     return { raw, value: parseCanonical(raw) };
   }
   const manifestPath = releasePath(pointer.releaseSeq, pointer.manifest.sha256);
@@ -73,7 +77,12 @@ function* verifyWire({
     requireValid(Object.hasOwn(profile, collection) && keys(spec, ['count', 'digest', 'objects'])
       && Number.isSafeInteger(spec.count) && spec.count >= 0 && isSha(spec.digest) && Array.isArray(spec.objects)
       && spec.objects.length <= 2 ** profile[collection], 'Invalid collection descriptor');
-    const rows = new Map();
+    // Releases share most collections. The same descriptor over bytes with the same SHA-256 decodes to the same
+    // rows, so they are decoded once; every byte is still read and hashed for every release.
+    const key = checked && partitionProfile + collection + canonical(spec);
+    const known = checked?.get(key);
+    const rows = known?.rows ?? new Map();
+    let decodedBytes = 0;
     let previous = '';
     for (const ref of spec.objects) {
       reference(ref, LIMITS.object, ['partition', 'count']);
@@ -82,10 +91,15 @@ function* verifyWire({
       documents += ref.count;
       requireValid(documents <= LIMITS.documents, 'Release document budget exceeded');
       previous = ref.partition;
-      const { value: packet } = yield* load(objectPath(ref.sha256), ref);
+      const raw = yield* loadBytes(objectPath(ref.sha256), ref);
+      objects.set(ref.sha256, ref.bytes);
+      if (known) continue;
+      const packet = parseCanonical(raw);
       requireValid(packet?.collection === collection && packet.partition === ref.partition, 'Shard identity mismatch');
       const decoded = decodeShard(packet, canonical);
-      spend(boundJson(decoded, LIMITS.decoded));
+      const size = boundJson(decoded, LIMITS.decoded);
+      decodedBytes += size;
+      spend(size);
       requireValid(Object.keys(decoded).length === ref.count, 'Shard record count mismatch');
       for (const [id, row] of Object.entries(decoded)) {
         requireValid(!rows.has(id) && partitionOf(id, profile[collection], sha256) === ref.partition,
@@ -95,9 +109,12 @@ function* verifyWire({
         requireValid(canonical(projected) === canonical(row), 'Shard contains non-public projection fields');
         rows.set(id, row);
       }
-      objects.set(ref.sha256, ref.bytes);
     }
-    requireValid(rows.size === spec.count && collectionDigest(rows, digest) === spec.digest, 'Collection digest or count mismatch');
+    if (known) spend(known.decodedBytes);
+    else {
+      requireValid(rows.size === spec.count && collectionDigest(rows, digest) === spec.digest, 'Collection digest or count mismatch');
+      checked?.set(key, { rows, decodedBytes });
+    }
     records[collection] = rows;
   }
   if (records.days) validatePeriodDayIdentities(records.days);
