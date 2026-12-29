@@ -22,6 +22,8 @@ export const CATALOG_KINDS = Object.keys(CATALOG_PATHS);
 const fail = (code) => { throw catalogError(code); };
 const same = (a, b) => catalogValueJson(a) === catalogValueJson(b);
 const owns = (object, key) => Object.hasOwn(object, key);
+// For these fields null is a stored value. In any other field of a patch it erases the field.
+const NULLABLE = { prayers: ['categoryId'], categories: ['parentId', 'comment'] };
 const indexPath = (set, kind, id) => `${ACCESS_V2.sets}/${set}/${kind}/${id}`;
 const sortedRows = (docs) => [...docs].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
 export const catalogDigest = (docs) => digestCatalogValue(
@@ -149,6 +151,7 @@ function applyEdit(content, edit, legacy = false) {
       .some((key) => owns(patch, key))
     || (owns(patch, 'accessSets') && !validAccessSetList(patch.accessSets))) fail('invalid-content-patch');
   const row = { ...content[kind][index], ...patch, id };
+  for (const key of Object.keys(patch)) if (patch[key] === null && !NULLABLE[kind].includes(key)) delete row[key];
   if (kind === 'categories' && owns(patch, 'comment')) {
     if (!validPrayerCategoryCommentFields(patch.comment)) fail('invalid-content-patch');
     const comment = normalizePrayerCategoryComment(patch.comment);
@@ -167,10 +170,10 @@ function applyEdit(content, edit, legacy = false) {
     fail('invalid-prayer-payload');
   }
   for (const field of ['source', 'sourceBook']) {
-    if (owns(patch, field) && (typeof patch[field] !== 'string' || patch[field].length > 500)
+    if (owns(patch, field) && patch[field] !== null && (typeof patch[field] !== 'string' || patch[field].length > 500)
       && patch[field] !== content[kind][index]?.[field]) fail('invalid-prayer-attribution');
   }
-  if (owns(patch, 'source') && !owns(patch, 'sourceManual')) row.sourceManual = true;
+  if (owns(patch, 'source') && patch.source !== null && !owns(patch, 'sourceManual')) row.sourceManual = true;
   if (index < 0) content[kind].push(row);
   else content[kind][index] = row;
 }

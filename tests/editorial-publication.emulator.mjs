@@ -2,7 +2,7 @@
 import { canonical } from '../scripts/content/publisher/canonical.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { catalogChange, documentChange } from '../src/utils/editorial/changes.mjs';
+import { catalogChange, documentChange, inverseChange } from '../src/utils/editorial/changes.mjs';
 import { CLOSED_TEXT, openEditorialEmulator } from './helpers/editorial-release.mjs';
 
 const code = (expected) => (error) => { assert.equal(error.code, expected, error.message); return true; };
@@ -175,4 +175,20 @@ test('A lost response after the first effect resumes to one publication', { conc
   assert.equal(r.rows('days')['advent-w2-d4'].laudesHymn, '<p>Адноўлены</p>');
   assert.equal(r.rows('prayers')['p-existing'].title, 'Пасля збою');
   await assert.rejects(r.publish('lost-reply1'), code('conflict'));
+});
+
+test('Return: a field that did not exist before the edit disappears again, also from a batch queued with its old null', { concurrency: true }, async (t) => {
+  const r = await start(t);
+  await r.submit('return-make1', [catalogChange('prayers', 'p-bare', 'create', null, { title: 'Без крыніцы', text: 'Тэкст', textFormat: 'mybrev-markdown', textFormatVersion: 1 })]);
+  await r.publish('return-make1');
+  const original = await r.source('prayers/p-bare');
+  const edit = catalogChange('prayers', 'p-bare', 'update', original, { text: 'Тэкст з памылкай', sourceManual: false, verified: true, categoryIds: ['cat-main'] });
+  await r.submit('return-edit1', [edit]);
+  await r.publish('return-edit1');
+  assert.equal(r.rows('prayers')['p-bare'].sourceManual, false);
+  await r.submit('return-back1', [inverseChange(edit)]);
+  await r.publish('return-back1');
+  const { categoryIds, ...back } = await r.source('prayers/p-bare');
+  assert.deepEqual([back, categoryIds], [original, []]);
+  assert.equal('sourceManual' in r.rows('prayers')['p-bare'], false);
 });

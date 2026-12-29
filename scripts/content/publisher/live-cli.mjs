@@ -265,7 +265,7 @@ async function main() {
 
 main().then(result => console.log(canonical(result))).catch(error => {
   // Names and codes only: a message may quote content.
-  console.error('detail ' + [error?.name, error?.code, error?.reason, error?.cause?.code].filter(Boolean).join(' ') + ', last request: ' + lastRequest);
+  console.error('detail ' + [error?.name, error?.code, error?.reason, error?.cause?.code, error?.stage && 'stage ' + error.stage, error?.at && 'at ' + error.at].filter(Boolean).join(' ') + ', last request: ' + lastRequest);
   console.error(error instanceof Error && typeof error.code === 'string' ? error.code : 'Live Publisher phase stopped');
   process.exitCode = 1;
 });

@@ -152,6 +152,7 @@ export async function openEditorialEmulator({ manager = 'manager', editor = 'edi
       let started = Boolean(unfinished.get(id));
       try {
         const planned = unfinished.get(id) ?? await plan({ release: id });
+        if (planned.noChange) return { started };
         if (!started) await planned.reserve();
         unfinished.set(id, planned);
         const resume = started;

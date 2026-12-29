@@ -396,6 +396,37 @@ try {
   ]);
   pass('release 3: all three corrections reach the public readers under the same IDs');
 
+  // An own text goes away: the review shows the shared text readers will get, not an empty part.
+  const PART = 'vesperInter';
+  await go(work, `/admin/day-editor/${DAY}?date=2026-10-28&hour=vesper&field=${PART}`);
+  const part = work.locator(`[data-field="${PART}"]`);
+  await work.locator('[data-test="office-preview"]').waitFor();
+  await part.locator('[data-test="make-own"]').click();
+  await part.locator('.ql-editor').fill('Уласныя просьбы.');
+  await work.locator('[data-test="save-day"]').click();
+  await staged('liturgicalProperTexts', DAY);
+  await publish(own, 1, 4);
+  await go(work, `/admin/day-editor/${DAY}?date=2026-10-28&hour=vesper&field=${PART}`);
+  await part.locator('[data-test="part-remove"]').click();
+  await work.locator('[data-test="save-day"]').click();
+  await waitFor(async () => (await staged('liturgicalProperTexts', DAY)).remove?.includes(PART));
+  await go(work, '/admin/changes');
+  await work.locator('[data-test="pending-change"] button.changes-item__main').click();
+  const inherited = work.locator(`[data-diff="${PART}"] [data-test="inherited-text"]`);
+  // The synthetic corpus has the weekday of 2026 only, so the nearest date in 2027 cannot be assembled.
+  await work.locator('[data-test="inherited-context"] input[type="date"]').fill('2026-10-28');
+  await inherited.getByText(/Будзе выкарыстаны агульны тэкст/u).waitFor();
+  const shared = (await inherited.innerText()).replace(/\s+/gu, ' ');
+  assert.ok(shared.length > 80 && !/Пуста|Уласныя просьбы/u.test(shared), shared.slice(0, 200));
+  await work.locator('[data-test="inherited-context"] input[type="date"]').fill('2026-10-29');
+  await inherited.getByText('На гэту дату чытач не адкрывае гэты запіс').waitFor();
+  await work.locator('[data-test="inherited-context"] input[type="date"]').fill('2026-10-28');
+  await inherited.getByText(/Будзе выкарыстаны/u).waitFor();
+  await shot(work, 'inherited-text');
+  await work.getByRole('button', { name: 'Скасаваць' }).click();
+  await work.getByText('Змена скасавана.').waitFor();
+  pass('the review of a removed own text shows the shared text and its source');
+
   await go(work, `/admin/day-editor/${DAY}?date=2026-10-28`);
   await work.locator('.office-part').first().waitFor();
   await work.locator('[data-test="day-menu"]').click();
@@ -423,7 +454,7 @@ try {
   await work.locator('.v-list-item, li, article, .v-card').filter({ hasText: 'Сінтэтычная новая малітва' }).last().getByRole('button', { name: 'Выдаліць малітву' }).click();
   await work.getByRole('dialog').getByRole('button', { name: 'Выдаліць', exact: true }).click();
   await waitFor(async () => (await staged('prayers', PRAYER)).action === 'delete');
-  await publish(own, 3, 4);
+  await publish(own, 3, 5);
   for (const [name, id] of [['liturgicalProperTexts', DAY], ['readings', READING], ['prayers', PRAYER]]) {
     assert.equal(id in emulator.rows(name), false, `${name}/${id} left the public generation`);
     assert.equal(await emulator.source(`${name}/${id}`), null);
@@ -439,7 +470,7 @@ try {
     }),
   ]);
   assert.equal(JSON.stringify(emulator.files()).includes(CLOSED_TEXT), false, 'a closed text never enters a public file');
-  pass('release 4: the records are gone, an old prayer link explains it, no closed text is public');
+  pass('release 5: the records are gone, an old prayer link explains it, no closed text is public');
   assert.deepEqual(errors, []);
 } catch (error) {
   if (error.stop) console.log(error.message);
