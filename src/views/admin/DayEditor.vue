@@ -125,19 +125,14 @@ import { DEPENDENCY_SOURCES, dependentsOf } from '@/utils/editorial/dependencies
 import { overlayReader, withRow } from '@/utils/editorial/overlayReader.mjs';
 import {
   calendarEntries, COMPLINE, copyableFields, DAY, documentTitle, hasOwnTexts, hourOfField, hourParts, hoursFor, influenceText, inheritsTexts, INVITATORY,
-  isBlankText, isSparse, nextPlace, officeKindOf, partSource, periodSeed, placeOn, PROPER, readPart, seasonOn, TEMPLATE, temporalSources, writePart, writeRule,
+  isBlankText, isSparse, nextPlace, officeKindOf, partSource, periodSeed, placeOn, PROPER, readPart, seasonOn, TEMPLATE, writePart, writeRule,
 } from '@/utils/editorial/officeEditor.mjs';
+import { buildOfficeView } from '@/utils/editorial/officeView.mjs';
 import { sameValue } from '@/utils/editorial/changes.mjs';
 import { loadDayEditorDocument } from '@/utils/dayEditorPersistence';
 import { getDefaultInvitatoriumId } from '@/utils/invitatorium';
-import { resolveDayAgainstPeriod } from '@/utils/liturgicalDayResolution';
-import { eveningVespersModel } from '@/utils/liturgicalVespers';
-import { FIRST_VESPER_FIELDS } from '@/constants/officeFields';
-import { assembleOffice, CURRENT_DAY_CHOICE } from '@/utils/ordo/officeAssembly';
 import { editableRuleOptions } from '@/utils/ordo/fieldRules';
 import { getPeriodDayDocumentId } from '@/utils/ordo/periods';
-import { officeDescriptorOf, resolveRuntimeDay } from '@/utils/ordo/runtime';
-import { findOptionByDayId, findResolvedDayById } from '@/utils/ordoDayOptions';
 import { currentOrdoDiocese, normalizeOrdoDiocese, ORDO_DIOCESES } from '@/utils/ordoDiocese';
 import { logger } from '@/utils/logger';
 import moment from '@/utils/moment-be';
@@ -294,73 +289,27 @@ async function buildView() {
   const draft = stored();
   const reader = overlayReader(session.value.base, withRow(session.value.rows, collection.value, documentId.value, draft));
   try {
-    const day = resolveRuntimeDay(target.date, { diocese: target.diocese });
-    const options = { release: reader, diocese: target.diocese, periodOnly: target.query.view === 'period', referenceOptionId: target.query.reference || '' };
-    const [content, commons, invitatories, ...days] = await Promise.all([
-      store.fetchContentByDate(moment(target.date).toDate(), options), reader.all(TEMPLATE), reader.all(INVITATORY),
-      ...temporalSources(target).map((id) => reader.get(DAY, id))]);
-    const option = (target.dayId && findOptionByDayId(content, target.dayId)) || content.dayOptions.find((item) => item.ordo?.optionId === target.optionId) || (target.dayId ? null : content.dayOptions[0]);
-    const variants = target.template ? [] : (option?.templates || []).map(({ id, label }) => ({ id, label }));
-    const templateDay = target.template && option?.templates?.find(({ id }) => id.endsWith(`--${target.template}`))?.id;
-    let dayId = variants.some(({ id }) => id === variant.value) ? variant.value : templateDay || option?.dayId || target.dayId;
-    if (!option && target.dayId) dayId = target.dayId;
-    const selected = findResolvedDayById(content, dayId);
-    // An old date document stays in the database after the feast got its own Proper. The reader never opens it.
-    const shadowId = ['date', 'movable'].includes(kind.value) && (await reader.get(PROPER, documentId.value) ? documentId.value
-      : !selected && String(content.dayOptions[0]?.dayId || '').split('--')[0]);
-    if (shadowId) {
+    const [built, invitatories] = await Promise.all([
+      buildOfficeView({ fetchContent: store.fetchContentByDate, reader, target, document: { collection: collection.value, id: documentId.value, row: draft },
+        variant: variant.value, firstVespers: hour.value === 'vesper1' }), reader.all(INVITATORY)]);
+    if (built.shadowId) {
+      const { shadowId, content } = built;
       const from = await reader.get(PROPER, content.dayOptions[0]?.dayId) || await reader.get(PROPER, shadowId) ? PROPER : DAY;
       const id = await reader.get(from, content.dayOptions[0]?.dayId) ? content.dayOptions[0].dayId : shadowId;
       if (sequence === viewSequence) { view.value = null; viewError.value = ''; shadow.value = { collection: from, id, title: documentTitle(from, await reader.get(from, id)) }; }
       return;
     }
     shadow.value = null;
-    if (!selected) throw Object.assign(new Error('missing'), { code: 'day-missing' });
-    const periodDay = content.itemsDays?.find(({ id }) => id === getPeriodDayDocumentId(day.period, day.week, day.dayOfWeek));
-    let resolved = periodDay ? resolveDayAgainstPeriod(selected, periodDay) : selected;
-    const temporal = days.filter((item) => item && item.id !== documentId.value);
-    const choice = selected._assembly?.choice || '';
-    const chosen = [selected._assembly?.template, choice, ...(draft._templates || [])].filter(Boolean);
-    const rank = (item) => (chosen.includes(item.id) ? chosen.indexOf(item.id) : 99);
-    let provenance = {};
-    if (isSparse(draft)) {
-      const currentDay = temporalSources(target).map((id) => content.itemsDays?.find((item) => item.id === id)).find(Boolean) || temporal[0] || {};
-      ({ provenance } = assembleOffice({ proper: draft, office: officeDescriptorOf(day, draft._celebrationId), templates: new Map(commons.map((item) => [item.id, item])),
-        choice: choice || CURRENT_DAY_CHOICE, currentDay, season: { period: day.period, periodPhase: day.periodPhase } }));
-    }
+    const { day, option, selected, dayId, resolved, variants, commons, documents, context, previewTarget } = built;
     const complineId = getCompletoriumId(day.period, day.dayOfWeek, { ...selected, _ordo: option?.ordo });
     const compline = complineId ? await reader.get(COMPLINE, complineId) : null;
     const invitatory = invitatories.find(({ id }) => id === getDefaultInvitatoriumId(invitatories, day.period)) || null;
-    let previewTarget = { date: target.date, diocese: target.diocese, dayId, query: target.query };
-    if (hour.value === 'vesper1') {
-      const eve = moment(target.date).subtract(1, 'day').format('YYYY-MM-DD');
-      const eveContent = await store.fetchContentByDate(moment(eve).toDate(), { release: reader, diocese: target.diocese });
-      const eveDay = resolveRuntimeDay(eve, { diocese: target.diocese });
-      const evePeriod = eveContent.itemsDays?.find(({ id }) => id === getPeriodDayDocumentId(eveDay.period, eveDay.week, eveDay.dayOfWeek));
-      const eveOption = eveContent.dayOptions[0];
-      const eveOffice = eveOption?.day && { ...(evePeriod ? resolveDayAgainstPeriod(eveOption.day, evePeriod) : eveOption.day), _ordo: eveOption.ordo };
-      // The same choice as on the public page: the eve decides whether its Vespers are of the next day.
-      const first = eveningVespersModel(eveOffice, content, { isoWeekday: moment(eve).isoWeekday(), requestedDayId: dayId, periodDay: evePeriod }).firstVespers;
-      const read = first && (first.sourceDayId === option?.dayId || variants.some(({ id }) => id === first.sourceDayId) || first.sourceDayId === dayId);
-      previewTarget = read ? { date: eve, diocese: target.diocese, dayId: eveOption.dayId || '', query: { firstVespersDayId: dayId } } : null;
-      if (read) {
-        const parts = FIRST_VESPER_FIELDS.map((field) => [field, field.replace('vesper1', 'vesper')]);
-        resolved = { ...resolved, ...Object.fromEntries(parts.map(([field, shown]) => [field, first.day[shown]])),
-          _fieldSources: { ...resolved._fieldSources, ...Object.fromEntries(parts.map(([field, shown]) => [field, first.day._fieldSources?.[shown]])) } };
-        if (evePeriod) temporal.push(await reader.get(DAY, evePeriod.id));
-      }
-    }
-    const documents = new Map([...commons.map((item) => [`${TEMPLATE}/${item.id}`, item]), ...temporal.map((item) => [`${DAY}/${item.id}`, item])]);
-    const cited = [...new Set(Object.values(resolved._fieldSources || {}).map((item) => item?.document))]
-      .filter((id) => id && id !== documentId.value && !documents.has(`${DAY}/${id}`) && !documents.has(`${TEMPLATE}/${id}`));
-    (await Promise.all(cited.flatMap((id) => [PROPER, DAY].map(async (name) => [`${name}/${id}`, await reader.get(name, id)]))))
-      .forEach(([key, item]) => { if (item) documents.set(key, item); });
     if (sequence !== viewSequence) return;
     if (previewBox.value) previewHeight.value = `${previewBox.value.firstElementChild.offsetHeight}px`;
     templates.value = commons;
     view.value = {
       key: sequence, dayId, resolved, variants, invitatory, compline,
-      context: { provenance, templates: [...commons].sort((a, b) => rank(a) - rank(b)), temporal, documents, hints: resolved._fieldSources },
+      context,
       rows: documents,
       preview: previewTarget && { reader, hour: hour.value, ...previewTarget },
     };

@@ -183,7 +183,7 @@ export function assembledTemplates({ proper, option, resolved, daysResult, templ
   };
   const choiceId = (choice) => `${proper.id}--${choice === CURRENT_DAY_CHOICE ? 'day' : choice}`;
   return assemblyChoices(proper, office).map((choice, index) => {
-    const { day, missing } = assembleOffice({
+    const { day, missing, provenance } = assembleOffice({
       proper, office, templates, choice, currentDay, season: { period: resolved.period, periodPhase: resolved.periodPhase },
     });
     const id = index === 0 ? proper.id : choiceId(choice);
@@ -193,6 +193,7 @@ export function assembledTemplates({ proper, option, resolved, daysResult, templ
       choice,
       label: choice === CURRENT_DAY_CHOICE ? CURRENT_DAY_LABEL : getDayTemplateLabel(choice),
       day: { ...context, ...day, id, ...(missing.length ? { _missingFields: missing } : {}) },
+      provenance, // where every part came from, for the editors
     };
   });
 }

@@ -1,7 +1,7 @@
 // One admin publication as a job over the live-cli phases. The state survives a stopped worker, so the
 // same release continues; a reservation that expired without effects is cancelled and planned anew.
 import { digest, PublisherError, same } from './canonical.mjs';
-import { cancelRelease, runRelease } from './release-runner.mjs';
+import { cancelRelease, runRelease, undoRelease } from './release-runner.mjs';
 
 const HOUR = 3_600_000;
 const GRACE = 10 * 60_000;
@@ -16,9 +16,10 @@ export const releaseFilePrefix = (releaseId) => 'ed-' + digest({ releaseId }).sl
  * @param {(name: string, phase: string, request: object) => Promise<object>} io.callPhase
  * @param {() => Promise<object>} io.observeHosting current live version
  * @param {() => Promise<string>} io.idleDeploys evidence SHA, or an error while a site deploy is running
- * @returns {(releaseId: string) => Promise<{started: boolean, error?: Error, releaseSeq?: number}>}
+ * @param {string} [io.undo] the operator's exact release to return to its preimage before it is planned again
+ * @returns {(releaseId: string) => Promise<{started: boolean, error?: Error, releaseSeq?: number, noChange?: boolean}>}
  */
-export function createReleaseJob({ target, principal, site, limits, implementation, load, save, callPhase, observeHosting, idleDeploys, now = Date.now }) {
+export function createReleaseJob({ target, principal, site, limits, implementation, load, save, callPhase, observeHosting, idleDeploys, undo, now = Date.now }) {
   const approve = (phase, planSha) => ({ phase, target, principal, planSha, implementation, limits,
     expiresAt: new Date(now() + HOUR).toISOString() });
 
@@ -50,7 +51,10 @@ export function createReleaseJob({ target, principal, site, limits, implementati
         };
       };
       const { state } = job;
-      if (state?.reserveApproval && !state.receipt && now() >= Date.parse(state.reserveApproval.expiresAt)) {
+      if (undo === releaseId && state?.reserveApproval && !state.receipt && !state.cancelled) {
+        await undoRelease(io());
+        started = false;
+      } else if (state?.reserveApproval && !state.receipt && now() >= Date.parse(state.reserveApproval.expiresAt)) {
         // The server refuses to cancel after the first write; then the same release continues.
         const refusal = await cancelRelease(io()).then(() => null, ({ code }) => code);
         // Anything else means the answer is unknown: ask again next time.
@@ -68,7 +72,7 @@ export function createReleaseJob({ target, principal, site, limits, implementati
         }
       }
       const receipt = await runRelease(io());
-      return { started, releaseSeq: receipt.release?.releaseSeq };
+      return receipt.release ? { started, releaseSeq: receipt.release.releaseSeq } : { started, noChange: true };
     } catch (error) { return { started, error }; }
   };
 }

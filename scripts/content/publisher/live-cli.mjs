@@ -8,7 +8,7 @@ import { createCloudState } from './cloud-state.mjs';
 import { checkPrivateDirectory, writePrivate, writePrivateJson } from './corpus-private.mjs';
 import {
   authorizeFirestore, createLivePublication, devCloudClient, devFirestore, devImpersonation, hostingCdn, liveProfile, LIVE_LIMITS, planLiveRelease,
-  publisherFirestore, readLiveSource, rebuildLiveRelease,
+  publisherFirestore, readLiveSource, rebuildLiveRelease, undoLivePublication,
 } from './firestore-live.mjs';
 import { activateLiveHosting, createHostingTransport, planContentSite, planLiveHosting, prepareLiveHosting, verifyPreparedLiveHosting } from './hosting-live.mjs';
 import { checkEdits } from './prayer-batch.mjs';
@@ -77,7 +77,7 @@ function cloudPersist(target, principal, directory) {
 
 async function main() {
   const [phase, directory, requestName, requestSha, ...extra] = process.argv.slice(2);
-  requireCondition(['plan', 'prepare', 'reserve', 'status', 'apply', 'resume', 'cancel', 'protected-plan', 'protected-apply', 'protected-resume'].includes(phase) && extra.length === 0
+  requireCondition(['plan', 'prepare', 'reserve', 'status', 'apply', 'resume', 'cancel', 'undo', 'protected-plan', 'protected-apply', 'protected-resume'].includes(phase) && extra.length === 0
     && namePattern.test(requestName ?? '') && isSha(requestSha), 'Expected a live phase, private directory, request name and exact request SHA');
   const dir = checkPrivateDirectory(directory);
   const request = readPrivateJson(join(dir, requestName + '.request.json'), 4 * 1024 ** 2);
@@ -158,6 +158,14 @@ async function main() {
         }
         firestore = await readLiveSource(db, undefined, undefined, input);
         site = { observed, files: Object.fromEntries(Object.entries(files).map(([path, bytes]) => [path, bytes.toString('base64')])) };
+      } else if (phase === 'undo') {
+        const release = readPrivateJson(paths.sealed, LIVE_LIMITS.planBytes);
+        const prepared = readPrivateJson(paths.prepared, 4096);
+        requireCondition(release.approvedSha === request.publisherSha, 'Wrong approved Publisher plan');
+        return await undoLivePublication(db, release, { reserveApproval: request.reserveApproval, reserveSha: request.reserveSha,
+          undoApproval: request.undoApproval, undoSha: request.undoSha, implementation,
+          assertNotActivated: async () => requireCondition((await transport.observe()).head.versionId !== prepared.versionId,
+            'The prepared Hosting version is already public', 'conflict') });
       } else {
         sealed = readPrivateJson(paths.sealed, LIVE_LIMITS.planBytes);
         requireCondition(sealed.approvedSha === request.publisherSha && digest(sealed.plan) === sealed.approvedSha
@@ -257,7 +265,7 @@ async function main() {
 
 main().then(result => console.log(canonical(result))).catch(error => {
   // Names and codes only: a message may quote content.
-  console.error('detail ' + [error?.name, error?.code, error?.reason, error?.cause?.code].filter(Boolean).join(' ') + ', last request: ' + lastRequest);
+  console.error('detail ' + [error?.name, error?.code, error?.reason, error?.cause?.code, error?.stage && 'stage ' + error.stage, error?.at && 'at ' + error.at].filter(Boolean).join(' ') + ', last request: ' + lastRequest);
   console.error(error instanceof Error && typeof error.code === 'string' ? error.code : 'Live Publisher phase stopped');
   process.exitCode = 1;
 });

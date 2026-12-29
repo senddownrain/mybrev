@@ -52,8 +52,11 @@ async function releaseCorpus() {
   return openLiturgicalRelease();
 }
 
+/** The published corpus without any prepared edit. */
+export const openPublishedReader = async () => (isContentReleaseV1() ? releaseCorpus() : firestoreReader());
+
 export async function openEditorialReader() {
-  const base = isContentReleaseV1() ? await releaseCorpus() : firestoreReader();
+  const base = await openPublishedReader();
   const changes = await readPendingChanges();
   const rows = await pendingRows(base, changes);
   return { base, changes, rows, reader: overlayReader(base, rows) };

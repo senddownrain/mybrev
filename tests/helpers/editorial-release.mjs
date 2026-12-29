@@ -8,7 +8,7 @@ import { describeDocuments, publicAppCollections, storedDocument } from '../../s
 import { digest } from '../../scripts/content/publisher/canonical.mjs';
 import { prepareFixtureFiles, seedPublisherEmulator } from '../../scripts/content/publisher/emulator-fixture.mjs';
 import { openPublisherEmulator, sourceValue } from '../../scripts/content/publisher/emulator-snapshot.mjs';
-import { createLivePublication, liveProfile, LIVE_LIMITS, planLiveRelease, readLiveSource } from '../../scripts/content/publisher/firestore-live.mjs';
+import { createLivePublication, liveProfile, LIVE_LIMITS, planLiveRelease, readLiveSource, undoLivePublication } from '../../scripts/content/publisher/firestore-live.mjs';
 import { openLocalStore } from '../../scripts/content/publisher/local-store.mjs';
 import { publisherStatus } from '../../scripts/content/publisher/publisher.mjs';
 import { COLLECTIONS } from '../../scripts/content/release-builder/format.mjs';
@@ -119,6 +119,13 @@ export async function openEditorialEmulator({ manager = 'manager', editor = 'edi
         const cancelApproval = grant('cancel');
         return live.cancel({ reserveApproval, reserveSha, cancelApproval, cancelSha: digest(cancelApproval) });
       },
+      /** A newer Publisher returns the first write to its preimage. */
+      undo() {
+        const newer = 'c'.repeat(64);
+        const undoApproval = { ...grant('undo'), implementation: newer };
+        return undoLivePublication(db, sealed, { binding, implementation: newer, reserveApproval, reserveSha, undoApproval, undoSha: digest(undoApproval),
+          assertNotActivated: async () => { if (hosting === sealed.approvedSha) throw new Error('Hosting is active'); } });
+      },
       async apply({ resume = false, persist, beforeCommit, beforeEffect } = {}) {
         effectHook = beforeEffect;
         const applyApproval = grant(resume ? 'resume' : 'apply');
@@ -146,6 +153,7 @@ export async function openEditorialEmulator({ manager = 'manager', editor = 'edi
       let started = Boolean(unfinished.get(id));
       try {
         const planned = unfinished.get(id) ?? await plan({ release: id });
+        if (planned.noChange) return { started, noChange: true };
         if (!started) await planned.reserve();
         unfinished.set(id, planned);
         const resume = started;

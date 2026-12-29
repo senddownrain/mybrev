@@ -24,6 +24,16 @@ const contract = (run) => {
     throw new PublisherError(['source-changed', 'already-exists'].includes(error.code) ? 'conflict' : 'validation', error.message);
   }
 };
+// Mistakes of the edit itself. Any other refusal of the catalog planner concerns the stored catalog, not the editor.
+const EDIT_ERRORS = { 'content-edit-conflict': 'conflict', 'draft-conflict': 'conflict', ...Object.fromEntries(['invalid-content-edit', 'invalid-content-patch',
+  'unpublished-catalog-content', 'invalid-category-name', 'invalid-prayer-payload', 'invalid-prayer-attribution', 'invalid-prayer-tag-assignment',
+  'unknown-prayer-tag', 'content-document-too-large'].map((code) => [code, 'validation'])) };
+const catalogPlan = (run) => {
+  try { return run(); } catch (error) {
+    if (!Object.hasOwn(EDIT_ERRORS, error.code ?? '')) throw error;
+    throw new PublisherError(EDIT_ERRORS[error.code], 'The catalog refused the edit: ' + error.code);
+  }
+};
 const collectionOf = path => path.split('/')[0];
 const PUBLIC = [CATALOG_PATHS.prayers[0], CATALOG_PATHS.categories[0]];
 const CLOSED = [...CATALOG_PATHS.prayers.slice(1), ...CATALOG_PATHS.categories.slice(1)];
@@ -102,9 +112,10 @@ async function capture(db, tx, input, serialize, spend, source) {
       drafts[change.documentId] = change.draft.id;
     }
     const tag = catalogRows.find(({ type }) => type === 'tag');
-    full = planCanonicalCatalog(snapshot, nativeValue(catalogEdits(catalogRows)), undefined, tag ? { tagChange: nativeValue(tag.tagChange) } : { drafts });
+    full = catalogPlan(() => planCanonicalCatalog(snapshot, nativeValue(catalogEdits(catalogRows)), undefined,
+      tag ? { tagChange: nativeValue(tag.tagChange) } : { drafts }));
     requireCondition(full.operations.length && !full.impact?.blocked, 'The catalog change has no effect');
-    assertPlanContent(full.operations);
+    catalogPlan(() => assertPlanContent(full.operations));
     await source?.confirm?.(full.operations.map(({ path }) => path).filter(path => PUBLIC.includes(collectionOf(path))));
     const operations = [];
     const guards = [];
@@ -199,7 +210,8 @@ export async function stageEditorial(db, tx, plan, { owner, updatedAt }, seriali
       tx.create(target, nativeValue(data));
     } else {
       const fields = [...new Set([...Object.keys(before), ...Object.keys(after)])]
-        .filter(field => field !== 'id' && !same(before[field] ?? null, after[field] ?? null));
+        // An empty field and a missing one are different bytes for the readback.
+        .filter(field => field !== 'id' && !(Object.hasOwn(before, field) === Object.hasOwn(after, field) && same(before[field], after[field])));
       tx.update(target, Object.fromEntries(fields.map(field =>
         [field, Object.hasOwn(after, field) ? nativeValue(after[field]) : FieldValue.delete()])));
     }
@@ -207,6 +219,20 @@ export async function stageEditorial(db, tx, plan, { owner, updatedAt }, seriali
   spend(0, 2);
   tx.update(ref, { status: 'publishing', approvedSha: owner.approvedSha });
   if (sealed.input.job) tx.update(db.doc(EDITORIAL_JOBS + '/' + sealed.input.release), { status: 'publishing', approvedSha: owner.approvedSha });
+}
+
+/** The publication waits again: the same confirmed changes, sealed by the job as before. */
+export async function reopenEditorial(db, tx, plan, approvedSha) {
+  const { input } = plan.firestore.batch;
+  const ref = db.collection(EDITORIAL_RELEASES).doc(input.release);
+  const jobRef = db.doc(EDITORIAL_JOBS + '/' + input.release);
+  const [release, job] = (await tx.getAll(ref, jobRef)).map(row => row.data());
+  const ours = row => row?.status === 'publishing' && row.approvedSha === approvedSha;
+  conflict(ours(release) && (input.job ? ours(job) : !job), 'The publication no longer belongs to this release');
+  return () => {
+    tx.update(ref, { status: 'submitted', approvedSha: FieldValue.delete() });
+    if (input.job) tx.update(jobRef, { status: 'queued', approvedSha: FieldValue.delete() });
+  };
 }
 
 /** Same transaction as the new public head: the queue is cleared exactly when readers get the release. */

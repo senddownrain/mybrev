@@ -9,7 +9,7 @@ import { parentOf, readPointer } from '../release-builder/verify.mjs';
 import * as canonicalApi from './canonical.mjs';
 import { normalizeCapturedSource } from './corpus-local.mjs';
 import { isCorpusTarget } from './corpus-read-plan.mjs';
-import { cancelReservation, firestorePublicationTransport, legacyChanges, proofPath } from './emulator-publication.mjs';
+import { cancelReservation, firestorePublicationTransport, legacyChanges, proofPath, undoFirstWrite } from './emulator-publication.mjs';
 import { BASE_DIVERGED, CONTROL_PATHS, readTransactionalSource, sourceValue } from './emulator-snapshot.mjs';
 import { validateCapturedProjection } from '../release-builder/projection.mjs';
 import { preparePlan, validateApproval } from './plan.mjs';
@@ -187,6 +187,30 @@ export async function readLiveSource(db, binding = configs.get(db), spend = acco
   return { ...result, legacyDrift, principal: binding.principal };
 }
 
+/** Runs one named check. The innermost failed name stays on the error for the diagnostics. */
+function named(stage, run) {
+  try { return run(); } catch (error) {
+    if (error instanceof Error) error.stage ??= stage;
+    throw error;
+  }
+}
+
+/**
+ * The same rules check the published content first and the content with the edits second. They throw plain errors
+ * on purpose, so only here is it known whose content is wrong: a refused edit returns to the editor, while a wrong
+ * published source stays an operator's problem. A slow machine or a defect of the code is never the editor's mistake.
+ */
+function checked(content, run) {
+  try { return named(content, run); } catch (error) {
+    if (/time budget/u.test(error.message) || !(error instanceof PublisherError || (error.constructor === Error && error.code === undefined))) throw error;
+    const code = content === 'published' ? 'source-content' : error.code ?? 'validation';
+    const refused = new PublisherError(code, error.message);
+    // Collection and field only: neither an ID nor a value leaves the check.
+    const at = /\bat ([A-Za-z]+)\/[^/\s]+\/([A-Za-z_][A-Za-z0-9_]*)/u.exec(error.message);
+    throw Object.assign(refused, { stage: `${content}-${error.stage}`, ...(at && { at: at[1] + '.' + at[2] }) });
+  }
+}
+
 // Verification rebuilds catalogs in ID order. A prayer batch appends its new
 // documents, so restore the order Firestore itself returns.
 const inPathOrder = documents => Object.entries(documents).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
@@ -207,8 +231,8 @@ function trustedArtifacts(legacy, release) {
     requireCondition(result?.ok && result.policyVersion === POLICY_VERSION, 'The C2 policy rejected public content');
     return result.checkedHtml;
   };
-  const { records: projected, alias } = refused(() => validateCapturedProjection(records, legacy.guards.exclusions,
-    release, check, spend, checkDocument, (_code, run) => run()));
+  const { records: projected, alias } = validateCapturedProjection(records, legacy.guards.exclusions,
+    release, check, spend, checkDocument, named);
   const bundle = packProjection(projected, release, PROFILES.A, canonicalApi, spend);
   const files = {
     [pointerPath]: bundle.pointer, [prefix + bundle.manifestPath]: bundle.manifest,
@@ -217,17 +241,6 @@ function trustedArtifacts(legacy, release) {
   };
   const { artifacts } = verifyV1Files(files, release.parent, LIVE_LIMITS.files);
   return { cdn: { release, files }, artifacts, bytes: Object.values(files).reduce((sum, text) => sum + Buffer.byteLength(text), 0) };
-}
-
-/**
- * The rules of the public projection throw plain errors. For the queue such content is refused for good and returns
- * to the editor; only a slow machine is a reason to try the same release again.
- */
-function refused(run) {
-  try { return run(); } catch (error) {
-    if (error instanceof PublisherError || /time budget/u.test(error.message)) throw error;
-    throw new PublisherError('validation', error.message);
-  }
 }
 
 function legacyOf(read, profile) {
@@ -301,7 +314,7 @@ export function liveProfile(read, cdn, fields, hostingBaseline) {
         return {};
       }
       const { artifacts } = verifyV1Files(previous.files, previous.release.parent, LIVE_LIMITS.files);
-      const expected = trustedArtifacts(legacy, previous.release);
+      const expected = checked('published', () => trustedArtifacts(legacy, previous.release));
       conflict(same(artifacts, expected.artifacts), 'Current Firestore projects differently from the published generation');
       return artifacts;
     },
@@ -327,7 +340,7 @@ export function liveProfile(read, cdn, fields, hostingBaseline) {
       };
     },
     build(legacy, release) {
-      const generation = trustedArtifacts(legacy, release);
+      const generation = checked('edited', () => trustedArtifacts(legacy, release));
       if (!read.batch?.catalog) return generation;
       const rows = name => inPathOrder(legacy.documents).filter(([path]) => path.startsWith(name + '/'))
         .map(([, row]) => row.data);
@@ -390,6 +403,24 @@ function readWindow(db, spend) {
     const head = await tx.get(db.doc(LIVE_HEAD));
     return { owner: barrier.owner, head: head.exists ? sourceValue(head.data()) : null };
   }, { readOnly: true });
+}
+
+/**
+ * After its first write a release that cannot be resumed is returned to the sealed preimage. The plan may come
+ * from an earlier Publisher: nothing is computed from it, only its own preimages are put back.
+ */
+export async function undoLivePublication(db, { plan, approvedSha }, {
+  reserveApproval, reserveSha, undoApproval, undoSha, implementation, assertNotActivated, binding = configs.get(db), now = Date.now(),
+}) {
+  assertBoundClient(db, binding);
+  const source = plan.firestore;
+  conflict(binding && digest(plan) === approvedSha && same(binding.target, source?.target) && binding.principal === source?.principal
+    && source.method === 'firestore-read-only-transaction' && digest(source.baseline) === source.baselineSha, 'Invalid or wrong-target Firestore seal');
+  authorizeFirestore(reserveApproval, reserveSha, { ...binding, planSha: approvedSha, implementation: plan.implementation, phase: 'reserve', now: 0 });
+  authorizeFirestore(undoApproval, undoSha, { ...binding, planSha: approvedSha, implementation, phase: 'undo', now });
+  requireCondition(typeof assertNotActivated === 'function', 'An independent Hosting check is required');
+  await assertNotActivated();
+  return undoFirstWrite(db, plan, approvedSha, { headPath: LIVE_HEAD, reserveSha, undoSha, spend: accounting() });
 }
 
 export function createLivePublication(db, store, plan, approvedSha, {
