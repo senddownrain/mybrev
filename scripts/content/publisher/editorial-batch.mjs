@@ -23,6 +23,16 @@ const contract = (run) => {
     throw new PublisherError(['source-changed', 'already-exists'].includes(error.code) ? 'conflict' : 'validation', error.message);
   }
 };
+// Mistakes of the edit itself. Any other refusal of the catalog planner concerns the stored catalog, not the editor.
+const EDIT_ERRORS = { 'content-edit-conflict': 'conflict', 'draft-conflict': 'conflict', ...Object.fromEntries(['invalid-content-edit', 'invalid-content-patch',
+  'unpublished-catalog-content', 'invalid-category-name', 'invalid-prayer-payload', 'invalid-prayer-attribution', 'invalid-prayer-tag-assignment',
+  'unknown-prayer-tag', 'content-document-too-large'].map((code) => [code, 'validation'])) };
+const catalogPlan = (run) => {
+  try { return run(); } catch (error) {
+    if (!Object.hasOwn(EDIT_ERRORS, error.code ?? '')) throw error;
+    throw new PublisherError(EDIT_ERRORS[error.code], 'The catalog refused the edit: ' + error.code);
+  }
+};
 const collectionOf = path => path.split('/')[0];
 const PUBLIC = [CATALOG_PATHS.prayers[0], CATALOG_PATHS.categories[0]];
 const CLOSED = [...CATALOG_PATHS.prayers.slice(1), ...CATALOG_PATHS.categories.slice(1)];
@@ -88,9 +98,10 @@ async function capture(db, tx, input, serialize, spend, source) {
       drafts[change.documentId] = change.draft.id;
     }
     const tag = catalogRows.find(({ type }) => type === 'tag');
-    full = planCanonicalCatalog(snapshot, nativeValue(catalogEdits(catalogRows)), undefined, tag ? { tagChange: nativeValue(tag.tagChange) } : { drafts });
+    full = catalogPlan(() => planCanonicalCatalog(snapshot, nativeValue(catalogEdits(catalogRows)), undefined,
+      tag ? { tagChange: nativeValue(tag.tagChange) } : { drafts }));
     requireCondition(full.operations.length && !full.impact?.blocked, 'The catalog change has no effect');
-    assertPlanContent(full.operations);
+    catalogPlan(() => assertPlanContent(full.operations));
     await source?.confirm?.(full.operations.map(({ path }) => path).filter(path => PUBLIC.includes(collectionOf(path))));
     const operations = [];
     const guards = [];

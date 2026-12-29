@@ -161,7 +161,8 @@ export function inverseChange(change) {
   const kept = (row) => Object.fromEntries(Object.entries(editableFields(row)).filter(([key]) => !REVERSIBLE_PATCH.has(key)));
   if (action === 'create') return { ...base, action: 'delete', before: null, patch: null };
   if (action === 'delete') return { ...base, action: 'create', before: null, patch: kept(before) };
-  const blank = (value) => (Array.isArray(value) ? [] : typeof value === 'string' ? '' : null);
+  // Null erases the field: an empty value is not allowed everywhere (a flag, a number, an ID).
+  const blank = (value) => (Array.isArray(value) ? [] : null);
   return { ...base, action: 'update', before: change.patch,
     patch: Object.fromEntries(Object.entries(change.patch).map(([key, value]) => [key, own(before, key) ? before[key] : blank(value)])) };
 }

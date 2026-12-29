@@ -61,11 +61,27 @@
             <div v-if="opened === change.id" class="changes-diff">
               <p v-if="change.action === 'delete'" class="changes-note">Запіс знікне з новай публікацыі. Папярэдняя публікацыя захаваецца для вяртання.</p>
               <p v-if="change.type === 'tag'" class="changes-note">Змена закране ўсе малітвы і катэгорыі з гэтым тэгам. Яе трэба публікаваць асобна ад іншых малітваў.</p>
-              <div v-for="row in diffRows(change)" :key="row.field" class="changes-diff__field">
+              <div v-if="inheritedFields(change).length" class="changes-context" data-test="inherited-context">
+                <p class="changes-note">Без уласнага тэксту чытач бачыць агульны. Ён залежыць ад даты і дыяцэзіі.</p>
+                <div class="changes-context__fields">
+                  <v-text-field v-model="contextDate" type="date" label="Дата" density="compact" variant="outlined" hide-details @update:model-value="loadPreview(change)" />
+                  <v-select v-model="contextDiocese" :items="ORDO_DIOCESES" item-title="label" item-value="value" label="Дыяцэзія" density="compact" variant="outlined" hide-details @update:model-value="loadPreview(change)" />
+                </div>
+                <p v-if="preview?.variant" class="changes-note">Варыянт: {{ preview.variant }}</p>
+              </div>
+              <div v-for="row in diffRows(change)" :key="row.field" class="changes-diff__field" :data-diff="row.field">
                 <h3>{{ row.label }}</h3>
                 <div class="changes-diff__pair">
                   <div v-if="row.before !== null"><span>Было</span><p>{{ row.before || 'Пуста' }}</p></div>
-                  <div v-if="row.after !== null"><span>Стане</span><p>{{ row.after || 'Пуста' }}</p></div>
+                  <div v-if="row.inherited" data-test="inherited-text"><span>Стане</span>
+                    <p v-if="!preview" class="changes-diff__source">Збіраем тэкст…</p>
+                    <p v-else-if="preview.status !== 'ready'" class="changes-diff__source">{{ PREVIEW_STATES[preview.status] }}</p>
+                    <template v-else>
+                      <p class="changes-diff__source">{{ preview.fields[row.field].note }}</p>
+                      <p v-if="plainValue(preview.fields[row.field].value)">{{ plainValue(preview.fields[row.field].value) }}</p>
+                    </template>
+                  </div>
+                  <div v-else-if="row.after !== null"><span>Стане</span><p>{{ row.after || (row.removed ? 'Поле будзе прыбрана' : 'Пуста') }}</p></div>
                 </div>
               </div>
             </div>
@@ -94,7 +110,7 @@
               <div class="changes-item__main">
                 <strong>{{ release.status === 'published' ? `${release.kind === 'bible-plans' ? 'Біблійныя планы апублікаваны' : 'Апублікавана'}, выпуск ${release.releaseSeq}` : release.status === 'failed' ? 'Не апублікавана' : 'Адклікана' }}</strong>
                 <span>{{ formatDate(release.publishedAt || release.cancelledAt || release.submittedAt) }} · {{ (release.titles || []).map(({ title }) => title).join(', ') }}</span>
-                <span v-if="release.status === 'failed'">{{ PROBLEMS[release.problem] || PROBLEMS.invalid }} Праўкі зноў у спісе падрыхтаваных.</span>
+                <span v-if="release.status === 'failed'">{{ problemText(release) }} Праўкі зноў у спісе падрыхтаваных.</span>
               </div>
               <v-btn v-if="release.status === 'published' && revertible(release)" variant="text" class="text-none" :disabled="busy" @click="revert(release)">Вярнуць як было</v-btn>
             </div>
@@ -106,16 +122,20 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import {
   canPublishContent, canSubmitRelease, discardChanges, editorialErrorMessage, publishRelease, readPendingChanges, readReleases, stageRevert, submitRelease, withdrawRelease,
 } from '@/services/editorialService';
 import { PLAN_ORDER, planOf } from '@/utils/biblePlans/changes.mjs';
 import { daysCount } from '@/utils/biblePlans/editor.mjs';
+import { openPublishedReader } from '@/services/editorialReader';
+import { useLiturgicalStore } from '@/stores/liturgical';
+import { inheritedFields, previewInherited, publishedTogether } from '@/utils/editorial/changePreview.mjs';
 import { isDraft, releaseKind } from '@/utils/editorial/changes.mjs';
 import { fieldLabel, isServiceField, plainValue } from '@/utils/editorial/labels.mjs';
 import { logger } from '@/utils/logger';
 import moment from '@/utils/moment-be';
+import { currentOrdoDiocese, ORDO_DIOCESES } from '@/utils/ordoDiocese';
 
 const workflowUrl = 'https://github.com/senddownrain/mybrev/actions/workflows/deploy-firebase-hosting.yml';
 const ACTION_LABELS = { create: 'Новы запіс', update: 'Праўка', delete: 'Выдаленне' };
@@ -127,13 +147,23 @@ const COLLECTION_LABELS = {
 const STEPS = {
   plan: 'Чытаем матэрыялы і збіраем выпуск.', prepare: 'Рыхтуем файлы для чытачоў.', reserve: 'Замацоўваем выпуск.', apply: 'Публікуем.', resume: 'Працягваем публікацыю пасля перапынку.',
   retry: 'Публікацыя перапынілася і паўторыцца сама. Праўкі захаваныя.',
+  stopped: 'Публікацыя не завяршылася пасля некалькіх спроб. Праўкі захаваныя. Паведаміце адміністратару: ён працягне гэты ж выпуск.',
 };
 
 const PROBLEMS = {
   staleSource: 'Апублікаваны тэкст за гэты час змяніўся. Адкрыйце праўку і параўнайце яе з новым тэкстам.',
   invalid: 'Змены не прайшлі праверку.',
   budgetExceeded: 'Занадта вялікая публікацыя. Падзяліце яе на часткі.',
+  noChange: 'Гэтыя праўкі нічога не мяняюць для чытачоў. Іх можна скасаваць.',
+  stopped: 'Публікацыя некалькі разоў спынілася да запісу. Паўтарыце пазней, а калі не дапаможа, паведаміце адміністратару.',
 };
+const PREVIEW_STATES = {
+  'no-date': 'Агульны тэкст нельга вылічыць: для гэтага запісу няма даты ў календары.',
+  'not-read': 'На гэту дату чытач не адкрывае гэты запіс. Выберыце іншую дату.',
+  error: 'Тэкст не сабраўся. Праверце злучэнне і адкрыйце змену зноў.',
+};
+const problemText = ({ problem, problemAt }) => (problem === 'invalid' && problemAt
+  ? `Змены не прайшлі праверку: поле «${fieldLabel(problemAt.split('.')[1])}».` : PROBLEMS[problem] || PROBLEMS.invalid);
 const POLL = [5, 10, 20, 30];
 
 const changes = ref([]);
@@ -184,20 +214,55 @@ function diffRows(change) {
   if (change.type === 'plan') return planRows(change);
   const after = change.type === 'document' ? change.set : change.type === 'catalog' ? change.patch || {} : change.tagChange;
   const before = change.before || {};
-  return [...new Set([...Object.keys(before), ...Object.keys(after), ...(change.remove || [])])]
+  const inherited = inheritedFields(change);
+  return [...new Set([...Object.keys(before), ...Object.keys(after), ...(change.remove || []), ...inherited])]
     .filter((field) => !isServiceField(field))
-    .map((field) => ({ field, label: fieldLabel(field),
-      before: change.action === 'create' || change.type === 'tag' ? null : plainValue(before[field]),
+    .map((field) => ({ field, label: fieldLabel(field), inherited: inherited.includes(field), removed: (change.remove || []).includes(field),
+      before: change.action === 'create' || change.type === 'tag' || (inherited.includes(field) && !Object.hasOwn(before, field)) ? null : plainValue(before[field]),
       after: change.action === 'delete' ? null : plainValue(after[field]) }))
-    .filter((row) => row.before || row.after);
+    .filter((row) => row.before || row.after || row.inherited);
 }
 
-const toggle = (change) => { opened.value = opened.value === change.id ? '' : change.id; };
+/* What readers get where an own text of the Hours goes away. */
+const preview = ref(null);
+const contextDate = ref('');
+const contextDiocese = ref(currentOrdoDiocese());
+let published = null;
+let previewRun = 0;
+async function loadPreview(change) {
+  const run = ++previewRun;
+  preview.value = null;
+  if (!inheritedFields(change).length) return;
+  try {
+    published ??= openPublishedReader();
+    const result = await previewInherited({ change, together: publishedTogether(change, changes.value, selected.value), base: await published,
+      fetchContent: useLiturgicalStore().fetchContentByDate, date: contextDate.value || '', diocese: contextDiocese.value });
+    if (run !== previewRun) return;
+    preview.value = result;
+    if (result.date) contextDate.value = result.date;
+  } catch (error) {
+    published = null;
+    if (run !== previewRun) return;
+    logger.error('[EditorialChanges] preview failed:', { code: error?.code });
+    preview.value = { status: 'error' };
+  }
+}
+
+function toggle(change) {
+  opened.value = opened.value === change.id ? '' : change.id;
+  contextDate.value = '';
+  if (opened.value) loadPreview(change);
+}
+watch(selected, () => {
+  const change = changes.value.find(({ id }) => id === opened.value);
+  if (change) loadPreview(change);
+});
 const toggleAll = () => { selected.value = selected.value.length === selectable.value.length ? [] : selectable.value.map(({ id }) => id); };
 
 async function load() {
   loading.value = true;
   loadError.value = '';
+  published = null; // a new publication may have come out
   try {
     [changes.value, releases.value, manager.value, publisher.value] = await Promise.all([
       readPendingChanges(), readReleases(), canSubmitRelease(), canPublishContent()]);
@@ -315,6 +380,9 @@ button.changes-item__main:focus-visible { outline: 2px solid var(--chrome-accent
 .changes-diff__pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
 .changes-diff__pair span { color: var(--nav-muted); font-size: 0.8rem; }
 .changes-diff__pair p { max-height: 260px; margin: 2px 0 0; overflow: auto; white-space: pre-line; overflow-wrap: anywhere; line-height: 1.5; }
+.changes-diff__pair .changes-diff__source { color: var(--nav-muted); font-size: 0.875rem; }
+.changes-context { margin-top: 14px; }
+.changes-context__fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; max-width: 520px; margin-top: 10px; }
 .changes-submit { margin-top: 20px; }
 @media (max-width: 600px) {
   .changes-page { padding: 20px 14px 64px !important; }

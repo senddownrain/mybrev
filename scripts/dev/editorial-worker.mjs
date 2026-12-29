@@ -64,19 +64,23 @@ async function callPhase(name, phase, request) {
   savePrivate(file + '.request.json', request);
   await state?.flush();
   log(name, phase);
+  const began = performance.now();
+  const spent = () => Math.round((performance.now() - began) / 1000) + ' s';
   if (request.editorialRelease) await noteStep(db, request.editorialRelease, phase);
   try {
     const { stdout } = await run(process.execPath, [join(root, 'scripts/content/publisher/live-cli.mjs'), phase, dir, file, digest(request)],
       { cwd: root, maxBuffer: 64 * 1024 ** 2 });
     await state?.flush();
+    log(name, phase, 'done in', spent());
     return JSON.parse(stdout);
   } catch (error) {
     // The CLI prints only a code, never content.
     const lines = String(error.stderr ?? '').trim().split('\n');
     const code = lines.at(-1);
     const detail = lines.findLast((line) => /^detail [\w .,:-]{1,200}$/u.test(line));
-    log(name, phase, detail ?? 'no detail', error.signal ?? '');
-    throw new PublisherError(/^[a-z-]{1,40}$/u.test(code) ? code : 'unconfirmed', `Publisher phase ${phase} stopped`);
+    log(name, phase, 'stopped after', spent(), detail ?? 'no detail', error.signal ?? '');
+    const at = / at ([A-Za-z]+\.\w+)/u.exec(detail ?? '')?.[1];
+    throw Object.assign(new PublisherError(/^[a-z-]{1,40}$/u.test(code) ? code : 'unconfirmed', `Publisher phase ${phase} stopped`), at && { at });
   }
 }
 

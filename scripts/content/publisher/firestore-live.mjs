@@ -24,7 +24,7 @@ import { buildPublicPrayerCatalog } from '../../../src/utils/publicPrayerCatalog
 import { captureBatch, prayerOperations, projectBatch } from './prayer-batch.mjs';
 import { captureEditorial, editorialOperations, projectEditorial } from './editorial-batch.mjs';
 
-const { canonical, digest, exactKeys, isSha, requireCondition, same } = canonicalApi;
+const { canonical, digest, exactKeys, isSha, PublisherError, requireCondition, same } = canonicalApi;
 export const LIVE_PROFILE = 'v1-trusted-firestore';
 export const LIVE_HEAD = 'contentReleaseControl/head';
 const configs = new WeakMap();
@@ -187,6 +187,30 @@ export async function readLiveSource(db, binding = configs.get(db), spend = acco
   return { ...result, legacyDrift, principal: binding.principal };
 }
 
+/** Runs one named check. The innermost failed name stays on the error for the diagnostics. */
+function named(stage, run) {
+  try { return run(); } catch (error) {
+    if (error instanceof Error) error.stage ??= stage;
+    throw error;
+  }
+}
+
+/**
+ * The same rules check the published content first and the content with the edits second. They throw plain errors
+ * on purpose, so only here is it known whose content is wrong: a refused edit returns to the editor, while a wrong
+ * published source stays an operator's problem. A slow machine or a defect of the code is never the editor's mistake.
+ */
+function checked(content, run) {
+  try { return named(content, run); } catch (error) {
+    if (/time budget/u.test(error.message) || !(error instanceof PublisherError || (error.constructor === Error && error.code === undefined))) throw error;
+    const code = content === 'published' ? 'source-content' : error.code ?? 'validation';
+    const refused = new PublisherError(code, error.message);
+    // Collection and field only: neither an ID nor a value leaves the check.
+    const at = /\bat ([A-Za-z]+)\/[^/\s]+\/([A-Za-z_][A-Za-z0-9_]*)/u.exec(error.message);
+    throw Object.assign(refused, { stage: `${content}-${error.stage}`, ...(at && { at: at[1] + '.' + at[2] }) });
+  }
+}
+
 // Verification rebuilds catalogs in ID order. A prayer batch appends its new
 // documents, so restore the order Firestore itself returns.
 const inPathOrder = documents => Object.entries(documents).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
@@ -208,7 +232,7 @@ function trustedArtifacts(legacy, release) {
     return result.checkedHtml;
   };
   const { records: projected, alias } = validateCapturedProjection(records, legacy.guards.exclusions,
-    release, check, spend, checkDocument, (_code, run) => run());
+    release, check, spend, checkDocument, named);
   const bundle = packProjection(projected, release, PROFILES.A, canonicalApi, spend);
   const files = {
     [pointerPath]: bundle.pointer, [prefix + bundle.manifestPath]: bundle.manifest,
@@ -290,7 +314,7 @@ export function liveProfile(read, cdn, fields, hostingBaseline) {
         return {};
       }
       const { artifacts } = verifyV1Files(previous.files, previous.release.parent, LIVE_LIMITS.files);
-      const expected = trustedArtifacts(legacy, previous.release);
+      const expected = checked('published', () => trustedArtifacts(legacy, previous.release));
       conflict(same(artifacts, expected.artifacts), 'Current Firestore projects differently from the published generation');
       return artifacts;
     },
@@ -316,7 +340,7 @@ export function liveProfile(read, cdn, fields, hostingBaseline) {
       };
     },
     build(legacy, release) {
-      const generation = trustedArtifacts(legacy, release);
+      const generation = checked('edited', () => trustedArtifacts(legacy, release));
       if (!read.batch?.catalog) return generation;
       const rows = name => inPathOrder(legacy.documents).filter(([path]) => path.startsWith(name + '/'))
         .map(([, row]) => row.data);
