@@ -29,7 +29,7 @@ function weekLabel(periodType, periodWeek) {
     advent: `${week} тыдзень Адвэнту`,
     lent: `${week} тыдзень Вялікага посту`,
     easter: `${week} велікодны тыдзень`,
-    christmas: `${week} тыдзень перыяду Божага Нараджэння`,
+    christmas: `${week} тыдзень перыяду Нараджэння Пана`,
   };
   return labels[periodType] || `${week} тыдзень`;
 }
