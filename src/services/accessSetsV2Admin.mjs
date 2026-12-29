@@ -1,9 +1,7 @@
 import { doc, runTransaction, serverTimestamp, setDoc, setLogLevel, updateDoc } from 'firebase/firestore/lite';
+import { ACCESS_SET_ID } from '../utils/accessSetsV2Code.mjs';
 import {
-  ACCESS_SET_ID, accessSetsV2CodeProof, generateAccessSetsV2Code, parseAccessSetsV2Code,
-} from '../utils/accessSetsV2Code.mjs';
-import {
-  ACCESS_V2, accessV2CodeProjection, accessV2Error, accessV2ProfileProjection, revokeAccessV2Grant,
+  ACCESS_V2, accessV2Error, accessV2ProfileProjection, revokeAccessV2Grant,
 } from './accessSetsV2Gateway.mjs';
 
 const codeIdPattern = /^[ABCDEFGHJKLMNPQRSTUVWXYZ2-9]{16}$/;
@@ -19,9 +17,22 @@ function expectName(name) {
   }
 }
 
-// Pass the privileged Lite Firestore instance. Rules independently require
-// the specialized management role for each write.
-export function createAccessSetsV2Admin(db) {
+// Keep plaintext out of reactive component state, even on clipboard failure.
+export async function copyAccessCode(client, codeId, clipboard, isCurrent) {
+  const result = await client.copyCode(codeId);
+  if (!isCurrent()) return;
+  if (result?.missing) return 'missing';
+  if (!result?.code) throw accessV2Error('unavailable');
+  try {
+    await clipboard.writeText(result.code);
+    return 'copied';
+  } catch {
+    throw accessV2Error('clipboard-unavailable');
+  }
+}
+
+// Use the primary admin app for both Lite and the App Check protected callable.
+export function createAccessSetsV2Admin(db, invokeCode) {
   // Code proofs must also stay out of failed administrative write logs.
   setLogLevel('silent');
 
@@ -65,29 +76,7 @@ export function createAccessSetsV2Admin(db) {
     }
     if (typeof label !== 'string' || [...label].length > 120) throw accessV2Error('invalid-label');
 
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const { codeId, code } = generateAccessSetsV2Code(prefix);
-      const codeProof = await accessSetsV2CodeProof(parseAccessSetsV2Code(code).canonical);
-      const target = doc(db, ACCESS_V2.codes, codeId);
-      const previous = replacesCodeId ? doc(db, ACCESS_V2.codes, replacesCodeId) : null;
-      try {
-        await runTransaction(db, async tx => {
-          const collision = await tx.get(target);
-          const replaced = previous ? (await tx.get(previous)).data() : null;
-          if (collision.exists()) throw accessV2Error('code-id-collision');
-          if (previous && (replaced?.status !== 'active' || replaced.profileId !== profileId)) {
-            throw accessV2Error('code-not-replaceable');
-          }
-          tx.set(target, { profileId, codeProof, label, status: 'active', issuedAt: serverTimestamp(), disabledAt: null });
-          tx.set(accessV2CodeProjection(db, codeId), { profileId });
-          if (previous) tx.update(previous, codeDisabled());
-        });
-        return { codeId, code };
-      } catch (error) {
-        if (error?.code !== 'code-id-collision') throw error;
-      }
-    }
-    throw accessV2Error('code-id-collision');
+    return invokeCode({ action: 'issue', profileId, prefix, label, ...(replacesCodeId && { replacesCodeId }) });
   }
 
   async function disableCode(codeId) {
@@ -97,6 +86,8 @@ export function createAccessSetsV2Admin(db) {
 
   return {
     saveSet, saveProfile, issueCode, disableCode,
+    copyCode: codeId => invokeCode({ action: 'copy', codeId }),
+    attachCode: (codeId, code) => invokeCode({ action: 'attach', codeId, code }),
     revokeDevice: uid => revokeAccessV2Grant(db, uid),
   };
 }
