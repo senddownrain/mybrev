@@ -13,6 +13,6 @@ test('uses dedicated Sunday titles for every liturgical period', () => {
 
 test('keeps the existing weekday title pattern', () => {
   assert.equal(formatLiturgicalPeriodTitle({ periodType: 'ordinary', periodWeek: 3, dayOfWeek: 2 }), 'III звычайны тыдзень, панядзелак');
-  assert.equal(formatLiturgicalPeriodTitle({ periodType: 'christmas', periodWeek: 1, dayOfWeek: 7, date: '2026-01-03' }), 'I тыдзень перыяду Божага Нараджэння, субота');
+  assert.equal(formatLiturgicalPeriodTitle({ periodType: 'christmas', periodWeek: 1, dayOfWeek: 7, date: '2026-01-03' }), 'I тыдзень перыяду Нараджэння Пана, субота');
   assert.equal(formatLiturgicalPeriodTitle({ periodType: 'christmas', periodWeek: 1, dayOfWeek: 5, date: '2026-01-01' }), 'Чацвер у Актаве Нараджэння Пана');
 });
