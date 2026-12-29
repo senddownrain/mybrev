@@ -14,7 +14,7 @@
       <h1 ref="categoryHeading" tabindex="-1" class="prayers-page-title">{{ categoryName(selectedCategory) || 'Малітвы' }}</h1>
       <PrayerCategoryComment
         v-if="categoryComment"
-        :key="categoryCommentKey"
+        :key="activeCommentCategory.id"
         :comment="categoryComment"
         :category-name="categoryName(activeCommentCategory)"
         @open-prayer="viewPrayer"
@@ -250,8 +250,6 @@ const categoryNavigation = computed(() => selectedCategory.value?.scope === 'glo
 const activeCommentCategory = computed(() => selectedCategory.value?.scope === 'global'
   ? categories.value.find((category) => category.id === selectedCategory.value.id) : null);
 const categoryComment = computed(() => publishedPrayerCategoryComment(activeCommentCategory.value));
-const categoryCommentKey = computed(() => !editorial && isProtectedPrayerRow(activeCommentCategory.value)
-  ? `${activeCommentCategory.value.id}:${prayerCatalogRevision.value}` : activeCommentCategory.value?.id);
 const categoryLocation = (category) => ({ name: catalogRoute, query: { category: category.id } });
 function rememberChild(category, event) {
   if (event?.ctrlKey || event?.metaKey || event?.shiftKey || event?.altKey || event?.button > 0) return;

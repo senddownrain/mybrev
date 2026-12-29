@@ -54,6 +54,27 @@ catalogSmoke: try {
       name: 's4-synthetic-catalog', enforce: 'pre',
       transform(source, id) {
         const file = id.replaceAll('\\', '/').split('?')[0];
+        if (/\/(s2AccessFirebase\.js|prayerCatalogAccess\.js|accessSetsV2Gateway\.mjs)$/.test(file)) {
+          return source.replaceAll(/'(?:firebase\/(?:firestore(?:\/lite)?|auth)|@\/plugins\/priestFirebase)'/g,
+            "'/tests/ui/access-sets-firebase-fixture.mjs'");
+        }
+        if (file.endsWith('/contentRelease/activeMode.js')) return "export const contentReleaseMode = location.search.includes('release') ? 'v1' : 'legacy'; export const isContentReleaseV1 = () => contentReleaseMode === 'v1';";
+        if (file.endsWith('/contentRelease/client.mjs')) return `
+          export function createContentReleaseClient({ onEvent }) {
+            let seq = 1;
+            window.catalogHarness.publish = () => { seq++; onEvent({ type: 'activated' }); };
+            return {
+              subscribe() {}, update: async () => ({ status: 'current' }),
+              active: async () => ({ manifestSha: String(seq) }),
+              async open() {
+                const version = seq;
+                return { manifestSha: String(version), manifest: {}, all: async kind => kind === 'prayers'
+                  ? [{ id: 'public-prayer', title: 'Public version ' + version, text: 'Public body ' + version }]
+                  : [{ id: 'public-category', name: 'Public category' }] };
+              },
+            };
+          }
+        `;
         if (file.endsWith('/src/plugins/firebase.js')) return 'export const firebaseApp = null; export const db = null; export const firestoreCacheRecovery = {};';
         if (file.endsWith('/src/stores/auth.js')) return "import { reactive } from 'vue'; export const authFixture = reactive({ isAdmin: false, init: async () => {} }); export const useAuthStore = () => authFixture;";
         if (file.endsWith('/src/services/prayerStorageService.js')) return source.replace(
@@ -68,6 +89,7 @@ catalogSmoke: try {
   output.set('/app-brand-96.png', await readFile(new URL('../public/app-brand-96.png', import.meta.url)));
   output.set('/public-prayers-v1.json', JSON.stringify(publicCatalog));
   output.set('/', '<!doctype html><html lang="be"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/catalog.css"><div id="app"></div><script type="module" src="/catalog.js"></script>');
+  output.set('/away', '<!doctype html><title>Away</title>');
   server = createServer((request, response) => {
     const path = new URL(request.url, 'http://127.0.0.1').pathname;
     const content = output.get(path);
@@ -78,6 +100,7 @@ catalogSmoke: try {
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   browser = await chromium.launch({
+    ignoreDefaultArgs: ['--disable-back-forward-cache'],
     executablePath: process.env.BENCHMARK_BROWSER_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true,
   });
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
@@ -170,7 +193,7 @@ catalogSmoke: try {
     console.log('PASS Chromium: mobile and wide comment reader, long text, source, focus, link and access revocation.');
     break catalogSmoke;
   }
-  assert.deepEqual(await counts(), { confirm: 0, list: 0, get: 0 });
+  assert.deepEqual(await counts(), { confirm: 0, list: 0, get: 0, texts: 0 });
   await menu();
   await drawerToggle.waitFor();
   await favorites.waitFor();
@@ -221,6 +244,9 @@ catalogSmoke: try {
   assert.equal(await page.locator('.subcategory-link').count(), 0);
   await commentToggle.click();
   await page.getByText('Synthetic marian category commentary', { exact: true }).waitFor();
+  await page.evaluate(() => window.catalogHarness.visibility(true));
+  await page.evaluate(() => window.catalogHarness.visibility(false));
+  await commentReader.getByText('Synthetic marian category commentary', { exact: true }).waitFor();
   await commentClose.click();
   await page.getByText('marian prayer 1', { exact: true }).click();
   await page.getByText('marian synthetic prayer text 1', { exact: true }).waitFor();
@@ -234,23 +260,200 @@ catalogSmoke: try {
   await page.locator('.prayer-text [data-role="reader"]').waitFor();
   await page.locator('.prayer-text [data-role="all"]').waitFor();
   await page.locator('.prayer-text em').waitFor();
-  await page.evaluate(() => window.catalogHarness.visibility(true));
-  await page.locator('.prayer-text').waitFor({ state: 'hidden' });
-  await page.evaluate(() => {
-    window.catalogHarness.visibility(false);
-    window.dispatchEvent(new globalThis.Event('focus'));
-  });
-  await page.waitForFunction(() => window.catalogHarness.resumeChecks() === 1);
-  assert.equal(await page.locator('.prayer-text').count(), 0);
-  await page.getByText('Загрузка малітвы...', { exact: true }).waitFor();
-  await page.evaluate(() => window.catalogHarness.finishRefresh());
-  await page.locator('.prayer-text [data-role="all"]').waitFor();
-  assert.equal(await page.evaluate(() => window.catalogHarness.resumeChecks()), 1);
+  async function continuity(target, width, real) {
+    await target.setViewportSize({ width, height: 840 });
+    const text = target.locator('.prayer-text');
+    await text.locator('em').waitFor();
+    await text.evaluate(async (node) => {
+      await document.fonts.ready;
+      const line = [...node.querySelectorAll('p')].find(p => p.textContent.includes('Радок 70.'));
+      line.scrollIntoView({ block: 'center', behavior: 'instant' });
+      const y = window.scrollY;
+      const top = line.getBoundingClientRect().top;
+      if (y < 500 || top < 0 || top > 820) throw Error('Expected a visible middle line');
+      let resets = 0;
+      const verify = () => {
+        if (!line.isConnected || document.querySelector('.prayer-text') !== node
+          || !node.getClientRects().length || window.scrollY !== y || line.getBoundingClientRect().top !== top
+          || document.body.innerText.includes('Загрузка малітвы...')) resets++;
+      };
+      const observer = new globalThis.MutationObserver(verify);
+      observer.observe(document.body, { childList: true, subtree: true });
+      window.probe = (stop) => {
+        verify();
+        if (stop) observer.disconnect();
+        const h = window.catalogHarness;
+        return { y, top, checks: h.resumeChecks(), ...h.counts(), resets };
+      };
+    });
+    const sample = (stop = false) => target.evaluate(async end => {
+      await new Promise(resolve => globalThis.requestAnimationFrame(() => globalThis.requestAnimationFrame(resolve)));
+      return window.probe(end);
+    }, stop);
+    const cycle = () => target.evaluate(async () => {
+      window.catalogHarness.visibility(true);
+      await new Promise(resolve => globalThis.requestAnimationFrame(resolve));
+      window.probe();
+      window.catalogHarness.visibility(false);
+      for (const event of ['focus', 'pageshow']) window.dispatchEvent(new globalThis.Event(event));
+    });
+    const before = await sample();
+    for (let i = 0; i < 20; i++) await cycle();
+    const returned = await sample();
+    assert.deepEqual(returned, before);
+    await context.setOffline(true);
+    await target.waitForFunction(() => !navigator.onLine);
+    if (real) await target.evaluate(() => window.catalogHarness.fixture.cache());
+    for (let i = 0; i < 20; i++) await cycle();
+    const offline = await sample();
+    assert.deepEqual(offline, before);
+    if (real) await target.evaluate(() => window.catalogHarness.fixture.delay());
+    await context.setOffline(false);
+    await cycle();
+    await target.waitForFunction(n => window.catalogHarness.resumeChecks() === n + 1, before.checks);
+    const delayed = await sample();
+    assert.deepEqual(delayed, { ...before, checks: before.checks + 1 });
+    await target.evaluate(() => window.catalogHarness.finishRefresh());
+    const after = await sample(true);
+    assert.deepEqual(after, delayed);
+    assert.equal(after.resets, 0);
+    console.log(JSON.stringify({ width, real, before, returned, offline, delayed, after }));
+  }
+  for (const width of [390, 1280]) await continuity(page, width, false);
+  await page.setViewportSize({ width: 390, height: 844 });
   assert.equal(documentRequests, 1);
 
+  // Exercise the real event handlers with Firebase SDK calls stubbed at the boundary.
+  const second = await context.newPage();
+  const url = 'http://127.0.0.1:' + server.address().port + '/?s2#/prayer/marian-prayer-2';
+  second.on('pageerror', error => errors.push(error.message));
+  await second.goto(url);
+  await second.locator('.prayer-text em').waitFor();
+  await continuity(second, 390, true);
+  await context.setOffline(true);
+  await second.evaluate(() => window.catalogHarness.go('/prayer/marian-prayer-3'));
+  await second.getByText('Каб адкрыць гэтую малітву ўпершыню, патрэбны інтэрнэт').waitFor();
+  await second.goBack();
+  await second.locator('.prayer-text em').waitFor();
+  await context.setOffline(false);
+  await second.evaluate(() => window.catalogHarness.go('/'));
+  await second.locator('#prayer-row-priest-prayer-1').waitFor();
+  await second.locator('#prayer-row-marian-prayer-2').getByRole('button', { name: 'Дадаць у абраныя' }).click();
+  await context.setOffline(true);
+  await second.evaluate(() => window.catalogHarness.go('/favorites'));
+  await second.getByText('marian prayer 2', { exact: true }).click();
+  await second.locator('.prayer-text em').waitFor();
+  await second.evaluate(() => {
+    window.catalogHarness.visibility(true);
+    window.catalogHarness.fixture.sets(['marian']);
+  });
+  assert.equal(await second.locator('.prayer-text em').count(), 1);
+  await second.evaluate(() => window.catalogHarness.visibility(false));
+  await second.goBack();
+  await second.getByText('marian prayer 2', { exact: true }).waitFor();
+  await second.evaluate(() => window.catalogHarness.go('/'));
+  assert.equal(await second.locator('#prayer-row-priest-prayer-1').count(), 0);
+  await second.getByRole('searchbox').fill('Прыёмка рубрыкі');
+  await second.getByText('marian prayer 2', { exact: true }).click();
+  await second.locator('.prayer-text em').waitFor();
+  await context.setOffline(false);
+  const third = await context.newPage();
+  await third.goto(url);
+  await third.locator('.prayer-text em').waitFor();
+  await context.setOffline(true);
+  await second.evaluate(() => window.catalogHarness.visibility(true));
+  await third.evaluate(() => window.catalogHarness.disable());
+  for (const tab of [second, third]) {
+    await tab.locator('.prayer-text').waitFor({ state: 'detached' });
+    assert.equal(await tab.getByText(/Каб адкрыць гэтую/).count(), 0);
+  }
+  await second.evaluate(() => window.catalogHarness.visibility(false));
+  await second.goBack();
+  await second.locator('#prayer-row-marian-prayer-2').waitFor({ state: 'detached' });
+  await context.setOffline(false);
+  await third.waitForFunction(() => !localStorage.getItem('mybrev-access-disable-pending-v4'));
+  await third.close();
+  await second.close();
+  const release = await context.newPage();
+  release.on('pageerror', error => errors.push(error.message));
+  await release.goto('http://127.0.0.1:' + server.address().port + '/?release#/home');
+  await release.getByText('Synthetic home').waitFor();
+  await release.evaluate(() => {
+    window.catalogHarness.confirm(['marian']);
+    return window.catalogHarness.go('/');
+  });
+  await release.getByText('Public version 1', { exact: true }).waitFor();
+  await release.getByText('marian prayer 2', { exact: true }).click();
+  await release.locator('.prayer-text em').waitFor();
+  const prior = await release.evaluate(() => {
+    window.scrollTo({ top: 1000, behavior: 'instant' });
+    window.catalogHarness.publish();
+    return window.catalogHarness.counts();
+  });
+  await release.waitForFunction(() => window.scrollY === 1000 && document.querySelector('.prayer-text em'));
+  await release.goBack();
+  await release.getByText('Public version 2', { exact: true }).click();
+  await release.getByText('Public body 2', { exact: true }).waitFor();
+  assert.deepEqual(await release.evaluate(() => window.catalogHarness.counts()), prior);
+  await release.close();
+  // Fulfil only the local test shell while the browser is offline.
+  // Public JSON must come from the normal persistent public content cache.
+  const cold = await context.newPage();
+  cold.on('pageerror', error => errors.push(error.message));
+  await cold.goto(url);
+  await cold.locator('.prayer-text em').waitFor();
+  await cold.evaluate(() => window.catalogHarness.fixture.user('different-user'));
+  await cold.locator('.prayer-text').waitFor({ state: 'detached' });
+  await cold.evaluate(() => window.catalogHarness.fixture.user('fixture-user'));
+  await cold.locator('.prayer-text em').waitFor();
+  await cold.evaluate(() => window.catalogHarness.fixture.suspend());
+  await cold.locator('.prayer-text').waitFor({ state: 'detached' });
+  await cold.reload();
+  await cold.locator('.prayer-text em').waitFor();
+  await cold.evaluate(() => {
+    window.addEventListener('pageshow', event => { window.fromHistory = event.persisted; });
+    window.scrollTo({ top: 1000, behavior: 'instant' });
+  });
+  await cold.goto(new URL('/away', url).href);
+  // BFCache restores the document without a second load event.
+  await cold.goBack({ waitUntil: 'commit' });
+  await cold.locator('.prayer-text em').waitFor();
+  const restored = await cold.evaluate(() => window.fromHistory === true);
+  if (restored) assert.equal(await cold.evaluate(() => window.scrollY), 1000);
+  console.log('History restored from BFCache:', restored);
+  await cold.route('**/*', route => {
+    const { pathname, hostname } = new URL(route.request().url());
+    if (hostname !== '127.0.0.1' || !output.has(pathname) || pathname.endsWith('.json')) return route.abort();
+    return route.fulfill({ body: output.get(pathname), contentType: pathname.endsWith('.js')
+      ? 'text/javascript' : pathname.endsWith('.css') ? 'text/css' : 'text/html' });
+  });
+  await context.setOffline(true);
+  await cold.reload();
+  await cold.getByText('Малітва не знойдзена', { exact: true }).waitFor();
+  assert.equal(await cold.locator('.prayer-text').count(), 0);
+  assert.equal(await cold.evaluate(() => window.catalogHarness.resumeChecks()), 0);
+  await cold.evaluate(() => window.catalogHarness.go('/prayer/public-prayer'));
+  await cold.getByText('Synthetic public body', { exact: true }).waitFor();
+  await cold.close();
+  await context.setOffline(false);
+
+  await page.evaluate(() => {
+    window.catalogHarness.changeText();
+    return window.catalogHarness.refreshContent();
+  });
+  await page.locator('.prayer-text em').waitFor();
+  await go('/home');
+  await go('/prayer/marian-prayer-2');
+  await page.getByText('Новы тэкст малітвы.').waitFor();
+  await page.evaluate(() => window.catalogHarness.visibility(true));
+  await rights('suspended');
+  await page.locator('.prayer-text').waitFor({ state: 'detached' });
+  assert.equal(await page.getByText(/Каб адкрыць гэтую/).count(), 0);
+  await page.evaluate(() => window.catalogHarness.visibility(false));
+  await rights(['marian']);
   await go('/');
   const search = page.getByRole('searchbox', { name: 'Пошук малітваў' });
-  await search.fill('Прыёмка рубрыкі');
+  await search.fill('Новы тэкст малітвы');
   await page.getByText('marian prayer 2', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Ачысціць пошук' }).click();
 
@@ -388,14 +591,35 @@ catalogSmoke: try {
   });
   await form.locator('form').getByRole('button', { name: 'Скасаваць', exact: true }).click();
 
-  const saved = await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]));
-  assert.doesNotMatch(saved, /(?:marian|priest) synthetic prayer text|marian-category-/);
+  const persistedPrivate = await page.evaluate(async () => {
+    const marker = /synthetic prayer text|marian-category-|Прыёмка рубрыкі|Synthetic marian category commentary|Новы тэкст малітвы/;
+    if (marker.test(JSON.stringify([localStorage, sessionStorage]))) return true;
+    for (const { name } of await globalThis.indexedDB.databases()) {
+      const result = request => new Promise((resolve, reject) => {
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const db = await result(globalThis.indexedDB.open(name));
+      try {
+        for (const key of db.objectStoreNames) {
+          const rows = await result(db.transaction(key).objectStore(key).getAll());
+          if (marker.test(JSON.stringify(rows))) return true;
+        }
+      } finally { db.close(); }
+    }
+    for (const name of await globalThis.caches.keys()) {
+      const cache = await globalThis.caches.open(name);
+      for (const response of await cache.matchAll()) if (marker.test(await response.text())) return true;
+    }
+    return false;
+  });
+  assert.equal(persistedPrivate, false);
   assert.deepEqual(errors, []);
   console.log('PASS Chromium: drawer, focus and foreground recovery, one document navigation, reader markings, search, legacy and canonical access, guest isolation, and admin catalog.');
 } catch (error) {
   console.error('Browser errors:', errors);
   console.error('Pending fixture requests:', [...pendingRequests].slice(0, 20));
-  if (page) console.error('Visible fixture text:', (await page.locator('body').innerText()).slice(0, 1000));
+  if (page) console.error('Fixture route:', new URL(page.url()).pathname);
   throw error;
 } finally {
   await browser?.close();
