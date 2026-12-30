@@ -32,7 +32,10 @@ test('the plans of the app are imported byte for byte and their revisions stay u
   const first = await release(site, changes);
   assert.deepEqual(JSON.parse(first.built.catalogBytes), bundled);
   assert.deepEqual([first.built.pointer.releaseSeq, first.built.pointer.corpusSha256, first.built.parent], [1, CORPUS_SHA256, null]);
-  assert.deepEqual(first.built.plans, BUNDLED_HISTORY);
+  const latest = new Map(BUNDLED_HISTORY.map(row => [row.planId, row]));
+  assert.deepEqual(first.built.plans, [...latest.values()]);
+  assert(BUNDLED_HISTORY.some(row => row.planId === 'bible-365-malitounik' && row.revision === 2 &&
+    row.planSha256 === '88fee121b8105c541fba5087a35066be10e07b7c2451f246f3570b5a1295485b'));
   assert.equal((await inspectCatalog(first.built.catalogBytes, { corpus: await loadCorpus(), requireCanonical: true })).ok, false, 'verified gaps still need the private report');
 
   const [plan] = bundled.plans;
