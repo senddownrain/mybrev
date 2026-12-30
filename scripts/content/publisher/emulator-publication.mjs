@@ -1,6 +1,10 @@
 import { Timestamp } from '@google-cloud/firestore';
 import { documentHash, storedDocument } from '../lib/app-content.mjs';
-import { planPatchManifest } from '../publish-patch-manifest.mjs';
+import { createCanonicalCatalogWriter } from '../../lib/access-sets-v2-writer.mjs';
+import { PUBLIC_PRAYER_TAG_REVISION } from '../../../src/utils/prayerTags.mjs';
+import { CONTENT_CONTROL } from '../../../src/utils/prayerStoragePlan.mjs';
+import { captureBatch, nativeValue } from './prayer-batch.mjs';
+import { planDocumentManifest, planPatchManifest } from '../publish-patch-manifest.mjs';
 import { valueHash } from '../../liturgy/lib/field-patch.mjs';
 import { digest, requireCondition, same } from './canonical.mjs';
 import { emulatorProfile, EMULATOR_FIXTURE_SHA } from './emulator-profile.mjs';
@@ -58,6 +62,31 @@ export function legacyChanges(plan) {
   if (!plan.operations.length) {
     conflict(plan.release.releaseSeq === 1 && plan.release.parent === null, 'Only the initial release may omit a content patch');
     return { documents, manifest: [] };
+  }
+  if (plan.firestore.prayer) {
+    const [{ catalog }] = plan.operations;
+    const changes = [];
+    const writes = [];
+    for (const { path, before, after } of catalog.operations) {
+      if (path === PUBLIC_PRAYER_TAG_REVISION) {
+        writes.push({ path, value: after, previous: baseline.controls[path] });
+        continue;
+      }
+      const [collection, document] = path.split('/');
+      const value = after && { ...after, id: document };
+      if (value) documents.set(path, value);
+      else documents.delete(path);
+      changes.push({ collection, document, before });
+      writes.push({ path, value, previous: baseline.documents[path], document: true });
+    }
+    const control = baseline.controls[CONTENT_CONTROL];
+    const updatedAt = sourceValue(Timestamp.fromMillis(Date.parse(plan.release.publishedAt)));
+    writes.push({ path: CONTENT_CONTROL, previous: control,
+      value: { ...control.data, version: catalog.version + 1, updatedAt } });
+    const patch = planDocumentManifest({ changes, documents, current, indexes, catalog: true, now: Date.parse(plan.release.publishedAt) });
+    conflict(patch.changed && !patch.heldBack.length, 'Prayer batch requires SAFE CONTENT PATCH');
+    return { documents, writes, manifest: [[CURRENT, patch.nextCurrent],
+      ...Array.from(patch.nextIndexes, ([name, data]) => ['contentManifest/' + name, data])] };
   }
   const changes = plan.operations.map(({ path, fieldMask: [field], before, after }) => {
     const [collection, document] = path.split('/');
@@ -142,11 +171,27 @@ export function firestorePublicationTransport(db, plan, approvedSha, expected, {
       uncertain(same(journal, window), 'Firestore journal changed');
       if (proof.exists) {
         proofMatches(proof, step, values);
-        writes.forEach(({ value, mask }, index) => exactObserved(rows[index], value, proof, mask));
+        writes.forEach(({ value, mask, document }, index) => {
+          if (value === null) uncertain(!rows[index].exists, 'Deleted prayer reappeared');
+          else exactObserved(rows[index], value, proof, mask || document);
+        });
         return journal;
       }
       spend(0, writes.length + 3, writes.map(({ value }) => value));
-      writes.forEach(({ previous, path, value, mask }, index) => {
+      if (step === 'op-0' && plan.firestore.prayer) {
+        const { input, catalog } = plan.firestore.prayer;
+        const fresh = await captureBatch(db, tx, input, sourceValue, spend);
+        uncertain(same(fresh.catalog, catalog), 'Prayer catalog or rights changed');
+        writes.forEach(({ previous, document }, index) => {
+          const row = rows[index];
+          uncertain(previous ? row.exists && row.updateTime.isEqual(stamp(previous.updateTime))
+            && same(writeSource(row, document), previous.data) : !row.exists, 'Prayer precondition changed');
+        });
+        spend(1, 1);
+        await createCanonicalCatalogWriter(db).stageRelease(tx, nativeValue(catalog), {
+          owner, uid: input.uid, updatedAt: Timestamp.fromMillis(Date.parse(plan.release.publishedAt)),
+        });
+      } else writes.forEach(({ previous, path, value, mask }, index) => {
         const row = rows[index];
         uncertain(row.exists && row.updateTime.isEqual(stamp(previous.updateTime)) && same(writeSource(row, mask), previous.data),
           'Firestore field or updateTime precondition changed');
@@ -161,7 +206,7 @@ export function firestorePublicationTransport(db, plan, approvedSha, expected, {
     });
   }
 
-  const operationWrites = plan.operations.map(({ path, fieldMask }) => [{
+  const operationWrites = expected.writes ? [expected.writes] : plan.operations.map(({ path, fieldMask }) => [{
     path, mask: fieldMask, previous: plan.firestore.baseline.documents[path], value: expected.documents.get(path),
   }]);
   const manifestWrites = expected.manifest.map(([path, value]) => ({ path, previous: plan.firestore.baseline.controls[path], value }));
@@ -181,8 +226,13 @@ export function firestorePublicationTransport(db, plan, approvedSha, expected, {
       spend(1, 0);
       const proof = await db.doc(proofPath(approvedSha, step)).get();
       proofMatches(proof, step, Object.fromEntries(writes.map(({ path, value }) => [path, value])));
-      for (const { path, value, mask } of writes) {
-        const records = mask ? wanted.documents : wanted.controls;
+      for (const { path, value, mask, document } of writes) {
+        const records = mask || document ? wanted.documents : wanted.controls;
+        if (document && Boolean(records[path]) !== Boolean(value)) wanted.inventory[path.split('/')[0]] += value ? 1 : -1;
+        if (value === null) {
+          delete records[path];
+          continue;
+        }
         records[path] = { data: value, updateTime: sourceValue(proof.updateTime) };
         delete records[path].updateTime.__firestoreType;
       }

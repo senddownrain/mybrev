@@ -75,8 +75,20 @@ export function afterOperation(record, operation) {
   return { revision: record.revision + 1, data: documents.get(path) };
 }
 
+export function applyOperation(legacy, op, profile) {
+  let evidence;
+  if (profile.projectBatch) evidence = profile.projectBatch(legacy, op);
+  else {
+    evidence = afterOperation(legacy.documents[op.path], op);
+    legacy.documents[op.path] = evidence;
+  }
+  profile.advance(legacy);
+  return evidence;
+}
+
 export function editsFromPlan(plan, value = 'after', profile = FIXTURE) {
   requireCondition(Array.isArray(plan.operations) && plan.operations.length <= profile.limits.operations, 'Invalid operations');
+  if (profile.projectBatch) return plan.operations[0].edits;
   return plan.operations.map((operation) => {
     requireCondition(exactKeys(operation, ['kind', 'path', 'fieldMask', 'precondition', 'before', 'after'])
       && Array.isArray(operation.fieldMask) && operation.fieldMask.length === 1, 'Invalid operation or field mask');
@@ -92,15 +104,15 @@ export function preparePlan(snapshot, task, implementation, services = INTEGRATI
   const { legacy, cdn, lastReservedSeq, stateId } = snapshot;
   const first = profile.bootstrapRelease === true && cdn.release === null;
   requireCondition(!first || (Array.isArray(task.edits) && !task.edits.length && !compensation), 'Initial V1 publication must preserve the legacy source');
-  const operations = planOperations(task.edits, legacy.documents, profile, first);
+  const operations = profile.planBatch ? profile.planBatch(task.edits, compensation)
+    : planOperations(task.edits, legacy.documents, profile, first);
   if (!operations.length && !first) {
     requireCondition(!compensation, 'Compensation has no eligible legacy change');
     return { noChange: true };
   }
   const expected = structuredClone(legacy);
   for (const operation of operations) {
-    expected.documents[operation.path] = afterOperation(expected.documents[operation.path], operation);
-    profile.advance(expected);
+    applyOperation(expected, operation, profile);
   }
   const compatibilityParent = first ? null : { releaseSeq: cdn.release.releaseSeq, sha256: baseArtifacts.manifest.sha256 };
   const release = profile.release({ compatibilityParent, lastReservedSeq, compensation, legacy: expected });
@@ -124,8 +136,10 @@ export function preparePlan(snapshot, task, implementation, services = INTEGRATI
       guards: digest(legacy.guards), documentRevisions: Object.fromEntries(
         Object.entries(legacy.documents).map(([path, record]) => [path, record.revision])),
     },
+    ...(candidate.legacyAlias && { legacySha: candidate.legacyAlias.sha }),
     release, operations, artifacts: candidate.artifacts, ...(diff && { diff }), compensates: compensation?.approvedSha ?? null,
     budget: { limits: profile.limits, documents: Object.keys(expected.documents).length, operations: operations.length,
+      ...(profile.planBatch && { prayerEdits: task.edits.length, catalogWrites: operations[0].catalog.operations.length }),
       artifactBytes: candidate.bytes },
   };
   const approvedSha = digest(plan);
