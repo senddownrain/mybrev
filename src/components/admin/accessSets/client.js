@@ -1,4 +1,5 @@
 import { getAuth } from 'firebase/auth';
+import { getFunctions, httpsCallable } from 'firebase/functions';
 import { doc, getDoc, getFirestore, runTransaction, serverTimestamp } from 'firebase/firestore/lite';
 import { firebaseApp } from '@/plugins/firebase';
 import { getClientAppCheckToken } from '@/plugins/firebaseAppCheck';
@@ -12,7 +13,19 @@ import { isAccessSetId } from './model.mjs';
 export function createAccessAdminClient(uid) {
   const auth = getAuth(firebaseApp);
   const db = getFirestore(firebaseApp);
-  const admin = createAccessSetsV2Admin(db);
+  const call = httpsCallable(getFunctions(firebaseApp, 'europe-west1'), 'accessCodesV2Admin', { timeout: 30_000 });
+  const admin = createAccessSetsV2Admin(db, async data => {
+    session();
+    try {
+      const result = await call(data);
+      session();
+      return result.data;
+    } catch (error) {
+      const reason = ['code-mismatch', 'inactive-code', 'inactive-profile'].includes(error?.message)
+        ? error.message : error?.code?.replace(/^functions\//, '');
+      throw accessV2Error(reason || 'unavailable');
+    }
+  });
 
   function session() {
     if (!uid || auth.currentUser?.uid !== uid) throw accessV2Error('unauthenticated');
@@ -59,15 +72,9 @@ export function createAccessAdminClient(uid) {
       session();
       return admin.saveProfile(id, profile, revision);
     },
-    async issueCode(input) {
-      if ((await registry.read('profiles', input.profileId))?.status !== 'active') {
-        throw accessV2Error('inactive-profile');
-      }
-      session();
-      const result = await admin.issueCode(input);
-      session();
-      return result;
-    },
+    issueCode: admin.issueCode,
+    copyCode: admin.copyCode,
+    attachCode: admin.attachCode,
     disableCode(id) {
       session();
       return admin.disableCode(id);

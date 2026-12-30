@@ -1,6 +1,12 @@
 {
   "auth": { "providers": { "anonymous": true, "emailPassword": true } },
   "firestore": { "rules": "outputs/dev.rules", "indexes": "firestore.indexes.json" },
+  "functions": [{
+    "source": "outputs/dev-catalog",
+    "codebase": "s4-catalog",
+    "runtime": "nodejs22",
+    "ignore": ["node_modules", ".git", "*.local", "firebase-debug.log", "firebase-debug.*.log"]
+  }],
   "hosting": {
     "site": "malitounik-dev",
     "public": "outputs/dev-site",

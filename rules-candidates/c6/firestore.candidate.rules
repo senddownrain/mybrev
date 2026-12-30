@@ -286,9 +286,6 @@ service cloud.firestore {
     function accessV2CodePath(codeId) {
       return /databases/$(database)/documents/accessCodesV2/$(codeId);
     }
-    function accessV2CodeProfilePath(codeId) {
-      return /databases/$(database)/documents/accessCodesV2/$(codeId)/client/profile;
-    }
     function accessV2Live() {
       let state = get(/databases/$(database)/documents/priestContentControl/accessSetsV2);
       return state != null && state.data.mode == 'canonical';
@@ -333,10 +330,6 @@ service cloud.firestore {
         && data.issuedAt is timestamp
         && ((data.status == 'active' && data.disabledAt == null)
           || (data.status == 'disabled' && data.disabledAt == request.time));
-    }
-    function sameAccessV2CodeProfile(code, projection) {
-      return code != null && projection != null && projection.keys().hasOnly(['profileId'])
-        && projection.profileId == code.profileId;
     }
     function validAccessV2Grant(uid, data) {
       return data.keys().hasOnly([
@@ -453,17 +446,16 @@ service cloud.firestore {
     }
     match /accessCodesV2/{codeId} {
       allow get, list: if isAdmin();
-      allow create: if isAdmin() && accessV2CodeId(codeId)
-        && validAccessV2Code(request.resource.data) && request.resource.data.status == 'active'
-        && request.resource.data.issuedAt == request.time && activeAccessV2Profile(request.resource.data.profileId)
-        && sameAccessV2CodeProfile(request.resource.data, getAfter(accessV2CodeProfilePath(codeId)).data);
+      // Only the callable can atomically create the code, projection and sealed original.
+      allow create: if false;
       allow update: if isAdmin() && resource.data.status == 'active'
         && validAccessV2Code(request.resource.data) && request.resource.data.status == 'disabled'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'disabledAt']);
       match /client/profile {
         allow get: if request.auth != null && accessV2Live() && v2MayResolveCode(codeId);
-        allow create: if isAdmin()
-          && sameAccessV2CodeProfile(getAfter(accessV2CodePath(codeId)).data, request.resource.data);
+      }
+      match /private/original {
+        allow read, write: if false;
       }
     }
     match /accessDeviceGrantsV2/{uid} {

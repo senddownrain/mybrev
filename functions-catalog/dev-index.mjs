@@ -1,6 +1,8 @@
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
-import { getFirestore, setLogFunction } from 'firebase-admin/firestore';
+import { FieldValue, getFirestore, setLogFunction } from 'firebase-admin/firestore';
+import { defineSecret } from 'firebase-functions/params';
+import { createAccessCodes } from './access-codes.mjs';
 import { write as reportError } from 'firebase-functions/logger';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { createCanonicalCatalogHandler } from '../scripts/lib/access-sets-v2-writer.mjs';
@@ -30,6 +32,18 @@ const options = {
   maxInstances: 1,
   cors: ['https://malitounik-dev.web.app', 'https://malitounik-dev.firebaseapp.com', 'https://dev.malitounik.by'],
 };
+
+const accessKey = defineSecret('ACCESS_CODES_V2_KEY');
+let accessHandler;
+export const accessCodesV2Admin = onCall({
+  ...options, enforceAppCheck: true, secrets: [accessKey], concurrency: 1,
+  serviceAccount: 'dev-access-codes@malitounik-dev.iam.gserviceaccount.com',
+}, request => {
+  accessHandler ??= createAccessCodes({
+    ...connect(), HttpsError, appId, adminRole, timestamp: FieldValue.serverTimestamp, secret: () => accessKey.value(),
+  });
+  return accessHandler(request);
+});
 
 export const canonicalCatalog = bindCanonicalCatalogCallable({
   onCall, HttpsError, reportError, options,
