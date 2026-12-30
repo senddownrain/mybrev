@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia';
 import { onScopeDispose, ref, watch } from 'vue';
-import { prayerCatalogRevision } from '@/services/prayerCatalogAccess';
+import { prayerCatalogAccess, prayerCatalogRevision } from '@/services/prayerCatalogAccess';
 import { usePrayersStore } from './prayers';
 import { filterablePrayerTags, reconcilePrayerTagSelection } from '@/utils/prayerTags.mjs';
 import { isProtectedPrayerRow } from '@/utils/accessSetsV2Policy.mjs';
@@ -28,8 +28,12 @@ export function createPrayersFiltersState(reader = true) {
     };
     watch(() => catalog.filterTags, reconcile, { flush: 'sync' });
     watch(prayerCatalogRevision, () => {
-      if (isProtectedPrayerRow(selectedCategory.value)) selectedCategory.value = null;
-      reconcile(filterablePrayerTags(catalog.prayers.filter((row) => !isProtectedPrayerRow(row))));
+      const selected = selectedCategory.value;
+      if (isProtectedPrayerRow(selected) && !prayerCatalogAccess.retains('categories', selected.id)) {
+        selectedCategory.value = null;
+      }
+      reconcile(filterablePrayerTags(catalog.prayers.filter(row =>
+        !isProtectedPrayerRow(row) || prayerCatalogAccess.retains('prayers', row.id))));
       lastOpenedPrayerId.value = null;
       categoryReturnFocus.value = {};
     }, { flush: 'sync' });

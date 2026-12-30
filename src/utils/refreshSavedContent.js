@@ -4,6 +4,10 @@ import { publicContentCache, isContentOnline, requestContentRefresh } from './pu
 /** Explicit user action. Refresh only previously saved resources, never a full DB audit. */
 export async function refreshSavedContent() {
   if (!isContentOnline()) throw new Error('Для абнаўлення патрэбны інтэрнэт. Захаваныя тэксты даступныя без сеткі.');
+  // Explicit refresh also updates an already-open in-memory reader session.
+  // Never discover private data or start device Auth just to refresh public assets.
+  const { prayerCatalogAccess } = await import('../services/prayerCatalogAccess.js');
+  await prayerCatalogAccess.refreshContent();
   if (isContentReleaseV1()) return refreshRelease();
   const { refreshCalendarDefinitions } = await import('../services/ordoCalendarService.js');
   await refreshCalendarDefinitions({ fresh: true, revalidate: true });

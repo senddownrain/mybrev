@@ -2,7 +2,7 @@ import { defineStore } from 'pinia';
 import { ref, computed, watch } from 'vue';
 import * as prayerService from '@/services/prayerService';
 import { useAuthStore } from '@/stores/auth';
-import { canReadPrayerCatalog, prayerCatalogDemand, prayerCatalogRevision } from '@/services/prayerCatalogAccess';
+import { prayerCatalogAccess, watchPrayerCatalog, prayerCatalogRevision } from '@/services/prayerCatalogAccess';
 import { clearEditorPrayerReads, getPublicPrayerContent } from '@/services/prayerContentService';
 import { isProtectedPrayerRow } from '@/utils/accessSetsV2Policy.mjs';
 import { filterablePrayerTags, prayerTagEntries } from '@/utils/prayerTags.mjs';
@@ -33,17 +33,18 @@ export const usePrayersStore = defineStore('prayers', () => {
 
   let stopAuthWatch = null;
   let loadSequence = 0;
-  let protectedRevision;
 
   async function loadPrayers(includeProtected, checkRevision) {
     const sequence = ++loadSequence;
-    isLoading.value = includeProtected || !prayers.value.length;
+    isLoading.value = !prayers.value.length;
     try {
       const publicData = await getPublicPrayerContent({ checkRevision });
       if (sequence !== loadSequence) return;
-      prayers.value = publicData.prayers;
       error.value = null;
-      if (!includeProtected) return;
+      if (!includeProtected) {
+        prayers.value = publicData.prayers;
+        return;
+      }
       const items = await prayerService.getSavedPrayers(publicData);
       if (sequence !== loadSequence) return;
       prayers.value = items;
@@ -58,17 +59,10 @@ export const usePrayersStore = defineStore('prayers', () => {
     const authStore = useAuthStore();
     if (stopAuthWatch) return;
     const stopEditor = watch([() => authStore.isAdmin, () => authStore.user?.uid, prayerCatalogRevision], clearEditorPrayerReads, { flush: 'sync' });
-    const stopLoad = watch([() => prayerCatalogDemand.value > 0, prayerCatalogRevision], ([requested, revision], [, previous]) => {
-      const changed = revision !== previous;
-      if (changed) {
-        prayers.value = prayers.value.filter((row) => !isProtectedPrayerRow(row));
-      }
-      if (requested && canReadPrayerCatalog()) {
-        if (protectedRevision === revision) return;
-        protectedRevision = revision;
-        void loadPrayers(true, changed);
-      } else if (changed) void loadPrayers(false, true);
-    }, { immediate: true, flush: 'sync' });
+    const stopLoad = watchPrayerCatalog(() => {
+      prayers.value = prayers.value.filter(row =>
+        !isProtectedPrayerRow(row) || prayerCatalogAccess.retains('prayers', row.id));
+    }, loadPrayers);
     stopAuthWatch = () => { stopEditor(); stopLoad(); clearEditorPrayerReads(); };
   }
 
@@ -135,7 +129,6 @@ export const usePrayersStore = defineStore('prayers', () => {
    */
   function cleanup() {
     loadSequence += 1;
-    protectedRevision = undefined;
     prayers.value = prayers.value.filter((row) => !isProtectedPrayerRow(row));
     if (stopAuthWatch) { stopAuthWatch(); stopAuthWatch = null; }
   }

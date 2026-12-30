@@ -1,4 +1,4 @@
-import { ref, watch } from 'vue';
+import { ref } from 'vue';
 import { defineStore } from 'pinia';
 import {
   createPrayerCategory,
@@ -7,7 +7,7 @@ import {
   restoreDefaultPrayerCategories,
 } from '@/services/prayerCategoryService';
 import { logger } from '@/utils/logger';
-import { canReadPrayerCatalog, prayerCatalogDemand, prayerCatalogRevision } from '@/services/prayerCatalogAccess';
+import { prayerCatalogAccess, watchPrayerCatalog } from '@/services/prayerCatalogAccess';
 import { getPublicPrayerContent } from '@/services/prayerContentService';
 import { isProtectedPrayerRow } from '@/utils/accessSetsV2Policy.mjs';
 import { comparePrayerCategories } from '@/utils/prayerCategoryMembership.mjs';
@@ -18,17 +18,18 @@ export const usePrayerCategoriesStore = defineStore('prayerCategories', () => {
   const error = ref(null);
   let stopAuthWatch = null;
   let loadSequence = 0;
-  let protectedRevision;
 
   async function loadCategories(includeProtected, checkRevision) {
     const sequence = ++loadSequence;
-    isLoading.value = includeProtected || categories.value.length === 0;
+    isLoading.value = categories.value.length === 0;
     try {
       const publicData = await getPublicPrayerContent({ checkRevision });
       if (sequence !== loadSequence) return;
-      categories.value = [...publicData.categories].sort(comparePrayerCategories);
       error.value = null;
-      if (!includeProtected) return;
+      if (!includeProtected) {
+        categories.value = [...publicData.categories].sort(comparePrayerCategories);
+        return;
+      }
       const items = await getSavedPrayerCategories(publicData);
       if (sequence === loadSequence) categories.value = items;
     } catch (loadError) {
@@ -43,15 +44,10 @@ export const usePrayerCategoriesStore = defineStore('prayerCategories', () => {
 
   function init() {
     if (stopAuthWatch) return;
-    stopAuthWatch = watch([() => prayerCatalogDemand.value > 0, prayerCatalogRevision], ([requested, revision], [, previous]) => {
-      const changed = revision !== previous;
-      if (changed) categories.value = categories.value.filter((row) => !isProtectedPrayerRow(row));
-      if (requested && canReadPrayerCatalog()) {
-        if (protectedRevision === revision) return;
-        protectedRevision = revision;
-        void loadCategories(true, changed);
-      } else if (changed) void loadCategories(false, true);
-    }, { immediate: true, flush: 'sync' });
+    stopAuthWatch = watchPrayerCatalog(() => {
+      categories.value = categories.value.filter(row =>
+        !isProtectedPrayerRow(row) || prayerCatalogAccess.retains('categories', row.id));
+    }, loadCategories);
   }
 
   async function addCategory(category) {
@@ -83,7 +79,6 @@ export const usePrayerCategoriesStore = defineStore('prayerCategories', () => {
 
   function cleanup() {
     loadSequence++;
-    protectedRevision = undefined;
     categories.value = categories.value.filter((row) => !isProtectedPrayerRow(row));
     stopAuthWatch?.();
     stopAuthWatch = null;

@@ -6,6 +6,7 @@ import vuetify from '/src/plugins/vuetify.js';
 import 'vuetify/dist/vuetify.min.css';
 import '/src/styles/main.scss';
 import PrayersList from '/src/components/prayers/PrayersList.vue';
+import FavoritePrayers from '/src/views/FavoritePrayers.vue';
 import PrayerView from '/src/components/prayers/PrayerView.vue';
 import PrayerForm from '/src/components/prayers/PrayerForm.vue';
 import PrayerCategories from '/src/views/admin/PrayerCategories.vue';
@@ -14,7 +15,9 @@ import Settings from '/src/views/Settings.vue';
 import { useUiStore } from '/src/stores/ui.js';
 import { useSettingsStore } from '/src/stores/settings.js';
 import { authFixture } from '/src/stores/auth.js';
-import { installPrayerCatalogEntitlements } from '/src/services/prayerCatalogAccess.js';
+import { fixture } from '/tests/ui/access-sets-firebase-fixture.mjs';
+import { s2Session } from '/src/services/s2AccessFirebase.js';
+import { prayerCatalogAccess, installPrayerCatalogEntitlements } from '/src/services/prayerCatalogAccess.js';
 
 const content = (id, set, payload) => ({
   id, accessSchemaVersion: 2, accessSets: [set], effectiveAccessSets: [set], contentHash: '1'.repeat(64), ...payload,
@@ -38,7 +41,7 @@ const prayers = sets.flatMap(({ id: set }, n) => Array.from({ length: [46, 56, 1
   set + '-prayer-' + i, set, {
     title: set + ' prayer ' + i, text: set + ' synthetic prayer text ' + i,
     categoryId: set + '-category-' + (n === 0 ? i % 7 : 0),
-    ...(set === 'marian' && i === 2 && { text: 'Л. За нашую краіну\nУ. Пане, пачуй нас.\n\n_Прыёмка рубрыкі._', textFormat: 'mybrev-markdown' }),
+    ...(set === 'marian' && i === 2 && { text: 'Л. За нашую краіну\nУ. Пане, пачуй нас.\n\n_Прыёмка рубрыкі._' + Array.from({ length: 140 }, (_, i) => '\n\nРадок ' + i + '. Пане, пачуй нас.').join(''), textFormat: 'mybrev-markdown' }),
   },
 )));
 // A closed collection inside a public category, saved in a non-alphabetical order.
@@ -48,7 +51,7 @@ categories.push(content('nested-collection', 'nested', {
 prayers.push(...['a', 'b', 'c'].map((key) => content('nested-' + key, 'nested', {
   title: 'nested prayer ' + key, text: 'nested synthetic prayer text ' + key, categoryIds: ['nested-collection'],
 })));
-const calls = { confirm: 0, list: 0, get: 0 };
+const calls = { confirm: 0, list: 0, get: 0, texts: 0 };
 const gateway = {
   async listIds(kind, setId, { pageSize, after }) {
     calls.list++;
@@ -59,6 +62,7 @@ const gateway = {
   },
   async readContent(kind, id) {
     calls.get++;
+    if (kind === 'prayers') calls.texts++;
     return (kind === 'prayers' ? prayers : categories).find((row) => row.id === id) ?? null;
   },
 };
@@ -68,7 +72,8 @@ let legacy = false;
 let suspended = false;
 let finishRefresh;
 let resumeChecks = 0;
-installPrayerCatalogEntitlements({
+const real = window.location.search.includes('s2');
+if (!real) installPrayerCatalogEntitlements({
   refresh() {
     resumeChecks++;
     return new Promise((resolve) => { finishRefresh = resolve; });
@@ -95,7 +100,7 @@ const router = createRouter({ history: createWebHashHistory(), routes: [
   { path: '/settings', component: Settings, name: 'Settings' },
   { path: '/all', component: PrayersList, name: 'PrayersList' },
   { path: '/prayers/:id', alias: '/prayer/:id', component: PrayerView, name: 'PrayerView' },
-  { path: '/favorites', component: { render: () => 'Favorites' }, name: 'FavoritePrayers' },
+  { path: '/favorites', component: FavoritePrayers, name: 'FavoritePrayers' },
   { path: '/admin/prayers', component: PrayersList, name: 'AdminPrayers', props: { editorial: true } },
   { path: '/admin/categories', component: PrayerCategories, name: 'AdminPrayerCategories' },
   { path: '/prayer/edit/:id', component: PrayerForm, name: 'PrayerEdit' },
@@ -107,13 +112,20 @@ window.catalogHarness = {
     Object.defineProperty(document, 'hidden', { value: hidden, configurable: true });
     document.dispatchEvent(new globalThis.Event('visibilitychange'));
   },
-  resumeChecks: () => resumeChecks,
-  finishRefresh: () => finishRefresh?.(),
+  fixture, gateway,
+  disable: s2Session.disable,
+  refreshContent: prayerCatalogAccess.refreshContent,
+  changeText() {
+    const index = prayers.findIndex(row => row.id === 'marian-prayer-2');
+    prayers[index] = { ...prayers[index], text: 'Новы тэкст малітвы.' };
+  },
+  resumeChecks: real ? fixture.checks : () => resumeChecks,
+  finishRefresh: real ? fixture.finish : () => finishRefresh?.(),
   confirm(allowed) {
     suspended = allowed === 'suspended';
     legacy = allowed === 'legacy';
     allowedSets = Array.isArray(allowed) ? allowed : [];
-    invalidate();
+    invalidate({ mode: suspended ? 'suspended' : legacy ? 'legacy' : 'canonical', uid: 'synthetic', allowedSets });
   },
   counts: () => ({ ...calls }),
   editor() { Object.assign(authFixture, { isAdmin: true, user: { uid: 'synthetic-editor' }, canManageAccessSetsV2: true }); },

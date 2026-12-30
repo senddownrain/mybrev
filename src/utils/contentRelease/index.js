@@ -2,6 +2,7 @@
  * Browser entry for Content Release V1 (C4). Loaded only in `v1` mode.
  * Public CDN reads carry no App Check/Auth and never touch Firestore.
  */
+import { publicPrayersActivated } from '../../services/prayerCatalogRevision.js';
 import { createContentCacheStorage } from '../contentCacheStorage.js';
 import { createContentReleaseClient } from './client.mjs';
 import { isContentReleaseV1 } from './activeMode.js';
@@ -13,15 +14,18 @@ export { contentReleaseMode, isContentReleaseV1 } from './activeMode.js';
 let client;
 export function getContentReleaseClient() {
   if (!isContentReleaseV1()) return null;
-  client ??= createContentReleaseClient({
+  if (client) return client;
+  client = createContentReleaseClient({
     transport: createTransport({ origin: globalThis.location.origin }),
     storage: createContentCacheStorage(`mybrev-content-release-v1-${import.meta.env.VITE_FIREBASE_PROJECT_ID || 'unconfigured'}`),
     enabled: isContentReleaseV1,
     warmWindow: async (generation, dates) => (await import('./warmWindow.js')).warmLiturgicalWindow(generation, dates),
     onEvent: (event) => {
+      if (event.type === 'activated') publicPrayersActivated();
       if (event.type === 'activated' || event.type === 'local-corruption') console.info('[ContentRelease]', event);
     },
   });
+  client.subscribe(publicPrayersActivated);
   return client;
 }
 
