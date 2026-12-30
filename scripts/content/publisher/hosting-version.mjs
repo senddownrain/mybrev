@@ -58,7 +58,7 @@ export function verifyRelease(files, head, partitionProfile) {
   });
 }
 
-export function verifyArchive(files, entries, partitionProfile) {
+export function verifyArchive(files, entries, partitionProfile, checked = new Map()) {
   const sequences = new Set();
   for (const entry of entries.filter(({ path }) => path.startsWith(root + 'releases/'))) {
     const seq = Number(entry.path.slice((root + 'releases/').length).split('-')[0]);
@@ -67,7 +67,7 @@ export function verifyArchive(files, entries, partitionProfile) {
     const pointerBytes = Buffer.from(canonical({ schemaVersion: 1, releaseSeq: seq, manifest: {
       bytes: entry.bytes, sha256: entry.sha256,
     } }));
-    verifyCandidateSync({ pointerBytes, read: (path) => files[root + path], canonicalApi, partitionProfile });
+    verifyCandidateSync({ pointerBytes, read: (path) => files[root + path], canonicalApi, partitionProfile, checked });
   }
 }
 
