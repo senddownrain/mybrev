@@ -10,6 +10,7 @@
       <p class="muted">
         {{ published ? `Апублікавана, версія ${published.contentVersion}` : 'Не апублікавана' }}
         · {{ stored ? 'чарнавік захаваны' : 'чарнавік яшчэ не захаваны' }}
+        <template v-if="pending"> · {{ pending.action === 'delete' ? 'зняцце' : 'змены' }} {{ pending.releaseId ? 'перададзены на публікацыю' : 'чакаюць публікацыі' }}</template>
         <template v-if="dirty"> · ёсць незахаваныя змены</template>
         · <router-link :to="{ name: 'PrayerView', params: { id: draft.sourcePrayerId } }">зыходная малітва</router-link>
       </p>
@@ -93,18 +94,18 @@
 
       <div class="actions">
         <v-btn variant="tonal" rounded="pill" class="text-none" :loading="busy" :disabled="!dirty && Boolean(stored)" @click="save">Захаваць чарнавік</v-btn>
-        <v-btn color="primary" rounded="pill" class="text-none" :loading="busy" :disabled="Boolean(problems.length)" @click="confirmation = 'publish'">Апублікаваць</v-btn>
-        <v-btn v-if="published" color="error" variant="text" class="text-none" :loading="busy" @click="confirmation = 'unpublish'">Зняць з публікацыі</v-btn>
+        <v-btn color="primary" rounded="pill" class="text-none" :loading="busy" :disabled="Boolean(problems.length || pending?.releaseId)" @click="confirmation = 'publish'">Падрыхтаваць да публікацыі</v-btn>
+        <v-btn v-if="published && pending?.action !== 'delete'" color="error" :disabled="Boolean(pending?.releaseId)" variant="text" class="text-none" :loading="busy" @click="confirmation = 'unpublish'">Зняць з публікацыі</v-btn>
       </div>
     </template>
 
     <v-dialog :model-value="Boolean(confirmation)" max-width="440" @update:model-value="confirmation = ''">
       <v-card>
-        <v-card-title>{{ confirmation === 'publish' ? 'Апублікаваць структуру?' : 'Зняць з публікацыі?' }}</v-card-title>
+        <v-card-title>{{ confirmation === 'publish' ? 'Падрыхтаваць структуру?' : 'Зняць з публікацыі?' }}</v-card-title>
         <v-card-text>
           {{ confirmation === 'publish'
-            ? 'Структура стане агульнадаступнай. У праграму яна трапіць пасля выпуску кантэнту.'
-            : 'Апублікаваны дакумент будзе выдалены; чарнавік застанецца.' }}
+            ? 'Структура трапіць у «Змены на публікацыю». Адтуль яе можна апублікаваць або скасаваць.'
+            : 'Навэнна знікне пасля публікацыі гэтай змены; чарнавік застанецца.' }}
         </v-card-text>
         <v-card-actions>
           <v-spacer />
@@ -121,7 +122,7 @@ import { computed, onMounted, ref, shallowRef } from 'vue';
 import { onBeforeRouteLeave, useRoute } from 'vue-router';
 import NovenaBlockList from '@/components/admin/novena/NovenaBlockList.vue';
 import { errorLabel, EVENT_LABELS, formatDate, isExcluded, TYPE_LABELS } from '@/components/admin/novena/labels';
-import { fetchStoredNovena, loadNovenaPrayers, publishNovena, saveNovenaDraft, unpublishNovena } from '@/services/novenaAdminService';
+import { fetchStoredNovena, loadNovenaPrayers, prepareNovena, saveNovenaDraft, withdrawNovena } from '@/services/novenaAdminService';
 import { resolveDay } from '@/utils/novena/core.mjs';
 import { isCivilDate, recommendedStarts } from '@/utils/novena/calendar.mjs';
 import { pickDefinition, publicationErrors } from '@/utils/novena/document.mjs';
@@ -136,6 +137,7 @@ const id = String(route.params.id);
 const prayers = shallowRef(new Map());
 const stored = shallowRef(null);
 const published = shallowRef(null);
+const pending = shallowRef(null);
 const draft = ref(null);
 const baseline = ref('');
 const extraDates = ref('');
@@ -221,6 +223,7 @@ async function load() {
     prayers.value = catalog;
     stored.value = saved.draft;
     published.value = saved.published;
+    pending.value = saved.pending;
     const source = catalog.get(id);
     const record = saved.draft
       || (saved.published && { ...saved.published, status: 'draft', blockers: [], everPublished: true })
@@ -253,8 +256,10 @@ const save = () => run(() => saveNovenaDraft(current.value, stored.value), 'Ча
 function confirmed() {
   const action = confirmation.value;
   confirmation.value = '';
-  if (action === 'publish') run(() => publishNovena(current.value, stored.value), 'Структура апублікавана.');
-  else run(() => unpublishNovena(id), 'Структура знята з публікацыі.');
+  if (action === 'publish') {
+    run(() => prepareNovena(current.value, { stored: stored.value, published: published.value, pending: pending.value, prayers: prayers.value }),
+      'Структура падрыхтавана. Апублікуйце яе ў раздзеле «Змены на публікацыю».');
+  } else run(() => withdrawNovena(id, published.value, pending.value), 'Зняцце падрыхтавана. Пацвердзіце яго ў раздзеле «Змены на публікацыю».');
 }
 
 onBeforeRouteLeave(() => !dirty.value || globalThis.confirm('Пакінуць старонку без захавання змен?'));

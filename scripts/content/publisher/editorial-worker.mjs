@@ -44,7 +44,7 @@ export async function allowRestart(db) {
 }
 
 /**
- * @param {(releaseId: string, kind: string) => Promise<{started: boolean, error?: Error, releaseSeq?: number}>} publish
+ * @param {(releaseId: string, kind: string) => Promise<{started: boolean, error?: Error, releaseSeq?: number, noChange?: boolean}>} publish
  *   runs or continues this release; `started` is true once its window was reserved
  */
 export async function runNextJob(db, publish) {
@@ -54,10 +54,10 @@ export async function runNextJob(db, publish) {
   const [next] = open.sort((a, b) => (b.data().status === 'publishing') - (a.data().status === 'publishing')
     || a.data().queuedAt.toMillis() - b.data().queuedAt.toMillis());
   if (!next) return null;
-  const { started, error, releaseSeq } = await publish(next.id, next.data().kind ?? 'content');
-  if (!error && releaseSeq) return { releaseId: next.id, status: 'published', releaseSeq };
+  const { started, error, releaseSeq, noChange } = await publish(next.id, next.data().kind ?? 'content');
   // The edits change nothing for readers, so there is no release. Without this the job would be planned forever.
-  if (!error) return await giveBack(db, next.id, 'noChange') ?? { releaseId: next.id, status: 'retry', problem: 'unconfirmed' };
+  if (noChange) return await giveBack(db, next.id, 'noChange') ?? { releaseId: next.id, status: 'retry', problem: 'unconfirmed' };
+  if (!error) return { releaseId: next.id, status: 'published', releaseSeq };
   if (!started && error instanceof PublisherError && REFUSED[error.code]) {
     const returned = await giveBack(db, next.id, REFUSED[error.code], error.at);
     if (returned) return returned;

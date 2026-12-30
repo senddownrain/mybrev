@@ -17,7 +17,7 @@ export const releaseFilePrefix = (releaseId) => 'ed-' + digest({ releaseId }).sl
  * @param {() => Promise<object>} io.observeHosting current live version
  * @param {() => Promise<string>} io.idleDeploys evidence SHA, or an error while a site deploy is running
  * @param {string} [io.undo] the operator's exact release to return to its preimage before it is planned again
- * @returns {(releaseId: string) => Promise<{started: boolean, error?: Error, releaseSeq?: number}>}
+ * @returns {(releaseId: string) => Promise<{started: boolean, error?: Error, releaseSeq?: number, noChange?: boolean}>}
  */
 export function createReleaseJob({ target, principal, site, limits, implementation, load, save, callPhase, observeHosting, idleDeploys, undo, now = Date.now }) {
   const approve = (phase, planSha) => ({ phase, target, principal, planSha, implementation, limits,
@@ -72,7 +72,7 @@ export function createReleaseJob({ target, principal, site, limits, implementati
         }
       }
       const receipt = await runRelease(io());
-      return { started, releaseSeq: receipt.release?.releaseSeq };
+      return receipt.release ? { started, releaseSeq: receipt.release.releaseSeq } : { started, noChange: true };
     } catch (error) { return { started, error }; }
   };
 }

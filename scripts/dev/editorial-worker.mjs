@@ -14,6 +14,7 @@ import { canonical, digest, PublisherError } from '../content/publisher/canonica
 import { createCloudState } from '../content/publisher/cloud-state.mjs';
 import { checkPrivateDirectory } from '../content/publisher/corpus-private.mjs';
 import { createPlanJob } from '../content/publisher/bible-plans-job.mjs';
+import { createNovenaJob } from '../content/publisher/novenas-job.mjs';
 import { allowRestart, noteStep, runNextJob } from '../content/publisher/editorial-worker.mjs';
 import { devCloudClient, devFirestore, devImpersonation, LIVE_LIMITS } from '../content/publisher/firestore-live.mjs';
 import { createHostingLease } from '../content/publisher/hosting-lease.mjs';
@@ -91,9 +92,10 @@ const releaseJob = createReleaseJob({
 });
 
 async function publish(releaseId, kind) {
-  if (kind === 'bible-plans') {
-    const planJob = createPlanJob({ db, openTransport, exclusive: idleDeploys, onStep: (step) => { log(releaseId, step); return noteStep(db, releaseId, step); } });
-    const result = await planJob(releaseId);
+  if (kind !== 'content') {
+    const onStep = (step) => { log(releaseId, step); return noteStep(db, releaseId, step); };
+    const job = kind === 'novenas' ? createNovenaJob({ db, onStep }) : createPlanJob({ db, openTransport, exclusive: idleDeploys, onStep });
+    const result = await job(releaseId);
     // Codes only: a message of the plan check names the plan and the day, never a text.
     if (result.error) log(releaseId, result.error.code ?? result.error.name, result.error instanceof PublisherError ? result.error.message : '');
     return result;

@@ -2,11 +2,11 @@
 // caller holds the lock shared by content releases and site deploys. First the catalog object becomes public and
 // is read back, then the pointer. After any interruption the live site shows how far the same release got.
 import { plainValue } from '../../lib/editorial-seal.mjs';
-import { changeKey, EDITORIAL_CHANGES, EDITORIAL_JOBS, EDITORIAL_RELEASES, releaseKind } from '../../../src/utils/editorial/changes.mjs';
+import { EDITORIAL_JOBS, EDITORIAL_RELEASES, releaseKind } from '../../../src/utils/editorial/changes.mjs';
 import { PLANS_POINTER, plansObject } from '../../backup-recovery/hosting-retention.mjs';
 import { buildPlanRelease, publishedPlans } from './bible-plans.mjs';
 import { digest, PublisherError, requireCondition, same } from './canonical.mjs';
-import { readChanges, readSubmission } from './editorial-batch.mjs';
+import { closeSubmission, readChanges, readOwned, readSubmission } from './editorial-batch.mjs';
 import { activateLiveHosting, planLiveHosting, prepareLiveHosting } from './hosting-live.mjs';
 import { readReleaseBarrier } from './release-barrier.mjs';
 
@@ -51,14 +51,11 @@ export function createPlanJob({ db, openTransport, exclusive, onStep = async () 
       const jobRef = db.doc(`${EDITORIAL_JOBS}/${releaseId}`);
       const job = (await tx.get(jobRef)).data();
       conflict(job?.status === 'publishing' && same(plainValue(job.sealed).pointer, sealed.pointer), 'The publication was finished elsewhere');
-      const pending = await tx.getAll(...changes.map(({ collection, documentId }) => db.collection(EDITORIAL_CHANGES).doc(changeKey(collection, documentId))));
-      for (const row of pending) if (row.data()?.releaseId === releaseId) tx.delete(row.ref);
+      const owned = await readOwned(tx, db, changes, releaseId);
       for (const { documentId, action } of changes) if (action === 'delete') tx.delete(db.doc(`${REVIEWS}/${documentId}`));
       for (const [id, review] of Object.entries(release.reviews)) tx.set(db.doc(`${REVIEWS}/${id}`), { report: JSON.stringify(review) });
-      const result = { status: 'published', releaseSeq: sealed.pointer.releaseSeq, publishedAt: new Date(now()) };
-      tx.update(db.collection(EDITORIAL_RELEASES).doc(releaseId), { ...result, catalogSha: sealed.pointer.sha256,
-        parentCatalogSha: sealed.parentSha, plans: release.plans });
-      tx.update(jobRef, result);
+      closeSubmission(tx, db, releaseId, owned, { releaseSeq: sealed.pointer.releaseSeq, publishedAt: new Date(now()) },
+        { catalogSha: sealed.pointer.sha256, parentCatalogSha: sealed.parentSha, plans: release.plans });
     });
   }
 

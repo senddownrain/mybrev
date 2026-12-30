@@ -13,7 +13,8 @@ export const EDITORIAL_JOBS = 'priestContentControl/editorialV1/jobs';
 export const EDITORIAL_LIMITS = Object.freeze({ changes: 40, bytes: 4 * 1024 * 1024 });
 export const TAG_COLLECTION = 'prayerTags';
 export const DOCUMENT_COLLECTIONS = Object.freeze(['days', 'liturgicalProperTexts', 'liturgicalTemplates', 'invitatoriums',
-  'completoriums', 'readings']);
+  'completoriums', 'readings', 'liturgicalYearOverrides', 'novenaDefinitions']);
+export const NOVENA_CHANGES = 'novenaDefinitions';
 export const CATALOG_KIND = Object.freeze({ prayers: 'prayers', prayerCategories: 'categories' });
 // Written by imports and older editors. They never reach a reader.
 const BOOKKEEPING = new Set(['id', 'updatedAt', 'createdAt', 'importedAt', 'parsedAt', 'miniSavedAt']);
@@ -174,8 +175,21 @@ export function catalogEdits(changes) {
     .map(({ collection, documentId: id, action, patch }) => ({ kind: CATALOG_KIND[collection], id, action, ...(patch && { patch }) }));
 }
 
-/** Plans have their own catalog and version numbers, so they are never published together with other content. */
-export const releaseKind = (changes) => (changes.some(({ type }) => type === 'plan') ? 'bible-plans' : 'content');
+/**
+ * Which adapter of the Publisher takes a publication. Plans have their own catalog; novenas are not a part of
+ * Content Release V1 and reach the apps with their next content bundle.
+ */
+export const RELEASE_KINDS = Object.freeze(['content', 'bible-plans', 'novenas']);
+const kindOf = ({ type, collection }) => (type === 'plan' ? 'bible-plans' : collection === NOVENA_CHANGES ? 'novenas' : 'content');
+export const releaseKind = (changes) => kindOf(changes[0] ?? {});
+/** One publication has one kind, so a mixed choice becomes several. Only novenas do not depend on each other. */
+export function splitReleases(changes) {
+  return RELEASE_KINDS.flatMap((kind) => {
+    const rows = changes.filter((change) => kindOf(change) === kind);
+    const size = kind === 'novenas' ? EDITORIAL_LIMITS.changes : rows.length;
+    return Array.from({ length: rows.length && Math.ceil(rows.length / size) }, (_, index) => rows.slice(index * size, (index + 1) * size));
+  });
+}
 
 /** A plan nobody has confirmed as proofread. The Publisher refuses it as well. */
 export const isDraft = ({ type, plan, review }) => type === 'plan' && Boolean(plan) && !review;
@@ -187,9 +201,7 @@ export function assertBatch(changes) {
   changes.forEach(assertChange);
   const keys = new Set(changes.map(({ collection, documentId }) => changeKey(collection, documentId)));
   if (keys.size !== changes.length) fail('duplicate-change', 'У пакеце ёсць дзве змены аднаго дакумента.');
-  if (releaseKind(changes) === 'bible-plans' && changes.some(({ type }) => type !== 'plan')) {
-    fail('plans-exclusive', 'Біблійныя планы публікуйце асобна ад іншых змен.');
-  }
+  if (new Set(changes.map(kindOf)).size > 1) fail('mixed-kinds', 'Біблійныя планы і навэнны публікуйце асобна ад іншых змен.');
   const tags = changes.filter(({ type }) => type === 'tag');
   if (tags.length > 1 || (tags.length && changes.some(({ type }) => type === 'catalog'))) {
     fail('tag-exclusive', 'Змену тэга публікуйце асобна ад іншых змен малітваў і катэгорый.');
