@@ -88,6 +88,44 @@ test('clipboard receives only the selected code, never on a stale session or mis
   assert.equal(written.length, 2);
 });
 
+test('the delayed clipboard item is written within the click and only with the selected code', async () => {
+  const { docs, admin } = setup();
+  const { codeId } = await admin.issueCode(issue);
+  const written = [];
+  class Item { constructor(data) { this.data = data; } }
+  let started = 0;
+  const clipboard = {
+    write: async ([item]) => { started++; written.push(await (await item.data['text/plain']).text()); },
+    writeText: async () => { throw new Error('not used'); },
+  };
+  let calls = 0;
+  const copy = current => {
+    const result = copyAccessCode(admin, codeId, clipboard, current, Item);
+    assert.equal(started, ++calls, 'the write starts before the code arrives');
+    return result;
+  };
+  assert.equal(await copy(() => true), 'copied');
+  assert.equal(parseAccessSetsV2Code(written[0]).codeId, codeId);
+  assert.equal(await copy(() => false), undefined);
+  docs.delete(original(codeId));
+  assert.equal(await copy(() => true), 'missing');
+  assert.equal(written.length, 1);
+});
+
+test('a refused delayed item falls back once to plain text, a failed request is not a clipboard error', async () => {
+  const { admin } = setup();
+  const { codeId } = await admin.issueCode(issue);
+  class Item { constructor(data) { this.data = data; } }
+  const plain = [];
+  const refusing = { write: async () => { throw new Error('NotAllowedError'); }, writeText: async value => plain.push(value) };
+  assert.equal(await copyAccessCode(admin, codeId, refusing, () => true, Item), 'copied');
+  assert.equal(parseAccessSetsV2Code(plain[0]).codeId, codeId);
+  const failing = { copyCode: async () => { throw Object.assign(new Error('permission-denied'), { code: 'permission-denied' }); } };
+  await assert.rejects(copyAccessCode(failing, codeId, refusing, () => true, Item), { code: 'permission-denied' });
+  const nothing = { write: async () => { throw new Error('NotAllowedError'); } };
+  await assert.rejects(copyAccessCode(admin, codeId, nothing, () => true, Item), { code: 'clipboard-unavailable' });
+});
+
 test('an old active code remains usable without the original, attach checks ID and proof and changes only the private document', async () => {
   const { docs, admin } = setup();
   const { codeId } = await admin.issueCode(issue);

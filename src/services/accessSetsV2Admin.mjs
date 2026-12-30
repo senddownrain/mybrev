@@ -18,16 +18,51 @@ function expectName(name) {
 }
 
 // Keep plaintext out of reactive component state, even on clipboard failure.
-export async function copyAccessCode(client, codeId, clipboard, isCurrent) {
-  const result = await client.copyCode(codeId);
-  if (!isCurrent()) return;
-  if (result?.missing) return 'missing';
-  if (!result?.code) throw accessV2Error('unavailable');
+export async function copyAccessCode(client, codeId, clipboard, isCurrent, Item = globalThis.ClipboardItem) {
+  const pending = client.copyCode(codeId);
+  const outcome = result => {
+    if (!isCurrent()) return 'stale';
+    if (result?.missing) return 'missing';
+    if (!result?.code) throw accessV2Error('unavailable');
+    return 'code';
+  };
+  const writePlain = async () => {
+    const result = await pending;
+    const state = outcome(result);
+    if (state !== 'code') return state === 'stale' ? undefined : state;
+    try {
+      await clipboard.writeText(result.code);
+      return 'copied';
+    } catch {
+      throw accessV2Error('clipboard-unavailable');
+    }
+  };
+  if (typeof Item !== 'function' || typeof clipboard?.write !== 'function') {
+    if (typeof clipboard?.writeText !== 'function') {
+      await pending;
+      throw accessV2Error('clipboard-unavailable');
+    }
+    return writePlain();
+  }
+  // Safari accepts a clipboard write only while the click lasts, and the code
+  // arrives after it: the write starts now with the text still pending.
+  let state;
+  const text = pending.then(result => {
+    state = outcome(result);
+    if (state !== 'code') throw new Error(state);
+    return new globalThis.Blob([result.code], { type: 'text/plain' });
+  });
+  text.catch(() => {});
   try {
-    await clipboard.writeText(result.code);
+    await clipboard.write([new Item({ 'text/plain': text })]);
     return 'copied';
   } catch {
-    throw accessV2Error('clipboard-unavailable');
+    // A failed request or a missing original is the answer, not the clipboard.
+    await pending;
+    if (state === 'stale') return undefined;
+    if (state === 'missing') return 'missing';
+    if (typeof clipboard.writeText !== 'function') throw accessV2Error('clipboard-unavailable');
+    return writePlain();
   }
 }
 
