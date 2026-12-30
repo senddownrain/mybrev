@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import * as canonicalApi from '../scripts/content/publisher/canonical.mjs';
-import { activateLiveHosting, carryHostingContent, createHostingTransport, planLiveHosting, prepareLiveHosting, verifyPreparedLiveHosting } from '../scripts/content/publisher/hosting-live.mjs';
+import { activateLiveHosting, carryHostingContent, createHostingTransport, planContentSite, planLiveHosting, prepareLiveHosting, verifyPreparedLiveHosting } from '../scripts/content/publisher/hosting-live.mjs';
 import { documentPolicy } from '../scripts/content/publisher/v1-profile.mjs';
 import { hostingDescriptors, verifyArchive } from '../scripts/content/publisher/hosting-version.mjs';
 import { createReleaseBuilder } from '../scripts/content/release-builder/builder.mjs';
@@ -485,6 +485,39 @@ test('Hosting HTTP contract preserves both aliases through bootstrap, successor,
   behavior.incomplete = false;
   behavior.wrongTarget = true;
   await assert.rejects(port.observe(), /identity/u);
+});
+
+test('a release without catalog edits moves the root alias with the V1 bytes only while the catalog is the same', async () => {
+  const { port } = fakeHosting();
+  const observed = await port.observe();
+  const baselineFiles = await port.readTree(observed);
+  const first = releaseCandidate(1, null);
+  const bootstrap = planLiveHosting({ observed, baselineFiles, candidateFiles: first.files, mode: 'bootstrap',
+    publisherPlan: first.publication, publisherSha: digest(first.publication) });
+  const prepared = await prepareLiveHosting(port, bootstrap, bootstrap.approvedSha);
+  const approval = { planSha: bootstrap.approvedSha, versionId: prepared.versionId,
+    exclusivityEvidenceSha: 'a'.repeat(64), expiresAt: '2099-01-01T00:00:00.000Z' };
+  await activateLiveHosting(port, bootstrap, prepared, approval, digest(approval), { markAttempt: () => true });
+  const current = await port.observe();
+  const files = await port.readTree(current);
+  const second = releaseCandidate(2, { releaseSeq: 1, sha256: first.publication.artifacts.manifest.sha256 });
+  const v1Alias = Buffer.from(second.files[prefix + LEGACY_HOSTING_ALIAS]);
+  const root = JSON.parse(v1Alias.toString('utf8'));
+  // The DEV state after a readings-only release: the same catalog, an older date.
+  const dated = Buffer.from(canonicalApi.canonical({ ...root, publishedAt: '2026-01-01T00:00:00.000Z' }) + '\n');
+  assert.ok(!dated.equals(v1Alias));
+  let followCatalog = true;
+  const plan = site => planContentSite({ observed: current, baselineFiles: files, site,
+    release: { plan: second.publication, approvedSha: digest(second.publication) }, candidateFiles: second.files, followCatalog }).files;
+  assert.deepEqual(plan({ ...files, [LEGACY_HOSTING_ALIAS]: dated })[LEGACY_HOSTING_ALIAS], v1Alias);
+  const edited = { ...root, publishedAt: '2026-01-01T00:00:00.000Z',
+    prayers: root.prayers.map((prayer, index) => (index ? prayer : { ...prayer, title: prayer.title + ' 2' })) };
+  const other = Buffer.from(canonicalApi.canonical(edited) + '\n');
+  assert.deepEqual(plan({ ...files, [LEGACY_HOSTING_ALIAS]: other })[LEGACY_HOSTING_ALIAS], other);
+  assert.throws(() => plan({ ...files, [LEGACY_HOSTING_ALIAS]: Buffer.from('not json') }));
+  // Production keeps its own separately approved root alias.
+  followCatalog = false;
+  assert.deepEqual(plan({ ...files, [LEGACY_HOSTING_ALIAS]: dated })[LEGACY_HOSTING_ALIAS], dated);
 });
 
 test('archived releases share decoded collections, but every byte of each release is still checked', () => {
