@@ -1,0 +1,9 @@
+title: MyBrev access code service
+description: Issue and copy codes, check administrator roles and verify session revocation
+stage: GA
+includedPermissions:
+  - datastore.databases.get
+  - datastore.entities.get
+  - datastore.entities.create
+  - datastore.entities.update
+  - firebaseauth.users.get
