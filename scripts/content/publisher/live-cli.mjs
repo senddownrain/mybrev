@@ -193,7 +193,7 @@ async function main() {
         const generation = sealed ? build : build.candidate;
         const editorial = Boolean(firestore.batch?.input.release);
         const candidate = editorial ? planContentSite({ observed: site.observed, baselineFiles, release,
-          candidateFiles: asBuffers(generation.cdn.files), legacyAlias: generation.legacyAlias }) : planLiveHosting({ observed: site.observed, baselineFiles, candidateFiles: asBuffers(generation.cdn.files),
+          candidateFiles: asBuffers(generation.cdn.files), legacyAlias: generation.legacyAlias, followCatalog: true }) : planLiveHosting({ observed: site.observed, baselineFiles, candidateFiles: asBuffers(generation.cdn.files),
           mode: release.plan.release.parent ? 'content' : 'bootstrap', publisherPlan: release.plan, publisherSha: release.approvedSha });
         if (phase === 'plan') {
           if (release.plan.release.parent === null) {

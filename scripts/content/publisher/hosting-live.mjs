@@ -2,7 +2,7 @@ import { gzipSync } from 'node:zlib';
 import { TextDecoder } from 'node:util';
 import { PLANS_ROOT, verifyDeployPreserves } from '../../backup-recovery/hosting-retention.mjs';
 import { validatePublicPrayerCatalog } from '../../../src/utils/publicPrayerCatalog.mjs';
-import { LEGACY_HOSTING_ALIAS, V1_HOSTING_PREFIX } from '../release-builder/format.mjs';
+import { LEGACY_HOSTING_ALIAS, V1_HOSTING_ALIAS, V1_HOSTING_PREFIX } from '../release-builder/format.mjs';
 import { canonical, digest, exactKeys, isSha, PublisherError, requireCondition, same, sha256 } from './canonical.mjs';
 import { hostingDescriptors, inParallel, planHostingVersion, prepareHostingVersion, readBackHostingVersion, validHostingPath } from './hosting-version.mjs';
 
@@ -300,15 +300,35 @@ export function planLiveHosting({ observed, baselineFiles, candidateFiles, mode,
   return { plan, approvedSha: digest(plan), files, config, publication };
 }
 
+function sameCatalog(current, next) {
+  if (!Buffer.isBuffer(current) || !Buffer.isBuffer(next) || current.equals(next)) return false;
+  try {
+    const undated = (bytes) => {
+      const catalog = JSON.parse(bytes.toString('utf8'));
+      validatePublicPrayerCatalog(catalog);
+      const { publishedAt, ...rest } = catalog;
+      return typeof publishedAt === 'string' ? canonical(rest) : null;
+    };
+    const before = undated(current);
+    return before !== null && before === undated(next);
+  } catch {
+    return false;
+  }
+}
+
 // The Publisher owns only the V1 subtree. The composed site is sealed for its readback, while the
 // outer plan keeps the actual pre-release inventory. Older clients read the root prayer alias, so a
 // catalog publication moves it together with V1 under the same approval.
-export function planContentSite({ observed, baselineFiles, site = baselineFiles, release, candidateFiles, legacyAlias }) {
+export function planContentSite({ observed, baselineFiles, site = baselineFiles, release, candidateFiles, legacyAlias, followCatalog = false }) {
   const files = { ...site };
   if (legacyAlias) {
     requireCondition(release.plan.legacySha === legacyAlias.sha && digest(legacyAlias.data) === legacyAlias.sha, 'Unsealed legacy prayer alias');
     // The same bytes as the V1 alias: the DEV deploy compares both files.
     files[LEGACY_HOSTING_ALIAS] = Buffer.from(canonical(legacyAlias.data) + '\n');
+  } else if (followCatalog && sameCatalog(site[LEGACY_HOSTING_ALIAS], candidateFiles[V1_HOSTING_ALIAS])) {
+    // An admin publication without catalog edits still dates the V1 alias. The root alias follows
+    // with the same bytes only while the prayers, categories and tags in it stay exactly the same.
+    files[LEGACY_HOSTING_ALIAS] = Buffer.from(candidateFiles[V1_HOSTING_ALIAS]);
   }
   const result = planLiveHosting({ observed: { ...observed, inventory: hostingDescriptors(files) }, baselineFiles: files, candidateFiles,
     mode: 'content', publisherPlan: release.plan, publisherSha: release.approvedSha });
