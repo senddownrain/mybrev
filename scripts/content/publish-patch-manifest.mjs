@@ -21,6 +21,8 @@ import {
 import { documentPath, valueHash } from '../liturgy/lib/field-patch.mjs';
 import { advanceReleaseBarrier, checkLegacyReleaseBarrier } from '../lib/release-barrier.mjs';
 import { openOperatorFirestore } from '../lib/trusted-admin-write.mjs';
+import { reconciliation510 } from './publisher/reconcile-510.mjs';
+import { digest as sourceDigest } from './publisher/canonical.mjs';
 
 const check = (value, message) => { if (!value) throw new Error(message); };
 
@@ -36,7 +38,8 @@ export function planPatchManifest({ patch, documents, current, indexes, now = Da
 
 // Only a fenced batch plan (`catalog`) supplies whole-document preimages, so it may create and delete. The field
 // patch CLI above retains its existing-update-only contract.
-export function planDocumentManifest({ changes, documents, current, indexes, now, catalog = false }) {
+export function planDocumentManifest({ changes, documents, current, indexes, now, catalog = false, source }) {
+  const reconciliation = source && reconciliation510(source);
   check(current?.schemaVersion === CONTENT_SCHEMA_VERSION, 'Content schema mismatch');
   const patched = [...new Set(changes.map((change) => change.collection))].sort();
   // Collections the published manifest does not carry yet (the Ordo calendar) stay out of it,
@@ -60,7 +63,9 @@ export function planDocumentManifest({ changes, documents, current, indexes, now
     const sizes = { ...index.sizes };
     if (catalog) for (const change of changes.filter(change => change.collection === name)) {
       const { document: id, before } = change;
-      check(before === null ? !(id in hashes) : hashes[id] === documentHash(storedDocument(id, before)),
+      const reviewed = reconciliation?.records.find(([path]) => path === name + '/' + id);
+      check(reviewed ? (hashes[id] ?? null) === reviewed[1] && before !== null && sourceDigest({ ...before, id }) === reviewed[2]
+        : before === null ? !(id in hashes) : hashes[id] === documentHash(storedDocument(id, before)),
         'Batch baseline disagrees with published index');
       if (!documents.has(name + '/' + id)) {
         delete hashes[id];

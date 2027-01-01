@@ -6,6 +6,7 @@ import { CONTENT_CONTROL } from '../../../src/utils/prayerStoragePlan.mjs';
 import { captureBatch, nativeValue } from './prayer-batch.mjs';
 import { batchChanges, finishEditorial, guardRow, reopenEditorial, stageEditorial } from './editorial-batch.mjs';
 import { planDocumentManifest, planPatchManifest } from '../publish-patch-manifest.mjs';
+import { reconciliation510 } from './reconcile-510.mjs';
 import { valueHash } from '../../liturgy/lib/field-patch.mjs';
 import { digest, requireCondition, same } from './canonical.mjs';
 import { emulatorProfile, EMULATOR_FIXTURE_SHA } from './emulator-profile.mjs';
@@ -78,7 +79,15 @@ export function legacyChanges(plan) {
       const value = after && { ...after, id: document };
       if (value) documents.set(path, value);
       else documents.delete(path);
-      changes.push({ collection, document, before });
+      // Older bundles have no calendar metadata index. A generated revision bump
+      // accompanies its proper text or template in V1, never a new legacy collection.
+      if (path === 'liturgicalCalendarMeta/current' && !current.collections[collection]) {
+        const next = { ...before };
+        for (const [name, field] of [['liturgicalProperTexts', 'properTextsRevision'], ['liturgicalTemplates', 'templatesRevision']]) {
+          if (plan.operations[0].documents?.some(row => row.path.startsWith(name + '/'))) next[field] = (next[field] ?? 0) + 1;
+        }
+        conflict(before && !same(before, next) && same(next, after), 'Unexpected calendar metadata edit');
+      } else changes.push({ collection, document, before });
       writes.push({ path, value, previous: baseline.documents[path], document: true });
     }
     for (const guard of catalog?.guards ?? []) writes.push({ path: guard.path, value: guard, guard: guard.data, previous: guardRow(baseline, guard.path) });
@@ -88,7 +97,14 @@ export function legacyChanges(plan) {
       writes.push({ path: CONTENT_CONTROL, previous: control,
         value: { ...control.data, version: catalog.version + 1, updatedAt } });
     }
-    const patch = planDocumentManifest({ changes, documents, current, indexes, catalog: true, now: Date.parse(plan.release.publishedAt) });
+    const reconciliation = reconciliation510(plan.firestore);
+    if (reconciliation) {
+      // Include the existing reading in the old-client index only. No write to the reading.
+      const [collection, document] = reconciliation.reading.split('/');
+      changes.push({ collection, document, before: baseline.documents[reconciliation.reading].data });
+    }
+    const patch = planDocumentManifest({ changes, documents, current, indexes, catalog: true, now: Date.parse(plan.release.publishedAt),
+      source: plan.firestore });
     conflict(patch.changed && !patch.heldBack.length, 'A batch requires SAFE CONTENT PATCH');
     return { documents, writes, manifest: [[CURRENT, patch.nextCurrent],
       ...Array.from(patch.nextIndexes, ([name, data]) => ['contentManifest/' + name, data])] };

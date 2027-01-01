@@ -23,6 +23,7 @@ import { documentPolicy, readV1Cdn, V1, verifyV1Files, writeV1Cdn } from './v1-p
 import { buildPublicPrayerCatalog } from '../../../src/utils/publicPrayerCatalog.mjs';
 import { captureBatch, prayerOperations, projectBatch } from './prayer-batch.mjs';
 import { captureEditorial, editorialOperations, projectEditorial } from './editorial-batch.mjs';
+import { reconciliation510 } from './reconcile-510.mjs';
 
 const { canonical, digest, exactKeys, isSha, PublisherError, requireCondition, same } = canonicalApi;
 export const LIVE_PROFILE = 'v1-trusted-firestore';
@@ -334,7 +335,11 @@ export function liveProfile(read, cdn, fields, hostingBaseline) {
       }
       const { artifacts } = verifyV1Files(previous.files, previous.release.parent, LIVE_LIMITS.files);
       const expected = checked('published', () => trustedArtifacts(legacy, previous.release));
-      conflict(same(artifacts, expected.artifacts), 'Current Firestore projects differently from the published generation');
+      const reconciliation = reconciliation510(read);
+      if (reconciliation) {
+        conflict(digest(artifacts) === reconciliation.published && digest(expected.artifacts) === reconciliation.current,
+          'Unexpected production reconciliation delta');
+      } else conflict(same(artifacts, expected.artifacts), 'Current Firestore projects differently from the published generation');
       return artifacts;
     },
     compare: undefined,
