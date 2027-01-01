@@ -26,12 +26,13 @@ export const CLASSIFICATIONS = new Set([
 ]);
 export const SELECTOR_TYPES = new Set([
   'fixed-date', 'celebration', 'period', 'period-phase', 'period-day', 'relative', 'nth-weekday-of-month', 'day-of-month', 'exact-date',
-  'all', 'any', 'months',
+  'all', 'any', 'not', 'months',
 ]);
 /** A composite selector is valid when every part is. */
 function selectorValid(selector) {
   if (!SELECTOR_TYPES.has(selector?.type)) return false;
   if (['all', 'any'].includes(selector.type)) return Array.isArray(selector.selectors) && selector.selectors.length > 0 && selector.selectors.every(selectorValid);
+  if (selector.type === 'not') return selectorValid(selector.selector);
   if (selector.type === 'months') return Array.isArray(selector.months) && selector.months.every((month) => month >= 1 && month <= 12);
   return true;
 }
@@ -96,6 +97,8 @@ export function validateNotes(notes, evidence) {
     // Period volumes cite the calendar paragraphs / pages they were read from instead.
     if (note.provenance?.kind === 'period-volumes') {
       if (!note.provenance.evidence?.length) problems.push(`${note.id}: period volumes without evidence`);
+    } else if (note.provenance?.kind === 'ordo-03') {
+      if (!note.provenance.evidence) problems.push(`${note.id}: missing editorial evidence`);
     } else if (!note.observed?.length && note.provenance?.kind !== 'app-normalization') problems.push(`${note.id}: no observations`);
     if (note.provenance?.kind === 'app-normalization' && !note.provenance.observedIn?.length) problems.push(`${note.id}: normalization without sources`);
     note.observed?.forEach((o) => {

@@ -13,7 +13,7 @@ import { normalizePsalmodyMode, loadPsalmodyMode } from '@/utils/psalmodyDisplay
 import { normalizeChordLayout } from '@/utils/songDisplay';
 import { trackFeature } from '../utils/trackFeature.js';
 import { ordoDiocese, ordoDioceses, setOrdoDiocese, toggleOrdoDiocese } from '@/utils/ordoDiocese';
-import { prayerCatalogRevision } from '@/services/prayerCatalogRevision';
+import { prayerCatalogRevision, retainsFavorite } from '@/services/prayerCatalogRevision';
 
 const PERSONAL_CATEGORIES_KEY = 'personalPrayerCategories';
 const HIDDEN_GLOBAL_CATEGORIES_KEY = 'hiddenGlobalPrayerCategoryIds';
@@ -66,7 +66,9 @@ export const useSettingsStore = defineStore('settings', () => {
   ));
   const favoritePrayers = ref(JSON.parse(localStorage.getItem('favoritePrayers') || '[]'));
   const protectedFavorites = ref([]);
-  watch(prayerCatalogRevision, () => { protectedFavorites.value = []; }, { flush: 'sync' });
+  watch(prayerCatalogRevision, () => {
+    protectedFavorites.value = protectedFavorites.value.filter(retainsFavorite);
+  }, { flush: 'sync' });
   const favoriteSongs = ref(JSON.parse(localStorage.getItem('favoriteSongs') || '[]'));
   const songShowChords = ref(localStorage.getItem('songShowChords') === 'true');
   // Older versions stored "left"; it is migrated to "right" and saved back.

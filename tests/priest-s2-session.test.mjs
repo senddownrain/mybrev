@@ -7,7 +7,7 @@ import {
   createS2AccessSession, S2_LEGACY_PENDING_DISABLE, S2_PENDING_DISABLE,
 } from '../src/services/s2AccessSession.mjs';
 import {
-  noteFirestoreError, onFirestoreQuotaBlocked, resetFirestoreQuota,
+  noteFirestoreError, resetFirestoreQuota,
 } from '../src/utils/firestoreErrors.mjs';
 
 const vectors = JSON.parse(await readFile(new URL('./fixtures/access-sets-v2-code-vectors.json', import.meta.url)));
@@ -31,7 +31,7 @@ function fixture({ user = { uid }, values = new Map() } = {}) {
   };
   const session = createS2AccessSession({
     getAuth: () => auth, online: () => client.online, storage: () => storage,
-    watchAuth: (_auth, fn) => { authChange = fn; },
+    watchAuth: (_auth, fn) => { authChange = fn; client.changeUser = fn; },
     observe: (key, observer) => {
       client.observer = observer;
       client.observed = key;
@@ -41,7 +41,7 @@ function fixture({ user = { uid }, values = new Map() } = {}) {
     signOut: async () => { counts.signOut++; auth.currentUser = null; authChange(); },
     deviceInfo: () => ({ client: 'Web' }),
     legacy: {
-      read: async () => ({ data: client.legacy }),
+      read: async () => ({ data: client.legacy, confirmed: !client.cached }),
       isActive: ({ data }, expectedUid) => data?.uid === expectedUid && data.status === 'active',
       touch: () => {},
       revoke: async () => {
@@ -159,7 +159,7 @@ test('union and per-branch revocation apply to the same UID and advance generati
   const generation = c.access.generation;
   c.legacy = { ...grant, status: 'revoked' };
   c.observer.change('legacy', false, false);
-  assert.equal(c.access.active, false);
+  assert.deepEqual(c.access.allowedSets, ['marian']);
   await c.check();
   assert.deepEqual(c.access.allowedSets, ['marian']);
   assert.ok(c.access.generation > generation);
@@ -201,36 +201,54 @@ test('profile revision, rotation, loss of projection and suspension invalidate p
   stop();
 });
 
-test('offline, quota and server errors close access and discard earlier in-flight reads', async () => {
+test('offline, cached snapshots and temporary failures neither authorize nor revoke', async () => {
   const c = fixture();
-  await c.activate(marian.input);
-  let resolve;
-  c.blockEntitlements = new Promise(complete => { resolve = complete; });
-  const stale = c.check();
-  await flush();
-  c.online = false;
-  c.clearPrivateSession();
-  assert.deepEqual(c.access.allowedSets, []);
-  resolve(c.entitlements);
-  await stale;
+  c.legacy = grant;
+  c.cached = true;
+  await assert.rejects(c.check());
   assert.equal(c.access.active, false);
+  c.cached = false;
+  await c.activate(marian.input);
+  const generation = c.access.generation;
+  c.online = false;
+  c.observer.change('mode', 'suspended', true);
+  c.observer.change('profile', '[2,["another"]]', true);
+  await c.check();
   c.online = true;
-  c.blockEntitlements = null;
-  await c.refresh();
-  assert.equal(c.access.active, true);
+  c.observer.error('grant', error('unavailable'));
+  assert.ok(c.needsRefresh());
   c.profileError = error('unavailable');
   await assert.rejects(c.check(), /злучэнне/);
-  assert.equal(c.access.active, false);
-  c.profileError = null;
-  await c.check();
-  const stop = onFirestoreQuotaBlocked(c.clearPrivateSession);
   noteFirestoreError(error('resource-exhausted'));
-  assert.equal(c.access.active, false);
   await assert.rejects(c.check(), /Вычарпана квота/);
+  assert.deepEqual(c.access.allowedSets, ['marian', 'priest']);
+  assert.equal(c.access.generation, generation);
   resetFirestoreQuota();
+  c.profileError = null;
   await c.refresh();
-  assert.equal(c.access.active, true);
-  stop();
+  assert.equal(c.access.generation, generation);
+  c.observer.error('mode', error('permission-denied'));
+  assert.equal(c.access.active, false);
+});
+
+test('server restrictions apply before recheck and an old UID cannot restore rights', async () => {
+  const c = fixture();
+  await c.activate(marian.input);
+  c.entitlements = { ...c.entitlements, allowedSets: ['priest', 'marian'] };
+  await c.check();
+  let resolve;
+  c.blockEntitlements = new Promise(complete => { resolve = complete; });
+  c.observer.change('profile', '[2,["marian","new"]]', false);
+  assert.deepEqual(c.access.allowedSets, ['marian']);
+  const stale = c.check();
+  await flush();
+  c.auth.currentUser = { uid: 'other' };
+  c.changeUser();
+  assert.equal(c.access.active, false);
+  resolve(c.entitlements);
+  await stale;
+  await c.check();
+  assert.equal(c.access.active, false);
 });
 
 test('pending disable clears immediately, persists UID only, and resumes without signing out early', async () => {
@@ -281,4 +299,31 @@ test('ambiguous V2 commit recovers from own grant only and never sends a second 
   assert.deepEqual(c.access.allowedSets, ['marian']);
   assert.equal(c.counts.v2, 1);
   assert.equal(c.values.size, 0);
+});
+
+test('a confirmed legacy revocation wins even if the remaining grant read fails', async () => {
+  const c = fixture();
+  c.legacy = grant;
+  await c.activate(marian.input);
+  c.legacy = null;
+  c.grantError = error('unavailable');
+  await assert.rejects(c.refresh());
+  assert.deepEqual(c.access.allowedSets, ['marian']);
+  c.values.set(S2_PENDING_DISABLE, uid);
+  c.online = false;
+  const change = c.storageChanged();
+  assert.equal(c.access.active, false);
+  await change;
+  assert.equal(c.access.pendingDisable, true);
+});
+
+test('a document returning from history enforces a missed pending marker without network', async () => {
+  const c = fixture();
+  await c.activate(marian.input);
+  c.online = false;
+  c.values.set(S2_PENDING_DISABLE, uid);
+  assert.equal(c.syncPending(), true);
+  assert.equal(c.access.active, false);
+  assert.equal(c.access.pendingDisable, true);
+  assert.equal(c.syncPending(), false);
 });

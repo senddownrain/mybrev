@@ -9,6 +9,7 @@ class BoundedReCaptchaEnterpriseProvider extends ReCaptchaEnterpriseProvider {
     // The SDK waits for the Enterprise script. A blocked script must let SDK
     // requests proceed without attestation during the monitoring rollout.
     this.attest = boundedAttestation(() => super.getToken(), {
+      timeoutMs: import.meta.env.MODE === 'malitounik-dev' ? 12_000 : undefined,
       onLateToken: () => this.onLateToken?.(),
     });
   }

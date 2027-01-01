@@ -15,6 +15,7 @@ export function v1Implementation(root, { emulator = false, discovery = false } =
   };
   const directories = [
     'scripts/content/publisher', 'scripts/content/release-builder', 'scripts/content/lib', 'src/utils', 'src/constants',
+    'shared/bible-plans',
   ];
   for (const dir of directories) {
     const path = join(root, dir);
@@ -22,6 +23,11 @@ export function v1Implementation(root, { emulator = false, discovery = false } =
       if (file.isFile() && isSource(file.name)) record(join(file.parentPath, file.name));
     }
   }
+  for (const name of readdirSync(join(root, 'scripts/lib'))) {
+    if (/^(access-sets-v2-.*|prayer-tags-plan|release-barrier)\.mjs$/u.test(name)) record(join(root, 'scripts/lib', name));
+  }
+  record(join(root, 'src/data/sourceBibliography.json'));
+  record(join(root, 'scripts/content/publish-patch-manifest.mjs'));
   record(join(root, 'scripts/liturgy/lib/field-patch.mjs'));
   record(join(root, 'scripts/backup-recovery/hosting-retention.mjs'));
   const lock = JSON.parse(record(join(root, lockPath)));

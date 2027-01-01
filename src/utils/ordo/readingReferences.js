@@ -72,8 +72,11 @@ export function readingReferencesForDay(resolved, index) {
     const ownDocs = selectReadingLectionaryVariants([...new Map(option.lookup.filter((entry) => entry.purpose === 'proper')
       .flatMap((entry) => selectReadingDocuments(entry, option, docs)).map((doc) => [doc.id, doc])).values()], context);
     const memorial = ['memorial', 'optional-memorial'].includes(option.officeKind);
+    const ownIds = new Set(ownDocs.map((doc) => doc.id));
     const describe = (list) => list.map((doc) => ({
-      id: doc.id, title: doc.title || '', ...(doc.year ? { year: doc.year } : {}), rows: citationRows(doc),
+      id: doc.id, title: doc.title || '', ...(doc.year ? { year: doc.year } : {}),
+      ...(doc._variant ? { variant: doc._variant } : {}),
+      purpose: ownIds.has(doc.id) ? 'proper' : 'weekday', rows: citationRows(doc),
     }));
     let status;
     if (option.kind === 'temporal') status = ordered.length ? READING_REFERENCE_STATUS.WEEKDAY : READING_REFERENCE_STATUS.MISSING;
@@ -81,7 +84,6 @@ export function readingReferencesForDay(resolved, index) {
     else if (ownDocs.length) status = READING_REFERENCE_STATUS.PROPER;
     else if (option.readingsReference) status = READING_REFERENCE_STATUS.REFERENCE_ONLY;
     else status = ordered.length ? READING_REFERENCE_STATUS.WEEKDAY : READING_REFERENCE_STATUS.MISSING;
-    const ownIds = new Set(ownDocs.map((doc) => doc.id));
     return {
       optionId: option.optionId,
       title: option.title,

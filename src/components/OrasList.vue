@@ -229,7 +229,7 @@ const loadReadings = () => loadReadingsForDate(moment(dateParam.value, 'YYYY-MM-
 
 const goToCreateDay = () => {
   const mDate = moment(dateParam.value, 'YYYY-MM-DD').startOf('day');
-  const weekDay = mDate.isoWeekday();
+  const weekDay = mDate.day() + 1; // 1 = Sunday, as everywhere in the calendar
   const periodCandidate = dayData.value
     || dayOptions.value.find((option) => option.day?._periodType)?.day
     || null;
@@ -245,20 +245,9 @@ const goToCreateDay = () => {
 };
 
 const goToCreateReading = () => {
-  const mDate = moment(dateParam.value, 'YYYY-MM-DD').startOf('day');
-  const periodCandidate = dayData.value || null;
-
-  router.push({
-    name: 'AdminParsedReadingEditor',
-    params: { id: 'new' },
-    query: {
-      type: periodCandidate?._periodType ? 'period' : 'date',
-      _periodType: periodCandidate?._periodType || '',
-      _periodWeekNumber: periodCandidate?._periodWeekNumber || '',
-      _dayOfWeek: periodCandidate?._dayOfWeek || mDate.isoWeekday(),
-      _date: mDate.format('YYYY-MM-DD'),
-    },
-  });
+  const id = dayId.value === 'office-for-dead' ? '' : dayId.value;
+  // The form takes the binding from the calendar plan of the date.
+  router.push({ name: 'AdminParsedReadingEditor', params: { id: 'new' }, query: { date: dateParam.value, ...(id && { dayId: id }) } });
 };
 
 watch([dateParam, dayId, ordoCalendarEpoch, effectiveOrdoDiocese], ([newDateParam]) => {

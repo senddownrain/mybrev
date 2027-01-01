@@ -261,6 +261,31 @@ test(`C6 Rules matrix (${variant})`, { skip: !host || !variant }, async (t) => {
     await check('barrier', 'barrier removed: editor writes resume', () => setDoc(doc(editor, 'days/d1'), { title: 'after' }), both(true));
   });
 
+  // ---- Published texts change only through the Publisher ----------------------
+  await t.test('the clients marker closes direct editor writes with an open barrier (candidate only)', async () => {
+    const marker = seed.doc('contentReleaseControl/clients');
+    await barrier(OPEN_BARRIER);
+    await marker.set({ schemaVersion: 1 });
+    for (const name of ['days', 'readings', 'liturgicalTemplates', 'liturgicalProperTexts', 'invitatoriums', 'completoriums',
+      'liturgicalCalendarMeta', 'liturgicalCelebrations', 'liturgicalDioceseOverrides', 'liturgicalOrdoNotes', 'contentManifest']) {
+      await check('clients', `editor creates in ${name}`, () => setDoc(doc(editor, name + '/direct'), { title: 'direct' }), onlyActive);
+    }
+    await check('clients', 'editor deletes a day', () => deleteDoc(doc(editor, 'days/direct')), onlyActive);
+    await check('clients', 'editor prayer + version batch', catalogEdit(editor, 'p-direct'), onlyActive);
+    await check('clients', 'year overrides keep their editor', () => setDoc(doc(editor, 'liturgicalYearOverrides/direct'), { enabled: true }), both(true));
+    await check('clients', 'the queue of prepared changes stays open', () => setDoc(doc(editor, 'editorialChanges/days~d1'), { action: 'update' }), both(true));
+    await check('clients', 'songs outside V1 stay editable', () => setDoc(doc(editor, 'songs/s1'), { title: 'edit' }), both(true));
+    await seed.doc('contentReleaseControl/base/parts/x').set({ data: 'private' });
+    await check('clients', 'editor cannot read the private copy', () => getDoc(doc(editor, 'contentReleaseControl/base/parts/x')), onlyActive);
+    await check('clients', 'visitor cannot read the private copy', () => getDoc(doc(anon, 'contentReleaseControl/base/parts/x')), both(false));
+    await check('clients', 'editor cannot replace the private copy', () => setDoc(doc(editor, 'contentReleaseControl/base'), { revision: 1 }), onlyActive);
+    await marker.set({ schemaVersion: 1 });
+    await check('clients', 'editor cannot reopen direct writes', () => deleteDoc(doc(editor, 'contentReleaseControl/clients')), onlyActive);
+    await marker.delete();
+    await check('clients', 'marker removed: editor writes resume', () => setDoc(doc(editor, 'days/d1'), { title: 'after' }), both(true));
+    await barrier(null);
+  });
+
   // ---- Phase 3: Access Sets V2 canonical mode ---------------------------------
   await t.test('Access Sets V2 canonical mode: grants, revocation, limits, get by ID', async () => {
     await accessMode('canonical');

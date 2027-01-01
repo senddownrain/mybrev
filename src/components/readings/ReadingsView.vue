@@ -330,21 +330,6 @@ function openReadingEditor() {
   const dayId = String(route.query.dayId || route.query.returnDayId || '');
   if (dayId) query.dayId = dayId;
 
-  if (!activeReading.value) {
-    if (dayId) {
-      query.type = 'linked';
-    } else if (context.value?.periodType) {
-      query.type = 'period';
-      query.periodType = context.value.periodType;
-      query.periodWeekNumber = context.value.periodWeek;
-      query.dayOfWeek = context.value.dayOfWeek;
-      query.year = currentCycle.value || '';
-    } else {
-      query.type = 'date';
-      query._date = selectedDate.value.format('DD.MM');
-    }
-  }
-
   if (activeSet.value) query.set = activeSet.value.id;
 
   router.push({

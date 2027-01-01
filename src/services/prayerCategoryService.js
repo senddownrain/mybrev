@@ -5,7 +5,7 @@ import { normalizeCategoryIconKey } from '@/constants/prayerCategoryIcons';
 import { comparePrayerCategories, validateCategoryChange, removeCategoryFromContent } from '@/utils/prayerCategoryMembership.mjs';
 import { normalizePrayerCategoryComment } from '@/utils/prayerCategoryComment.mjs';
 import { getPrayerContent } from './prayerContentService';
-import { commitCanonicalCatalog, mutatePrayerContent, getCatalogEditorMode, readAdminPrayerContent, usesCanonicalCatalogWriter } from './prayerStorageService';
+import { saveCatalogEdits, mutatePrayerContent, getCatalogEditorMode, readAdminPrayerContent, usesCanonicalCatalogWriter } from './prayerStorageService';
 
 export const PRAYER_CATEGORIES_COLLECTION = 'prayerCategories';
 function cleanTags(tags) { return [...new Set((tags || []).map((tag) => String(tag).trim()).filter(Boolean))]; }
@@ -37,8 +37,7 @@ const sorted = (categories) => categories.map((item) => ({ ...item, tags: cleanT
 export async function getSavedPrayerCategories(publicData) { return sorted((await getPrayerContent(publicData)).categories); }
 export async function updatePrayerCategory(id, category) {
   if (await usesCanonicalCatalogWriter()) {
-    await commitCanonicalCatalog({ edits: [{ kind: 'categories', id, action: 'update', patch: canonicalCategoryPatch(category, false, await getCatalogEditorMode() === 'legacy') }] });
-    return;
+    return saveCatalogEdits([{ kind: 'categories', id, action: 'update', patch: canonicalCategoryPatch(category, false, await getCatalogEditorMode() === 'legacy') }]);
   }
   if (category.accessSets !== undefined) throw new Error('Кананічны каталог недаступны. Абнавіце форму.');
   await mutatePrayerContent((content) => {
@@ -54,8 +53,7 @@ export async function createPrayerCategory(category) {
   const db = await getPriestEditorDb();
   const id = doc(collection(db, PRAYER_CATEGORIES_COLLECTION)).id;
   if (await usesCanonicalCatalogWriter()) {
-    await commitCanonicalCatalog({ edits: [{ kind: 'categories', id, action: 'create', patch: canonicalCategoryPatch(category, true) }] });
-    return { id };
+    return { id, ...await saveCatalogEdits([{ kind: 'categories', id, action: 'create', patch: canonicalCategoryPatch(category, true) }]) };
   }
   if (category.accessSets !== undefined) throw new Error('Кананічны каталог недаступны. Абнавіце форму.');
   await mutatePrayerContent((content) => {
@@ -68,8 +66,7 @@ export async function createPrayerCategory(category) {
 }
 export async function deletePrayerCategory(id) {
   if (await usesCanonicalCatalogWriter()) {
-    await commitCanonicalCatalog({ edits: [{ kind: 'categories', id, action: 'delete' }] });
-    return;
+    return saveCatalogEdits([{ kind: 'categories', id, action: 'delete' }]);
   }
   await mutatePrayerContent((content) => removeCategoryFromContent(content, id));
 }
@@ -82,10 +79,10 @@ export async function restoreDefaultPrayerCategories() {
   if (await usesCanonicalCatalogWriter()) {
     const { categories, tagRegistry } = await readAdminPrayerContent();
     const missing = missingDefaultCategories(categories);
-    if (missing.length) await commitCanonicalCatalog({ edits: missing.map(category => ({
+    if (missing.length) await saveCatalogEdits(missing.map(category => ({
       kind: 'categories', id: category.id, action: 'create', patch: canonicalCategoryPatch({ ...category, tags: category.tags.map((name) =>
         tagRegistry?.tags?.find((tag) => !tag.deleted && tag.reservedNames.includes(name))?.name ?? name) }, true),
-    })) });
+    })));
     return missing.length;
   }
   return mutatePrayerContent((content) => {

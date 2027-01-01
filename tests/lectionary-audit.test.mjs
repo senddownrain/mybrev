@@ -495,14 +495,15 @@ test('InlineEditor preview is sanitized (formatting survives, scripts/handlers/f
   assert.ok(!/modelValue\.value\s*=/.test(cancel), 'cancel must not assign the model');
 });
 
-test('DayEditor: a sparse Proper is written as a difference only (unknown fields untouched), a full day with merge', () => {
+test('DayEditor: a sparse Proper is written as a difference only (unknown fields untouched), and the editor stages it instead of writing the source', () => {
   const original = { laudesHymn: 'a', unknownField: { keep: true }, _fieldRules: { x: 1 } };
   const edited = { ...original, laudesHymn: 'b' };
   assert.deepEqual(sparseUpdatePayload(original, edited, ['laudesHymn', 'vespersHymn']), { set: { laudesHymn: 'b' }, remove: [] });
   assert.deepEqual(sparseUpdatePayload(original, { ...original, laudesHymn: '' }, ['laudesHymn']), { set: {}, remove: ['laudesHymn'] });
   assert.deepEqual(sparseUpdatePayload(original, original, ['laudesHymn']), { set: {}, remove: [] });
   const vue = fs.readFileSync(path.join(ROOT, 'src', 'views', 'admin', 'DayEditor.vue'), 'utf8');
-  assert.match(vue, /batch\.set\(targetRef, dayPayload, \{ merge: !isNew\.value \}\)/);
+  assert.match(vue, /stageDocuments\(/u);
+  assert.doesNotMatch(vue, /writeBatch|setDoc|updateDoc|deleteDoc/u);
 });
 
 // ── committed reports and safety ────────────────────────────────────────────

@@ -3,7 +3,7 @@ export const PERIOD_LABEL_MAP = {
   advent: 'Адвэнт',
   lent: 'Вялікі пост',
   easter: 'Велікодны перыяд',
-  christmas: 'Перыяд Божага Нараджэння',
+  christmas: 'Перыяд Нараджэння Пана',
   holyweek: 'Вялікі тыдзень',
 };
 

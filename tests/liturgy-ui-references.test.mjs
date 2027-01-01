@@ -195,7 +195,9 @@ test('Ordo day: «Святкаванні дня», explicit vestment colour, act
   assert.match(day, /Святкаванні дня/);
   assert.doesNotMatch(day, /Празднаванне дня/);
   assert.match(day, /Колер літургічнага адзення:/);
-  assert.match(day, /<CelebrationActions :hours="hoursLink\(day\.sources\?\.office\?\.optionId \|\| day\.primary\.id\)" :readings="readingsLink\(day\.primary\.id\)"/);
+  assert.match(day, /const chosenOfficeId = computed\(\(\) => day\.value\.officeOptions\.find\(\(item\) => item\.id === chosenOption\.value\?\.id\)\?\.id\s+\|\| day\.value\.sources\.office\.optionId\)/);
+  assert.match(day, /const chosenReadingId = computed\(\(\) => chosenOption\.value\?\.id \|\| day\.value\.primary\.id\)/);
+  assert.match(day, /<CelebrationActions :hours="hoursLink\(chosenOfficeId\)" :readings="readingsLink\(chosenReadingId\)" :title="chosenTitle"/);
   assert.match(day, /data-test="readings-block"/);
   assert.match(read('src/components/ordo/CelebrationActions.vue'), /Літургія гадзінаў[\s\S]*Чытанні/);
 });

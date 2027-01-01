@@ -68,6 +68,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { logger } from '@/utils/logger';
 import { useResolvedLiturgicalDay } from '@/composables/useResolvedLiturgicalDay';
 import { getInvitatoriums } from '@/services/staticLiturgicalService';
+import { useEditorialPreview } from '@/composables/editorialPreview';
 import { trackFeature } from '@/utils/trackFeature';
 import DayTitle from '@/components/oraparts/DayTitle.vue';
 import PsalmText from '@/components/oraparts/PsalmText.vue';
@@ -78,6 +79,7 @@ import { formatPsalmOpening } from '@/utils/psalmOpening';
 import { getDefaultInvitatoriumId } from '@/utils/invitatorium';
 
 const { day, context, pending } = useResolvedLiturgicalDay();
+const preview = useEditorialPreview();
 const invitatoriums = ref([]);
 const selectedInvitatoriumId = ref('');
 const antOption = ref(0);
@@ -104,7 +106,7 @@ watch([invitatoriums, periodType], () => {
 
 onMounted(async () => {
   try {
-    invitatoriums.value = await getInvitatoriums();
+    invitatoriums.value = await getInvitatoriums(preview ? { session: { release: preview.reader } } : undefined);
   } catch (error) {
     logger.error('[Invit] Не атрымалася загрузіць варыянты інвітаторыя:', error);
   }

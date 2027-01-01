@@ -65,8 +65,11 @@ test('plain period days keep a period-day selector; year markers force exact-dat
 });
 
 test('repeated notes collapse to period selectors', () => {
-  const lent = data.notes.notes.find((n) => n.selector.type === 'period' && n.selector.period === 'lent' && n.selector.dayOfWeek === 1);
-  assert.ok(lent, 'a Lent-Sunday custom (e.g. "Песні жальбы") is generalized');
+  const lamentations = data.notes.notes.find((n) => n.id === 'ordo-note-1128');
+  assert.deepEqual(lamentations?.selector, { type: 'any', selectors: [
+    { type: 'period', period: 'lent', dayOfWeek: 1 },
+    { type: 'celebration', celebrationId: 'palmsunday', role: 'primary' },
+  ] });
 });
 
 test('single examples are never promoted silently', () => {

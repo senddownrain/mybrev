@@ -1279,3 +1279,16 @@ html[data-liturgical-emphasis="off"] .parsed-reading .alleluia-acclamation__labe
   h5 { font-size: var(--reader-heading-5) !important; }
   h6 { font-size: var(--reader-heading-6) !important; }
 }
+
+/* Quill draws its toolbar for a light page only. */
+.v-theme--dark .ql-snow {
+  &.ql-toolbar, .ql-picker { color: rgb(var(--v-theme-on-surface)); }
+  .ql-stroke { stroke: rgb(var(--v-theme-on-surface)); }
+  .ql-fill, .ql-stroke.ql-fill { fill: rgb(var(--v-theme-on-surface)); }
+  .ql-picker-options, .ql-tooltip { color: rgb(var(--v-theme-on-surface)); background: rgb(var(--v-theme-surface)); border-color: var(--nav-border); box-shadow: none; }
+  &.ql-toolbar button:is(:hover, .ql-active), .ql-picker-label:is(:hover, .ql-active), .ql-picker-item:is(:hover, .ql-selected) {
+    color: rgb(var(--v-theme-primary));
+    .ql-stroke { stroke: rgb(var(--v-theme-primary)); }
+    .ql-fill { fill: rgb(var(--v-theme-primary)); }
+  }
+}

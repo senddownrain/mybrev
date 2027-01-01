@@ -1,7 +1,7 @@
 import { ref } from 'vue';
 import { doc as activationDoc, serverTimestamp as activationTimestamp, updateDoc as activationUpdate, runTransaction, getDoc as activationGet } from 'firebase/firestore/lite';
 import { getPriestEditorWriteDb } from '@/plugins/priestFirebase';
-import { assertFirestoreQuotaAvailable, firestoreActionError, onFirestoreQuotaBlocked, resetFirestoreQuota } from '@/utils/firestoreErrors.mjs';
+import { assertFirestoreQuotaAvailable, firestoreActionError, resetFirestoreQuota } from '@/utils/firestoreErrors.mjs';
 import { quotaSafeTransaction } from '@/utils/retry';
 import { loadS2Help, publicDevice, s2Session, startS2Access } from './s2AccessFirebase';
 
@@ -18,7 +18,6 @@ export function startPriestAccess() {
   startS2Access();
   return checkPriestAccess();
 }
-onFirestoreQuotaBlocked(clearPrivateSession);
 
 const helpText = ref('');
 export const priestAccess = Object.freeze({

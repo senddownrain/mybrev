@@ -8,7 +8,7 @@ on:
       android: { type: boolean, default: false }
       ios: { type: boolean, default: false }
       ios_notes: { type: string, description: 'Public App Store release notes (required for iOS submission)' }
-      content_patch: { type: string, description: 'Optional public V1 Office patch JSON (max 4 edits)' }
+      content_patch: { type: string, description: 'Publication from the admin: {"schemaVersion":1,"release":"ID"} (or an Office patch, max 4 edits)' }
       rollback_run: { type: string, description: 'Web only · previous successful production run ID' }
       dry_run: { type: boolean, default: true, description: 'Offline tests and build checks only' }
       rules_sha: { type: string, description: 'Separate Rules operation only · reviewed C6 SHA-256' }
@@ -144,7 +144,7 @@ jobs:
         env:
           CONTENT_PATCH: ${{ inputs.content_patch }}
         run: |
-          jq -e '.schemaVersion==1 and (.edits|type=="array" and length>0 and length<=4 and all(.[]; .kind=="set" and (.field|type=="string") and (.path|type=="string") and (.value|type=="string")))' <<< "$CONTENT_PATCH" >/dev/null
+          jq -e '.schemaVersion==1 and ((keys==["release","schemaVersion"] and (.release|type=="string" and test("^[A-Za-z0-9_-]{8,64}$"))) or (keys==["edits","schemaVersion"] and (.edits|type=="array" and length>0 and length<=4 and all(.[]; .kind=="set" and (.field|type=="string") and (.path|type=="string") and (.value|type=="string")))))' <<< "$CONTENT_PATCH" >/dev/null
       - name: Check rollback provenance and immutable archive
         if: inputs.rollback_run
         env:

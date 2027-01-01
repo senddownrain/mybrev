@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildPrayerCategoryMenu } from '../src/utils/prayerCategoryMenu.js';
+import { buildPrayerCategoryMenu, closedCollectionOrder } from '../src/utils/prayerCategoryMenu.js';
 
 const globals = [
   { id: 'mary', name: 'Марыйныя', tags: ['Марыя'] },
@@ -34,4 +34,22 @@ test('clearing local hidden ids restores the default global list', () => {
 
   assert.deepEqual(hiddenMenu, []);
   assert.deepEqual(restoredMenu.map((category) => category.name), ['Марыйныя', 'Літаніі']);
+});
+
+test('a closed collection keeps its saved sequence at the top level and under a public category', () => {
+  const closed = (id, extra) => ({ id, name: id, accessSchemaVersion: 2, effectiveAccessSets: ['synthetic'], prayerIds: ['c', 'a', 'b'], ...extra });
+  const open = { id: 'open', name: 'Open', prayerIds: ['c', 'a', 'b'] };
+  const root = closed('root');
+  const underOpen = closed('under-open', { parentId: 'open' });
+  const nested = closed('nested', { parentId: 'under-open' });
+  const all = [open, root, underOpen, nested];
+  const order = (category) => { const map = closedCollectionOrder(category, all); return map && [...map.keys()]; };
+
+  assert.deepEqual(order(root), ['c', 'a', 'b']);
+  assert.deepEqual(order(underOpen), ['c', 'a', 'b']);
+  assert.equal(order(nested), null);
+  assert.equal(order(open), null);
+  assert.equal(order(closed('orphan', { parentId: 'missing' })), null);
+  assert.equal(order(closed('empty', { prayerIds: [] })), null);
+  assert.equal(order(undefined), null);
 });

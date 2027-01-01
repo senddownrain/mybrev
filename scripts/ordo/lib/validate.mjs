@@ -13,6 +13,7 @@
  * SOURCE_MORE_DETAILED, PARSER_UNCERTAIN, GENERATOR_MISMATCH.
  */
 import { generateLiturgicalYear, getYearPlan } from '../../../src/utils/ordo/index.js';
+import { isBooksNote, selectOrdoNotes } from '../../../src/utils/ordo/notes.js';
 import approvedAnnualExpectations from './approved-annual-expectations.json' with { type: 'json' };
 import { VALIDATION_EXPECTATIONS } from './validation-expectations.mjs';
 import { BELARUS_LAYER, DIOCESAN_LAYERS } from '../../../src/data/ordo/layers.js';
@@ -336,10 +337,15 @@ export function compareDay(sourceDay, generated, context) {
   const noteIds = (sourceDay.notes || []).map((note) => note.noteId)
     .filter((id) => id && context.noteIndex.has(id));
   if (noteIds.length) {
+    // The source audit verifies the applicability of the printed marker.
+    // A book resolver can omit it when other readings are actually used.
+    const printedBooks = selectOrdoNotes(
+      noteIds.map((id) => context.noteIndex.get(id)).filter(isBooksNote), generated,
+      { context: { diocese } },
+    );
     const returned = new Set([
       ...generated.ordoNotes.map((note) => note.id),
-      // Volume markers are selected as `books` metadata (§13.1).
-      ...(generated.books?.noteIds || []),
+      ...printedBooks.map((note) => note.id),
       ...(sourceDay.notes || []).some((note) => note.tags?.includes('tomorrow'))
         ? (context.nextGenerated?.ordoNotes || []).map((note) => note.id) : [],
     ]);

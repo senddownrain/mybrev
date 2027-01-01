@@ -14,7 +14,7 @@
       <h1 ref="categoryHeading" tabindex="-1" class="prayers-page-title">{{ categoryName(selectedCategory) || 'Малітвы' }}</h1>
       <PrayerCategoryComment
         v-if="categoryComment"
-        :key="categoryCommentKey"
+        :key="activeCommentCategory.id"
         :comment="categoryComment"
         :category-name="categoryName(activeCommentCategory)"
         @open-prayer="viewPrayer"
@@ -60,7 +60,7 @@
           v-for="prayer in filteredPrayers"
           :key="prayer.id"
           :id="`prayer-row-${prayer.id}`"
-          @click="viewPrayer(prayer.id)"
+          @click="prayer._pending ? router.push({ name: 'PrayerEdit', params: { id: prayer.id } }) : viewPrayer(prayer.id)"
           class="prayer-list-item"
         >
           <template v-slot:prepend>
@@ -87,6 +87,7 @@
             <v-chip v-if="editorial" size="x-small" variant="tonal" :prepend-icon="storedPrayerAccess(prayer) ? 'mdi-key' : undefined">
               {{ prayerAccessLabel(storedPrayerAccess(prayer), sets) }}
             </v-chip>
+            <span v-if="editorial && prayer._pending" class="prayer-pending-note">Чакае публікацыі</span>
             <v-chip
               v-if="authStore.isAdmin && prayer.verified === true"
               color="success"
@@ -213,7 +214,7 @@ import { PhMagnifyingGlass, PhSlidersHorizontal, PhX, PhArrowLeft, PhCaretRight 
 import CategoryIcon from './CategoryIcon.vue';
 import PrayerCategoryComment from './PrayerCategoryComment.vue';
 import { displayCategoryIconKey } from '@/constants/prayerCategoryIcons.js';
-import { buildPrayerCategoryMenu, readerPrayerCategoryName } from '@/utils/prayerCategoryMenu.js';
+import { buildPrayerCategoryMenu, closedCollectionOrder, readerPrayerCategoryName } from '@/utils/prayerCategoryMenu.js';
 import { buildCategoryTree, categoryPageNavigation } from '@/utils/prayerCategoryTree.mjs';
 import { prayerCatalogRevision } from '@/services/prayerCatalogAccess';
 import { usePrayerCategoriesStore } from '@/stores/prayerCategories';
@@ -249,8 +250,6 @@ const categoryNavigation = computed(() => selectedCategory.value?.scope === 'glo
 const activeCommentCategory = computed(() => selectedCategory.value?.scope === 'global'
   ? categories.value.find((category) => category.id === selectedCategory.value.id) : null);
 const categoryComment = computed(() => publishedPrayerCategoryComment(activeCommentCategory.value));
-const categoryCommentKey = computed(() => !editorial && isProtectedPrayerRow(activeCommentCategory.value)
-  ? `${activeCommentCategory.value.id}:${prayerCatalogRevision.value}` : activeCommentCategory.value?.id);
 const categoryLocation = (category) => ({ name: catalogRoute, query: { category: category.id } });
 function rememberChild(category, event) {
   if (event?.ctrlKey || event?.metaKey || event?.shiftKey || event?.altKey || event?.button > 0) return;
@@ -313,8 +312,7 @@ const filteredPrayers = computed(() => {
     ? categories.value.find((c) => c.id === selectedCategory.value.id) : selectedCategory.value;
   if (selectedCategory.value) filtered = category ? filtered.filter((p) => prayerCategoryMatch(p, category).matches) : [];
   // A closed collection with complete explicit membership uses its saved sequence.
-  const explicitOrder = !editorial && isProtectedPrayerRow(category) && !category.parentId && category.prayerIds?.length
-    ? new Map(category.prayerIds.map((id, position) => [id, position])) : null;
+  const explicitOrder = editorial ? null : closedCollectionOrder(category, categories.value);
   const useExplicitOrder = explicitOrder && filtered.every(({ id }) => explicitOrder.has(id));
   if (selectedTags.value && selectedTags.value.length > 0) {
     filtered = filtered.filter((prayer) => matchesPrayerTags(prayerTagEntries(prayer).filter((tag) => tag.visibleInFilters).map((tag) => tag.id), selectedTags.value));
@@ -390,8 +388,8 @@ async function confirmDelete() {
 
   isDeleting.value = true;
   try {
-    await deletePrayer(prayerToDelete.value.id);
-    notifySuccess('Малітва выдалена');
+    const result = await deletePrayer(prayerToDelete.value.id);
+    notifySuccess(result?.staged ? 'Выдаленне захавана ў «Зменах на публікацыю»' : 'Малітва выдалена');
     closeDeleteDialog();
   } catch (error) {
     notifyError(error?.catalogMessage || 'Памылка пры выдаленні малітвы');
@@ -413,6 +411,7 @@ async function confirmDelete() {
   font-weight: 600;
   overflow-wrap: anywhere;
 }
+.prayer-pending-note { color: var(--nav-muted); font-size: var(--ui-caption-size); font-weight: 500; }
 .prayer-list-empty { color: var(--nav-muted); }
 .prayer-list-empty p + p { font-size: var(--ui-caption-size) !important; }
 .subcategory-link > svg { flex: none; color: var(--nav-muted); }

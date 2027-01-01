@@ -4,9 +4,11 @@ import { boundJson, COLLECTIONS, FIXTURE_PROFILE, isId } from '../release-builde
 import { createReleaseBuilder } from '../release-builder/builder.mjs';
 import * as canonicalApi from './canonical.mjs';
 import { BARRIER_PATH, barrierOf } from './release-barrier.mjs';
+import { BASE_PATH, CLIENTS_PATH, closedAt, isOpen, openBase, OPEN_COLLECTIONS } from './source-base.mjs';
 import { documentPolicy } from './v1-profile.mjs';
 
 const { digest, exactKeys, isSha, requireCondition, same } = canonicalApi;
+export const BASE_DIVERGED = 'base-diverged';
 const syntheticTargets = new WeakMap();
 export const PROFILE_PATH = 'contentReleaseControl/emulatorProfile';
 export const HEAD_PATH = 'contentReleaseControl/emulatorHead';
@@ -34,6 +36,11 @@ export function emulatorTarget(db) {
   return target;
 }
 
+// 50 days are about 5 MB, which one connection reads well within the 30 seconds of a call.
+const SCAN_RANGE = 50;
+const SCAN_PARALLEL = 8;
+// Firestore orders IDs by their UTF-8 bytes.
+const byteOrder = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
 const timestamp = (time) => ({ seconds: time.seconds, nanoseconds: time.nanoseconds });
 const advanceDeadline = (deadline) => requireCondition(Date.now() < deadline, 'Snapshot deadline exceeded', 'budget');
 const positive = (value) => Number.isSafeInteger(value) && value > 0;
@@ -74,13 +81,18 @@ function verifyProfile(profile, fixtureSha) {
   'Missing pinned synthetic fixture evidence');
 }
 
-export async function readPublisherSnapshot(db, fixtureSha) {
+export async function readPublisherSnapshot(db, fixtureSha, points) {
   const target = emulatorTarget(db);
   requireCondition(isSha(fixtureSha), 'A pinned synthetic fixture SHA is required');
-  return readTransactionalSource(db, { target, fixtureSha, headPath: HEAD_PATH, limits: LIMITS });
+  return readTransactionalSource(db, { target, fixtureSha, headPath: HEAD_PATH, limits: LIMITS, points });
 }
 
-export async function readTransactionalSource(db, { target, fixtureSha, headPath, limits, spend = () => {} }) {
+/**
+ * The whole source at one readTime, or with `points` ({ documents, guards }) only its controls, the named
+ * documents and, on request, the closed-prayer lists with the collections clients still edit. With `base`
+ * the last verified copy replaces the scan when nothing could have changed around it.
+ */
+export async function readTransactionalSource(db, { target, fixtureSha, headPath, limits, spend = () => {}, readCatalog, points, base = false }) {
   const deadline = Date.now() + limits.deadlineMs;
   return db.runTransaction(async (tx) => {
     const paths = [BARRIER_PATH, ...(fixtureSha ? [PROFILE_PATH] : []), headPath, ...Object.values(CONTROL_PATHS), 'contentManifest/current',
@@ -125,17 +137,36 @@ export async function readTransactionalSource(db, { target, fixtureSha, headPath
         rows.forEach((row, i) => { proveReadTime(tick, row.readTime); controls[extra[i]] = observed(row); });
       }
     }
+    let clients;
+    let trusted = null;
+    if (!fixtureSha) {
+      spend(2);
+      const [baseRow, clientsRow] = await tx.getAll(db.doc(BASE_PATH), db.doc(CLIENTS_PATH));
+      clients = closedAt(clientsRow);
+      trusted = base && !points && await openBase(tx, db, { baseRow, clientsRow, barrier, release: head, spend,
+        now: tick.toMillis(), prove: row => proveReadTime(tick, row.readTime) });
+    }
     let remaining = limits.documents;
-    const scan = async (name, projection) => {
+    // Firestore ends a transaction after 270 seconds, too soon for one large collection after another over
+    // an ordinary connection. The published index only chooses where to cut: the first and the last range
+    // are open, so every document is read whatever the index says.
+    const ranges = (name) => {
+      const ids = Object.keys(controls['contentManifest/' + name]?.data.hashes ?? {}).sort(byteOrder);
+      const cuts = ids.filter((id, index) => index && index % SCAN_RANGE === 0 && isId(id));
+      return [...cuts, undefined].map((to, index) => ({ name, from: cuts[index - 1], to, size: cuts.length ? SCAN_RANGE + 10 : limits.pageSize }));
+    };
+    const scanRange = async ({ name, projection, from, to, size: page }) => {
       const rows = [];
       let cursor;
       for (;;) {
         advanceDeadline(deadline);
-        const size = Math.min(limits.pageSize ?? remaining + 1, remaining + 1);
-        const ordered = db.collection(name).orderBy('__name__');
-        const base = (cursor ? ordered.startAfter(cursor) : ordered).limit(size);
+        const size = Math.min(page ?? remaining + 1, remaining + 1);
+        let query = db.collection(name).orderBy('__name__');
+        if (cursor) query = query.startAfter(cursor); else if (from) query = query.startAt(from);
+        if (to) query = query.endBefore(to);
+        query = query.limit(size);
         spend(size);
-        const response = await tx.get(projection ? base.select(...projection) : base);
+        const response = await tx.get(projection ? query.select(...projection) : query);
         proveReadTime(tick, response.readTime);
         requireCondition(response.size <= remaining, 'Snapshot document budget exceeded', 'budget');
         remaining -= response.size;
@@ -148,23 +179,72 @@ export async function readTransactionalSource(db, { target, fixtureSha, headPath
         cursor = response.docs.at(-1).id;
       }
     };
-    for (const name of COLLECTIONS) {
-      const rows = await scan(name);
-      inventory[name] = rows.length;
+    /** Rows of each collection in ID order. */
+    const scan = async (requests) => {
+      const parts = requests.flatMap(({ name, projection }) => ranges(name).map((range) => ({ ...range, projection })));
+      const results = new Array(parts.length);
+      let next = 0;
+      await Promise.all(Array.from({ length: SCAN_PARALLEL }, async () => {
+        while (next < parts.length) { const index = next++; results[index] = await scanRange(parts[index]); }
+      }));
+      return requests.map(({ name }) => {
+        const rows = parts.flatMap((part, index) => part.name === name ? results[index] : []);
+        requireCondition(rows.every(([id], index) => !index || byteOrder(rows[index - 1][0], id) < 0), 'Snapshot ranges overlap');
+        return rows;
+      });
+    };
+    const pick = async (paths) => {
+      if (!paths.length) return {};
+      spend(paths.length);
+      const picked = {};
+      for (const row of await tx.getAll(...paths.map(path => db.doc(path)))) {
+        proveReadTime(tick, row.readTime);
+        if (!row.exists) continue;
+        const record = observed(row);
+        picked[row.ref.path] = { ...record, data: { ...record.data, id: row.id } };
+      }
+      return picked;
+    };
+    if (points) Object.assign(documents, await pick(points.documents));
+    if (trusted) {
+      Object.assign(documents, trusted.documents);
+      for (const name of COLLECTIONS) inventory[name] = 0;
+      for (const path of Object.keys(documents)) inventory[path.split('/')[0]] += 1;
+    }
+    // The fixture has no such split: there every collection is scanned.
+    const open = fixtureSha ? [] : OPEN_COLLECTIONS;
+    const names = points ? (points.guards ? open : []) : trusted ? open : COLLECTIONS;
+    const closed = !points || points.guards ? PRAYER_EXPORT_GUARDS : [];
+    const scanned = await scan([...names.map((name) => ({ name })),
+      ...closed.map((name) => ({ name, projection: name.endsWith('Categories') ? ['tags', 'prayerIds'] : [] }))]);
+    for (const [index, name] of names.entries()) {
+      const rows = scanned[index];
+      if (!points) inventory[name] = rows.length;
       for (const [id, record] of rows) {
         requireCondition(record.data.id === undefined || record.data.id === id, 'Source document ID disagrees with its path');
         documents[name + '/' + id] = { ...record, data: { ...record.data, id } };
       }
     }
-    for (const name of PRAYER_EXPORT_GUARDS) {
-      const rows = await scan(name, name.endsWith('Categories') ? ['tags', 'prayerIds'] : []);
+    for (const [index, name] of closed.entries()) {
+      const rows = scanned[names.length + index];
       requireCondition(!fixtureSha || rows.length === profile.guardInventory[name], 'Incomplete synthetic exclusion source');
       guards[name] = rows;
     }
     const baseline = { controls, documents, guards, inventory };
+    // Documents this release touches are read live even when the copy is trusted. A difference means that
+    // somebody wrote around every rule, so the copy is not used at all.
+    const confirmed = new Set();
+    const confirm = trusted ? async (paths) => {
+      const next = [...new Set(paths)].filter(path => !isOpen(path) && !confirmed.has(path));
+      const live = await pick(next);
+      requireCondition(next.every(path => same(live[path] ?? null, documents[path] ?? null)),
+        'A document changed around the release barrier', BASE_DIVERGED);
+      next.forEach(path => confirmed.add(path));
+    } : undefined;
+    const batch = readCatalog && await readCatalog(tx, { documents, confirm });
     boundJson(baseline, limits.bytes);
     advanceDeadline(deadline);
-    return { target, ...(fixtureSha && { fixtureSha }), method: 'firestore-read-only-transaction', readTime: timestamp(tick),
+    return { target, ...(batch && { batch }), ...(trusted && { base: trusted.binding }), ...(points && { clients }), ...(fixtureSha && { fixtureSha }), method: 'firestore-read-only-transaction', readTime: timestamp(tick),
       barrier, baseline, baselineSha: digest(baseline) };
   }, { readOnly: true });
 }

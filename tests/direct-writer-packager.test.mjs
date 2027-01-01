@@ -98,7 +98,7 @@ test('installed packages import, and the candidate refuses to run outside the lo
     recursive: true, dereference: true, filter: (source) => basename(source) !== '.bin',
   });
   const names = 'console.log(JSON.stringify(Object.keys(await import("./functions-catalog/ENTRY.mjs")).sort()))';
-  assert.deepEqual(run(regular, names.replace('ENTRY', 'index')), ['canonicalCatalog']);
+  assert.deepEqual(run(regular, names.replace('ENTRY', 'index')), ['accessCodesV2Admin', 'canonicalCatalog', 'editorialContent']);
   assert.deepEqual(run(candidate, names.replace('ENTRY', 'direct-index')), ['patchOfficeText', 'patchReadingSetText', 'publishNovena',
     'saveNovenaDraft', 'saveOfficeBatch', 'saveParsedReading', 'saveReadingSets', 'unpublishNovena', 'writeYearOverride']);
   const refusal = `const routes = await import('./functions-catalog/direct-index.mjs');

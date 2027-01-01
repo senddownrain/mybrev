@@ -190,6 +190,14 @@ const routes = [
         component: () => import('@/views/Admin.vue'),
       },
       {
+        path: 'office', name: 'AdminOffice',
+        component: () => import('@/views/admin/OfficeHome.vue'),
+      },
+      {
+        path: 'changes', name: 'AdminEditorialChanges',
+        component: () => import('@/views/admin/EditorialChanges.vue'),
+      },
+      {
         path: 'feedback', name: 'AdminFeedback',
         component: () => import('@/views/admin/Feedback.vue'),
       },
@@ -239,6 +247,15 @@ const routes = [
         path: 'prayer-drafts/:id',
         name: 'AdminPrayerDraftEdit',
         component: () => import('@/views/admin/PrayerDraftEditor.vue'),
+      },
+      {
+        path: 'bible-plans', name: 'AdminBiblePlans',
+        component: () => import('@/views/admin/BiblePlans.vue'),
+      },
+      {
+        // A saved new plan opens under its own address with a fresh state.
+        path: 'bible-plans/:id', name: 'AdminBiblePlanEditor',
+        component: () => import('@/views/admin/BiblePlanEditor.vue'),
       },
       {
         path: 'novenas', name: 'AdminNovenas',

@@ -8,6 +8,7 @@
           Каляндар сам вылічвае пераносы і калізіі. Вылічаныя пераносы запісваюцца сюды як аўтаматычныя
           выключэнні з пазнакай «патрабуе праверкі» — іх можна пацвердзіць або выправіць паводле
           афіцыйнага гадавога календара. Тут жа захоўваюцца ручныя рашэнні на адзін год.
+          Чытачы ўбачаць іх пасля публікацыі ў раздзеле «Змены на публікацыю».
         </p>
       </div>
       <v-btn color="primary" size="large" rounded="pill" prepend-icon="mdi-plus" class="text-none" @click="openCreate()">
@@ -58,6 +59,7 @@
           <span class="badges">
             <span class="badge" :class="item.source === 'auto-transfer' ? 'badge--auto' : 'badge--manual'">{{ sourceLabel(item) }}</span>
             <span class="badge" :class="item.status === 'needs-review' ? 'badge--review' : 'badge--confirmed'">{{ statusLabel(item) }}</span>
+            <span v-if="item.pending" class="badge badge--review" data-test="override-pending">Чакае публікацыі: {{ item.pending }}</span>
           </span>
           <span>{{ scopeLabel(item) }}{{ item.originalDate ? ` · з ${formatDate(item.originalDate)}` : '' }}{{ item.effectiveDate ? ` · на ${formatDate(item.effectiveDate)}` : '' }}{{ item.rank ? ` · ${rankLabelOf(item.rank)}` : '' }}{{ item.color ? ` · ${colorLabel(item.color)}` : '' }}</span>
           <span v-if="item.computedDate" class="muted">Вылічана engine: {{ formatDate(item.computedDate) }}{{ item.computedDate !== item.effectiveDate ? ' · выпраўлена ўручную' : '' }}</span>
@@ -211,10 +213,11 @@ import {
   automaticTransfers, previewYearOverride, storedYearOverrides, summarizeDay, yearCollisions,
 } from '@/utils/ordo/overridePreview';
 import { TRANSFER_CASES, buildTransferOverrideTargets, confirmTransferOverride } from '@/utils/ordo/transferOverrides';
+import { normalizeYearOverride } from '@/utils/ordo/yearOverrides';
 import { generateLiturgicalYear } from '@/utils/ordo/index';
 import { colorInfo, listCalendarCelebrations } from '@/utils/ordoScreen';
 import { fetchYearOverridesFresh } from '@/services/ordoCalendarService';
-import { deleteYearOverride, saveYearOverride, setYearOverrideEnabled } from '@/services/yearOverridesAdminService';
+import { deleteYearOverride, readPendingOverrides, saveYearOverride, setYearOverrideEnabled } from '@/services/yearOverridesAdminService';
 
 const year = ref(new Date().getFullYear());
 const diocese = ref(ordoDiocese.value);
@@ -252,7 +255,14 @@ const draft = reactive(emptyDraft());
 const validYear = computed(() => (isSupportedOrdoYear(year.value) ? Number(year.value) : new Date().getFullYear()));
 const context = computed(() => ({ diocese: diocese.value, epoch: ordoCalendarEpoch.value }));
 const engineContext = computed(() => ({ diocese: context.value.diocese }));
-const overrides = computed(() => (ordoCalendarEpoch.value, storedYearOverrides(validYear.value)));
+const pending = ref(new Map());
+/** Published records with the prepared decisions on top. The calendar below stays as readers see it. */
+const overrides = computed(() => {
+  const published = ordoCalendarEpoch.value >= 0 ? storedYearOverrides(validYear.value) : [];
+  const prepared = [...pending.value].map(([id, { row, locked }]) => ({ ...normalizeYearOverride(row ?? published.find((item) => item.id === id) ?? { id }), id, pending: row ? 'змена' : 'выдаленне', locked }))
+    .filter((item) => Number(item.year) === validYear.value);
+  return [...published.filter(({ id }) => !pending.value.has(id)), ...prepared];
+});
 // Decided cases stay documented; the panel shows open and provisional ones.
 const ambiguities = computed(() => (ordoCalendarEpoch.value, findAmbiguities(validYear.value, engineContext.value)
   .filter((item) => item.status !== 'decided')));
@@ -352,7 +362,7 @@ function openEdit(item) {
 async function run(task) {
   saving.value = true;
   saveError.value = '';
-  try { await task(); return true; } catch (error) { saveError.value = error?.message || String(error); return false; } finally { saving.value = false; }
+  try { await task(); pending.value = await readPendingOverrides(); return true; } catch (error) { saveError.value = error?.message || String(error); return false; } finally { saving.value = false; }
 }
 async function save() {
   // A corrected (or simply saved) materialized transfer becomes the
@@ -372,17 +382,17 @@ async function materialize(transfer) {
   if (!(await run(() => saveYearOverride(record)))) loadError.value = saveError.value;
 }
 async function toggle(item, value) {
-  if (!(await run(() => setYearOverrideEnabled(item.id, value)))) loadError.value = saveError.value;
+  if (!(await run(() => setYearOverrideEnabled(item, value)))) loadError.value = saveError.value;
 }
 async function remove() {
-  const { id } = toDelete.value;
-  if (await run(() => deleteYearOverride(id))) toDelete.value = null;
+  const item = toDelete.value;
+  if (await run(() => deleteYearOverride(item))) toDelete.value = null;
   else loadError.value = saveError.value;
 }
 async function reload() {
   loading.value = true;
   loadError.value = '';
-  try { await fetchYearOverridesFresh(); } catch (error) { loadError.value = error?.message || String(error); } finally { loading.value = false; }
+  try { [, pending.value] = await Promise.all([fetchYearOverridesFresh(), readPendingOverrides()]); } catch (error) { loadError.value = error?.message || String(error); } finally { loading.value = false; }
 }
 onMounted(reload);
 </script>

@@ -3,12 +3,11 @@ import { lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { GoogleAuth } from 'google-auth-library';
 import { digest, isSha, requireCondition } from './canonical.mjs';
-import { writePrivate } from './corpus-private.mjs';
+import { checkPrivateDirectory, writePrivate } from './corpus-private.mjs';
 import { activateLiveHosting, carryHostingContent, createHostingTransport, planLiveHosting, prepareLiveHosting } from './hosting-live.mjs';
 import { validHostingPath } from './hosting-version.mjs';
 import { V1_HOSTING_PREFIX } from '../release-builder/format.mjs';
 
-const target = { siteId: 'ibreviaryby', channel: 'live' };
 const { HOSTING_PHASE: phase, HOSTING_MODE: mode, HOSTING_PLAN_SHA: approvedSha,
   HOSTING_BASELINE_VERSION: versionId, HOSTING_BASELINE_RELEASE: releaseName,
   HOSTING_PREPARED_VERSION: preparedId, HOSTING_ACTIVATION_SHA: activationSha, HOSTING_I1_SHA: exclusivityEvidenceSha,
@@ -34,21 +33,33 @@ export function buildTree(directory) {
 }
 
 async function main() {
+  const dev = process.argv[2] === '--dev-legacy-refresh';
+  const target = { siteId: dev ? 'malitounik-dev' : 'ibreviaryby', channel: 'live' };
   requireCondition(['plan', 'prepare', 'activate', 'readback'].includes(phase)
     && ['code-only', 'app-rollback', 'legacy-refresh'].includes(mode)
     && typeof versionId === 'string' && typeof releaseName === 'string' && output,
   'Expected an explicit Hosting phase, mode and baseline');
-  const credential = JSON.parse(readFileSync(process.env.GOOGLE_APPLICATION_CREDENTIALS, 'utf8'));
-  requireCondition(credential.type === 'service_account' && credential.project_id === target.siteId
-    && credential.client_email === principal, 'Hosting credential does not match the reviewed principal');
-  const auth = await new GoogleAuth({ credentials: credential, scopes: ['https://www.googleapis.com/auth/firebase.hosting'] }).getClient();
+  let auth;
+  let journalDirectory = output;
+  if (dev) {
+    requireCondition(process.argv.length === 3 && mode === 'legacy-refresh'
+      && principal === 'dev-publisher@malitounik-dev.iam.gserviceaccount.com', 'Expected DEV legacy refresh with the existing DEV Publisher');
+    journalDirectory = checkPrivateDirectory(output);
+    const { devImpersonation } = await import('./firestore-live.mjs');
+    auth = await devImpersonation({ projectId: target.siteId, databaseId: '(default)' }, principal, 'firebase.hosting');
+  } else {
+    const credential = JSON.parse(readFileSync(process.env.GOOGLE_APPLICATION_CREDENTIALS, 'utf8'));
+    requireCondition(credential.type === 'service_account' && credential.project_id === target.siteId
+      && credential.client_email === principal, 'Hosting credential does not match the reviewed principal');
+    auth = await new GoogleAuth({ credentials: credential, scopes: ['https://www.googleapis.com/auth/firebase.hosting'] }).getClient();
+  }
   const transport = createHostingTransport({ target, bearer: async () => (await auth.getAccessToken()).token });
   const observed = await transport.observe();
   const baselineMatches = observed.head.versionId === versionId && observed.head.releaseName === releaseName;
   const readback = phase === 'readback';
   requireCondition(baselineMatches || (readback && observed.head.versionId === preparedId), 'Hosting baseline changed');
   const baselineFiles = await transport.readTree(observed);
-  if (mode === 'code-only' && process.env.HOSTING_WEB_CONTENT_MODE === 'v1') {
+  if (dev || (mode === 'code-only' && process.env.HOSTING_WEB_CONTENT_MODE === 'v1')) {
     requireCondition(Object.hasOwn(baselineFiles, V1_HOSTING_PREFIX + 'current.json'),
       'V1 Web activation requires an already bootstrapped Hosting baseline');
   }
@@ -74,7 +85,7 @@ async function main() {
   requireCondition(isSha(activationSha) && digest(approval) === activationSha, 'A separate exact Hosting activation approval is required');
   return activateLiveHosting(transport, candidate, { planSha: approvedSha, versionId: preparedId }, approval, activationSha, {
     markAttempt: (sha) => {
-      try { writePrivate(join(output, 'hosting-' + sha + '.attempt'), Buffer.from(sha)); return true; }
+      try { writePrivate(join(journalDirectory, 'hosting-' + sha + '.attempt'), Buffer.from(sha)); return true; }
       catch (error) { if (error.code === 'EEXIST') return false; throw error; }
     },
   });

@@ -24,6 +24,7 @@ test('shared callable authorization denies missing attestation and a mismatched 
     constructor(code, message) { super(message); this.code = code; }
   }
   const authorize = createCatalogAuthorization({ HttpsError,
+    appId: 'demo',
     db: { collection: () => ({ doc: () => ({ get: async () => ({ data: () => ({ role: 'admin' }) }) }) }) },
     auth: { verifyIdToken: async (token, checkRevoked) => {
       assert.equal(checkRevoked, true);
@@ -34,6 +35,7 @@ test('shared callable authorization denies missing attestation and a mismatched 
     rawRequest: { get: () => 'Bearer editor' } };
   const diagnostic = { mark() {} };
   await assert.rejects(authorize({ ...request, app: null }, diagnostic), { message: 'app-check-required' });
+  await assert.rejects(authorize({ ...request, app: { appId: 'other-app' } }, diagnostic), { message: 'app-check-required' });
   await assert.rejects(authorize({ ...request, rawRequest: { get: () => 'Bearer other-user' } }, diagnostic),
     { message: 'editor-session-invalid' });
   await authorize(request, diagnostic);

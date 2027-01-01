@@ -12,6 +12,7 @@ const pendingKeys = [S2_PENDING_DISABLE, S2_LEGACY_PENDING_DISABLE];
 const noSets = Object.freeze([]);
 const closed = { checked: true, active: false, legacyActive: false, mode: null, allowedSets: noSets, profileRevision: null, profileUnavailable: false };
 const denied = error => firestoreErrorCode(error) === 'permission-denied';
+const temporary = error => isConnectionError(error) || isFirestoreQuotaError(error);
 const failure = code => Object.assign(new Error(code), { code });
 
 function publicError(error, activating = false) {
@@ -49,6 +50,7 @@ export function createS2AccessSession({
   Object.freeze(access);
 
   let authPromise, currentUid, checkRequest, subscriptions, pendingInMemory;
+  let retryNeeded = false;
   let verifiedS1 = false;
   let localQueue = Promise.resolve();
 
@@ -108,6 +110,7 @@ export function createS2AccessSession({
   function setUid(uid) {
     if (uid === currentUid) return;
     currentUid = uid;
+    retryNeeded = false;
     disconnect();
     publish({ ...closed, canDisable: false, pendingDisable: pending(uid) }, true);
   }
@@ -171,46 +174,76 @@ export function createS2AccessSession({
     removePending(uid);
   }
 
-  function watch(uid, s1, profileId, expected) {
+  // A listener can withdraw part of a union immediately. Only inspect()
+  // can add permissions, including a set newly present in a projection.
+  function restrict(entry, kind, value) {
+    const previous = entry.expected;
+    if (kind === 'mode') {
+      publish(closed);
+      return;
+    }
+    if (kind === 'legacy') entry.legacy &&= value === true;
+    if (kind === 'grant' && value !== previous.grant) entry.sets = [];
+    if (kind === 'profile') {
+      let sets;
+      try { sets = JSON.parse(value)?.[1]; } catch { /* malformed projection */ }
+      entry.sets = entry.sets.filter(id => Array.isArray(sets) && sets.includes(id));
+    }
+    const allowedSets = access.allowedSets.filter(id =>
+      (entry.legacy && id === 'priest') || (access.mode === 'canonical' && entry.sets.includes(id)));
+    if (allowedSets.length !== access.allowedSets.length) {
+      publish({ allowedSets: Object.freeze(allowedSets), active: !!allowedSets.length,
+        legacyActive: access.mode === 'legacy' && entry.legacy });
+    }
+  }
+
+  function watch(uid, s1, profileId, expected, sets) {
     const key = JSON.stringify([uid, s1, profileId]);
-    if (subscriptions?.key === key) {
-      subscriptions.expected = expected;
+    const confirmed = { expected, legacy: expected.legacy, sets };
+    if (subscriptions?.key === key && !subscriptions.failed) {
+      Object.assign(subscriptions, confirmed);
       return;
     }
     disconnect();
-    const entry = { key, expected };
+    const entry = { key, ...confirmed };
     subscriptions = entry;
     entry.stop = observe({ uid, s1, profileId }, {
       change(kind, value, fromCache) {
-        if (subscriptions !== entry) return;
-        if (fromCache) {
-          if (snapshot.value.active) clearPrivateSession();
-          return;
-        }
+        if (subscriptions !== entry || fromCache || pending(uid)) return;
         if (value !== entry.expected[kind]) {
-          clearPrivateSession();
+          checkRequest = null;
+          restrict(entry, kind, value);
+          entry.expected[kind] = value;
           check().catch(() => {});
-        } else if (!snapshot.value.mode) {
-          check().catch(() => {});
-        }
+        } else if (!access.mode && !checkRequest) check().catch(() => {});
       },
       error(kind, error) {
         if (subscriptions !== entry) return;
         noteFirestoreError(error);
-        disconnect();
-        clearPrivateSession();
-        if (kind === 'profile' && denied(error)) check().catch(() => {});
+        entry.failed = true;
+        if (temporary(error)) return;
+        if (kind === 'profile' && denied(error)) {
+          checkRequest = null;
+          restrict(entry, kind, null);
+          check().catch(() => {});
+        } else {
+          clearPrivateSession();
+        }
       },
     });
   }
 
-  async function inspect(uid) {
+  async function inspect(uid, observeRestriction) {
     assertFirestoreQuotaAvailable();
     const { mode, s1 } = await readMode();
+    observeRestriction('mode', mode);
     const legacyGrant = await legacy.read(uid);
-    const grant = s1 ? await v2().readGrant(uid) : null;
+    if (legacyGrant.confirmed === false) throw failure('unavailable');
     const legacyActive = legacy.isActive(legacyGrant, uid);
+    observeRestriction('legacy', legacyActive);
+    const grant = s1 ? await v2().readGrant(uid) : null;
     const v2Active = activeV2(grant, uid);
+    observeRestriction('grant', v2Active ? grant.codeId : null);
     let entitlements = null;
     let confirmedMode = mode;
     if (mode === 'canonical' && v2Active) {
@@ -226,6 +259,7 @@ export function createS2AccessSession({
         if (!denied(error)) throw error;
         // Disabled/revoked profiles deny their projection. A concurrent
         // mode change can produce the same denial, so confirm mode again.
+        observeRestriction('profile', null);
         confirmedMode = (await readMode()).mode;
       }
     }
@@ -243,7 +277,7 @@ export function createS2AccessSession({
       const auth = await restoredAuth();
       const uid = auth.currentUser?.uid;
       if (uid !== currentUid) setUid(uid);
-      const generation = snapshot.value.generation;
+      let generation = snapshot.value.generation;
       const current = () => checkRequest === request && generation === snapshot.value.generation
         && auth.currentUser?.uid === uid;
       if (!current()) return { active: false, interrupted: true };
@@ -253,20 +287,32 @@ export function createS2AccessSession({
         if (!pending(uid)) publish({ pendingDisable: false, canDisable: false });
         return { active: false };
       }
-      if (!uid || !online()) {
-        if (current()) publish({ ...closed, pendingDisable: false, ...(!uid && { canDisable: false }) });
+      if (uid && !online()) {
+        if (!access.checked) publish({ checked: true });
+        return { active: access.legacyActive };
+      }
+      if (!uid) {
+        if (current()) publish({ ...closed, pendingDisable: false, canDisable: false });
         return { active: false };
       }
       let result;
       try {
-        result = await inspect(uid);
+        // Apply each authoritative withdrawal even if a subsequent read
+        // stalls. Only this request can advance its own generation guard.
+        result = await inspect(uid, (kind, value) => {
+          if (!current()) throw failure('interrupted');
+          if (subscriptions && subscriptions.expected[kind] !== value) {
+            restrict(subscriptions, kind, value);
+            generation = access.generation;
+          }
+        });
         assertFirestoreQuotaAvailable();
       } catch (error) {
         if (!current()) return { active: false, interrupted: true };
-        clearPrivateSession();
         throw error;
       }
       if (!current() || !online() || pending(uid)) return { active: false, interrupted: true };
+      retryNeeded = false;
       const { s1, mode, allowedSets, legacyGrant, legacyActive, grant, v2Active, entitlements } = result;
       const allowed = allowedSets.join() === snapshot.value.allowedSets.join()
         ? snapshot.value.allowedSets : Object.freeze(allowedSets);
@@ -280,14 +326,17 @@ export function createS2AccessSession({
       watch(uid, s1, entitlements?.profileId, {
         mode, legacy: legacyActive, grant: v2Active ? grant.codeId : null,
         profile: entitlements ? JSON.stringify([entitlements.revision, [...entitlements.allowedSets].sort()]) : null,
-      });
+      }, entitlements?.allowedSets ?? []);
       if (mode !== 'suspended') legacy.touch(legacyGrant, uid);
       return { active: snapshot.value.legacyActive,
         v2CodeId: entitlements && mode === 'canonical' ? grant.codeId : null,
         ...(legacyGrant.device && { device: legacyGrant.device }) };
     })().catch(error => {
       noteFirestoreError(error);
-      if (checkRequest === request) publish(closed);
+      if (checkRequest === request) {
+        retryNeeded = true;
+        if (!temporary(error)) publish(closed);
+      }
       throw publicError(error);
     }).finally(() => {
       if (checkRequest === request) checkRequest = null;
@@ -338,7 +387,7 @@ export function createS2AccessSession({
       return { active: snapshot.value.active, ...(status.device && { device: status.device }) };
     } catch (error) {
       noteFirestoreError(error);
-      if (isConnectionError(error) || isFirestoreQuotaError(error) || error?.code === 'registration-unconfirmed') {
+      if (error?.code === 'registration-unconfirmed') {
         clearPrivateSession();
       }
       throw publicError(error, true);
@@ -373,10 +422,24 @@ export function createS2AccessSession({
   async function confirmCatalog() {
     if (checkRequest || !access.checked || !access.mode) await check();
     if (!currentUid || !online() || pending(currentUid) || !access.active) return null;
-    if (access.mode === 'legacy' && access.legacyActive) return { mode: 'legacy', legacyActive: true };
+    if (access.mode === 'legacy' && access.legacyActive) return { mode: 'legacy', uid: currentUid, legacyActive: true };
     if (access.mode !== 'canonical') return null;
     return { mode: 'canonical', uid: currentUid, allowedSets: access.allowedSets, gateway: v2() };
   }
 
-  return { access, activate, check, clearPrivateSession, confirmCatalog, disable, refresh: check, storageChanged };
+  // A frozen document may have missed storage events. Enforce the marker
+  // synchronously on return, including while offline or quota-blocked.
+  function syncPending() {
+    if (!pending(currentUid) || access.pendingDisable) return false;
+    checkRequest = null;
+    publish({ ...closed, pendingDisable: true, canDisable: false });
+    return true;
+  }
+
+  function needsRefresh() {
+    return retryNeeded || subscriptions?.failed || access.profileUnavailable || pending(currentUid)
+      || (currentUid && !access.mode);
+  }
+
+  return { access, syncPending, needsRefresh, get uid() { return currentUid; }, activate, check, clearPrivateSession, confirmCatalog, disable, refresh: check, storageChanged };
 }

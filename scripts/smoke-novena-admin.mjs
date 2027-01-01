@@ -12,6 +12,9 @@ import vue from '@vitejs/plugin-vue';
 import { chromium } from 'playwright-core';
 import { initializeApp, deleteApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
+import { createEditorialContent } from '../functions-catalog/editorial-content.mjs';
+import { createNovenaJob } from './content/publisher/novenas-job.mjs';
+import { runNextJob } from './content/publisher/editorial-worker.mjs';
 import { readPublicPrayers } from './novena/lib.mjs';
 
 const fsHost = process.env.FIRESTORE_EMULATOR_HOST;
@@ -45,13 +48,16 @@ const samples = real
 const seedApp = initializeApp({ projectId }, 'novena-ui-seed');
 const seed = getFirestore(seedApp);
 
+let editorUid;
 async function seedData() {
   const response = await fetch(`http://${authHost}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo-key`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, password, returnSecureToken: true }),
   });
   assert.ok(response.ok, 'Auth emulator fixture creation failed');
-  await seed.doc('admins/' + (await response.json()).localId).set({ role: 'admin' });
+  editorUid = (await response.json()).localId;
+  await seed.doc('admins/' + editorUid).set({ role: 'admin', editorial: { publishContent: true } });
+  await seed.doc('contentReleaseControl/writers').set({ schemaVersion: 1, revision: 0, fence: 0, directWritesFrozen: false, owner: null });
   const writer = seed.bulkWriter();
   for (const prayer of prayers.values()) writer.set(seed.doc('prayers/' + prayer.id), prayer);
   await writer.close();
@@ -98,7 +104,7 @@ const server = await createServer({
   cacheDir: 'node_modules/.vite-novena',
   resolve: { alias: { '@': fileURLToPath(new URL('../src', import.meta.url)) } },
   optimizeDeps: { include: ['vuetify/components', 'vuetify/directives', 'firebase/auth', 'firebase/firestore/lite'] },
-  server: { host: '127.0.0.1', port: uiPort, strictPort: true },
+  server: { host: '127.0.0.1', port: uiPort, strictPort: true, watch: null },
   plugins: [vue(), {
     name: 'novena-emulator-only',
     enforce: 'pre',
@@ -112,6 +118,28 @@ const server = await createServer({
     },
   }],
 });
+
+/** What «Апублікаваць» on the publication page does with every prepared novena. */
+async function publishPrepared() {
+  const changes = (await seed.collection('editorialChanges').where('collection', '==', 'novenaDefinitions').get()).docs;
+  assert.ok(changes.length);
+  for (let from = 0; from < changes.length; from += 40) {
+    const rows = changes.slice(from, from + 40);
+    const release = seed.collection('editorialReleases').doc();
+    const batch = seed.batch();
+    batch.set(release, { schemaVersion: 1, status: 'submitted', count: rows.length, submittedBy: editorUid, submittedAt: new Date() });
+    for (const row of rows) {
+      const { title: _title, author: _author, version: _version, updatedAt: _at, releaseId: _release, ...change } = row.data();
+      batch.set(release.collection('changes').doc(row.id), change);
+      batch.update(row.ref, { releaseId: release.id });
+    }
+    await batch.commit();
+    const handle = createEditorialContent({ db: seed, authorize: async () => {} });
+    assert.equal((await handle({ auth: { uid: editorUid }, data: { schemaVersion: 1, method: 'publish', params: { releaseId: release.id } } })).ok, true);
+    const done = await runNextJob(seed, createNovenaJob({ db: seed }));
+    assert.equal(done.status, 'published', JSON.stringify(done));
+  }
+}
 
 const shot = async (page, name, options = {}) => {
   if (shots) await page.screenshot({ animations: 'disabled', path: `${shots}/${name}.png`, ...options });
@@ -133,7 +161,10 @@ try {
   await page.goto(base + '/admin/novenas', { waitUntil: 'commit' });
   await page.locator('input[type="email"]').fill(email);
   await page.locator('input[type="password"]').fill(password);
-  await page.locator('button[type="submit"]').click();
+  await page.locator('button[type="submit"]').click().catch(async (error) => {
+    console.log('Vite:', await page.evaluate(() => document.querySelector('vite-error-overlay')?.shadowRoot.textContent.slice(0, 900)));
+    throw error;
+  });
   await page.getByTestId('novena-summary').filter({ hasText: /Паказана [1-9]/ }).waitFor();
   console.log(await page.getByTestId('novena-summary').innerText());
   await shot(page, '01-list');
@@ -164,30 +195,40 @@ try {
   await page.getByRole('button', { name: 'Захаваць чарнавік', exact: true }).click();
   await page.getByText('Чарнавік захаваны.').waitFor();
   assert.equal((await published.get()).exists, false);
-  await page.getByRole('button', { name: 'Апублікаваць', exact: true }).click();
+  await page.getByRole('button', { name: 'Падрыхтаваць да публікацыі', exact: true }).click();
   await confirm();
-  await page.getByText('Структура апублікавана.').waitFor();
+  await page.getByText('Структура падрыхтавана.').waitFor();
+  assert.equal((await published.get()).exists, false, 'only prepared');
+  await publishPrepared();
   assert.equal((await published.get()).data().contentVersion, 1);
+  await page.reload();
+  await page.getByText('Апублікавана, версія 1').waitFor();
   await page.getByLabel('Трэкер уключаны').check();
-  await page.getByRole('button', { name: 'Апублікаваць', exact: true }).click();
+  await page.getByRole('button', { name: 'Падрыхтаваць да публікацыі', exact: true }).click();
   await confirm();
+  await page.getByText('змены чакаюць публікацыі').waitFor();
+  await publishPrepared();
+  await page.reload();
   await page.getByText('Апублікавана, версія 2').waitFor();
   assert.equal((await published.get()).data().trackerEnabled, true);
   await page.getByRole('button', { name: 'Зняць з публікацыі', exact: true }).click();
   await confirm();
-  await page.getByText('Структура знята з публікацыі.').waitFor();
+  await page.getByText('Зняцце падрыхтавана.').waitFor();
+  await publishPrepared();
   assert.equal((await published.get()).exists, false);
 
   // Bulk publication: every ready novena that was never published, tracker on.
   await page.goto(base + '/admin/novenas', { waitUntil: 'commit' });
   const bulk = page.getByTestId('novena-publish-all');
-  await bulk.waitFor();
-  const expectedBulk = Number((await bulk.innerText()).match(/\((\d+)\)/)?.[1] || 0);
+  await page.getByTestId('novena-summary').filter({ hasText: /Паказана [1-9]/ }).waitFor();
+  // The button exists only while something was never published.
+  const expectedBulk = await bulk.count() ? Number((await bulk.innerText()).match(/\((\d+)\)/)?.[1] || 0) : 0;
   if (expectedBulk) {
     await bulk.click();
     await page.getByTestId('novena-publish-all-confirm').click();
     await page.getByTestId('novena-batch').waitFor({ timeout: 300000 });
     console.log(await page.getByTestId('novena-batch').innerText());
+    await publishPrepared();
     const all = (await seed.collection('novenaDefinitions').get()).docs.map((item) => item.data());
     assert.equal(all.length, expectedBulk);
     assert.ok(all.every((item) => item.trackerEnabled === true && item.status === 'published'));

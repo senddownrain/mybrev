@@ -8,20 +8,19 @@
         @click="goBack"
       />
       <div>
-        <p class="reading-editor__eyebrow">Літургія слова</p>
-        <h1>{{ isNew ? 'Новыя чытанні' : 'Рэдагаванне чытанняў' }}</h1>
+        <h1>{{ isNew ? 'Новыя чытанні' : 'Чытанні Імшы' }}</h1>
       </div>
       <v-spacer />
       <v-btn
         color="primary"
         rounded="pill"
-        prepend-icon="mdi-content-save-outline"
         :loading="saving"
-        :disabled="loading"
+        :disabled="!editable || !dirty"
         class="text-none"
+        data-test="save-reading"
         @click="save"
       >
-        Захаваць
+        Захаваць праўкі
       </v-btn>
     </header>
 
@@ -34,65 +33,40 @@
       {{ loadError }}
     </v-alert>
 
-    <div v-else-if="setsDraft">
+    <template v-else>
+      <EditorialStatus :pending="pending" :conflict="conflict" :busy="saving" class="mb-5" @discard="discard" />
+      <v-alert v-if="projectionOf" type="info" variant="tonal" class="mb-5">
+        Гэтыя тэксты паўтараюць адзін з набораў іншага запісу. Праўце іх там, і тут яны абновяцца самі.
+        <template #append><v-btn variant="text" class="text-none" :to="{ name: 'AdminParsedReadingEditor', params: { id: projectionOf } }">Адкрыць</v-btn></template>
+      </v-alert>
       <v-alert v-if="validationErrors.length" type="warning" variant="tonal" class="mb-5" closable @click:close="validationErrors = []">
-        <div class="font-weight-bold mb-2">Праверце наборы чытанняў</div>
-        <ul class="pl-5">
-          <li v-for="message in validationErrors" :key="message">{{ message }}</li>
-        </ul>
+        <div class="font-weight-bold mb-2">Праверце палі</div>
+        <ul class="pl-5"><li v-for="message in validationErrors" :key="message">{{ message }}</li></ul>
       </v-alert>
-      <section class="reading-editor__section-heading">
-        <div>
-          <p class="reading-editor__eyebrow">{{ draft.title || original.title }}</p>
-          <h2>Наборы чытанняў Імшы</h2>
-        </div>
-        <v-btn variant="tonal" rounded="pill" class="text-none" :prepend-icon="showPreview ? 'mdi-pencil' : 'mdi-eye-outline'" @click="showPreview = !showPreview">
-          {{ showPreview ? 'Рэдагаваць' : 'Папярэдні прагляд' }}
-        </v-btn>
-      </section>
-      <v-alert v-if="changedFields.length" type="info" variant="tonal" density="compact" class="mb-4">
-        Зменена ў адносінах да імпарту з крыніцы: {{ changedFields.join(', ') }}
-      </v-alert>
-      <ParsedReadingCard v-if="showPreview && previewReading" :reading="previewReading" class="mb-5" />
-      <MassReadingSetsEditor
-        v-else
-        v-model:active="activeSetIndex"
-        :model-value="setsDraft"
-        :original="setsOriginal"
-        @reset-set="resetSet"
-      />
-      <div class="reading-editor__footer">
-        <v-btn variant="text" rounded="pill" class="text-none" @click="goBack">Адмяніць</v-btn>
-        <v-btn color="primary" rounded="pill" prepend-icon="mdi-content-save-outline" :loading="saving" class="text-none" @click="save">
-          Захаваць наборы
-        </v-btn>
+      <div v-if="hasData" class="reading-editor__toolbar">
+        <v-btn-toggle v-model="mode" mandatory variant="outlined" density="comfortable" aria-label="Рэжым">
+          <v-btn value="edit" class="text-none">Рэдагаваць</v-btn>
+          <v-btn value="preview" class="text-none" data-test="preview-reading">Як убачыць чытач</v-btn>
+        </v-btn-toggle>
+        <v-spacer />
+        <v-btn v-if="!isNew && editable" variant="text" color="error" class="text-none" data-test="delete-reading" @click="openDelete">Выдаліць чытанні</v-btn>
       </div>
+
+    <div v-if="hasData && mode === 'preview'" class="reading-editor__preview">
+      <v-btn-toggle v-if="previewCycles.length" v-model="previewCycle" mandatory variant="outlined" density="compact" class="mb-4" aria-label="Цыкл">
+        <v-btn v-for="cycle in previewCycles" :key="cycle" :value="cycle" class="text-none">Цыкл {{ cycle }}</v-btn>
+      </v-btn-toggle>
+      <v-btn-toggle v-if="setsDraft?.sets.length > 1" v-model="activeSetIndex" mandatory variant="outlined" density="compact" class="mb-4 ml-2" aria-label="Набор">
+        <v-btn v-for="(set, index) in setsDraft.sets" :key="set.id" :value="index" class="text-none">{{ set.label || set.id }}</v-btn>
+      </v-btn-toggle>
+      <ParsedReadingCard :key="previewKey" :reading="previewReading" />
     </div>
 
-    <v-form v-else @submit.prevent="save">
-      <div v-if="!isNew" class="d-flex justify-end mb-3">
-        <v-btn variant="text" class="text-none" prepend-icon="mdi-format-list-group" @click="startStructuredSets">
-          Перайсці на структураваныя наборы (вігілія / дзень, цыклы, ролі)
-        </v-btn>
-      </div>
-      <v-alert
-        v-if="validationErrors.length"
-        type="warning"
-        variant="tonal"
-        class="mb-5"
-        closable
-        @click:close="validationErrors = []"
-      >
-        <div class="font-weight-bold mb-2">Праверце абавязковыя палі</div>
-        <ul class="pl-5">
-          <li v-for="message in validationErrors" :key="message">{{ message }}</li>
-        </ul>
-      </v-alert>
-
+    <fieldset v-else-if="hasData" class="reading-editor__fields" :disabled="!editable" :inert="!editable">
       <v-card class="reading-editor__card mb-5" elevation="0">
         <v-card-title>Для якога дня</v-card-title>
         <v-card-subtitle>
-          Рэдактар сам захавае тэхнічную прывязку. Тут дастаткова выбраць зразумелы тып дня.
+          Чытач убачыць чытанні ў гэты дзень.
         </v-card-subtitle>
         <v-card-text>
           <v-row>
@@ -135,7 +109,7 @@
           </v-row>
 
           <v-alert v-if="draft.sourceType === 'linked'" type="info" variant="tonal" class="mt-3">
-            Чытанні прывязаны да дня, з якога вы адкрылі рэдактар. Тэхнічны ідэнтыфікатар змяняць не трэба.
+            Чытанні прывязаны да дня, з якога вы адкрылі рэдактар. 
           </v-alert>
 
           <v-row v-else-if="draft.sourceType === 'period'" class="mt-1">
@@ -195,9 +169,23 @@
         </v-card-text>
       </v-card>
 
+    <div v-if="setsDraft">
       <section class="reading-editor__section-heading">
         <div>
-          <p class="reading-editor__eyebrow">Асноўныя тэксты</p>
+          <h2>Наборы чытанняў Імшы</h2>
+        </div>
+      </section>
+      <MassReadingSetsEditor
+        v-model:active="activeSetIndex"
+        :model-value="setsDraft"
+        :original="setsOriginal"
+        @reset-set="resetSet"
+      />
+    </div>
+
+    <v-form v-else @submit.prevent="save">
+      <section class="reading-editor__section-heading">
+        <div>
           <h2>Чытанні</h2>
         </div>
         <v-btn
@@ -209,6 +197,7 @@
         >
           Дадаць яшчэ адно
         </v-btn>
+        <v-btn variant="text" class="text-none" @click="startStructuredSets">Некалькі набораў (вігілія, ноч, дзень)</v-btn>
       </section>
 
       <v-expansion-panels v-model="openReadingPanels" multiple class="reading-editor__panels mb-5">
@@ -393,58 +382,66 @@
         </v-card-text>
       </v-card>
 
-      <div class="reading-editor__footer">
-        <v-btn variant="text" rounded="pill" class="text-none" @click="goBack">Адмяніць</v-btn>
-        <v-btn
-          type="submit"
-          color="primary"
-          rounded="pill"
-          prepend-icon="mdi-content-save-outline"
-          :loading="saving"
-          class="text-none"
-        >
-          Захаваць чытанні
-        </v-btn>
-      </div>
     </v-form>
+    </fieldset>
+    </template>
+
+    <v-dialog v-model="deleteOpen" max-width="560">
+      <v-card data-test="delete-reading-dialog">
+        <v-card-title class="text-wrap">Выдаліць чытанні «{{ draft.title }}»?</v-card-title>
+        <v-card-text>
+          <p>Пасля публікацыі гэтыя чытанні знікнуць з сайта і праграм. Калі іншых чытанняў на гэты дзень няма, чытач іх не ўбачыць.</p>
+          <template v-if="linked.length">
+            <p class="mt-3">Тэксты адсюль выкарыстоўваюць:</p>
+            <ul class="pl-5"><li v-for="row in linked" :key="row.id">{{ row.data.title || row.id }}</li></ul>
+            <v-checkbox v-model="deleteLinked" label="Выдаліць і гэтыя звязаныя чытанні" hide-details />
+          </template>
+        </v-card-text>
+        <v-card-actions>
+          <v-spacer />
+          <v-btn class="text-none" @click="deleteOpen = false">Не выдаляць</v-btn>
+          <v-btn color="error" variant="flat" class="text-none" :disabled="linked.length > 0 && !deleteLinked" :loading="saving" data-test="confirm-delete-reading" @click="confirmDelete">Падрыхтаваць выдаленне</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
   </v-container>
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { collection, doc, getDocsFromServer, query as firestoreQuery, where } from 'firebase/firestore';
 import CheckedQuillEditor from '@/components/admin/CheckedQuillEditor.vue';
-import {
-  collection,
-  doc,
-  getDoc,
-  getDocs,
-  query as firestoreQuery,
-  serverTimestamp,
-  setDoc,
-  where,
-} from 'firebase/firestore';
+import EditorialStatus from '@/components/admin/EditorialStatus.vue';
 import MassReadingSetsEditor from '@/components/admin/MassReadingSetsEditor.vue';
 import ParsedReadingCard from '@/components/readings/ParsedReadingCard.vue';
-import { readingViewOfSet } from '@/utils/massReadingSets';
+import { discardChanges, editorialErrorMessage, readEditorialDocument, readPendingChanges, stageDocuments } from '@/services/editorialService';
+import { useUnsavedGuard } from '@/composables/useUnsavedGuard';
+import { hasMassReadingSets, readingViewOfSet, setCycles } from '@/utils/massReadingSets';
 import {
   buildSetsPayload,
-  changedSetFields,
   createSetsDraft,
+  emptySet,
   linkedProjectionUpdates,
+  sanitizeSetsDraft,
   setFromLegacy,
   validateSetsDraft,
 } from '@/utils/massReadingSetsEditor';
+import { overlayRows } from '@/utils/editorial/dependencies.mjs';
 import { db } from '@/plugins/firebase';
 import { FEAST_NAME_MAP } from '@/constants/liturgicalFeastsMap';
 import { useNotifier } from '@/composables/useNotifier';
 import {
+  applyReadingIdentity,
   buildParsedReadingPayload,
   createAdditionalReadingSection,
   createParsedReadingDraft,
   suggestParsedReadingDocumentId,
   validateParsedReadingDraft,
+  validateReadingIdentity,
 } from '@/utils/parsedReadingEditor';
+import { readingBinding } from '@/utils/editorial/readingBinding.mjs';
+import { currentOrdoDiocese } from '@/utils/ordoDiocese';
 import moment from '@/utils/moment-be';
 
 const route = useRoute();
@@ -457,7 +454,7 @@ const loading = ref(true);
 const saving = ref(false);
 const loadError = ref('');
 const validationErrors = ref([]);
-const original = ref({});
+const original = ref(null);
 const draft = ref(createParsedReadingDraft());
 const gospelItalicLines = computed({
   get: () => (draft.value.gospel.italicLines || []).join('\n'),
@@ -470,14 +467,33 @@ const openReadingPanels = ref(['reading1']);
 const setsDraft = ref(null);
 const setsOriginal = ref(null);
 const activeSetIndex = ref(0);
-const showPreview = ref(false);
-const changedFields = computed(() => (setsDraft.value
-  ? setsDraft.value.sets.flatMap((set, index) => changedSetFields(setsOriginal.value?.sets?.[index], set).map((field) => `${set.id}.${field}`))
-  : []));
-const previewReading = computed(() => {
+const mode = ref('edit');
+const pending = ref(null);
+const conflict = ref(false);
+const source = ref(null);
+const savedState = ref('');
+const linked = ref([]);
+const deleteOpen = ref(false);
+const deleteLinked = ref(false);
+const previewCycle = ref('');
+
+const stateOf = () => JSON.stringify([draft.value, setsDraft.value]);
+const dirty = computed(() => !loading.value && hasData.value && stateOf() !== savedState.value);
+const hasData = computed(() => isNew.value || Boolean(original.value));
+const projectionOf = computed(() => (original.value?._massReadingsRef?.projected ? original.value._massReadingsRef.doc : ''));
+const editable = computed(() => !loading.value && !loadError.value && hasData.value && !pending.value?.releaseId && !projectionOf.value);
+useUnsavedGuard(() => dirty.value);
+
+const previewCycles = computed(() => {
   const set = setsDraft.value?.sets[activeSetIndex.value];
-  return set ? readingViewOfSet({ id: documentId.value, title: original.value.title }, set, String(route.query.year || '')) : null;
+  return set ? setCycles(set) : [];
 });
+const previewReading = computed(() => {
+  if (!setsDraft.value) return { ...buildParsedReadingPayload(draft.value, original.value || {}), id: documentId.value };
+  const set = sanitizeSetsDraft(setsDraft.value).sets[activeSetIndex.value];
+  return readingViewOfSet({ id: documentId.value, title: draft.value.title }, set, previewCycle.value || String(route.query.year || ''));
+});
+const previewKey = computed(() => JSON.stringify(previewReading.value));
 
 function resetSet(index) {
   const source = setsOriginal.value?.sets?.[index];
@@ -485,14 +501,16 @@ function resetSet(index) {
 }
 
 function startStructuredSets() {
-  const set = setFromLegacy(original.value);
+  const payload = buildParsedReadingPayload(draft.value, original.value || {});
+  const hasText = payload.reading1 || payload.gospel?.text;
+  const set = hasText ? setFromLegacy(payload) : { ...emptySet(), id: 'mass' };
   setsDraft.value = { schema: 1, flatSet: set.id, sets: [set] };
   setsOriginal.value = { schema: 1, flatSet: set.id, sets: [] };
   activeSetIndex.value = 0;
 }
 
 const sourceOptions = computed(() => [
-  ...(draft.value.linkedDayId || draft.value.linkedDayIds.length
+  ...(!isNew.value && draft.value.sourceType === 'linked'
     ? [{ title: 'Дзень, з якога адкрыты рэдактар', value: 'linked' }]
     : []),
   { title: 'Дзень літургічнага перыяду', value: 'period' },
@@ -561,7 +579,11 @@ function normalizedSeedDate(value) {
 
 function querySeed() {
   const query = route.query;
+  const day = moment(String(query.date || query._date || ''), 'YYYY-MM-DD', true);
+  const binding = day.isValid() && readingBinding(day.format('YYYY-MM-DD'), currentOrdoDiocese(), String(query.dayId || query.returnDayId || ''));
+  if (binding) return binding;
   return {
+    type: String(query.type || ''),
     dayId: String(query.dayId || query.returnDayId || ''),
     date: normalizedSeedDate(query._date),
     feast: String(query.feastName || query.feast || ''),
@@ -575,23 +597,30 @@ function querySeed() {
 async function load() {
   loading.value = true;
   loadError.value = '';
+  validationErrors.value = [];
+  original.value = null;
+  source.value = null;
+  pending.value = null;
+  conflict.value = false;
+  setsDraft.value = null;
+  setsOriginal.value = null;
+  mode.value = 'edit';
   try {
     if (isNew.value) {
       const seed = querySeed();
       draft.value = createParsedReadingDraft({}, seed);
-      const requestedType = String(route.query.type || '');
-      if (['linked', 'period', 'date', 'feast'].includes(requestedType)) {
-        draft.value.sourceType = requestedType;
-      }
-      if (!draft.value.linkedDayId && draft.value.sourceType === 'linked') {
-        draft.value.sourceType = seed.date ? 'date' : 'period';
-      }
+      // Never by a day ID alone: readers look readings up by date, feast or period.
+      draft.value.sourceType = ['period', 'date', 'feast'].includes(seed.type) ? seed.type : seed.date ? 'date' : seed.feast ? 'feast' : 'period';
+      draft.value.variant = seed.variant || '';
     } else {
-      const snapshot = await getDoc(doc(db, 'readings', documentId.value));
-      if (!snapshot.exists()) throw new Error('Гэты набор чытанняў не знойдзены.');
-      original.value = snapshot.data();
-      draft.value = createParsedReadingDraft(original.value);
-      if (original.value.massReadings) {
+      const row = await readEditorialDocument('readings', documentId.value);
+      if (!row.source && !row.pending) throw new Error('Гэты набор чытанняў не знойдзены. Магчыма, яго выдалілі.');
+      source.value = row.source;
+      pending.value = row.pending;
+      conflict.value = row.conflict;
+      original.value = row.data;
+      draft.value = createParsedReadingDraft(row.data || row.source || {});
+      if (hasMassReadingSets(original.value)) {
         setsDraft.value = createSetsDraft(original.value);
         setsOriginal.value = createSetsDraft(original.value);
         const requested = setsDraft.value.sets.findIndex((set) => set.id === String(route.query.set || ''));
@@ -599,8 +628,9 @@ async function load() {
       }
       openReadingPanels.value = ['reading1'];
     }
+    savedState.value = stateOf();
   } catch (error) {
-    loadError.value = error.message || 'Не ўдалося загрузіць чытанні.';
+    loadError.value = error.code ? editorialErrorMessage(error, 'Не атрымалася загрузіць чытанні. Праверце злучэнне.') : error.message;
   } finally {
     loading.value = false;
   }
@@ -651,62 +681,136 @@ function goBack() {
   router.push(readingsRoute(isNew.value ? '' : documentId.value));
 }
 
-async function saveSets() {
-  validationErrors.value = validateSetsDraft(setsDraft.value);
-  if (validationErrors.value.length) return;
-  saving.value = true;
-  try {
-    const payload = buildSetsPayload(original.value, setsDraft.value);
-    payload.updatedAt = serverTimestamp();
-    await setDoc(doc(db, 'readings', documentId.value), payload);
-    // Legacy documents that project a set of this one follow the edit.
-    const linked = await getDocs(firestoreQuery(collection(db, 'readings'), where('_massReadingsRef.doc', '==', documentId.value)));
-    const updates = linkedProjectionUpdates(setsDraft.value, linked.docs.map((item) => ({ id: item.id, ...item.data() })));
-    await Promise.all(updates.map((update) => setDoc(doc(db, 'readings', update.id), { ...update.data, updatedAt: serverTimestamp() })));
-    notifySuccess(updates.length ? `Чытанні захаваны (і ${updates.length} звязаных дакументаў)` : 'Чытанні захаваны');
-    await router.push(readingsRoute(documentId.value));
-  } catch (error) {
-    notifyError(error.message || 'Не ўдалося захаваць чытанні');
-  } finally {
-    saving.value = false;
+/** Linked documents repeat the texts of a set. They are read with their own prepared changes. */
+async function readLinked() {
+  if (isNew.value) return [];
+  const [published, changes] = await Promise.all([
+    getDocsFromServer(firestoreQuery(collection(db, 'readings'), where('_massReadingsRef.doc', '==', documentId.value))),
+    readPendingChanges(),
+  ]);
+  const own = changes.filter((row) => row.collection === 'readings');
+  const rows = overlayRows('readings', published.docs.map((item) => ({ ...item.data(), id: item.id })), own);
+  return Promise.all(rows.filter((row) => row._massReadingsRef?.doc === documentId.value)
+    .map(async ({ id }) => ({ id, ...await readEditorialDocument('readings', id) })));
+}
+
+const itemOf = (row, next) => ({ collection: 'readings', documentId: row.id, source: row.source, next, title: row.data?.title || row.id, version: row.pending?.version });
+
+async function newDocumentId() {
+  const suggested = suggestParsedReadingDocumentId(draft.value);
+  if (suggested) {
+    const existing = await readEditorialDocument('readings', suggested);
+    if (existing.source || existing.pending) return { id: suggested, exists: true };
+    return { id: suggested };
   }
+  // A calendar date has no canonical ID: compare the date, cycle and variant instead.
+  const wanted = applyReadingIdentity({}, draft.value);
+  const same = await getDocsFromServer(firestoreQuery(collection(db, 'readings'), where('_date', '==', wanted._date)));
+  const twin = same.docs.find((item) => (item.data().year || null) === (wanted.year || null) && (item.data()._variant || '') === (wanted._variant || '')
+    && !item.data()._dayId);
+  return twin ? { id: twin.id, exists: true } : { id: doc(collection(db, 'readings')).id };
 }
 
 async function save() {
-  if (setsDraft.value) {
-    await saveSets();
+  if (saving.value || !editable.value) return;
+  validationErrors.value = setsDraft.value
+    ? [...validateReadingIdentity(draft.value), ...validateSetsDraft(setsDraft.value)] : validateParsedReadingDraft(draft.value);
+  if (validationErrors.value.length) {
+    mode.value = 'edit';
+    window.scrollTo({ top: 0 });
     return;
   }
-  validationErrors.value = validateParsedReadingDraft(draft.value);
-  if (validationErrors.value.length) return;
-
   saving.value = true;
   try {
-    const payload = buildParsedReadingPayload(draft.value, original.value);
     let targetId = documentId.value;
-
     if (isNew.value) {
-      targetId = suggestParsedReadingDocumentId(draft.value)
-        || doc(collection(db, 'readings')).id;
-      const existing = await getDoc(doc(db, 'readings', targetId));
-      if (existing.exists()) {
-        throw new Error('Чытанні для гэтага дня і цыкла ўжо існуюць. Адкрыйце іх з экрана чытанняў.');
+      const target = await newDocumentId();
+      if (target.exists) {
+        validationErrors.value = ['Чытанні для гэтага дня, цыкла і варыянта ўжо ёсць. Адкрыйце іх з раздзела «Чытанні» або ўкажыце іншы варыянт.'];
+        window.scrollTo({ top: 0 });
+        return;
       }
-      payload.createdAt = serverTimestamp();
+      targetId = target.id;
     }
-
-    payload.updatedAt = serverTimestamp();
-    await setDoc(doc(db, 'readings', targetId), payload);
-    notifySuccess('Чытанні захаваны');
-    await router.push(readingsRoute(targetId));
+    const items = [];
+    if (setsDraft.value) {
+      const rows = await readLinked();
+      const ids = new Set(setsDraft.value.sets.map((set) => set.id));
+      const orphan = rows.filter((row) => row.data && !ids.has(row.data._massReadingsRef.set));
+      if (orphan.length) {
+        validationErrors.value = [`Набор нельга прыбраць або перайменаваць: яго выкарыстоўваюць ${orphan.map((row) => `«${row.data.title || row.id}»`).join(', ')}. Спачатку выдаліце гэтыя чытанні.`];
+        window.scrollTo({ top: 0 });
+        return;
+      }
+      if (setsDraft.value.flatSet && !ids.has(setsDraft.value.flatSet)) setsDraft.value.flatSet = setsDraft.value.sets[0].id;
+      const updates = linkedProjectionUpdates(setsDraft.value, rows.map((row) => row.data).filter(Boolean));
+      items.push(...updates.map(({ id, data }) => itemOf(rows.find((row) => row.id === id), data)));
+    }
+    const base = applyReadingIdentity(original.value || {}, draft.value);
+    const next = setsDraft.value ? buildSetsPayload(base, setsDraft.value) : buildParsedReadingPayload(draft.value, original.value || {});
+    items.unshift({ collection: 'readings', documentId: targetId, source: source.value, next, title: draft.value.title, version: pending.value?.version });
+    await stageDocuments(items, { group: items.length > 1 ? `readings-${targetId}` : undefined });
+    savedState.value = stateOf();
+    notifySuccess('Захавана ў «Зменах на публікацыю»');
+    if (isNew.value) await router.replace({ name: 'AdminParsedReadingEditor', params: { id: targetId }, query: route.query });
+    else await load();
   } catch (error) {
-    notifyError(error.message || 'Не ўдалося захаваць чытанні');
+    notifyError(editorialErrorMessage(error));
   } finally {
     saving.value = false;
   }
 }
 
-onMounted(load);
+async function openDelete() {
+  saving.value = true;
+  try {
+    linked.value = (await readLinked()).filter((row) => row.data);
+    deleteLinked.value = false;
+    deleteOpen.value = true;
+  } catch (error) {
+    notifyError(editorialErrorMessage(error, 'Не атрымалася праверыць звязаныя чытанні. Паўтарыце.'));
+  } finally {
+    saving.value = false;
+  }
+}
+
+async function confirmDelete() {
+  saving.value = true;
+  try {
+    const items = [itemOf({ id: documentId.value, source: source.value, pending: pending.value, data: original.value }, null),
+      ...linked.value.map((row) => itemOf(row, null))];
+    await stageDocuments(items, { group: items.length > 1 ? `readings-${documentId.value}` : undefined });
+    savedState.value = stateOf();
+    deleteOpen.value = false;
+    const published = Boolean(source.value);
+    notifySuccess(published ? 'Выдаленне захавана ў «Зменах на публікацыю»' : 'Неапублікаваныя чытанні выдалены');
+    if (published) await load();
+    else await router.push({ name: 'AdminEditorialChanges' });
+  } catch (error) {
+    notifyError(editorialErrorMessage(error));
+  } finally {
+    saving.value = false;
+  }
+}
+
+async function discard() {
+  if (!window.confirm('Скасаваць падрыхтаваную змену? Апублікаваны тэкст застанецца ранейшым.')) return;
+  saving.value = true;
+  try {
+    const all = pending.value.group ? (await readPendingChanges()).filter((row) => row.group === pending.value.group) : [pending.value];
+    await discardChanges(all);
+    savedState.value = stateOf();
+    notifySuccess('Змена скасавана');
+    if (source.value) await load();
+    else await router.push({ name: 'AdminEditorialChanges' });
+  } catch (error) {
+    notifyError(editorialErrorMessage(error));
+  } finally {
+    saving.value = false;
+  }
+}
+
+watch(documentId, load, { immediate: true });
 </script>
 
 <style scoped>
@@ -834,11 +938,19 @@ onMounted(load);
   align-items: start;
 }
 
-.reading-editor__footer {
+.reading-editor__toolbar {
   display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  padding-top: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.reading-editor__fields {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
 @media (max-width: 600px) {
@@ -860,9 +972,8 @@ onMounted(load);
     flex-direction: column;
   }
 
-  .reading-editor__section-heading .v-btn,
-  .reading-editor__footer .v-btn:last-child {
-    flex: 1;
+  .reading-editor__section-heading .v-btn {
+    max-width: 100%;
   }
 }
 </style>

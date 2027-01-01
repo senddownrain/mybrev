@@ -55,9 +55,13 @@
     />
   </v-container>
 
-  <v-container v-else-if="isLoading || directPending || prayerCatalogRechecking" class="text-center">
+  <v-container v-else-if="isLoading || directPending" class="text-center">
     <v-progress-circular indeterminate color="primary"></v-progress-circular>
     <p class="mt-4">Загрузка малітвы...</p>
+  </v-container>
+
+  <v-container v-else-if="needsInternet" class="text-center">
+    <p class="mt-4">Каб адкрыць гэтую малітву ўпершыню, патрэбны інтэрнэт</p>
   </v-container>
 
   <v-container v-else class="text-center">
@@ -101,7 +105,7 @@ import { DEVOTIONAL_OFFICE_PROFILES, devotionalOfficeProfile } from '@/utils/dev
 import { normalizePrayerSource } from '@/utils/prayerSource.mjs';
 import { isProtectedPrayerRow } from '@/utils/accessSetsV2Policy.mjs';
 import { getPrayerForDeepLink } from '@/services/prayerContentService';
-import { prayerCatalogRechecking, prayerCatalogRevision } from '@/services/prayerCatalogAccess';
+import { prayerCatalogAccess, prayerCatalogOffline, prayerCatalogRevision } from '@/services/prayerCatalogAccess';
 import { useAuthStore } from '@/stores/auth';
 
 const route = useRoute();
@@ -124,28 +128,41 @@ const bundledMassText = ref({});
 let pendingMassSection = massSectionFromHash(route.hash);
 let scrollFrame = 0;
 
-const directPrayer = shallowRef(null);
+// Pin the first authorized version for this visit. A catalog update may
+// replace its source row, but losing authorization always releases the pin.
+const prayer = shallowRef(null);
 const directPending = ref(false);
 const listedPrayer = computed(() => prayers.value.find((row) => row.id === route.params.id));
-const prayer = computed(() => listedPrayer.value || directPrayer.value);
 const editorUid = computed(() => auth.isAdmin ? auth.user?.uid : undefined);
-watch(prayerCatalogRevision, () => {
-  if (isProtectedPrayerRow(directPrayer.value)) directPrayer.value = null;
+const needsInternet = computed(() => {
+  void prayerCatalogRevision.value;
+  return !editorUid.value && prayerCatalogOffline.value && prayerCatalogAccess.unread(route.params.id);
+});
+let editorRead = false;
+watch([prayerCatalogRevision, editorUid], () => {
+  if (editorRead || (isProtectedPrayerRow(prayer.value) && !prayerCatalogAccess.retains('prayers', prayer.value.id))) {
+    prayer.value = null;
+  }
 }, { flush: 'sync' });
-watch([() => route.params.id, listedPrayer, prayerCatalogRevision, editorUid], async ([id, listed, , uid], _, onCleanup) => {
-  if (directPrayer.value?.id === id && !isProtectedPrayerRow(directPrayer.value)) return;
-  directPrayer.value = null;
-  directPending.value = false;
-  if (listed || typeof id !== 'string') return;
-  let current = true;
-  onCleanup(() => { current = false; });
-  directPending.value = true;
-  try {
-    const row = await getPrayerForDeepLink(id, uid);
-    if (current) directPrayer.value = row;
-  } catch { /* Catalog stores handle public load errors; a denied deep link stays hidden. */ }
-  finally { if (current) directPending.value = false; }
-}, { immediate: true });
+watch([() => route.params.id, listedPrayer, prayerCatalogRevision, editorUid, prayerCatalogOffline],
+  async ([id, listed, , uid], _, onCleanup) => {
+    directPending.value = false;
+    if (prayer.value?.id === id) return;
+    editorRead = false;
+    prayer.value = listed || null;
+    if (listed || typeof id !== 'string') return;
+    let current = true;
+    onCleanup(() => { current = false; });
+    directPending.value = true;
+    try {
+      const row = await getPrayerForDeepLink(id, uid);
+      if (current) {
+        editorRead = Boolean(uid);
+        prayer.value = row;
+      }
+    } catch { /* A denied deep link stays hidden. */ }
+    finally { if (current) directPending.value = false; }
+  }, { immediate: true });
 const isMassOrder = computed(() => route.params.id === MASS_ORDER_PRAYER_ID);
 const massVariant = computed(() => (isMassOrder.value ? getMassVariant(massLanguage.value) : null));
 // The Belarusian variant is the Mass prayer itself; other variants are their

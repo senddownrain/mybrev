@@ -28,10 +28,18 @@ function stage(t, ...flags) {
 test('standard staging keeps the deployable entrypoint and excludes Emulator candidates', { skip }, (t) => {
   const { out, pkg } = stage(t);
   assert.equal(pkg.main, 'functions-catalog/index.mjs');
-  for (const file of ['direct-index.mjs', 'novena-publication.mjs', 'office-text-patch.mjs', 'reading-set-text-patch.mjs']) {
+  for (const file of ['dev-index.mjs', 'direct-index.mjs', 'novena-publication.mjs', 'office-text-patch.mjs', 'reading-set-text-patch.mjs']) {
     assert.equal(existsSync(join(out, 'functions-catalog', file)), false, file);
   }
   assert.doesNotMatch(readFileSync(join(out, 'functions-catalog/index.mjs'), 'utf8'), /direct-index/u);
+});
+
+test('DEV staging contains only the DEV callable entrypoint', (t) => {
+  const { out, pkg } = stage(t, '--dev');
+  assert.equal(pkg.main, 'functions-catalog/dev-index.mjs');
+  assert.ok(existsSync(join(out, pkg.main)));
+  assert.equal(existsSync(join(out, 'functions-catalog/index.mjs')), false);
+  assert.equal(existsSync(join(out, 'functions-catalog/direct-index.mjs')), false);
 });
 
 test('direct-writer staging is a separate output with its own entrypoint', { skip }, (t) => {

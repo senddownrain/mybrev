@@ -1,6 +1,7 @@
 // Импортируем утилиты из стандартных пакетов
 import { defineConfig, loadEnv } from 'vite'
 import { validateFirebaseWebConfig } from './scripts/lib/firebase-web-config.mjs'
+import { devOrigin, readDevFirebaseConfig, devViteEnv } from './scripts/dev/web-config.mjs'
 import { fileURLToPath, URL } from 'node:url'
 import { APP_THEME_COLORS, APP_PWA_MANIFEST_THEME_COLOR } from './src/constants/appearance.js'
 
@@ -84,8 +85,11 @@ function collectOfflineAssets(root, entries) {
 }
 
 // https://vitejs.dev/config/
-export default defineConfig(({ command, mode }) => {
-  if (command === 'build') validateFirebaseWebConfig(loadEnv(mode, process.cwd(), 'VITE_'));
+export default defineConfig(async ({ command, mode }) => {
+  const isDevWeb = mode === 'malitounik-dev';
+  const env = loadEnv(mode, process.cwd(), 'VITE_');
+  if (isDevWeb) Object.assign(process.env, devViteEnv(await readDevFirebaseConfig(), env));
+  if (command === 'build') validateFirebaseWebConfig(isDevWeb ? process.env : env);
   const offlineAssets = new Set();
   return {
   plugins: [
@@ -171,7 +175,7 @@ export default defineConfig(({ command, mode }) => {
         // Use the installed shell offline. A recovery navigation asks Hosting
         // for a fresh shell, and asset URLs must never receive an HTML fallback.
         navigateFallbackDenylist: [/^\/(?:privacy(?:\.html)?\/?(?:\?|$)|assets\/)/, /\/[^/?]*\.[^/?]+(?:\?|$)/, /[?&]app-retry=/],
-        globPatterns: ['index.html', 'registerSW.js', 'manifest.webmanifest', 'assets/*.{js,css,woff2}'],
+        globPatterns: ['index.html', 'registerSW.js', 'manifest.webmanifest', 'app-store-icon.png', 'assets/*.{js,css,woff2}'],
         manifestTransforms: [(entries) => ({
           manifest: entries.filter(({ url }) => !url.startsWith('assets/') || offlineAssets.has(url)),
         })],
@@ -313,6 +317,10 @@ export default defineConfig(({ command, mode }) => {
   // Настройки сервера для разработки
   server: {
     port: 3000,
+    ...(isDevWeb && { proxy: {
+      '/content-release/v1/': { target: devOrigin, changeOrigin: true },
+      '/public-prayers-v1.json': { target: devOrigin, changeOrigin: true },
+    } }),
   },
 
   build: {

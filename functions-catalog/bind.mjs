@@ -64,7 +64,7 @@ function classify(error, { stage, step }, HttpsError) {
 // Keep backend discovery independent of Admin SDK initialization.
 export function bindCanonicalCatalogCallable({ onCall, options, loadHandler, HttpsError, reportError }) {
   let handler;
-  return onCall({ ...options, enforceAppCheck: true, minInstances: 0, maxInstances: 2, concurrency: 1 }, async (request) => {
+  return onCall({ maxInstances: 2, ...options, enforceAppCheck: true, minInstances: 0, concurrency: 1 }, async (request) => {
     const requestId = randomUUID();
     const started = performance.now();
     const action = actions.has(request.data?.action) ? request.data.action : 'invalid';

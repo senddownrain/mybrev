@@ -256,5 +256,100 @@ test('quota stops queued reads; revoke, disconnect and late direct response cann
   allowed = [];
   session.invalidate();
   assert.equal(await session.catalog(), null);
-  assert.equal(invalidated, 4);
+  assert.equal(invalidated, 3);
+});
+
+test('memory survives interrupted refresh, partial revocation and offline deep links', async () => {
+  let online = true;
+  let version = 'before';
+  let reads = 0;
+  let fail;
+  const sets = { a: ['marian'], b: ['priest'], shared: ['marian', 'priest'] };
+  const source = { mode: 'canonical', uid: 'one', allowedSets: ['marian', 'priest'], gateway: {
+    async listIds(kind, id) {
+      reads++;
+      return { ids: kind === 'categories' ? [] : Object.keys(sets).filter(key => sets[key].includes(id)), cursor: null };
+    },
+    async readContent(kind, id) {
+      reads++;
+      if (fail) throw Object.assign(new Error(), { code: fail });
+      return protectedRow(id, sets[id], { text: version });
+    },
+  } };
+  const session = createAccessSetsCatalogSession({ confirm: async () => source, canRead: () => online });
+  await session.catalog();
+  const baseline = reads;
+  online = false;
+  session.reconcile({ ...source, allowedSets: ['priest'] });
+  assert.deepEqual((await session.catalog()).content.prayers.map(p => p.id).sort(), ['b', 'shared']);
+  assert.equal((await session.readPrayer('shared', data)).text, 'before');
+  assert.equal(await session.readPrayer('a', data), null);
+  assert.equal(reads, baseline);
+  online = true;
+  session.retryClosed();
+  version = 'after';
+  fail = 'unavailable';
+  await session.refreshContent();
+  assert.equal((await session.readPrayer('b', data)).text, 'before');
+  fail = null;
+  session.retryClosed();
+  await session.refreshContent();
+  assert.equal((await session.readPrayer('b', data)).text, 'after');
+  fail = 'permission-denied';
+  await session.refreshContent();
+  assert.equal(await session.readPrayer('b', data), null);
+  assert.equal(session.unread('b'), false);
+});
+
+test('legacy mirror remains readable offline without starting new reads', async () => {
+  let online = true;
+  let reads = 0;
+  const session = createAccessSetsCatalogSession({
+    canRead: () => online,
+    confirm: async () => ({ mode: 'legacy', legacyActive: true,
+      async readLegacyPrayer(id) { reads++; return { id }; } }),
+  });
+  assert.ok(await session.readPrayer('old', data));
+  online = false;
+  assert.ok(await session.readPrayer('old', data));
+  assert.equal(await session.readPrayer('new', data), null);
+  assert.equal(session.unread('new'), true);
+  assert.equal(reads, 1);
+  session.invalidate();
+  assert.equal(session.unread('old'), false);
+  assert.equal(await session.readPrayer('old', data), null);
+});
+
+test('resolved deep link participates in the offline listing and hidden queues stop at the current page', async () => {
+  let visible = true;
+  let lists = 0;
+  let gets = 0;
+  const session = createAccessSetsCatalogSession({
+    canRead: () => visible,
+    confirm: async () => ({ mode: 'canonical', uid: 'one', allowedSets: ['marian'], gateway: {
+      async listIds() { lists++; visible = false; return { ids: ['next'], cursor: null }; },
+      async readContent(kind, id) { gets++; return protectedRow(id, ['marian']); },
+    } }),
+  });
+  assert.equal((await session.readPrayer('direct', data)).id, 'direct');
+  assert.equal((await session.catalog()).content.prayers[0].id, 'direct');
+  assert.equal((await session.readPrayer('direct', data)).id, 'direct');
+  assert.deepEqual({ lists, gets }, { lists: 1, gets: 1 });
+});
+
+test('revocation beats pending content refresh and an old UID cannot keep shared rows', async () => {
+  let complete;
+  let delayed;
+  const source = { mode: 'canonical', uid: 'first', allowedSets: ['marian', 'priest'], gateway: {
+    readContent: async (_, id) => delayed || protectedRow(id, ['marian', 'priest']),
+  } };
+  const session = createAccessSetsCatalogSession({ confirm: async () => source });
+  await session.readPrayer('shared', data);
+  delayed = new Promise(resolve => { complete = resolve; });
+  const refresh = session.refreshContent();
+  await setImmediate();
+  session.reconcile({ ...source, uid: 'second' });
+  complete(protectedRow('shared', ['marian', 'priest']));
+  await refresh;
+  assert.equal(session.retains('prayers', 'shared'), false);
 });

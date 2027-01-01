@@ -53,7 +53,7 @@ export function booksFromNotes(notes = []) {
     .sort((a, b) => a.rank - b.rank || String(a.note.id).localeCompare(String(b.note.id)));
   const result = {};
   const ids = [];
-  ['lectionaryVolume', 'hoursVolume'].forEach((field) => {
+  ['lectionaryVolume', 'hoursVolume', 'lectionarySupplement'].forEach((field) => {
     const hit = ranked.find(({ note }) => note.books[field]);
     if (hit) {
       result[field] = hit.note.books[field];
@@ -61,6 +61,31 @@ export function booksFromNotes(notes = []) {
     }
   });
   return ids.length ? { ...result, noteIds: ids } : null;
+}
+
+/**
+ * Select against the source actually used. Optional celebrations and
+ * commemorations can otherwise satisfy a celebration selector on the day.
+ */
+export function booksForSource(notes, day, option, selection, { weekdayReadings = false, office = false } = {}) {
+  const source = { ...day, primary: option, alternatives: [], commemorations: [], suppressed: [] };
+  const markers = selectOrdoNotes(notes.filter(isBooksNote), source, selection);
+  const applicable = markers.flatMap((note) => {
+    const books = { ...note.books };
+    if (note.title === 'Дадатак 2017') books.lectionarySupplement = note.title;
+    if (office) {
+      delete books.lectionaryVolume;
+      delete books.lectionarySupplement;
+    } else {
+      delete books.hoursVolume;
+      if (weekdayReadings || (books.lectionaryVolume === 'VI' && note.selector.type !== 'celebration')) {
+        delete books.lectionarySupplement;
+        if (note.selector.type === 'celebration' || books.lectionaryVolume === 'VI') delete books.lectionaryVolume;
+      }
+    }
+    return Object.keys(books).length ? [{ ...note, books }] : [];
+  });
+  return booksFromNotes(applicable);
 }
 
 /**

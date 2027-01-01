@@ -7,6 +7,8 @@ import { applyPublicPrayerTagProjection, PUBLIC_PRAYER_TAG_REVISION } from '@/ut
 import { db } from '@/plugins/firebase';
 import { withFirestoreQuota } from '@/utils/firestoreErrors.mjs';
 import { canReadPrayerCatalog, prayerCatalogAccess, prayerCatalogRevision } from './prayerCatalogAccess';
+import { waitForForeground } from './s2AccessFirebase';
+import { publicPrayerRevision } from './prayerCatalogRevision';
 import { isContentReleaseV1 } from '@/utils/contentRelease/activeMode.js';
 
 let editorGeneration;
@@ -36,11 +38,18 @@ const documents = (snapshot) => snapshot.docs.map((item) => ({ ...item.data(), i
 let publicRequest;
 
 export function getPublicPrayerContent({ checkRevision = false } = {}) {
-  publicRequest ??= loadPublic(checkRevision).finally(() => { publicRequest = null; });
-  return publicRequest;
+  const revision = isContentReleaseV1() ? publicPrayerRevision.value : 0;
+  if (publicRequest?.revision !== revision) {
+    const promise = loadPublic(checkRevision).finally(() => {
+      if (publicRequest?.promise === promise) publicRequest = null;
+    });
+    publicRequest = { revision, promise };
+  }
+  return publicRequest.promise;
 }
 
 async function loadPublic(checkRevision) {
+  await waitForForeground();
   // Content Release V1: the verified generation is the only public source for
   // this surface. No Firestore list or tag-marker read, no hidden fallback.
   if (isContentReleaseV1()) {
@@ -99,9 +108,9 @@ export async function getPrayerForDeepLink(id, editorUid) {
   const publicData = await getPublicPrayerContent();
   const existing = publicData.prayers.find((row) => row.id === id);
   if (existing) return existing;
-  if (generation !== prayerCatalogAccess.generation || !canReadPrayerCatalog()) return null;
+  if (generation !== prayerCatalogAccess.generation) return null;
   if (!editorUid) return prayerCatalogAccess.readPrayer(id, publicData);
-  if (epoch !== editorEpoch) return null;
+  if (epoch !== editorEpoch || !canReadPrayerCatalog()) return null;
   const row = await readEditorPrayer(id, editorUid, generation, epoch);
   return epoch === editorEpoch && generation === prayerCatalogAccess.generation && canReadPrayerCatalog() ? row : null;
 }

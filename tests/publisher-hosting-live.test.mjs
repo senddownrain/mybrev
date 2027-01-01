@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import * as canonicalApi from '../scripts/content/publisher/canonical.mjs';
-import { activateLiveHosting, carryHostingContent, createHostingTransport, planLiveHosting, prepareLiveHosting, verifyPreparedLiveHosting } from '../scripts/content/publisher/hosting-live.mjs';
+import { activateLiveHosting, carryHostingContent, createHostingTransport, planContentSite, planLiveHosting, prepareLiveHosting, verifyPreparedLiveHosting } from '../scripts/content/publisher/hosting-live.mjs';
 import { documentPolicy } from '../scripts/content/publisher/v1-profile.mjs';
+import { hostingDescriptors, verifyArchive } from '../scripts/content/publisher/hosting-version.mjs';
 import { createReleaseBuilder } from '../scripts/content/release-builder/builder.mjs';
 import { fixtureInput } from '../scripts/content/release-builder/fixture.mjs';
 import { productionTrace, sitePlan, validateSeal } from '../scripts/content/publisher/production.mjs';
@@ -307,6 +308,61 @@ test('Web readback tolerates absent live statistics only for the sealed release 
   assert.equal(behavior.posts, 1);
 });
 
+test('A resumed release recognizes its own activation under a new approval, and nobody else\'s', async () => {
+  const { port, behavior } = fakeHosting(original);
+  const observed = await port.observe();
+  const baselineFiles = await port.readTree(observed);
+  const candidate = planLiveHosting({ observed, baselineFiles, mode: 'code-only',
+    candidateFiles: { ...baselineFiles, 'index.html': Buffer.from('new Web') } });
+  const prepared = await prepareLiveHosting(port, candidate, candidate.approvedSha);
+  const attempts = new Set();
+  const markAttempt = sha => !attempts.has(sha) && Boolean(attempts.add(sha));
+  const activate = (expiresAt, wasAttempted) => {
+    const approval = { planSha: candidate.approvedSha, versionId: prepared.versionId, exclusivityEvidenceSha: 'a'.repeat(64), expiresAt };
+    return activateLiveHosting(port, candidate, prepared, approval, digest(approval), { markAttempt, wasAttempted });
+  };
+  behavior.lose = true;
+  await assert.rejects(activate('2099-01-01T00:00:00.000Z'), /lost acknowledgement/u);
+  behavior.lose = false;
+  const [firstSha] = attempts;
+  await assert.rejects(activate('2099-01-02T00:00:00.000Z', () => false), /changed concurrently/u);
+  const resumed = await activate('2099-01-03T00:00:00.000Z', sha => attempts.has(sha));
+  assert.equal(resumed.status, 'bytes-verified');
+  // The proof names the approval that activated, so every later replay seals the same evidence.
+  assert.equal(resumed.activationSha, firstSha);
+  assert.equal(behavior.posts, 1);
+  await assert.rejects(activate('2020-01-01T00:00:00.000Z', () => true), /approval/u);
+});
+
+test('Broken reads are asked again, mutations are not, and an outage is not a difference', async () => {
+  let calls = 0;
+  let fail = () => null;
+  const channel = { name: 'sites/demo-hosting/channels/live', url: 'https://demo-hosting.web.app',
+    release: { name: 'sites/demo-hosting/releases/r1', version: { name: 'sites/demo-hosting/versions/v1' } } };
+  const port = createHostingTransport({ target, bearer: async () => 'token', request: async () => {
+    calls++;
+    const failure = fail(calls);
+    if (failure instanceof Error) throw failure;
+    return new globalThis.Response(JSON.stringify(failure ? {} : channel), { status: failure ?? 200 });
+  } });
+  const head = { ...target, versionId: 'v1', releaseName: channel.release.name, origin: channel.url };
+  fail = (n) => [new Error('ECONNRESET'), 503][n - 1];
+  await port.assertHead(head);
+  assert.equal(calls, 3);
+  calls = 0;
+  fail = () => 503;
+  await assert.rejects(port.assertHead(head), { code: 'unconfirmed' });
+  assert.equal(calls, 3);
+  calls = 0;
+  fail = () => 403;
+  await assert.rejects(port.assertHead(head), { code: 'reconciliation-required' });
+  assert.equal(calls, 1);
+  calls = 0;
+  fail = () => new Error('ECONNRESET');
+  await assert.rejects(port.uploadVersion({}, { 'index.html': Buffer.from('x') }), /ECONNRESET/u);
+  assert.equal(calls, 1);
+});
+
 test('Unreleased FINALIZED versions use the sealed count and still verify all pages and hashes', async () => {
   const { port, behavior } = fakeHosting();
   const observed = await port.observe();
@@ -429,4 +485,63 @@ test('Hosting HTTP contract preserves both aliases through bootstrap, successor,
   behavior.incomplete = false;
   behavior.wrongTarget = true;
   await assert.rejects(port.observe(), /identity/u);
+});
+
+test('a release without catalog edits moves the root alias with the V1 bytes only while the catalog is the same', async () => {
+  const { port } = fakeHosting();
+  const observed = await port.observe();
+  const baselineFiles = await port.readTree(observed);
+  const first = releaseCandidate(1, null);
+  const bootstrap = planLiveHosting({ observed, baselineFiles, candidateFiles: first.files, mode: 'bootstrap',
+    publisherPlan: first.publication, publisherSha: digest(first.publication) });
+  const prepared = await prepareLiveHosting(port, bootstrap, bootstrap.approvedSha);
+  const approval = { planSha: bootstrap.approvedSha, versionId: prepared.versionId,
+    exclusivityEvidenceSha: 'a'.repeat(64), expiresAt: '2099-01-01T00:00:00.000Z' };
+  await activateLiveHosting(port, bootstrap, prepared, approval, digest(approval), { markAttempt: () => true });
+  const current = await port.observe();
+  const files = await port.readTree(current);
+  const second = releaseCandidate(2, { releaseSeq: 1, sha256: first.publication.artifacts.manifest.sha256 });
+  const v1Alias = Buffer.from(second.files[prefix + LEGACY_HOSTING_ALIAS]);
+  const root = JSON.parse(v1Alias.toString('utf8'));
+  // The DEV state after a readings-only release: the same catalog, an older date.
+  const dated = Buffer.from(canonicalApi.canonical({ ...root, publishedAt: '2026-01-01T00:00:00.000Z' }) + '\n');
+  assert.ok(!dated.equals(v1Alias));
+  let followCatalog = true;
+  const plan = site => planContentSite({ observed: current, baselineFiles: files, site,
+    release: { plan: second.publication, approvedSha: digest(second.publication) }, candidateFiles: second.files, followCatalog }).files;
+  assert.deepEqual(plan({ ...files, [LEGACY_HOSTING_ALIAS]: dated })[LEGACY_HOSTING_ALIAS], v1Alias);
+  const edited = { ...root, publishedAt: '2026-01-01T00:00:00.000Z',
+    prayers: root.prayers.map((prayer, index) => (index ? prayer : { ...prayer, title: prayer.title + ' 2' })) };
+  const other = Buffer.from(canonicalApi.canonical(edited) + '\n');
+  assert.deepEqual(plan({ ...files, [LEGACY_HOSTING_ALIAS]: other })[LEGACY_HOSTING_ALIAS], other);
+  assert.throws(() => plan({ ...files, [LEGACY_HOSTING_ALIAS]: Buffer.from('not json') }));
+  // Production keeps its own separately approved root alias.
+  followCatalog = false;
+  assert.deepEqual(plan({ ...files, [LEGACY_HOSTING_ALIAS]: dated })[LEGACY_HOSTING_ALIAS], dated);
+});
+
+test('archived releases share decoded collections, but every byte of each release is still checked', () => {
+  const release = (seq, parent) => {
+    const input = fixtureInput();
+    const bundle = builder.buildArtifacts({ ...input, release: { ...input.release, releaseSeq: seq, parent } });
+    const { manifest } = JSON.parse(bundle.pointer);
+    return { ref: { releaseSeq: seq, sha256: manifest.sha256 }, files: {
+      [`${prefix}releases/${seq}-${manifest.sha256}.json`]: Buffer.from(bundle.manifest),
+      ...Object.fromEntries(Object.entries(bundle.objects).map(([path, text]) => [prefix + path, Buffer.from(text)])) } };
+  };
+  const first = release(1, null);
+  const second = release(2, first.ref);
+  const files = { ...first.files, ...second.files };
+  const checked = new Map();
+  const collections = Object.keys(JSON.parse(files[Object.keys(files).find(path => path.includes('releases/1-'))]).collections);
+  verifyArchive(files, hostingDescriptors(files), 'A', checked);
+  assert.equal(checked.size, collections.length, 'equal collections are decoded once');
+
+  const entries = hostingDescriptors(files);
+  for (const path of Object.keys(files).filter(name => name.includes('objects/'))) {
+    const broken = Buffer.from(files[path]);
+    broken[broken.length - 2] ^= 1;
+    assert.throws(() => verifyArchive({ ...files, [path]: broken }, entries, 'A', checked), /SHA-256 mismatch/u);
+    assert.throws(() => verifyArchive({ ...files, [path]: undefined }, entries, 'A', checked), /byte length mismatch/u);
+  }
 });

@@ -9,6 +9,7 @@ import { initializeApp, deleteApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { createRegistry } from '../src/components/admin/accessSets/registry.mjs';
 import { parseAccessSetsV2Code } from '../src/utils/accessSetsV2Code.mjs';
+import { codeFixture } from '../tests/fixtures/access-codes-callable.mjs';
 import { catalogContentHash } from './lib/access-sets-v2-content-values.mjs';
 
 const fsHost = process.env.FIRESTORE_EMULATOR_HOST;
@@ -33,6 +34,7 @@ if (shots) await mkdir(shots, { recursive: true });
 
 const seedApp = initializeApp({ projectId }, 's3-ui-seed');
 const seed = getFirestore(seedApp);
+const codes = codeFixture(seed);
 const users = {};
 async function seedUser(name, role) {
   const email = `${name}@access-s3.example.test`;
@@ -44,7 +46,7 @@ async function seedUser(name, role) {
   assert.ok(response.ok, 'Auth emulator fixture creation failed');
   const { localId, idToken } = await response.json();
   if (role) await seed.doc('admins/' + localId).set(role);
-  users[name] = { email, idToken };
+  users[name] = { email, idToken, uid: localId };
 }
 
 function grant(id, codeId) {
@@ -132,7 +134,8 @@ const server = await createServer({
         return source.replace("import { getFunctions, httpsCallable } from 'firebase/functions';", "import { getAuth } from 'firebase/auth';")
           .replace(/const invoke = httpsCallable.*;/, "const invoke = async data => { const token = await getAuth(firebaseApp).currentUser.getIdToken(); const response = await fetch('/__s8/catalog', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token }, body: JSON.stringify({ data }) }); const reply = await response.json(); if (!response.ok) throw Object.assign(new Error(reply.error.message), { code: 'functions/' + reply.error.status.toLowerCase().replaceAll('_', '-') }); return { data: reply.result }; };");
       }
-      if (file.endsWith('/accessSets/client.js')) return source.replace('https://firestore.googleapis.com', 'http://' + fsHost);
+      if (file.endsWith('/accessSets/client.js')) return source.replace('https://firestore.googleapis.com', 'http://' + fsHost)
+        .replace("getFunctions(firebaseApp, 'europe-west1')", "getFunctions(firebaseApp, '" + base + "')");
       return undefined;
     },
   }],
@@ -153,6 +156,10 @@ async function session(who) {
     const request = route.request();
     const url = new URL(request.url());
     if (!['127.0.0.1', 'localhost'].includes(url.hostname)) return route.abort();
+    if (url.origin === base && url.pathname === '/accessCodesV2Admin' && request.method() === 'POST') {
+      const result = await codes(users[who]?.uid, request.postDataJSON().data);
+      return route.fulfill({ json: { result } });
+    }
     if (canonicalSmoke && url.origin === base && url.pathname === '/__s8/catalog' && request.method() === 'POST') {
       const reply = await fetch(callableUrl, { method: 'POST', headers: {
         'content-type': 'application/json', authorization: (await request.allHeaders()).authorization, 'X-Firebase-AppCheck': appCheck,
@@ -289,19 +296,23 @@ async function exerciseRegistry(page, activeId, disabledId) {
 }
 
 async function readAndCloseCode(page, prefix) {
-  const value = page.locator('.access-admin-secret__value');
-  const code = await value.innerText();
+  await button(dialog(page), 'Скапіяваць код').click();
+  await hasText(page, 'Код скапіяваны');
+  const code = await page.evaluate(() => navigator.clipboard.readText());
   assert.ok(code.startsWith(prefix + '-'));
   const parsed = parseAccessSetsV2Code(code);
   assert.ok(parsed);
   issued.set(parsed.codeId, code);
-  await button(page, 'Скапіяваць код').click();
-  await hasText(page, 'Код скапіяваны.');
+  assert.ok(!(await page.content()).includes(code));
   await page.emulateMedia({ media: 'print' });
-  assert.equal(await value.isVisible(), false, 'One-time dialog cannot be printed');
+  assert.equal(await dialog(page).isVisible(), false, 'Code dialog cannot be printed');
   await page.emulateMedia({ media: 'screen' });
-  await button(page, 'Закрыць код').click();
-  await value.waitFor({ state: 'detached' });
+  await button(dialog(page), 'Закрыць').click();
+  await dialog(page).waitFor({ state: 'hidden' });
+  const row = page.locator('li').filter({ hasText: parsed.codeId });
+  await button(row, 'Скапіяваць код').click();
+  await hasText(row, 'Код скапіяваны');
+  assert.ok(await page.evaluate(() => navigator.clipboard.readText()) === code);
   assert.ok(!(await page.locator('body').innerText()).includes(code), 'Plaintext must disappear when the dialog closes');
   const inStorage = await page.evaluate(candidate => [localStorage, sessionStorage]
     .some(storage => Object.values(storage).some(value => value.includes(candidate))), code);
@@ -570,7 +581,7 @@ async function runAdminSmoke() {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
   await shot(page, 'code-registry-mobile');
   await page.setViewportSize({ width: 1280, height: 900 });
-  console.log('PASS commit-gated one-time code, copy, print and storage guards, rotate and disable');
+  console.log('PASS code issuance, repeated copy, print and storage guards, rotate and disable');
 
   await tab(page, 'Прылады');
   await hasText(page, 'device-24');

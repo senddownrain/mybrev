@@ -23,6 +23,12 @@ CONTENT PATCH. A mass rebuild or a schema change is refused: it ships as a new b
 release (`npm run content:app-release`). Never override without the owner. See
 `docs/app-content-distribution.md`.
 
+## DEV
+
+Локальный Web DEV запускается через `npm run dev:dev`. Публикация идёт с push в `develop` через `.github/workflows/dev-infra.yml`. Сохранить путь workflow и environment `development`: к обоим привязан WIF. При публикации сохранять полный активный DEV CDN V1, оба алиаса молитв и endpoints инициализации Firebase. См. [DEV_WEB_RUNBOOK.md](DEV_WEB_RUNBOOK.md).
+
+Для DEV использовать только `--project malitounik-dev --config firebase.dev.json`. Production publisher, live-экспорт, production secrets и default project исключены. Корпус DEV обновлять из проверенных публичных файлов через `scripts/dev/seed.mjs`. Облачную функцию `canonicalCatalog` развёртывает DEV-1.1.
+
 ## Разработка и релизы
 
 Разработка идёт через `develop` и проект `malitounik-dev`. Сохраняйте DEV workflow и его WIF-привязки. Для production Web выбирайте только `web` в **Production Release V2** на `main`. Подтверждение владельца относится к выбранному выпуску. Android и iOS можно выпускать отдельно существующими build-only workflow и загрузкой в соответствующий магазин после согласия владельца.

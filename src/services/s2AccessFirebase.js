@@ -61,11 +61,9 @@ function touchLegacy({ data, confirmed }, uid) {
 
 function observe({ uid, s1, profileId }, observer) {
   const observeDoc = (kind, reference, project) => {
-    let confirmed = false;
     return onSnapshot(reference, { includeMetadataChanges: true }, snapshot => {
-      if (snapshot.metadata.hasPendingWrites || (snapshot.metadata.fromCache && !confirmed)) return;
-      if (!snapshot.metadata.fromCache) confirmed = true;
-      observer.change(kind, project(snapshot.data()), snapshot.metadata.fromCache);
+      if (snapshot.metadata.hasPendingWrites || snapshot.metadata.fromCache) return;
+      observer.change(kind, project(snapshot.data()), false);
     }, error => observer.error(kind, error));
   };
 
@@ -111,16 +109,65 @@ export const s2Session = createS2AccessSession({
   v2: () => (gateway ??= createAccessSetsV2Gateway(getPriestActivationDb())),
 });
 
+// S2 also runs on pages that have not imported the prayer catalog yet.
+let catalog;
+let pageActive = true;
+let disconnected = false;
+let resuming;
+let foregroundRequest;
+let wake;
+export const inForeground = () => pageActive && !globalThis.document?.hidden;
+// Delay data loads started by reactive consumers of a background
+// entitlement change. The entitlement handlers themselves keep running.
+export function waitForForeground() {
+  if (inForeground()) return;
+  foregroundRequest ??= new Promise(resolve => { wake = resolve; });
+  return foregroundRequest;
+}
+
+export function bindPrayerCatalog(handlers) {
+  catalog = handlers;
+  startS2Access();
+}
+
+function resume() {
+  if (!inForeground()) return;
+  wake?.();
+  foregroundRequest = wake = undefined;
+  if (s2Session.syncPending()) disconnected = true;
+  if (navigator.onLine === false || isFirestoreQuotaBlocked() || resuming) return;
+  const needsCheck = disconnected || (catalog ? catalog.needsRefresh() : s2Session.needsRefresh());
+  resuming = Promise.resolve().then(async () => {
+    if (!inForeground() || navigator.onLine === false) {
+      disconnected ||= needsCheck;
+      return;
+    }
+    if (needsCheck) {
+      disconnected = false;
+      await (catalog ? catalog.refresh() : s2Session.refresh());
+    }
+    if (inForeground() && navigator.onLine !== false) catalog?.ready();
+  }).catch(() => {}).finally(() => {
+    resuming = undefined;
+    if (disconnected && inForeground() && navigator.onLine !== false) resume();
+  });
+}
+
 let started = false;
 export function startS2Access() {
-  if (started) return;
+  if (started || typeof window === 'undefined') return;
   started = true;
-  const refresh = () => s2Session.refresh().catch(() => {});
-  window.addEventListener('online', refresh);
-  window.addEventListener('offline', s2Session.clearPrivateSession);
-  window.addEventListener('focus', () => {
-    if (!s2Session.access.mode || s2Session.access.profileUnavailable) refresh();
+  disconnected = navigator.onLine === false;
+  window.addEventListener('offline', () => { disconnected = true; });
+  window.addEventListener('online', resume);
+  window.addEventListener('focus', resume);
+  window.addEventListener('pagehide', () => { pageActive = false; });
+  window.addEventListener('pageshow', event => {
+    pageActive = true;
+    disconnected ||= event.persisted;
+    resume();
   });
+  document.addEventListener('visibilitychange', resume);
   window.addEventListener('storage', event => {
     if (event.key === null || event.key === S2_PENDING_DISABLE || event.key === S2_LEGACY_PENDING_DISABLE) {
       s2Session.storageChanged().catch(() => {});
@@ -129,7 +176,7 @@ export function startS2Access() {
   // A disabled profile denies even the projection listen. Recheck only that
   // case in a foreground tab so a profile can recover without a second code.
   window.setInterval(() => {
-    if (!document.hidden && navigator.onLine !== false && !isFirestoreQuotaBlocked()
+    if (inForeground() && navigator.onLine !== false && !isFirestoreQuotaBlocked()
       && s2Session.access.profileUnavailable) s2Session.check().catch(() => {});
   }, 60000);
 }

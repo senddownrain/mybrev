@@ -1,32 +1,45 @@
 import { readonly, ref, watch } from 'vue';
 import { collection, doc, getDoc, getDocs } from 'firebase/firestore/lite';
 import { getPriestActivationDb } from '@/plugins/priestFirebase';
-import { s2Session } from './s2AccessFirebase';
+import { bindPrayerCatalog, inForeground, s2Session } from './s2AccessFirebase';
 import { createAccessSetsCatalogSession } from './accessSetsCatalogSession.mjs';
-import { advancePrayerCatalogRevision } from './prayerCatalogRevision.js';
+import { advancePrayerCatalogRevision, prayerCatalogRevision, publicPrayerRevision } from './prayerCatalogRevision.js';
 import { isFirestoreQuotaBlocked, withFirestoreQuota } from '@/utils/firestoreErrors.mjs';
 
-export { prayerCatalogRevision } from './prayerCatalogRevision.js';
+export { prayerCatalogRevision };
 const demand = ref(0);
 export const prayerCatalogDemand = readonly(demand);
 export function retainPrayerCatalog() {
-  if (!demand.value) {
-    if (paused) resumeCatalog();
-    else prayerCatalogAccess.retryClosed();
-  }
+  if (!demand.value) prayerCatalogAccess.retryClosed();
   demand.value++;
   return () => { demand.value--; };
 }
-let pageActive = true;
-let paused = false;
-let resumeRequest;
-const rechecking = ref(false);
-export const prayerCatalogRechecking = readonly(rechecking);
-export const canReadPrayerCatalog = () => !paused && globalThis.navigator?.onLine !== false
-  && pageActive && !globalThis.document?.hidden && !isFirestoreQuotaBlocked();
+// A release changes the public half of the join. Keep the last complete
+// result in the stores while assembling its replacement.
+export function watchPrayerCatalog(prune, load) {
+  let loaded;
+  return watch([() => demand.value > 0, prayerCatalogRevision, publicPrayerRevision],
+    ([requested, revision, release], [, previous, priorRelease]) => {
+      const changed = revision !== previous;
+      const released = release !== priorRelease;
+      if (changed) prune();
+      const includeProtected = requested || prayerCatalogAccess.hasListing;
+      if (includeProtected) {
+        if (!released && loaded === revision) return;
+        loaded = revision;
+      } else if (!changed && !released) return;
+      void load(includeProtected, previous === undefined);
+    }, { immediate: true, flush: 'sync' });
+}
+
+const offline = ref(globalThis.navigator?.onLine === false);
+export const prayerCatalogOffline = readonly(offline);
+export const canReadPrayerCatalog = () => globalThis.navigator?.onLine !== false
+  && inForeground() && !isFirestoreQuotaBlocked();
 
 const sessionProvider = {
   refresh: s2Session.refresh,
+  needsRefresh: s2Session.needsRefresh,
   async confirm() {
     const confirmed = await s2Session.confirmCatalog();
     if (confirmed?.mode !== 'legacy') return confirmed;
@@ -47,16 +60,17 @@ const sessionProvider = {
       },
     };
   },
-  subscribe(invalidate) { return watch(() => s2Session.access.revision, invalidate, { flush: 'sync' }); },
+  subscribe(invalidate) { return watch(() => s2Session.access.revision, () => invalidate({
+    mode: s2Session.access.mode, uid: s2Session.uid, allowedSets: s2Session.access.allowedSets,
+    legacyActive: s2Session.access.legacyActive,
+  }), { flush: 'sync' }); },
 };
 let provider = sessionProvider;
 export const prayerCatalogAccess = createAccessSetsCatalogSession({
   confirm: () => provider.confirm(), canRead: canReadPrayerCatalog,
-  perform: withFirestoreQuota, onInvalidated: advancePrayerCatalogRevision,
+  perform: withFirestoreQuota, onInvalidated: () => advancePrayerCatalogRevision(prayerCatalogAccess.retains),
 });
-const invalidateForEntitlements = () => {
-  if (!paused) prayerCatalogAccess.invalidate();
-};
+const invalidateForEntitlements = rights => prayerCatalogAccess.reconcile(rights);
 let unsubscribe = provider.subscribe(invalidateForEntitlements);
 
 // S2 supplies server confirmation and synchronous invalidation on Auth/grant,
@@ -72,46 +86,12 @@ export function installPrayerCatalogEntitlements(nextProvider) {
   return () => { if (provider === nextProvider) installPrayerCatalogEntitlements(sessionProvider); };
 }
 
-function pauseCatalog() {
-  resumeRequest = undefined;
-  rechecking.value = false;
-  if (paused) return;
-  paused = true;
-  prayerCatalogAccess.invalidate();
-}
-
-function resumeCatalog() {
-  if (!paused || resumeRequest || !pageActive || document.hidden || navigator.onLine === false) return;
-  rechecking.value = true;
-  const request = Promise.resolve().then(async () => {
-    const source = provider;
-    let status = await source.refresh?.();
-    if (status?.interrupted && resumeRequest === request) status = await source.refresh();
-    if (resumeRequest !== request || status?.interrupted || document.hidden || navigator.onLine === false) return;
-    paused = false;
-    // The old generation was discarded on pause. Wake consumers only after
-    // the current permissions have been confirmed for this foreground view.
-    advancePrayerCatalogRevision();
-  }).catch(() => {}).finally(() => {
-    if (resumeRequest === request) {
-      resumeRequest = undefined;
-      rechecking.value = false;
-    }
-  });
-  resumeRequest = request;
-}
-
 if (typeof window !== 'undefined') {
-  window.addEventListener('offline', pauseCatalog);
-  window.addEventListener('online', resumeCatalog);
-  window.addEventListener('focus', () => {
-    if (paused) resumeCatalog();
-    else prayerCatalogAccess.retryClosed();
-  });
-  window.addEventListener('pagehide', () => { pageActive = false; pauseCatalog(); });
-  window.addEventListener('pageshow', () => { pageActive = true; resumeCatalog(); });
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) pauseCatalog();
-    else resumeCatalog();
+  window.addEventListener('offline', () => { offline.value = true; });
+  window.addEventListener('online', () => { offline.value = false; });
+  bindPrayerCatalog({
+    needsRefresh: () => provider.needsRefresh?.(),
+    refresh: () => provider.refresh?.(),
+    ready: prayerCatalogAccess.retryClosed,
   });
 }
