@@ -194,10 +194,20 @@ async function main() {
       const profile = liveProfile(firestore, cdn, fields, baseline);
       const store = openLocalStore(statePath(dir, request.stateId + '.sqlite'), request.stateId, { create: true, profile });
       try {
-        const build = sealed
-          ? rebuildLiveRelease(store, sealed.plan, sealed.approvedSha, implementation)
-          : planLiveRelease(store, request.editorialRelease ? { schemaVersion: 1, edits: firestore.batch.changes } : request.task,
-            implementation, request.previousSha);
+        let build;
+        try {
+          build = sealed
+            ? rebuildLiveRelease(store, sealed.plan, sealed.approvedSha, implementation)
+            : planLiveRelease(store, request.editorialRelease ? { schemaVersion: 1, edits: firestore.batch.changes } : request.task,
+              implementation, request.previousSha);
+        } catch (error) {
+          // Keep the failed plan's inputs in the private journal for offline reconciliation.
+          if (phase === 'plan' && process.env.PUBLISHER_CLOUD === 'ibreviaryby' && error.code === 'conflict') {
+            saveOrMatch(join(dir, request.releaseName + '.conflict.json'), { firestore, cdn, baseline });
+            await persist();
+          }
+          throw error;
+        }
         if (build.noChange) return { phase: 'no-change' };
         const release = sealed ?? { plan: build.plan, approvedSha: build.approvedSha };
         const generation = sealed ? build : build.candidate;
@@ -275,6 +285,17 @@ async function main() {
 
 main().then(result => console.log(canonical(result))).catch(error => {
   // Names and codes only: a message may quote content.
+  const causes = new Map([
+    ['Current Firestore projects differently from the published generation', 'projection-drift'],
+    ['Hosting and Firestore published heads disagree', 'head-drift'],
+    ['A document preimage changed', 'preimage-drift'],
+    ['The catalog revision changed', 'catalog-revision'],
+    ['The tag revision changed', 'tag-revision'],
+    ['The changes differ from the confirmed ones', 'queue-digest'],
+    ['A batch requires SAFE CONTENT PATCH', 'manifest-scope'],
+    ['Local journal generation differs from the observed Firestore and Hosting baseline', 'journal-drift'],
+  ]);
+  if (causes.has(error.message)) error.stage = causes.get(error.message);
   console.error('detail ' + [error?.name, error?.code, error?.reason, error?.cause?.code, error?.stage && 'stage ' + error.stage, error?.at && 'at ' + error.at].filter(Boolean).join(' ') + ', last request: ' + lastRequest);
   console.error(error instanceof Error && typeof error.code === 'string' ? error.code : 'Live Publisher phase stopped');
   process.exitCode = 1;
