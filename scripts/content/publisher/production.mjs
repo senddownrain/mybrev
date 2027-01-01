@@ -5,7 +5,8 @@ import { buildTree } from './hosting-workflow.mjs';
 import { activateLiveHosting, carryHostingContent, createHostingTransport, HostingError, planContentSite, planLiveHosting, prepareLiveHosting,
   verifyPreparedLiveHosting } from './hosting-live.mjs';
 import { hostingDescriptors, verifyArchive, verifyRelease } from './hosting-version.mjs';
-import { createLivePublication, federatedFirestore, hostingCdn, liveProfile, LIVE_LIMITS, planLiveRelease,
+import { createHostingLease } from './hosting-lease.mjs';
+import { createLivePublication, federatedFirestore, hostingCdn, liveProfile, LIVE_LIMITS, planLiveRelease, PRODUCTION_STATE,
   readLiveSource, rebuildLiveRelease } from './firestore-live.mjs';
 import { v1Implementation } from './identity.mjs';
 import { openLocalStore } from './local-store.mjs';
@@ -103,7 +104,7 @@ async function smoke(files, trace) {
   }
 }
 
-async function main(phase, trace) {
+async function main(phase, trace, lease) {
   const publish = phase === 'publish';
   check((publish || phase === 'plan') && env.GITHUB_REPOSITORY === 'senddownrain/mybrev'
     && env.GITHUB_REF === 'refs/heads/main' && env.GITHUB_EVENT_NAME === 'workflow_dispatch'
@@ -174,6 +175,7 @@ async function main(phase, trace) {
       observeOnly: !allow,
       markAttempt: async sha => {
         check(i1 === await authority(), 'IAM changed before activation');
+        lease.evidence();
         trace.stage('attempt');
         await archive(auth, trace, 'attempt.json', Buffer.from(canonical({ sha, approval })));
         return true;
@@ -212,10 +214,23 @@ async function main(phase, trace) {
 
 export async function runProduction(phase) {
   const trace = productionTrace();
-  try { await main(phase, trace); }
+  let lease, renewal;
+  try {
+    if (phase === 'publish') {
+      const auth = credentials('publisher');
+      lease = createHostingLease({ bucket: PRODUCTION_STATE, owner: 'web-' + env.GITHUB_RUN_ID,
+        bearer: () => auth.getAccessToken(), ttl: 25 * 60_000 });
+      await lease.acquire({ wait: 5 * 60_000 });
+      renewal = setInterval(() => lease.renew().catch(() => {}), 120_000);
+    }
+    await main(phase, trace, lease);
+  }
   catch (error) {
     console.error('Production ' + (phase === 'publish' ? 'publish' : 'plan') + ' stopped · ' + trace.failure(error));
     process.exitCode = 1;
+  } finally {
+    clearInterval(renewal);
+    await lease?.release().catch(() => console.warn('Hosting lease will expire automatically'));
   }
 }
 

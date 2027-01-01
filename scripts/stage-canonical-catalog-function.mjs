@@ -88,7 +88,7 @@ if (directWriter) inputs.push(
   'src/data/ordo/calendar-definitions.json',
 );
 if (!directWriter) inputs.push('functions-catalog/access-codes.mjs');
-if (dev) inputs.push(
+if (!directWriter) inputs.push(
   'functions-catalog/editorial-content.mjs',
   'scripts/content/publisher/canonical.mjs',
   'scripts/lib/editorial-seal.mjs',

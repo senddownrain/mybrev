@@ -8,7 +8,7 @@ import { createCloudState } from './cloud-state.mjs';
 import { checkPrivateDirectory, writePrivate, writePrivateJson } from './corpus-private.mjs';
 import {
   authorizeFirestore, createLivePublication, devCloudClient, devFirestore, devImpersonation, hostingCdn, liveProfile, LIVE_LIMITS, planLiveRelease,
-  publisherFirestore, readLiveSource, rebuildLiveRelease, undoLivePublication,
+  productionFirestore, productionRuntime, publisherFirestore, readLiveSource, rebuildLiveRelease, undoLivePublication,
 } from './firestore-live.mjs';
 import { activateLiveHosting, createHostingTransport, planContentSite, planLiveHosting, prepareLiveHosting, verifyPreparedLiveHosting } from './hosting-live.mjs';
 import { checkEdits } from './prayer-batch.mjs';
@@ -51,6 +51,9 @@ function statePath(directory, name) {
 // DEV runs on the operator's short-lived impersonation; other targets keep the
 // explicit reviewed key file.
 async function liveCredentials(target, principal) {
+  if (process.env.PUBLISHER_CLOUD === 'ibreviaryby') {
+    return { db: await productionFirestore(target, principal), hosting: () => productionRuntime(target, principal, 'firebase.hosting') };
+  }
   if (target?.projectId === 'malitounik-dev') {
     return {
       db: await devFirestore(target, principal),
@@ -69,9 +72,10 @@ async function liveCredentials(target, principal) {
 /** On a runner the disk disappears, so the state is stored in the private bucket before an effect. */
 function cloudPersist(target, principal, directory) {
   if (process.env.PUBLISHER_CLOUD === undefined) return async () => {};
+  const runtime = process.env.PUBLISHER_CLOUD === 'ibreviaryby' ? productionRuntime : devCloudClient;
   let client;
   const state = createCloudState({ bucket: process.env.PUBLISHER_STATE_BUCKET, directory,
-    bearer: async () => (await (client ??= await devCloudClient(target, principal, 'devstorage.read_write')).getAccessToken()).token });
+    bearer: async () => (await (client ??= await runtime(target, principal, 'devstorage.read_write')).getAccessToken()).token });
   return () => state.flush();
 }
 
@@ -87,6 +91,12 @@ async function main() {
     [name, join(dir, request.releaseName + '.' + name + '.json')]));
   const implementation = v1Implementation(root, { emulator: true, discovery: true });
   const { target, principal, hosting } = request;
+  if (process.env.PUBLISHER_CLOUD === 'ibreviaryby') {
+    requireCondition(/^[A-Za-z0-9_-]{8,64}$/u.test(request.editorialRelease ?? '')
+      && hosting?.target?.siteId === 'ibreviaryby' && hosting.target.channel === 'live'
+      && !phase.startsWith('protected-') && !request.prayerUid && !request.previousSha && !request.task,
+    'Only queued editorial releases are accepted by the production worker');
+  }
   if (phase.startsWith('protected-')) {
     const { prayerUid: uid, setId, clientEvidence } = request;
     requireCondition(isSha(clientEvidence?.android) && isSha(clientEvidence?.ios), 'Reviewed signed-client evidence required');

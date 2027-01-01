@@ -16,7 +16,8 @@ import { checkPrivateDirectory } from '../content/publisher/corpus-private.mjs';
 import { createPlanJob } from '../content/publisher/bible-plans-job.mjs';
 import { createNovenaJob } from '../content/publisher/novenas-job.mjs';
 import { allowRestart, noteStep, runNextJob } from '../content/publisher/editorial-worker.mjs';
-import { devCloudClient, devFirestore, devImpersonation, LIVE_LIMITS } from '../content/publisher/firestore-live.mjs';
+import { devCloudClient, devFirestore, devImpersonation, LIVE_LIMITS, productionRuntime,
+  productionFirestore, PRODUCTION_WORKER } from '../content/publisher/firestore-live.mjs';
 import { createHostingLease } from '../content/publisher/hosting-lease.mjs';
 import { createHostingTransport } from '../content/publisher/hosting-live.mjs';
 import { v1Implementation } from '../content/publisher/identity.mjs';
@@ -24,13 +25,17 @@ import { createReleaseJob, releaseFilePrefix } from '../content/publisher/releas
 
 const run = promisify(execFile);
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const target = { projectId: 'malitounik-dev', databaseId: '(default)' };
-const site = { siteId: 'malitounik-dev', channel: 'live' };
-const principal = 'dev-publisher@malitounik-dev.iam.gserviceaccount.com';
+// Production has no local mode. Its job must attest the dedicated identity before any access.
+const production = process.argv[2] === '--production';
+const target = { projectId: production ? 'ibreviaryby' : 'malitounik-dev', databaseId: '(default)' };
+const site = { siteId: target.projectId, channel: 'live' };
+const principal = production ? PRODUCTION_WORKER : 'dev-publisher@malitounik-dev.iam.gserviceaccount.com';
+if (production) await productionRuntime(target, principal, 'datastore');
+const runtime = production ? productionRuntime : devCloudClient;
 const cloud = process.env.PUBLISHER_CLOUD !== undefined;
 const dir = checkPrivateDirectory(cloud ? join(process.env.RUNNER_TEMP, 'publisher') : join(homedir(), '.malitounik-dev/publisher'));
 let storage;
-const bearer = async () => (await (storage ??= await devCloudClient(target, principal, 'devstorage.read_write')).getAccessToken()).token;
+const bearer = async () => (await (storage ??= await runtime(target, principal, 'devstorage.read_write')).getAccessToken()).token;
 const bucket = process.env.PUBLISHER_STATE_BUCKET;
 const state = cloud ? createCloudState({ bucket, directory: dir, bearer }) : null;
 const runId = process.env.CLOUD_RUN_EXECUTION ? `${process.env.CLOUD_RUN_EXECUTION}-${process.env.CLOUD_RUN_TASK_ATTEMPT}` : process.env.GITHUB_RUN_ID;
@@ -54,7 +59,7 @@ async function idleDeploys() {
 }
 
 async function openTransport() {
-  const auth = await devImpersonation(target, principal, 'firebase.hosting');
+  const auth = await (production ? productionRuntime : devImpersonation)(target, principal, 'firebase.hosting');
   return createHostingTransport({ target: site, bearer: async () => (await auth.getAccessToken()).token });
 }
 const observeHosting = async () => (await (await openTransport()).observe()).head;
@@ -143,7 +148,7 @@ async function local(db) {
   return result.status !== 'retry';
 }
 
-const db = await devFirestore(target, principal);
+const db = await (production ? productionFirestore : devFirestore)(target, principal);
 try {
   if (!await (cloud ? drain : local)(db)) process.exitCode = 1;
 } finally { await db.terminate(); }

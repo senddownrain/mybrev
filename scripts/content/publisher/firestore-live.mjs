@@ -66,6 +66,25 @@ export function federatedFirestore(target, principal, filename) {
 }
 
 const DEV_PUBLISHER = 'dev-publisher@malitounik-dev.iam.gserviceaccount.com';
+
+export const PRODUCTION_WORKER = 'mybrev-publisher@ibreviaryby.iam.gserviceaccount.com';
+export const PRODUCTION_STATE = 'ibreviaryby-editorial-state';
+export async function productionRuntime(target, principal, scope, request = fetch) {
+  requireCondition(isCorpusTarget(target) && target.projectId === 'ibreviaryby' && target.databaseId === '(default)'
+    && !process.env.FIRESTORE_EMULATOR_HOST && !process.env.GOOGLE_APPLICATION_CREDENTIALS
+    && process.env.CLOUD_RUN_JOB === 'mybrev-publisher' && process.env.CLOUD_RUN_EXECUTION
+    && process.env.PUBLISHER_CLOUD === 'ibreviaryby' && process.env.PUBLISHER_STATE_BUCKET === PRODUCTION_STATE
+    && principal === PRODUCTION_WORKER, 'Expected the production Publisher job');
+  const response = await request('http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/email',
+    { headers: { 'Metadata-Flavor': 'Google' }, redirect: 'error', signal: globalThis.AbortSignal.timeout(10_000) });
+  requireCondition(response.ok && (await response.text()).trim() === principal, 'Unexpected production runtime account');
+  return new Compute({ scopes: ['https://www.googleapis.com/auth/' + scope] });
+}
+
+export async function productionFirestore(target, principal) {
+  const authClient = await productionRuntime(target, principal, 'datastore');
+  return boundFirestore(target, principal, { authClient, preferRest: true });
+}
 const DEV_POOL = '//iam.googleapis.com/projects/1014733316034/locations/global/workloadIdentityPools/';
 
 // GitHub Actions: a short-lived federated token of dev-publisher, never a key.

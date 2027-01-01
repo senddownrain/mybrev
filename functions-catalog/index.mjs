@@ -69,3 +69,42 @@ export const accessCodesV2Admin = onCall({
   const handle = await accessHandler;
   return handle(request);
 });
+
+async function startPublisher() {
+  const signal = globalThis.AbortSignal.timeout(15_000);
+  const token = await fetch('http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token',
+    { headers: { 'Metadata-Flavor': 'Google' }, signal });
+  if (!token.ok) throw new Error('Publisher identity unavailable');
+  const response = await fetch('https://run.googleapis.com/v2/projects/ibreviaryby/locations/europe-west1/jobs/mybrev-publisher:run',
+    { method: 'POST', headers: { Authorization: 'Bearer ' + (await token.json()).access_token }, redirect: 'error', signal });
+  if (!response.ok) {
+    reportError({ severity: 'ERROR', message: 'Publisher start failed', status: response.status });
+    throw new Error('Publisher start failed');
+  }
+}
+
+export const editorialContent = bindCanonicalCatalogCallable({
+  onCall, HttpsError, reportError,
+  options: {
+    region: 'europe-west1', serviceAccount: 'mybrev-editorial@ibreviaryby.iam.gserviceaccount.com',
+    timeoutSeconds: 60, maxInstances: 1,
+    cors: ['https://malitounik.by', 'https://www.malitounik.by',
+      'https://ibreviaryby.web.app', 'https://ibreviaryby.firebaseapp.com'],
+  },
+  async loadHandler() {
+    const appId = allowedApp.value();
+    if (JSON.parse(process.env.FIREBASE_CONFIG || '{}').projectId !== 'ibreviaryby'
+      || !/^1:344097781816:web:[a-f0-9]+$/u.test(appId)) throw new Error('Invalid production binding');
+    const [{ initializeApp, getApps }, { getAuth }, { getFirestore, setLogFunction }, { createCatalogAuthorization },
+      { createEditorialContent, validEditorialRequest }] = await Promise.all([
+      import('firebase-admin/app'), import('firebase-admin/auth'), import('firebase-admin/firestore'),
+      import('./authorization.mjs'), import('./editorial-content.mjs'),
+    ]);
+    const app = getApps().find(item => item.name === 'editorial') ?? initializeApp({ projectId: 'ibreviaryby' }, 'editorial');
+    const db = getFirestore(app);
+    db.settings({ useBigInt: true });
+    setLogFunction(null);
+    return createEditorialContent({ db, startPublisher,
+      authorize: createCatalogAuthorization({ db, auth: getAuth(app), HttpsError, appId, validRequest: validEditorialRequest }) });
+  },
+});
