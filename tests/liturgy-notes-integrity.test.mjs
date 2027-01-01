@@ -14,7 +14,7 @@ import {
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const NOTES = JSON.parse(fs.readFileSync(path.join(ROOT, 'src', 'data', 'ordo', 'notes.json'), 'utf8')).notes;
 const shown = (date, diocese) => resolveOrdoDay(date, { diocese, notes: NOTES }).ordoNotes.map((note) => note.text);
-const JUNE = /Чэрвеньскае набажэнства/;
+const JUNE = /Чэрвеньскае набажэнства|Чэрвеньскія набажэнствы/;
 
 test('the June devotion never appears in September or October', () => {
   ['2026-09-27', '2026-09-28', '2026-09-30', '2026-10-04', '2026-10-05', '2026-10-11', '2027-10-03'].forEach((date) => {
@@ -25,8 +25,13 @@ test('the June devotion never appears in September or October', () => {
 });
 
 test('the June devotion appears in June (where the calendar printed it)', () => {
-  assert.ok(shown('2026-06-07', 'pinsk').some((text) => JUNE.test(text)));
-  assert.ok(shown('2027-06-06', 'pinsk').some((text) => JUNE.test(text)), 'June of another year');
+  for (const date of ['2026-06-07', '2027-06-06']) {
+    for (const diocese of ['minsk-mohilev', 'vitebsk']) {
+      assert.ok(shown(date, diocese).some((text) => JUNE.test(text)), date + ' ' + diocese);
+    }
+    // ORDO-03 uses a single May/June/October instruction in Pinsk.
+    assert.ok(shown(date, 'pinsk').some((text) => /Маёвыя, чэрвеньскія і кастрычніцкія набажэнствы/.test(text)), date);
+  }
 });
 
 test('first Thursday / Friday / Saturday of the month in every diocese', () => {

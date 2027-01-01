@@ -73,7 +73,15 @@ for(const kind of ['short','long'])test('every '+kind+' field has exact local sp
 });
 test('canonical JSON changes are exactly the 455 proved fields / 820 replies; unrelated values and all exceptions survive',()=>{
  let changed=0;const walk=(before,after,file,path=[])=>{if(typeof before==='string'){if(before!==after){changed++;const row=proof.records.find(r=>r.file===file&&r.field===path.join('.'));assert.ok(row,'Unproved '+file+':'+path.join('.'));assert.equal(row.status,'safe-auto');assert.equal(after,row.afterHtml);assert.equal(before,row.beforeHtml);}return;}if(before&&typeof before==='object'){assert.deepEqual(Object.keys(after),Object.keys(before),file);for(const k of Object.keys(before))walk(before[k],after[k],file,[...path,k]);}else assert.deepEqual(after,before);};
- for(const[file,doc]of Object.entries(baseline))walk(doc,restoreClosingAntiphons(historicalOwnerDoc(JSON.parse(fs.readFileSync(file)),file),file),file);
+ for(const[file,doc]of Object.entries(baseline)){
+  const current=restoreClosingAntiphons(historicalOwnerDoc(JSON.parse(fs.readFileSync(file)),file),file);
+  if(file==='patchs/feasts/28-12-holy-innocents.json'){
+   // The December correction replaced one discretionary hyphen after the November proof.
+   assert.equal(current.laudesInter,doc.laudesInter.replace('Немаўлят\u00adмучанікаў','Немаўлят-мучанікаў'));
+   current.laudesInter=doc.laudesInter;
+  }
+  walk(doc,current,file);
+ }
  assert.equal(changed,455);assert.equal(proof.records.reduce((n,r)=>n+r.edits.length,0),820);
  assert.deepEqual(proof.records.reduce((tot,r)=>(tot[r.status]=(tot[r.status]||0)+1,tot),{}),{'safe-auto':455,'needs-editor':10,'already-full':2});
 });
