@@ -68,8 +68,11 @@ export function createPlanJob({ db, openTransport, exclusive, onStep = async () 
     const prepared = await prepareLiveHosting(transport, candidate, candidate.approvedSha);
     const approval = { planSha: candidate.approvedSha, versionId: prepared.versionId, exclusivityEvidenceSha: await exclusive(),
       expiresAt: new Date(now() + HOUR).toISOString() };
-    await activateLiveHosting(transport, candidate, prepared, approval, digest(approval), { markAttempt: async () => true, now: now() });
-    return { observed: await transport.observe(), files: candidateFiles };
+    const { head } = await activateLiveHosting(transport, candidate, prepared, approval, digest(approval),
+      { markAttempt: async () => true, now: now() });
+    // Hosting can omit fileCount for a newly activated version. Pin the verified release
+    // and its exact inventory size, just as activation readback does.
+    return { observed: await transport.observe({ ...head, fileCount: candidate.plan.files.length }), files: candidateFiles };
   }
 
   return async function publish(releaseId) {
