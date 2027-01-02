@@ -73,7 +73,7 @@ export function generateDays(books, perDay, corpus, existing = []) {
     const readings = chapters.slice(start, start + perDay);
     const old = existing[days.length];
     if (old) {
-      const { groups: _groups, readings: _readings, ...kept } = old;
+      const { groups: _groups, readings: _readings, rest: _rest, ...kept } = old;
       days.push({ ...clone(kept), readings });
     } else days.push({ ...newDay([...existing, ...days]), readings });
   }
@@ -100,6 +100,7 @@ const daysCount = (count) => {
 };
 export { daysCount };
 export function diffText(before, after) {
+  if (!before && after.kind === 'cyclic') return 'Новы бестэрміновы план.';
   if (!before) return `Новы план, ${daysCount(after.days.length)}.`;
   const { fields, added, removed, changed, moved } = diffPlans(before, after);
   const parts = [fields.length && `змененыя агульныя звесткі: ${fields.map((field) => FIELDS[field]).join(', ')}`, changed.length && `выпраўлена: ${daysCount(changed.length)}`,

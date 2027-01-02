@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { loadCorpus, VERIFIED_GAPS } from '../../../shared/bible-plans/edition.mjs';
+import { BUNDLED_HISTORY, loadCorpus, VERIFIED_GAPS } from '../../../shared/bible-plans/edition.mjs';
 import { resolvePlan } from '../../../shared/bible-plans/references.mjs';
-import { canonical, utf8, VERSIONS } from '../../../shared/bible-plans/profile.mjs';
+import { canonical, utf8, VERSIONS, mapBook } from '../../../shared/bible-plans/profile.mjs';
+import {planChange,validPlanChange} from '../../../src/utils/biblePlans/changes.mjs';
 import {reviewFor,tidyPlan} from '../../../src/utils/biblePlans/editor.mjs';
 import {inspectCatalog,prepareCatalogExport} from '../../../shared/bible-plans/index.mjs';
 
@@ -11,6 +12,7 @@ const source = JSON.parse(readFileSync(file('sources.json')));
 const base = JSON.parse(readFileSync(file('../../../shared/bible-plans/bundled-catalog.json')));
 const corpus = await loadCorpus();
 assert.equal(corpus.corpusSha256,source.corpusSha256);
+const editorial=JSON.parse(readFileSync(file('editorial.json')));
 const psalms = base.plans.find(p => p.id==='bible-365-malitounik').days.flatMap(d => d.readings).filter(r => r.book==='ps');
 assert.equal(psalms.length,150);
 
@@ -66,10 +68,47 @@ for (const {id,title,description,revision,positions} of source.plans) {
     assert.equal(mk.lastVerse,26);
     days[546].readings[1]={...mk,lastVerse:25,byVersion:{ru:[mk]}};
   }
-  const plan={id,title,description,revision,kind:id==='legacy-eight-bookmarks'?'cyclic':'sequential',days};
+  if(id==='legacy-bible-three-years'){
+    assert.equal(days[1057].readings.at(-1).chapter,151);
+    days[1057].readings.pop();
+  }
+  if(id==='legacy-bible-two-years'){
+    const range=(book,chapter,firstVerse,lastVerse)=>({book,chapter,firstVerse,lastVerse});
+    days[277].readings[2]=range('is',24,23,23);
+    days[434].readings[1]=range('ez',21,28,30);
+    days[434].readings[3]=range('ez',21,30,32);
+    days[478].readings.splice(2,12,range('ne',10,29,39));
+    days[487].readings[2]=range('is',59,19,20);
+    assert.equal(days[641].readings[2].chapter,29);
+    days[641].readings.splice(2,1);
+  }
+  const limits=[];
+  if (['legacy-bible-two-years','legacy-bible-three-years'].includes(id)){
+    for(const day of days) day.readings=day.readings.map(r=>{
+      if(!r.lastVerse || r.byVersion) return r;
+      const adjusted=VERSIONS.map(v=>{
+        const numbers=corpus.index[v].books[mapBook(r.book,v)][r.chapter-1].numbers;
+        if(!numbers.includes(r.firstVerse) || r.lastVerse<=numbers.at(-1)) return r;
+        const lastVerse=numbers.at(-1);
+        limits.push({day:day.id,version:v,...r,correctedEnd:lastVerse});
+        return {...r,lastVerse};
+      });
+      const [bel,ru]=adjusted;
+      return bel.lastVerse===ru.lastVerse ? bel : {...bel,byVersion:{ru:[ru]}};
+    });
+  }
+  const cycle=id==='legacy-eight-bookmarks';
+  const plan={id,title,description:cycle?'Штодня чытай па адным урыўку з кожнай з васьмі груп. Калі скончыш адну з іх, пачні яе спачатку. Пасля перапынку працягвай з таго месца, дзе спыніўся.':description,revision,kind:cycle?'cyclic':'sequential',days};
+  const copy=editorial[id]??{};
+  for(const [key,fields] of Object.entries(copy)){
+    const day=days.find(d=>d.id===key);
+    assert(day && fields.length===5 && fields.every(s=>typeof s==='string' && s.trim()));
+    const [title,before,after,question,prayer]=fields;
+    Object.assign(day,{title,before,after,question,prayer});
+  }
   const {issues,days:resolved}=resolvePlan(plan,corpus,'/plans/0');
   const pending=issues.filter(i=>!(i.code==='NUMBER_GAP' && i.version==='bel' && i.firstVerse===i.lastVerse && VERIFIED_GAPS.includes([i.bookId,i.chapter,i.firstVerse].join('/'))));
-  const summary={id,positions:positions.length,retained:days.length,rest:days.filter(d=>d.rest).length,sourceRefs:positions.flatMap(d=>d.readings).length,
+  const summary={id,planBytes:utf8(canonical(plan)).length,editorialEntries:Object.keys(copy).length,limits,positions:positions.length,retained:days.length,rest:days.filter(d=>d.rest).length,sourceRefs:positions.flatMap(d=>d.readings).length,
     invalid:[...new Set(pending.map(i=>i.dayId))],coverage:{}};
   const detail={};
   for(const v of VERSIONS){
@@ -110,14 +149,26 @@ for (const {id,title,description,revision,positions} of source.plans) {
   }
 }
 // Dry run only. Computed review data is never saved as editorial sign-off.
+assert.equal(ready.length,6);
 const candidate={...base,plans:[...base.plans,...ready]};
 const reviews={};
-for(const plan of candidate.plans) reviews[plan.id]=await reviewFor(plan,corpus);
+for(const plan of candidate.plans) {
+  const review=await reviewFor(plan,corpus);
+  assert(validPlanChange(await planChange(null,plan,review)),plan.id+' change exceeds limits');
+  reviews[plan.id]=review;
+}
 const output=await prepareCatalogExport(utf8(canonical(candidate)),{
-  corpus,history:[],reviews,requireCanonical:true,
+  corpus,history:BUNDLED_HISTORY,reviews,requireCanonical:true,
 });
 assert(output.ok,JSON.stringify(output.issues.filter(i=>i.severity==='blocker').slice(0,4)));
 if(process.argv[2]) writeFileSync(new URL('catalog.json',process.argv[2]),output.bytes);
+const legacy=canonical(ready);
+writeFileSync(file('dev-plans.json'),legacy);
+if(process.argv[3]){
+  assert(!legacy.includes("'''"));
+  writeFileSync(new URL('lib/bible_plans/asset/legacy_dev.dart',process.argv[3]),
+    "// Generated by mybrev docs/bible-plans/08/audit.mjs for DEV only.\nconst legacyDevJson = r'''"+legacy+"''';\n");
+}
 console.log('Technical catalog',output.sha256,output.byteLength);
 assert.equal(results.reduce((n,r)=>n+r.positions,0),3969);
 writeFileSync(file('coverage.json'),JSON.stringify(results,null,2)+'\n');

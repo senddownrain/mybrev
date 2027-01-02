@@ -1,6 +1,9 @@
 [
   {
     "id": "legacy-nt-chronological-92",
+    "planBytes": 16682,
+    "editorialEntries": 7,
+    "limits": [],
     "positions": 92,
     "retained": 92,
     "rest": 0,
@@ -22,6 +25,9 @@
   },
   {
     "id": "legacy-bible-beginners",
+    "planBytes": 27046,
+    "editorialEntries": 7,
+    "limits": [],
     "positions": 364,
     "retained": 364,
     "rest": 0,
@@ -43,6 +49,9 @@
   },
   {
     "id": "legacy-bible-year-classic",
+    "planBytes": 66284,
+    "editorialEntries": 7,
+    "limits": [],
     "positions": 365,
     "retained": 365,
     "rest": 0,
@@ -64,80 +73,320 @@
   },
   {
     "id": "legacy-bible-three-years",
+    "planBytes": 110973,
+    "editorialEntries": 7,
+    "limits": [
+      {
+        "day": "d0288",
+        "version": "ru",
+        "book": "rom",
+        "chapter": 16,
+        "firstVerse": 17,
+        "lastVerse": 27,
+        "correctedEnd": 24
+      },
+      {
+        "day": "d0480",
+        "version": "ru",
+        "book": "sir",
+        "chapter": 26,
+        "firstVerse": 1,
+        "lastVerse": 28,
+        "correctedEnd": 27
+      },
+      {
+        "day": "d0489",
+        "version": "bel",
+        "book": "sir",
+        "chapter": 41,
+        "firstVerse": 14,
+        "lastVerse": 29,
+        "correctedEnd": 28
+      },
+      {
+        "day": "d0582",
+        "version": "bel",
+        "book": "2sm",
+        "chapter": 19,
+        "firstVerse": 9,
+        "lastVerse": 44,
+        "correctedEnd": 43
+      },
+      {
+        "day": "d0582",
+        "version": "ru",
+        "book": "2sm",
+        "chapter": 19,
+        "firstVerse": 9,
+        "lastVerse": 44,
+        "correctedEnd": 43
+      },
+      {
+        "day": "d0709",
+        "version": "bel",
+        "book": "is",
+        "chapter": 53,
+        "firstVerse": 1,
+        "lastVerse": 13,
+        "correctedEnd": 12
+      },
+      {
+        "day": "d0709",
+        "version": "ru",
+        "book": "is",
+        "chapter": 53,
+        "firstVerse": 1,
+        "lastVerse": 13,
+        "correctedEnd": 12
+      },
+      {
+        "day": "d0766",
+        "version": "bel",
+        "book": "jr",
+        "chapter": 18,
+        "firstVerse": 1,
+        "lastVerse": 25,
+        "correctedEnd": 23
+      },
+      {
+        "day": "d0766",
+        "version": "ru",
+        "book": "jr",
+        "chapter": 18,
+        "firstVerse": 1,
+        "lastVerse": 25,
+        "correctedEnd": 23
+      },
+      {
+        "day": "d1025",
+        "version": "bel",
+        "book": "so",
+        "chapter": 1,
+        "firstVerse": 1,
+        "lastVerse": 17,
+        "correctedEnd": 16
+      },
+      {
+        "day": "d1025",
+        "version": "ru",
+        "book": "so",
+        "chapter": 1,
+        "firstVerse": 1,
+        "lastVerse": 17,
+        "correctedEnd": 16
+      },
+      {
+        "day": "d1063",
+        "version": "bel",
+        "book": "rev",
+        "chapter": 2,
+        "firstVerse": 18,
+        "lastVerse": 39,
+        "correctedEnd": 29
+      },
+      {
+        "day": "d1063",
+        "version": "ru",
+        "book": "rev",
+        "chapter": 2,
+        "firstVerse": 18,
+        "lastVerse": 39,
+        "correctedEnd": 29
+      }
+    ],
     "positions": 1092,
     "retained": 1092,
     "rest": 0,
     "sourceRefs": 1651,
-    "invalid": [
-      "d0288",
-      "d0480",
-      "d0489",
-      "d0582",
-      "d0709",
-      "d0766",
-      "d1025",
-      "d1058",
-      "d1063"
-    ],
+    "invalid": [],
     "coverage": {
       "bel": {
-        "distinct": 35243,
+        "distinct": 35356,
         "repeated": 806
       },
       "ru": {
-        "distinct": 35222,
-        "repeated": 807
+        "distinct": 35347,
+        "repeated": 808
       }
     },
     "diagnostics": [
-      "NUMBER_GAP",
-      "MISSING_BOUNDARY",
-      "CHAPTER"
+      "NUMBER_GAP"
     ]
   },
   {
     "id": "legacy-bible-two-years",
+    "planBytes": 115426,
+    "editorialEntries": 7,
+    "limits": [
+      {
+        "day": "d0059",
+        "version": "bel",
+        "book": "nm",
+        "chapter": 12,
+        "firstVerse": 1,
+        "lastVerse": 16,
+        "correctedEnd": 15
+      },
+      {
+        "day": "d0059",
+        "version": "ru",
+        "book": "nm",
+        "chapter": 12,
+        "firstVerse": 1,
+        "lastVerse": 16,
+        "correctedEnd": 15
+      },
+      {
+        "day": "d0095",
+        "version": "bel",
+        "book": "dt",
+        "chapter": 13,
+        "firstVerse": 1,
+        "lastVerse": 19,
+        "correctedEnd": 18
+      },
+      {
+        "day": "d0095",
+        "version": "ru",
+        "book": "dt",
+        "chapter": 13,
+        "firstVerse": 1,
+        "lastVerse": 19,
+        "correctedEnd": 18
+      },
+      {
+        "day": "d0102",
+        "version": "bel",
+        "book": "dt",
+        "chapter": 28,
+        "firstVerse": 15,
+        "lastVerse": 69,
+        "correctedEnd": 68
+      },
+      {
+        "day": "d0102",
+        "version": "ru",
+        "book": "dt",
+        "chapter": 28,
+        "firstVerse": 15,
+        "lastVerse": 69,
+        "correctedEnd": 68
+      },
+      {
+        "day": "d0331",
+        "version": "bel",
+        "book": "prv",
+        "chapter": 18,
+        "firstVerse": 13,
+        "lastVerse": 25,
+        "correctedEnd": 24
+      },
+      {
+        "day": "d0603",
+        "version": "bel",
+        "book": "wis",
+        "chapter": 6,
+        "firstVerse": 12,
+        "lastVerse": 27,
+        "correctedEnd": 25
+      },
+      {
+        "day": "d0605",
+        "version": "bel",
+        "book": "wis",
+        "chapter": 11,
+        "firstVerse": 4,
+        "lastVerse": 27,
+        "correctedEnd": 26
+      },
+      {
+        "day": "d0608",
+        "version": "ru",
+        "book": "wis",
+        "chapter": 19,
+        "firstVerse": 18,
+        "lastVerse": 22,
+        "correctedEnd": 21
+      },
+      {
+        "day": "d0622",
+        "version": "bel",
+        "book": "sir",
+        "chapter": 36,
+        "firstVerse": 20,
+        "lastVerse": 29,
+        "correctedEnd": 28
+      },
+      {
+        "day": "d0628",
+        "version": "bel",
+        "book": "sir",
+        "chapter": 41,
+        "firstVerse": 14,
+        "lastVerse": 29,
+        "correctedEnd": 28
+      },
+      {
+        "day": "d0631",
+        "version": "bel",
+        "book": "sir",
+        "chapter": 39,
+        "firstVerse": 15,
+        "lastVerse": 42,
+        "correctedEnd": 41
+      },
+      {
+        "day": "d0646",
+        "version": "bel",
+        "book": "2mac",
+        "chapter": 2,
+        "firstVerse": 20,
+        "lastVerse": 33,
+        "correctedEnd": 32
+      },
+      {
+        "day": "d0671",
+        "version": "bel",
+        "book": "1mac",
+        "chapter": 15,
+        "firstVerse": 25,
+        "lastVerse": 51,
+        "correctedEnd": 41
+      },
+      {
+        "day": "d0671",
+        "version": "ru",
+        "book": "1mac",
+        "chapter": 15,
+        "firstVerse": 25,
+        "lastVerse": 51,
+        "correctedEnd": 41
+      }
+    ],
     "positions": 727,
     "retained": 727,
     "rest": 103,
     "sourceRefs": 1903,
-    "invalid": [
-      "d0059",
-      "d0095",
-      "d0102",
-      "d0278",
-      "d0331",
-      "d0435",
-      "d0479",
-      "d0488",
-      "d0603",
-      "d0605",
-      "d0608",
-      "d0622",
-      "d0628",
-      "d0631",
-      "d0642",
-      "d0646",
-      "d0671"
-    ],
+    "invalid": [],
     "coverage": {
       "bel": {
-        "distinct": 32376,
-        "repeated": 166
+        "distinct": 32586,
+        "repeated": 192
       },
       "ru": {
-        "distinct": 32465,
-        "repeated": 166
+        "distinct": 32569,
+        "repeated": 189
       }
     },
     "diagnostics": [
-      "MISSING_BOUNDARY",
-      "NUMBER_GAP",
-      "CHAPTER"
+      "NUMBER_GAP"
     ]
   },
   {
     "id": "legacy-eight-bookmarks",
+    "planBytes": 90456,
+    "editorialEntries": 8,
+    "limits": [],
     "positions": 1329,
     "retained": 1328,
     "rest": 0,

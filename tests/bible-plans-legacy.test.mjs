@@ -1,0 +1,49 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { inspectSchema } from '../shared/bible-plans/schema.mjs';
+import { emptyCatalog } from '../src/utils/biblePlans/changes.mjs';
+import { plansFromFile } from '../src/utils/biblePlans/editor.mjs';
+import { compatibleEditorialRevision } from '../shared/bible-plans/editorial-compatibility.mjs';
+import { CORPUS_SHA256 } from '../shared/bible-plans/edition.mjs';
+
+const text = readFileSync(new URL('../docs/bible-plans/08/dev-plans.json', import.meta.url), 'utf8');
+const plans = JSON.parse(text);
+const catalog = plans => ({ ...emptyCatalog(), plans });
+const check = plan => inspectSchema(catalog([plan]), false).issues;
+
+test('Legacy import preserves all six schedules and all rest IDs', () => {
+  assert.deepEqual(plansFromFile(JSON.stringify(catalog(plans))), plans);
+  assert.deepEqual(plans.map(p => p.days.length), [92, 364, 365, 1092, 727, 1328]);
+  const rest = plans[4].days.filter(d => d.rest);
+  assert.equal(rest.length, 103);
+  assert(rest.every((d,i) => Number(d.id.slice(1)) === (i+1)*7 && !d.readings.length));
+  assert.equal(inspectSchema(catalog(plans), false).issues.length, 0);
+});
+
+test('Reject accidental empty readings, mixed rest days and broken tracks', () => {
+  const rest = structuredClone(plans[4]);
+  rest.days[0].rest = true;
+  assert(check(rest).length);
+  delete rest.days[0].rest;
+  delete rest.days[6].rest;
+  assert(check(rest).length);
+  const cyclic = structuredClone(plans[5]);
+  cyclic.days.splice(1,1);
+  assert(check(cyclic).length);
+  cyclic.days = cyclic.days.filter(d => !d.id.startsWith('g1-'));
+  assert(check(cyclic).length);
+});
+
+test('BIBLE-07 permits only editorial changes in the six new plans', () => {
+  const current = {catalog: catalog(plans),corpusSha256: CORPUS_SHA256};
+  for (const plan of plans) {
+    const next = structuredClone(plan);
+    const proposed = {catalog: catalog([next]),corpusSha256: CORPUS_SHA256};
+    next.revision++;
+    next.days[0].title = 'Зменены загаловак';
+    assert(compatibleEditorialRevision(current,proposed,plan.id));
+    next.days[0].readings[0].chapter++;
+    assert(!compatibleEditorialRevision(current,proposed,plan.id));
+  }
+});

@@ -9,6 +9,7 @@
       <div class="actions">
         <v-btn color="primary" variant="flat" rounded="pill" class="text-none" prepend-icon="mdi-plus" :to="{ name: 'AdminBiblePlanEditor', params: { id: 'new' } }">Новы план</v-btn>
         <v-btn variant="tonal" rounded="pill" class="text-none" @click="fileInput.click()">Імпарт з файла</v-btn>
+        <v-btn v-if="legacyDev" variant="tonal" class="text-none" @click="previewLegacy">Чарнавікі BIBLE-08</v-btn>
         <v-btn v-if="missingBundled.length" variant="tonal" rounded="pill" class="text-none" :loading="busy" data-test="import-bundled" @click="importBundled">Узяць планы з праграмы ({{ missingBundled.length }})</v-btn>
         <v-btn v-if="rows.length" variant="text" class="text-none" @click="exportAll">Экспарт</v-btn>
         <input ref="fileInput" type="file" accept="application/json,.json" hidden data-test="import-file" @change="readFile">
@@ -32,7 +33,7 @@
           <div class="row">
             <div class="row__main">
               <h2><router-link :to="{ name: 'AdminBiblePlanEditor', params: { id: row.id } }">{{ row.plan.title || row.id }}</router-link></h2>
-              <p class="muted">{{ daysCount(row.plan.days.length) }} · {{ row.status }}</p>
+              <p class="muted">{{ row.plan.kind === 'cyclic' ? 'Бестэрміновы план' : daysCount(row.plan.days.length) }} · {{ row.status }}</p>
             </div>
             <v-btn icon="mdi-arrow-up" size="small" variant="text" :disabled="busy || !index" :aria-label="`${row.plan.title}: вышэй`" @click="reorder(index, -1)" />
             <v-btn icon="mdi-arrow-down" size="small" variant="text" :disabled="busy || index === rows.length - 1" :aria-label="`${row.plan.title}: ніжэй`" @click="reorder(index, 1)" />
@@ -181,12 +182,24 @@ const importBundled = () => run(async () => {
 },
   'Планы падрыхтаваны. Апублікуйце іх у раздзеле «Змены на публікацыю».');
 
+const legacyDev = import.meta.env.MODE === 'malitounik-dev';
+async function previewLegacy() {
+  if (import.meta.env.MODE === 'malitounik-dev') {
+    const { default: plans } = await import('../../../docs/bible-plans/08/dev-plans.json');
+    previewImport(plans.filter(p => !live.value.has(p.id) && !changes.value.has(p.id)));
+  }
+}
+
 async function readFile(event) {
   const [file] = event.target.files;
   event.target.value = '';
   if (!file) return;
   const plans = file.size > 4_000_000 ? null : plansFromFile(await file.text());
   if (!plans) { message.value = { type: 'error', text: 'Гэта не файл біблійных планаў.' }; return; }
+  previewImport(plans);
+}
+
+function previewImport(plans) {
   message.value = null;
   incoming.value = plans.map((plan) => {
     const [change, current] = [changes.value.get(plan.id), live.value.get(plan.id) ?? null];

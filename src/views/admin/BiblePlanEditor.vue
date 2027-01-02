@@ -21,7 +21,7 @@
         <v-select v-model="plan.kind" :items="KINDS" label="Від плана" v-bind="field" hide-details />
       </section>
 
-      <section class="panel" aria-label="Стварыць дні аўтаматычна">
+      <section v-if="plan.kind !== 'cyclic'" class="panel" aria-label="Стварыць дні аўтаматычна">
         <h2>Стварыць дні з кніг</h2>
         <div class="generate">
           <v-autocomplete v-model="chosen" :items="books" multiple chips closable-chips label="Кнігі, у гэтым парадку" v-bind="field" hide-details />
@@ -33,7 +33,7 @@
       <section class="panel" aria-label="Дні">
         <div class="panel__head">
           <h2>{{ plan.kind === 'cyclic' ? 'Пазіцыі закладак' : daysCount(plan.days.length) }}</h2>
-          <v-btn size="small" variant="tonal" rounded="pill" prepend-icon="mdi-plus" class="text-none" data-test="add-day" @click="addDay">Дадаць дзень</v-btn>
+          <v-btn v-if="plan.kind !== 'cyclic'" size="small" variant="tonal" rounded="pill" prepend-icon="mdi-plus" class="text-none" data-test="add-day" @click="addDay">Дадаць дзень</v-btn>
         </div>
         <div class="day-nav">
           <v-btn icon="mdi-chevron-left" size="small" variant="text" :disabled="!at" aria-label="Папярэдні дзень" @click="at -= 1" />
@@ -41,7 +41,8 @@
           <v-btn icon="mdi-chevron-right" size="small" variant="text" :disabled="at >= plan.days.length - 1" aria-label="Наступны дзень" @click="at += 1" />
         </div>
         <template v-if="day">
-          <div class="actions">
+          <p v-if="plan.kind === 'cyclic'">Закладка {{ day.id.split('-')[0].slice(1) }} · {{ day.id }}</p>
+          <div v-else class="actions">
             <v-text-field :model-value="at + 1" type="number" min="1" :max="plan.days.length" label="Месца ў плане" v-bind="field" hide-details class="place" @change="(event) => moveDay(Number(event.target.value) - 1)" />
             <v-btn variant="text" class="text-none" @click="copyDay">Паўтарыць дзень</v-btn>
             <v-btn variant="text" color="error" class="text-none" :disabled="plan.days.length === 1" @click="removeDay">Выдаліць дзень</v-btn>
@@ -51,6 +52,7 @@
           <h3>Чытанні</h3>
           <p v-if="day.rest">Дзень адпачынку</p>
           <PlanReadings v-else :readings="day.readings" :corpus="corpus" @update="(readings) => replaceDay(setReadings(day, readings))" />
+          <template v-if="!day.rest && plan.kind !== 'cyclic'">
           <h3>Групы чытанняў</h3>
           <div v-for="(group, index) in day.groups ?? []" :key="index" class="group">
             <v-select :model-value="group.kind" :items="GROUPS" label="Група" v-bind="field" hide-details @update:model-value="(kind) => setGroup(index, { ...group, kind })" />
@@ -58,6 +60,7 @@
             <v-btn icon="mdi-close" size="small" variant="text" :aria-label="`Прыбраць групу ${index + 1}`" @click="setGroup(index, null)" />
           </div>
           <v-btn size="small" variant="text" class="text-none mb-3" prepend-icon="mdi-plus" @click="setGroup(day.groups?.length ?? 0, { kind: 'oldTestament', count: 1 })">Дадаць групу</v-btn>
+          </template>
           <v-textarea v-for="[name, label] in AFTER" :key="name" :model-value="day[name]" :label="label" rows="2" auto-grow v-bind="field" hide-details class="mb-3" @update:model-value="(value) => setDay({ [name]: value })" />
           <v-btn variant="tonal" class="text-none" :aria-expanded="previewing" data-test="toggle-preview" @click="previewing = !previewing">{{ previewing ? 'Схаваць перадпрагляд' : 'Паглядзець дзень як чытач' }}</v-btn>
           <PlanDayPreview v-if="previewing" :day="day" :number="at + 1" />
@@ -149,7 +152,7 @@ const approvedRepeats = ref(false);
 const proofread = ref(false);
 
 const day = computed(() => plan.value?.days[at.value]);
-const dayItems = computed(() => plan.value.days.map(({ title }, index) => ({ value: index, title: `${index + 1}${title ? `. ${title}` : ''}` })));
+const dayItems = computed(() => plan.value.days.map(({ id, title }, index) => ({ value: index, title: `${plan.value.kind === 'cyclic' ? id : index + 1}${title ? `. ${title}` : ''}` })));
 /** The exact plan that would be saved, with the revision its content needs. */
 const tidy = computed(() => {
   if (!plan.value) return null;
