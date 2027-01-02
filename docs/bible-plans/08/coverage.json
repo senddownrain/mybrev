@@ -1,7 +1,7 @@
 [
   {
     "id": "legacy-nt-chronological-92",
-    "planBytes": 86448,
+    "planBytes": 86450,
     "editorialEntries": 92,
     "limits": [],
     "positions": 92,
@@ -25,8 +25,8 @@
   },
   {
     "id": "legacy-bible-beginners",
-    "planBytes": 52532,
-    "editorialEntries": 35,
+    "planBytes": 228208,
+    "editorialEntries": 224,
     "limits": [],
     "positions": 364,
     "retained": 364,
