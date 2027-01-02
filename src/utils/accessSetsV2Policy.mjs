@@ -1,8 +1,10 @@
+import { exclusiveRow } from './accessSetsV2Paths.mjs';
 import { ACCESS_SET_ID } from './accessSetsV2Code.mjs';
 import { MAX_CATEGORY_DEPTH, prayerCategoryMatch } from './prayerCategoryMembership.mjs';
 
 export const V2_CONTENT_FIELDS = Object.freeze(['accessSchemaVersion', 'accessSets', 'effectiveAccessSets', 'contentHash']);
-export const hasV2ContentFields = (row) => V2_CONTENT_FIELDS.some((field) => Object.hasOwn(row, field));
+export const hasV2ContentFields = (row) => exclusiveRow(row)
+  || V2_CONTENT_FIELDS.some((field) => Object.hasOwn(row, field));
 export const isProtectedPrayerRow = (row) => Boolean(row && (row.priestOnly === true
   || row.effectivePriestOnly === true || hasV2ContentFields(row)));
 

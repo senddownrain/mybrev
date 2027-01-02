@@ -63,6 +63,14 @@ export function createAccessAdminClient(uid) {
 
   return {
     ...registry,
+    exclusiveEnabled: firebaseApp.options.projectId === 'malitounik-dev',
+    async exclusive(data) {
+      session();
+      if (firebaseApp.options.projectId !== 'malitounik-dev') throw accessV2Error('unavailable');
+      const result = await call({ ...data, scope: 'superadmin_only' });
+      session();
+      return result.data;
+    },
     createSet,
     renameSet(id, name) {
       session();

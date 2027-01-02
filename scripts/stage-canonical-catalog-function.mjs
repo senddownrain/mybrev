@@ -89,6 +89,7 @@ if (directWriter) inputs.push(
 );
 if (dev) inputs.push(
   'functions-catalog/access-codes.mjs',
+  'functions-catalog/exclusive-access.mjs',
   'functions-catalog/editorial-content.mjs',
   'scripts/content/publisher/canonical.mjs',
   'scripts/lib/editorial-seal.mjs',

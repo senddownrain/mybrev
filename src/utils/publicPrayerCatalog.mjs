@@ -126,7 +126,7 @@ export function validatePublicPrayerCatalog(catalog) {
   ]) {
     if (new Set(items.map((item) => item?.id)).size !== items.length) throw new Error('Duplicate public ' + name + ' IDs');
     for (const item of items) {
-      if (typeof item?.id !== 'string' || !item.id || Object.keys(item).some((field) => !fields.has(field))) {
+      if (typeof item?.id !== 'string' || !item.id || hasV2ContentFields(item) || Object.keys(item).some((field) => !fields.has(field))) {
         throw new Error('Unsafe or malformed public ' + name);
       }
     }

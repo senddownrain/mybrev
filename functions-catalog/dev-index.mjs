@@ -2,6 +2,7 @@ import { getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, getFirestore, setLogFunction } from 'firebase-admin/firestore';
 import { defineSecret } from 'firebase-functions/params';
+import { createExclusiveAccess } from './exclusive-access.mjs';
 import { createAccessCodes } from './access-codes.mjs';
 import { write as reportError } from 'firebase-functions/logger';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
@@ -34,11 +35,18 @@ const options = {
 };
 
 const accessKey = defineSecret('ACCESS_CODES_V2_KEY');
-let accessHandler;
+let accessHandler, exclusiveHandler;
 export const accessCodesV2Admin = onCall({
   ...options, enforceAppCheck: true, secrets: [accessKey], concurrency: 1,
   serviceAccount: 'dev-access-codes@malitounik-dev.iam.gserviceaccount.com',
 }, request => {
+  if (request.data?.scope === 'superadmin_only') {
+    exclusiveHandler ??= createExclusiveAccess({
+      readerAppIds: [appId, '1:1014733316034:android:e3d82eafa4759b2a2ec05b', '1:1014733316034:ios:b7888019eeb8de6f2ec05b'],
+      ...connect(), HttpsError, appId, adminRole, timestamp: FieldValue.serverTimestamp, secret: () => accessKey.value(),
+    });
+    return exclusiveHandler(request);
+  }
   accessHandler ??= createAccessCodes({
     ...connect(), HttpsError, appId, adminRole, timestamp: FieldValue.serverTimestamp, secret: () => accessKey.value(),
   });

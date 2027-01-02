@@ -34,7 +34,8 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/priestContentControl/state).data.version == contentVersion() + 1;
     }
     function legacyAccessFields() {
-      return !request.resource.data.keys().hasAny(['accessSchemaVersion', 'accessSets', 'effectiveAccessSets', 'contentHash', 'prayerTagRefs']);
+      return request.resource.data.get('accessLevel', '') != 'superadmin_only'
+        && !request.resource.data.keys().hasAny(['accessSchemaVersion', 'accessSets', 'effectiveAccessSets', 'contentHash', 'prayerTagRefs']);
     }
     function publicContent() {
       return legacyAccessFields() && request.resource.data.get('priestOnly', false) == false
@@ -433,6 +434,28 @@ service cloud.firestore {
         && validAccessV2Activation(uid, getAfter(accessV2ClaimPath(uid)).data, request.resource.data);
       allow update: if accessV2GrantUpdate(uid);
     }
+    // ACCESS-06. Only the device projections are SDK-readable. Profile IDs
+    // and ordinary V2 set membership never authorize the exclusive subtree.
+    function exclusiveOwner(uid) {
+      return own(uid) && request.auth.token.firebase.sign_in_provider == 'anonymous';
+    }
+    function exclusiveEntitlements(uid, profileId) {
+      let grant = get(/databases/$(database)/documents/accessExclusiveV2/catalog/accessDeviceGrantsV2/$(uid)).data;
+      let code = get(/databases/$(database)/documents/accessExclusiveV2/catalog/accessCodesV2/$(grant.codeId)).data;
+      return grant.uid == uid && grant.status == 'active' && code.status == 'active'
+        && code.profileId == profileId && grant.profileId == profileId
+        && get(/databases/$(database)/documents/accessExclusiveV2/catalog/accessProfilesV2/$(profileId)).data.status == 'active';
+    }
+    match /accessExclusiveV2/catalog/accessDeviceGrantsV2/{uid} {
+      allow get: if exclusiveOwner(uid);
+      allow update: if exclusiveOwner(uid) && resource.data.status == 'active'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'revokedAt'])
+        && request.resource.data.status == 'revoked' && request.resource.data.revokedAt == request.time;
+    }
+    match /accessExclusiveV2/catalog/accessProfilesV2/{profileId}/client/entitlements {
+      allow get: if request.auth != null && exclusiveOwner(request.auth.uid) && accessV2Live()
+        && exclusiveEntitlements(request.auth.uid, profileId);
+    }
     match /accessActivationClaimsV2/{uid} {
       allow create: if activatingAccessV2(uid) && !exists(accessV2GrantPath(uid))
         && validAccessV2Activation(uid, request.resource.data, getAfter(accessV2GrantPath(uid)).data);
@@ -485,7 +508,7 @@ service cloud.firestore {
         'priestAccess', 'priestAccessPublic', 'priestDeviceGrants', 'priestActivationClaims', 'priestContentControl', 'priestContentMigrationBackups',
         'priestInstallations', 'priestActivationAttempts', 'prayerDrafts',
         'accessSetsV2', 'accessProfilesV2', 'accessCodesV2', 'accessDeviceGrantsV2',
-        'accessActivationClaimsV2', 'protectedPrayers', 'protectedCategories',
+        'accessExclusiveV2', 'accessActivationClaimsV2', 'protectedPrayers', 'protectedCategories',
         'novenaDefinitions', 'novenaDrafts'];
     }
     // Only published liturgical/scripture/catalogue data may be read without Auth.
