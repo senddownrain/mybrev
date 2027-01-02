@@ -2,6 +2,7 @@
   <v-container class="access-admin" data-sentry-block>
     <router-link :to="{ name: 'Admin' }">← Адміністраванне</router-link>
     <h1>Асаблівы доступ</h1>
+    <AdminVerification v-if="auth.devAccess && auth.isAdmin" :key="auth.user?.uid" />
     <template v-if="client">
       <nav class="access-admin__nav" aria-label="Асаблівы доступ">
         <button
@@ -23,6 +24,7 @@
 </template>
 
 <script setup>
+import AdminVerification from '@/components/admin/AdminVerification.vue';
 import { computed, shallowRef, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';

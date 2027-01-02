@@ -58,7 +58,7 @@ test('exclusive V2 callable and SDK isolation in DEV emulators', { skip: !firest
   const handler = createExclusiveAccess({ db, HttpsError, appId: 'test-web', timestamp: FieldValue.serverTimestamp,
     secret: () => key, auth: {
       verifyIdToken: async token => identities.get(token),
-      getUser: async uid => ({ email: identities.get(uid).email, emailVerified: true }),
+      getUser: async uid => ({ email: identities.get(uid).email, emailVerified: identities.get(uid).verified ?? true }),
     } });
   async function client(email) {
     const app = initializeApp({ projectId, apiKey: 'demo' }, 'exclusive-' + apps.length);
@@ -89,7 +89,11 @@ test('exclusive V2 callable and SDK isolation in DEV emulators', { skip: !firest
   await denied(editor.call({ action: 'capability' }));
   await denied(editor.call({ action: 'list' }));
   await denied(call({ action: 'list' }, { app: null }));
+  identities.get(owner.uid).verified = false;
+  await denied(call({ action: 'capability' }));
+  identities.get(owner.uid).verified = true;
   identities.get(owner.uid).email_verified = false;
+  await denied(call({ action: 'capability' }));
   await denied(call({ action: 'list' }));
   identities.get(owner.uid).email_verified = true;
   await denied(setDoc(doc(editor.sdk, 'admins', owner.uid), { role: 'admin' }));

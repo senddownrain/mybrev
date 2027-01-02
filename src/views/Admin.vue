@@ -5,6 +5,7 @@
       <h1>Рэдактары літургічных даных</h1>
     </header>
 
+    <AdminVerification v-if="auth.devAccess && auth.isAdmin" :key="auth.user?.uid" />
     <div class="admin-home__grid">
       <v-card
         v-for="item in visibleEditors"
@@ -25,6 +26,7 @@
 </template>
 
 <script setup>
+import AdminVerification from '@/components/admin/AdminVerification.vue';
 import { computed } from 'vue';
 import { useAuthStore } from '@/stores/auth';
 const auth = useAuthStore();
@@ -33,6 +35,10 @@ const visibleEditors = computed(() => editors
   .filter((item) => !item.superAdmin || auth.isSuperAdmin)
   .map((item) => (item.feedback ? { ...item, title: feedbackTitle.value, description: auth.isSuperAdmin ? 'Усе паведамленні з Web, Android і iOS, катэгорыі, статусы.' : item.description } : item)));
 const editors = [
+  ...(auth.devAccess ? [{
+    title: '����� �����������������', description: '������� ������� �������� ������ � ��������, ������� �������� � �����.',
+    icon: 'mdi-lock-outline', to: { name: 'AdminAccessSets', query: { exclusive: 'prayers' } }, superAdmin: true,
+  }] : []),
   { title: 'Змены на публікацыю', description: 'Падрыхтаваныя праўкі: праверыць, скасаваць або перадаць на публікацыю.', icon: 'mdi-send-check-outline', to: { name: 'AdminEditorialChanges' } },
   { title: 'Літургія гадзін', description: 'Тэксты дня, свята або перыяду, агульныя тэксты і камплета.', icon: 'mdi-book-open-page-variant', to: { name: 'AdminOffice' } },
   { feedback: true, title: 'Звароты па тэкстах', description: 'Паведамленні ад чытачоў: памылкі і прапановы па тэкстах.', icon: 'mdi-message-alert-outline', to: { name: 'AdminFeedback' } },

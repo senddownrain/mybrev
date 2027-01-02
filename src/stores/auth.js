@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import { ref } from 'vue';
+import { ref, toRaw, triggerRef } from 'vue';
 import { doc, getDocFromServer } from 'firebase/firestore';
 import { db } from '@/plugins/firebase';
 import { logger } from '@/utils/logger';
@@ -16,10 +16,13 @@ export const useAuthStore = defineStore('auth', () => {
   /** 'admin' | 'superadmin' | null — resolved by resolveAdminAccess() only. */
   const role = ref(null);
   const isSuperAdmin = ref(false);
+  const devAccess = db.app.options.projectId === 'malitounik-dev';
+  const capabilityUnavailable = ref(false);
   let authReadyPromise = null;
   let accessCheckId = 0;
 
   function applyAccess(access) {
+    capabilityUnavailable.value = !!access.capabilityUnavailable;
     isAdmin.value = access.isAdmin;
     role.value = access.role;
     isSuperAdmin.value = access.isSuperAdmin;
@@ -38,14 +41,14 @@ export const useAuthStore = defineStore('auth', () => {
         data: adminDoc.data(),
         fromCache: adminDoc.metadata.fromCache || adminDoc.metadata.hasPendingWrites,
       });
-      if (!access.isAdmin || db.app.options.projectId !== 'malitounik-dev') return access;
+      if (!access.isAdmin || !devAccess) return access;
       // The role field alone is not authoritative for Superadmin in DEV.
       // Keep ordinary administration available during callable outages.
       const confirmed = await import('@/components/admin/accessSets/client')
         .then(({ createAccessAdminClient }) => createAccessAdminClient(uid).exclusive({ action: 'capability' }))
-        .catch(() => null);
+        .catch(error => ({ unavailable: error?.code !== 'functions/permission-denied' }));
       const isSuperAdmin = confirmed?.authorized === true;
-      return { isAdmin: true, isSuperAdmin, role: isSuperAdmin ? 'superadmin' : 'admin' };
+      return { isAdmin: true, isSuperAdmin, capabilityUnavailable: confirmed?.unavailable, role: isSuperAdmin ? 'superadmin' : 'admin' };
     } catch (error) {
       logger.error('[auth] Failed to check admin status in Firestore:', error);
       return resolveAdminAccess(uid, { failed: true });
@@ -113,6 +116,18 @@ export const useAuthStore = defineStore('auth', () => {
     }
   };
 
+  async function refreshAccess() {
+    const current = toRaw(user.value);
+    if (!devAccess || !current || !isAdmin.value) return;
+    const checkId = ++accessCheckId;
+    await current.reload();
+    await current.getIdToken(true);
+    if (checkId !== accessCheckId) return;
+    triggerRef(user);
+    const access = await fetchAccess(current.uid);
+    if (checkId === accessCheckId) applyAccess(access);
+  }
+
   const logout = async () => {
     const { getAuth, signOut } = await import('firebase/auth');
     const auth = getAuth();
@@ -122,5 +137,5 @@ export const useAuthStore = defineStore('auth', () => {
     await router.push('/');
   };
 
-  return { user, loading, isAdmin, role, isSuperAdmin, init, login, logout };
+  return { user, loading, isAdmin, role, isSuperAdmin, devAccess, capabilityUnavailable, refreshAccess, init, login, logout };
 });
