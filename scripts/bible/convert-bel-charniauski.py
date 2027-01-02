@@ -122,7 +122,21 @@ CANON_ORDER = [
     61, 62, 63, 64, 65, 45, 46, 47, 48, 49, 50, 51, 66,
 ]
 
-VERSE_RE = re.compile(r'<div id="(\d+)"><sup>\d+</sup>(.*?)</div>', re.S)
+# A verse block may open with a psalm subtitle before the number (Ps 119).
+VERSE_RE = re.compile(
+    r'<div id="(\d+)">(?:<span class="subtitle">.*?</span>)?<sup>\d+</sup>(.*?)</div>', re.S)
+# Dn 3:24-90 is a separate grey paragraph between verses 23 and 24 of the page.
+INSERT_RE = re.compile(r'<p class="gray">.*?</p>', re.S)
+INSERT_VERSE_RE = re.compile(
+    r'<span class="sub">(\d+)</span>(.*?)(?=<br><span class="sub">|</p>)', re.S)
+# Verses the first import missed. Readers' highlights are stored by the old
+# position, so an old verse keeps it as `id` and a new one gets 1000 + number.
+RESTORED = {
+    ("ps", 119): {1, 9, 17, 25, 33, 41, 49, 57, 65, 75, 81, 89, 97, 105, 113,
+                  121, 129, 137, 145, 153, 161, 169},
+    ("dn", 3): set(range(24, 91)),
+}
+NEW_ID = 1000
 TAG_RE = re.compile(r"<[^>]+>")
 WS_RE = re.compile(r"\s+")
 
@@ -154,6 +168,39 @@ def parse_chapter(html: str) -> list[str]:
     return [clean(v[1]) for v in verses]
 
 
+def parse_dn3(html: str) -> list[str]:
+    insert = INSERT_RE.search(html).group(0)
+    rows = {int(n): clean(t).removeprefix("* ").strip()
+            for n, t in INSERT_VERSE_RE.findall(insert)}
+    if sorted(rows) != list(range(24, 91)):
+        raise ValueError("dn 3: unexpected markup of verses 24-90")
+    verses = parse_chapter(html)
+    # The page numbers the rest 24-33 and prints the real number as «(91)».
+    tail = [re.sub(r"^\(\d+\) ", "", v) for v in verses[23:]]
+    return verses[:23] + [rows[n] for n in sorted(rows)] + tail
+
+
+def with_saved_ids(book_id: str, chapter: int, verses: list[str]) -> list:
+    added = RESTORED.get((book_id, chapter))
+    if not added:
+        return verses
+    result, saved = [], 0
+    for num, text in enumerate(verses, start=1):
+        if num in added:
+            verse_id = NEW_ID + num
+        else:
+            saved += 1
+            verse_id = saved
+        result.append({"num": num, "text": text} if verse_id == num
+                      else {"num": num, "id": verse_id, "text": text})
+    return result
+
+
+def read_chapter(book_id: str, chapter: int, html: str) -> list:
+    verses = parse_dn3(html) if (book_id, chapter) == ("dn", 3) else parse_chapter(html)
+    return with_saved_ids(book_id, chapter, verses)
+
+
 def main() -> None:
     resume = "--resume" in sys.argv
     CACHE_DIR.mkdir(exist_ok=True)
@@ -168,9 +215,9 @@ def main() -> None:
         else:
             first = fetch(f"/{num}/1/")
             n_chapters = chapter_count(num, first)
-            chapters = [parse_chapter(first)]
+            chapters = [read_chapter(book_id, 1, first)]
             for c in range(2, n_chapters + 1):
-                chapters.append(parse_chapter(fetch(f"/{num}/{c}/")))
+                chapters.append(read_chapter(book_id, c, fetch(f"/{num}/{c}/")))
             empty = [
                 i + 1 for i, ch in enumerate(chapters) if not ch
             ]

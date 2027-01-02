@@ -2,10 +2,16 @@ const HIGHLIGHTS_STORAGE_KEY = 'bibleHighlights.v1';
 const LAST_LOCATION_STORAGE_KEY = 'bibleLastLocation.v1';
 const LANGUAGE_STORAGE_KEY = 'bibleLanguage';
 
+/**
+ * `num` is the printed number. `id` is the number highlights are stored under: it differs only in
+ * chapters completed after the first import, so that old highlights stay on their own text.
+ */
 export function normalizeBibleVerse(verse, index) {
-  if (typeof verse === 'string') return { num: index + 1, text: verse };
+  if (typeof verse === 'string') return { num: index + 1, id: index + 1, text: verse };
+  const num = verse?.num ?? verse?.verse ?? index + 1;
   return {
-    num: verse?.num ?? verse?.verse ?? index + 1,
+    num,
+    id: verse?.id ?? num,
     text: String(verse?.text ?? ''),
   };
 }

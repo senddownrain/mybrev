@@ -53,13 +53,13 @@
         <button
           v-for="verse in verses"
           :id="`bible-verse-${verse.num}`"
-          :key="verse.num"
+          :key="verse.id"
           type="button"
           class="bible-verse"
-          :class="verseClasses(verse.num)"
-          :aria-pressed="isVerseSelected(verse.num)"
+          :class="verseClasses(verse.id)"
+          :aria-pressed="isVerseSelected(verse.id)"
           :aria-label="`Верш ${verse.num}. ${verse.text}`"
-          @click="toggleVerse(verse.num)"
+          @click="toggleVerse(verse)"
         >
           <sup class="bible-verse__number">{{ verse.num }}</sup>
           <span :data-reader-verse="/[\r\n]/u.test(verse.text) ? undefined : ''">{{ verse.text }}</span>
@@ -454,24 +454,24 @@ function changeLanguage(nextLanguage) {
   router.push({ name: 'Bible', params: { language: nextLanguage, bookId: nextBook.id, chapter: nextChapter } });
 }
 
-function verseStorageKey(verseNumber) {
-  return bibleVerseKey(language.value, currentBook.value.id, chapter.value, verseNumber);
+function verseStorageKey(verseId) {
+  return bibleVerseKey(language.value, currentBook.value.id, chapter.value, verseId);
 }
 
-function isVerseSelected(verseNumber) {
-  return selectedVerseKeys.value.has(verseStorageKey(verseNumber));
+function isVerseSelected(verseId) {
+  return selectedVerseKeys.value.has(verseStorageKey(verseId));
 }
 
-function verseClasses(verseNumber) {
-  const key = verseStorageKey(verseNumber);
+function verseClasses(verseId) {
+  const key = verseStorageKey(verseId);
   return {
     'bible-verse--selected': selectedVerseKeys.value.has(key),
     [`bible-verse--${highlights.value[key]}`]: Boolean(highlights.value[key]),
   };
 }
 
-async function toggleVerse(verseNumber) {
-  const key = verseStorageKey(verseNumber);
+async function toggleVerse(verse) {
+  const key = verseStorageKey(verse.id);
   const next = new Set(selectedVerseKeys.value);
   const isSelecting = !next.has(key);
   if (isSelecting) next.add(key);
@@ -482,7 +482,7 @@ async function toggleVerse(verseNumber) {
     // Wait until the colour palette occupies its final space, then keep the
     // selected verse comfortably visible above it.
     await nextTick();
-    scrollVerseIntoView(verseNumber);
+    scrollVerseIntoView(verse.num);
   }
 }
 

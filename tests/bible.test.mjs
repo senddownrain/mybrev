@@ -11,6 +11,7 @@ import {
   getParallelBibleBook,
 } from '../src/constants/bible.js';
 import { bibleVerseKey, normalizeBibleVerse } from '../src/utils/bible.js';
+import { completedChapters, planChapter } from '../scripts/bible/upload-completed-chapters.mjs';
 import { buildMixedCorpus } from '../scripts/bible/upload-bible-bel-firestore.mjs';
 
 const readSeed = (name) => JSON.parse(
@@ -148,12 +149,51 @@ test('bottom navigation labels use language-specific abbreviations', () => {
 });
 
 test('verse normalisation supports both stored schemas', () => {
-  assert.deepEqual(normalizeBibleVerse('Тэкст', 2), { num: 3, text: 'Тэкст' });
-  assert.deepEqual(normalizeBibleVerse({ num: 7, text: 'Тэкст' }, 0), { num: 7, text: 'Тэкст' });
-  assert.deepEqual(normalizeBibleVerse({ verse: 4, text: 'Текст' }, 0), { num: 4, text: 'Текст' });
+  assert.deepEqual(normalizeBibleVerse('Тэкст', 2), { num: 3, id: 3, text: 'Тэкст' });
+  assert.deepEqual(normalizeBibleVerse({ num: 7, text: 'Тэкст' }, 0), { num: 7, id: 7, text: 'Тэкст' });
+  assert.deepEqual(normalizeBibleVerse({ verse: 4, text: 'Текст' }, 0), { num: 4, id: 4, text: 'Текст' });
 });
 
 test('highlight keys remain isolated by language and location', () => {
   assert.equal(bibleVerseKey('bel', 'gn', 1, 1), 'bel:gn:1:1');
   assert.notEqual(bibleVerseKey('bel', 'gn', 1, 1), bibleVerseKey('ru', 'gn', 1, 1));
+});
+
+test('completed chapters have every verse and old highlights stay on their own text', () => {
+  for (const [id, chapter, before, after] of [['ps', 119, 154, 176], ['dn', 3, 33, 100]]) {
+    const verses = mixedBook(id).chapters[chapter - 1].map(normalizeBibleVerse);
+    assert.deepEqual(verses.map((verse) => verse.num), Array.from({ length: after }, (_, i) => i + 1));
+    assert.ok(verses.every((verse) => verse.text.trim()));
+    // Old positions survive in order; new verses can never collide with a stored highlight.
+    const ids = verses.map((verse) => verse.id);
+    assert.deepEqual(ids.filter((value) => value <= before), Array.from({ length: before }, (_, i) => i + 1));
+    assert.equal(ids.filter((value) => value > 1000).length, after - before);
+    assert.equal(new Set(ids).size, after);
+  }
+  const daniel = mixedBook('dn').chapters[2].map(normalizeBibleVerse);
+  assert.equal(daniel.find((verse) => verse.id === 24).num, 91);
+  // No other chapter needs stored numbers of its own.
+  const own = MIXED.flatMap((book) => book.chapters.flatMap((verses, i) => (
+    verses.some((verse) => verse.id !== undefined) ? [`${book.id} ${i + 1}`] : [])));
+  assert.deepEqual(own, ['ps 119', 'dn 3']);
+});
+
+test('Russian Psalm 114 has a separate verse 9', () => {
+  const psalm = readSeed('bible_seed_ru.json.gz').find((book) => book.id === 'ps').chapters[113];
+  assert.equal(psalm.length, 9);
+  assert.ok(psalm.every((verse) => verse.trim()));
+});
+
+test('the upload replaces only the known incomplete chapters', () => {
+  const chapters = completedChapters();
+  assert.deepEqual(chapters.map((item) => `${item.collection}/${item.book}/${item.chapter}`),
+    ['bible_bel/ps/119', 'bible_bel/dn/3', 'bible_ru/ps/114']);
+  for (const { expected, before } of chapters) {
+    assert.equal(planChapter(before, expected, before), 'update');
+    assert.equal(planChapter(expected, expected, before), 'same');
+    const edited = [...before];
+    edited[0] = `${before[0]} edited`;
+    assert.throws(() => planChapter(edited, expected, before), /differs/);
+    assert.throws(() => planChapter(undefined, expected, before), /differs/);
+  }
 });
