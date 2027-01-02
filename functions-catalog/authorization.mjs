@@ -40,5 +40,6 @@ export function createCatalogAuthorization({ db, auth, HttpsError, appId, adminR
       throw Object.assign(failure, { cause: error });
     }
     if (current.uid !== uid) throw new HttpsError('unauthenticated', 'editor-session-invalid');
+    return current;
   };
 }

@@ -4,6 +4,7 @@
  * `editorialChanges/{collection~id}`; a submitted batch keeps an immutable copy in
  * `editorialReleases/{id}/changes`. The published source is only ever changed by the Publisher.
  */
+import { exclusiveId, exclusiveRow } from '../accessSetsV2Paths.mjs';
 import { PLAN_COLLECTION, PLAN_ORDER, validPlanChange } from '../biblePlans/changes.mjs';
 
 export const EDITORIAL_CHANGES = 'editorialChanges';
@@ -82,7 +83,8 @@ export function assertChange(change) {
     const { action, patch, before, collection } = change;
     if (!own(CATALOG_KIND, collection) || !ACTIONS.includes(action) || (action === 'delete' ? patch !== null : !isMap(patch) || !Object.keys(patch).length)
       || (action === 'create' ? before !== null : !isMap(before))) fail('invalid-change', 'Няправільны запіс змены каталога.');
-    if (patch && own(patch, 'accessSets') && (!Array.isArray(patch.accessSets) || patch.accessSets.length)) {
+    if (exclusiveId(change.documentId) || exclusiveRow(patch) || exclusiveRow(before)
+      || (patch && own(patch, 'accessSets') && (!Array.isArray(patch.accessSets) || patch.accessSets.length))) {
       fail('protected-change', 'Закрыты тэкст нельга перадаць у агульную публікацыю.');
     }
   } else if (change.type === 'plan') {
@@ -117,6 +119,9 @@ export function applyDocumentChange(row, change) {
 
 /** A catalog edit keeps the values it was based on. */
 export function catalogChange(collection, documentId, action, source, patch, extra = {}) {
+  if (exclusiveId(documentId) || exclusiveRow(patch) || exclusiveRow(source)) {
+    fail('protected-change', 'Закрыты тэкст нельга перадаць у агульную публікацыю.');
+  }
   const base = { schemaVersion: 1, type: 'catalog', collection, documentId, action, ...extra };
   const row = editableFields(source);
   if (action === 'delete') return { ...base, before: row, patch: null };

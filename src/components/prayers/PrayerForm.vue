@@ -41,7 +41,7 @@
     >
       <div class="editor-column">
         <v-switch v-if="mode === 'legacy'" v-model="form.priestOnly" label="Святары" color="primary" hide-details class="mb-4" />
-        <ContentAccessSets :sets="sets" :canonical="canonical" :inherited="inheritedAccess"
+        <ContentAccessSets exclusive-kind="prayers" :sets="sets" :canonical="canonical" :inherited="inheritedAccess"
           :model-value="form.accessSets ?? (form.priestOnly ? ['priest'] : [])" @update:model-value="form.accessSets = $event" />
         <v-card class="editor-card" elevation="0">
           <section class="editor-section">

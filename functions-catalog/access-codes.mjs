@@ -19,7 +19,7 @@ function validRequest(data) {
     || (data.action === 'attach' && typeof data.code === 'string' && data.code.length <= 128));
 }
 
-function seal(key, aad, code) {
+export function seal(key, aad, code) {
   const iv = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', key, iv);
   cipher.setAAD(aad);
@@ -27,7 +27,7 @@ function seal(key, aad, code) {
   return { iv: iv.toString('base64'), ciphertext: ciphertext.toString('base64'), tag: cipher.getAuthTag().toString('base64') };
 }
 
-function open(key, aad, { iv, ciphertext, tag }) {
+export function open(key, aad, { iv, ciphertext, tag }) {
   const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(iv, 'base64'), { authTagLength: 16 });
   decipher.setAAD(aad);
   decipher.setAuthTag(Buffer.from(tag, 'base64'));

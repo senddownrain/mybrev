@@ -33,11 +33,19 @@ export const useAuthStore = defineStore('auth', () => {
   async function fetchAccess(uid) {
     try {
       const adminDoc = await getDocFromServer(doc(db, 'admins', uid));
-      return resolveAdminAccess(uid, {
+      const access = resolveAdminAccess(uid, {
         exists: adminDoc.exists(),
         data: adminDoc.data(),
         fromCache: adminDoc.metadata.fromCache || adminDoc.metadata.hasPendingWrites,
       });
+      if (!access.isAdmin || db.app.options.projectId !== 'malitounik-dev') return access;
+      // The role field alone is not authoritative for Superadmin in DEV.
+      // Keep ordinary administration available during callable outages.
+      const confirmed = await import('@/components/admin/accessSets/client')
+        .then(({ createAccessAdminClient }) => createAccessAdminClient(uid).exclusive({ action: 'capability' }))
+        .catch(() => null);
+      const isSuperAdmin = confirmed?.authorized === true;
+      return { isAdmin: true, isSuperAdmin, role: isSuperAdmin ? 'superadmin' : 'admin' };
     } catch (error) {
       logger.error('[auth] Failed to check admin status in Firestore:', error);
       return resolveAdminAccess(uid, { failed: true });

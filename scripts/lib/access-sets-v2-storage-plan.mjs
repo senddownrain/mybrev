@@ -5,7 +5,7 @@ import { ACCESS_SET_ID } from '../../src/utils/accessSetsV2Code.mjs';
 import { removeCategoryFromContent } from '../../src/utils/prayerCategoryMembership.mjs';
 import { isPublishedPrayerContent, normalizePrayerCategoryComment, validPrayerCategoryCommentFields } from '../../src/utils/prayerCategoryComment.mjs';
 import { PRAYER_STORAGE, MAX_ATOMIC_CONTENT_WRITES } from '../../src/utils/prayerStoragePlan.mjs';
-import { ACCESS_V2 } from '../../src/utils/accessSetsV2Paths.mjs';
+import { ACCESS_V2, exclusiveId, exclusiveRow } from '../../src/utils/accessSetsV2Paths.mjs';
 import { catalogContentHash, catalogPayload, catalogValueJson, digestCatalogValue } from './access-sets-v2-content-values.mjs';
 import { POLICY_VERSION } from '../../src/utils/contentPolicy/node.mjs';
 
@@ -132,6 +132,7 @@ function projectLegacyCatalog(content, effective, before, beforeAccess, tagChang
 
 function applyEdit(content, edit, legacy = false) {
   const { kind, id, action, patch } = edit ?? {};
+  if (exclusiveId(id) || exclusiveRow(patch)) fail('invalid-content-edit');
   if (!CATALOG_KINDS.includes(kind) || !validCatalogId(id) || !['create', 'update', 'delete'].includes(action)) {
     fail('invalid-content-edit');
   }

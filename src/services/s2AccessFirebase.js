@@ -4,7 +4,7 @@ import { getPriestActivationDb, getPriestAuth, priestFirebase } from '@/plugins/
 import {
   assertFirestoreQuotaAvailable, isFirestoreQuotaBlocked, noteFirestoreError,
 } from '@/utils/firestoreErrors.mjs';
-import { ACCESS_V2, accessV2Error, createAccessSetsV2Gateway } from './accessSetsV2Gateway.mjs';
+import { ACCESS_V2, accessV2Error, createAccessSetsV2Gateway, exclusiveRoot } from './accessSetsV2Gateway.mjs';
 import { createS2AccessSession, S2_LEGACY_PENDING_DISABLE, S2_PENDING_DISABLE } from './s2AccessSession.mjs';
 
 const legacyGrants = 'priestDeviceGrants';
@@ -59,7 +59,18 @@ function touchLegacy({ data, confirmed }, uid) {
     .finally(() => touching.delete(uid));
 }
 
-function observe({ uid, s1, profileId }, observer) {
+async function callExclusive(data) {
+  const { getFunctions, httpsCallable } = await import('firebase/functions');
+  const call = httpsCallable(getFunctions(priestFirebase.app, 'europe-west1'), 'accessCodesV2Admin');
+  try {
+    return (await call({ ...data, scope: 'superadmin_only' })).data;
+  } catch (error) {
+    throw accessV2Error(error.code?.replace(/^functions\//, '') || 'unavailable');
+  }
+}
+
+function observe({ uid, s1, profileId, exclusive }, observer) {
+  const root = exclusive ? exclusiveRoot : '';
   const observeDoc = (kind, reference, project) => {
     return onSnapshot(reference, { includeMetadataChanges: true }, snapshot => {
       if (snapshot.metadata.hasPendingWrites || snapshot.metadata.fromCache) return;
@@ -73,11 +84,11 @@ function observe({ uid, s1, profileId }, observer) {
       if (!data || data.mode === 'legacy') return 'legacy';
       return data.mode === 'canonical' ? 'canonical' : 'suspended';
     }));
-    stops.push(observeDoc('grant', ref(ACCESS_V2.grants, uid), data =>
+    stops.push(observeDoc('grant', ref(root + ACCESS_V2.grants, uid), data =>
       data?.uid === uid && data.status === 'active' ? data.codeId : null));
   }
   if (profileId) {
-    stops.push(observeDoc('profile', ref(ACCESS_V2.profiles, profileId, 'client', 'entitlements'), data =>
+    stops.push(observeDoc('profile', ref(root + ACCESS_V2.profiles, profileId, 'client', 'entitlements'), data =>
       data && Array.isArray(data.allowedSets) ? JSON.stringify([data.revision, [...data.allowedSets].sort()]) : null));
   }
   return () => stops.forEach(stop => stop());
@@ -106,7 +117,8 @@ export const s2Session = createS2AccessSession({
     isActive: ({ confirmed, data }, uid) => confirmed && isLegacyActive(data, uid),
     revoke: revokeLegacy, touch: touchLegacy,
   },
-  v2: () => (gateway ??= createAccessSetsV2Gateway(getPriestActivationDb())),
+  v2: () => (gateway ??= createAccessSetsV2Gateway(getPriestActivationDb(),
+    priestFirebase.app.options.projectId === 'malitounik-dev' ? callExclusive : undefined)),
 });
 
 // S2 also runs on pages that have not imported the prayer catalog yet.

@@ -197,8 +197,8 @@ export function createS2AccessSession({
     }
   }
 
-  function watch(uid, s1, profileId, expected, sets) {
-    const key = JSON.stringify([uid, s1, profileId]);
+  function watch(uid, s1, profileId, expected, sets, exclusive) {
+    const key = JSON.stringify([uid, s1, profileId, exclusive]);
     const confirmed = { expected, legacy: expected.legacy, sets };
     if (subscriptions?.key === key && !subscriptions.failed) {
       Object.assign(subscriptions, confirmed);
@@ -207,7 +207,7 @@ export function createS2AccessSession({
     disconnect();
     const entry = { key, ...confirmed };
     subscriptions = entry;
-    entry.stop = observe({ uid, s1, profileId }, {
+    entry.stop = observe({ uid, s1, profileId, exclusive }, {
       change(kind, value, fromCache) {
         if (subscriptions !== entry || fromCache || pending(uid)) return;
         if (value !== entry.expected[kind]) {
@@ -326,7 +326,7 @@ export function createS2AccessSession({
       watch(uid, s1, entitlements?.profileId, {
         mode, legacy: legacyActive, grant: v2Active ? grant.codeId : null,
         profile: entitlements ? JSON.stringify([entitlements.revision, [...entitlements.allowedSets].sort()]) : null,
-      }, entitlements?.allowedSets ?? []);
+      }, entitlements?.allowedSets ?? [], !!grant?.profileId);
       if (mode !== 'suspended') legacy.touch(legacyGrant, uid);
       return { active: snapshot.value.legacyActive,
         v2CodeId: entitlements && mode === 'canonical' ? grant.codeId : null,

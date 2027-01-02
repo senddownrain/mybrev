@@ -210,7 +210,7 @@
               </section>
               <section class="category-dialog-column" aria-label="Доступ і тэгі">
                 <v-switch v-if="mode === 'legacy'" v-model="categoryDraft.priestOnly" label="Святары" color="primary" hide-details />
-                <ContentAccessSets :sets="sets" :canonical="canonical" :inherited="inheritedAccess"
+                <ContentAccessSets exclusive-kind="categories" :sets="sets" :canonical="canonical" :inherited="inheritedAccess"
                   :model-value="categoryDraft.accessSets ?? (categoryDraft.priestOnly ? ['priest'] : [])"
                   @update:model-value="categoryDraft.accessSets = $event" />
                 <component :is="tagAssignmentsManaged ? VAutocomplete : VCombobox" v-model="categoryDraft.tags" :items="availableTagNames" label="Тэгі"

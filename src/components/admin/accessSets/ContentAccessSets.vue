@@ -1,6 +1,12 @@
 <template>
   <section class="content-access-sets" aria-label="Доступ" data-sentry-block>
     <h3>Доступ</h3>
+    <p v-if="exclusiveEnabled && auth.isSuperAdmin && exclusiveKind">
+      <router-link :to="{ name: 'AdminAccessSets', query: { exclusive: exclusiveKind } }" target="_blank" rel="noopener">
+        Толькі суперадміністратар · адкрыць закрыты рэдактар
+      </router-link>
+      <span class="text-caption"> Тэкст з гэтай формы не пераносіцца.</span>
+    </p>
     <SetPicker v-if="canonical && sets.length" :sets="sets" :selected="modelValue" label="Уласны доступ" :disabled="disabled"
       @update:selected="$emit('update:modelValue', $event)" />
     <p v-if="canonical && sets.length" class="text-caption">Пакіньце ўсе наборы пустымі, каб улічваліся толькі абмежаванні катэгорый.</p>
@@ -11,12 +17,17 @@
 <script setup>
 import { effectivePrayerAccess, prayerAccessLabel } from '@/utils/prayerAccessPresentation.mjs';
 import SetPicker from './SetPicker.vue';
+import { useAuthStore } from '@/stores/auth';
+
+const auth = useAuthStore();
+const exclusiveEnabled = import.meta.env.MODE === 'malitounik-dev';
 
 defineProps({
   sets: { type: Array, default: () => [] },
   modelValue: { type: Array, default: () => [] },
   inherited: { type: Array, default: () => [] },
   canonical: Boolean,
+  exclusiveKind: String,
   disabled: Boolean,
 });
 defineEmits(['update:modelValue']);
