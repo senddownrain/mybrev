@@ -20,6 +20,7 @@ export function tidyPlan(plan) {
         const parts = Object.entries(reading.byVersion ?? {}).filter(([, rows]) => rows?.length).map(([version, rows]) => [version, rows.map(address)]);
         return { ...address(reading), ...(parts.length && { byVersion: Object.fromEntries(parts) }) };
       }) };
+      if (day.rest) next.rest = true;
       if (day.groups?.length) next.groups = day.groups.map(({ kind, count }) => ({ kind, count: Number(count) }));
       for (const field of PLAN_TEXTS) if (text(day[field])) next[field] = text(day[field]);
       return next;

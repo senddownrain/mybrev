@@ -32,7 +32,7 @@
 
       <section class="panel" aria-label="Дні">
         <div class="panel__head">
-          <h2>{{ daysCount(plan.days.length) }}</h2>
+          <h2>{{ plan.kind === 'cyclic' ? 'Пазіцыі закладак' : daysCount(plan.days.length) }}</h2>
           <v-btn size="small" variant="tonal" rounded="pill" prepend-icon="mdi-plus" class="text-none" data-test="add-day" @click="addDay">Дадаць дзень</v-btn>
         </div>
         <div class="day-nav">
@@ -49,7 +49,8 @@
           <v-text-field :model-value="day.title" label="Назва дня (неабавязкова)" v-bind="field" hide-details class="mb-3" @update:model-value="(value) => setDay({ title: value })" />
           <v-textarea :model-value="day.before" label="Уступ перад чытаннем" rows="2" auto-grow v-bind="field" hide-details class="mb-3" @update:model-value="(value) => setDay({ before: value })" />
           <h3>Чытанні</h3>
-          <PlanReadings :readings="day.readings" :corpus="corpus" @update="(readings) => replaceDay(setReadings(day, readings))" />
+          <p v-if="day.rest">Дзень адпачынку</p>
+          <PlanReadings v-else :readings="day.readings" :corpus="corpus" @update="(readings) => replaceDay(setReadings(day, readings))" />
           <h3>Групы чытанняў</h3>
           <div v-for="(group, index) in day.groups ?? []" :key="index" class="group">
             <v-select :model-value="group.kind" :items="GROUPS" label="Група" v-bind="field" hide-details @update:model-value="(kind) => setGroup(index, { ...group, kind })" />
@@ -120,7 +121,7 @@ import moment from '@/utils/moment-be';
 const route = useRoute();
 const router = useRouter();
 const field = { variant: 'outlined', density: 'compact' };
-const KINDS = [{ value: 'thematic', title: 'Тэматычны' }, { value: 'sequential', title: 'Паслядоўнае чытанне' }];
+const KINDS = [{ value: 'cyclic', title: 'Восем закладак' }, { value: 'thematic', title: 'Тэматычны' }, { value: 'sequential', title: 'Паслядоўнае чытанне' }];
 const GROUPS = [{ value: 'oldTestament', title: 'Стары Запавет' }, { value: 'wisdom', title: 'Кнігі мудрасці' }, { value: 'newTestament', title: 'Новы Запавет' }];
 const AFTER = [['after', 'Разважанне пасля чытання'], ['question', 'Пытанне'], ['prayer', 'Малітва']];
 const books = BIBLE_BOOKS.bel.map(({ id, name }) => ({ value: id, title: name }));

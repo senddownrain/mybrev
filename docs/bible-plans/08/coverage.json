@@ -1,0 +1,160 @@
+[
+  {
+    "id": "legacy-nt-chronological-92",
+    "positions": 92,
+    "retained": 92,
+    "rest": 0,
+    "sourceRefs": 272,
+    "invalid": [],
+    "coverage": {
+      "bel": {
+        "distinct": 7941,
+        "repeated": 54
+      },
+      "ru": {
+        "distinct": 7955,
+        "repeated": 54
+      }
+    },
+    "diagnostics": [
+      "NUMBER_GAP"
+    ]
+  },
+  {
+    "id": "legacy-bible-beginners",
+    "positions": 364,
+    "retained": 364,
+    "rest": 0,
+    "sourceRefs": 364,
+    "invalid": [],
+    "coverage": {
+      "bel": {
+        "distinct": 10598,
+        "repeated": 97
+      },
+      "ru": {
+        "distinct": 10614,
+        "repeated": 97
+      }
+    },
+    "diagnostics": [
+      "NUMBER_GAP"
+    ]
+  },
+  {
+    "id": "legacy-bible-year-classic",
+    "positions": 365,
+    "retained": 365,
+    "rest": 0,
+    "sourceRefs": 1466,
+    "invalid": [],
+    "coverage": {
+      "bel": {
+        "distinct": 35525,
+        "repeated": 4460
+      },
+      "ru": {
+        "distinct": 35487,
+        "repeated": 4472
+      }
+    },
+    "diagnostics": [
+      "NUMBER_GAP"
+    ]
+  },
+  {
+    "id": "legacy-bible-three-years",
+    "positions": 1092,
+    "retained": 1092,
+    "rest": 0,
+    "sourceRefs": 1651,
+    "invalid": [
+      "d0288",
+      "d0480",
+      "d0489",
+      "d0582",
+      "d0709",
+      "d0766",
+      "d1025",
+      "d1058",
+      "d1063"
+    ],
+    "coverage": {
+      "bel": {
+        "distinct": 35243,
+        "repeated": 806
+      },
+      "ru": {
+        "distinct": 35222,
+        "repeated": 807
+      }
+    },
+    "diagnostics": [
+      "NUMBER_GAP",
+      "MISSING_BOUNDARY",
+      "CHAPTER"
+    ]
+  },
+  {
+    "id": "legacy-bible-two-years",
+    "positions": 727,
+    "retained": 727,
+    "rest": 103,
+    "sourceRefs": 1903,
+    "invalid": [
+      "d0059",
+      "d0095",
+      "d0102",
+      "d0278",
+      "d0331",
+      "d0435",
+      "d0479",
+      "d0488",
+      "d0603",
+      "d0605",
+      "d0608",
+      "d0622",
+      "d0628",
+      "d0631",
+      "d0642",
+      "d0646",
+      "d0671"
+    ],
+    "coverage": {
+      "bel": {
+        "distinct": 32376,
+        "repeated": 166
+      },
+      "ru": {
+        "distinct": 32465,
+        "repeated": 166
+      }
+    },
+    "diagnostics": [
+      "MISSING_BOUNDARY",
+      "NUMBER_GAP",
+      "CHAPTER"
+    ]
+  },
+  {
+    "id": "legacy-eight-bookmarks",
+    "positions": 1329,
+    "retained": 1328,
+    "rest": 0,
+    "sourceRefs": 1329,
+    "invalid": [],
+    "coverage": {
+      "bel": {
+        "distinct": 35621,
+        "repeated": 0
+      },
+      "ru": {
+        "distinct": 35583,
+        "repeated": 0
+      }
+    },
+    "diagnostics": [
+      "NUMBER_GAP"
+    ]
+  }
+]

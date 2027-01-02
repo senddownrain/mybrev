@@ -114,7 +114,7 @@ export function inspectSchema(catalog, allowEmpty) {
   let readings = 0;
   const parts = { bel: 0, ru: 0 };
   function inspectDay(day, path, dayIds, context) {
-    if (!fields(day, path, ['id', 'readings'], ['groups', ...DAY_TEXT], context)) return;
+    if (!fields(day, path, ['id', 'readings'], ['groups', 'rest', ...DAY_TEXT], context)) return;
     id(day.id, path + '/id', dayIds, context);
     if (size(day) > LIMITS.dayBytes) add('LIMIT', path, context);
     for (const field of DAY_TEXT) {
@@ -130,6 +130,12 @@ export function inspectSchema(catalog, allowEmpty) {
         else count += group.count;
       });
       if (Array.isArray(day.readings) && count !== day.readings.length) add('GROUP_COUNT', path + '/groups', context);
+    }
+    if (Object.hasOwn(day, 'rest')) {
+      if (day.rest !== true || day.groups || !Array.isArray(day.readings) || day.readings.length) {
+        add('READINGS', path + '/readings', context);
+      }
+      return;
     }
     if (!array(day.readings, path + '/readings', LIMITS.dayReadings, 'READINGS', context)) return;
     readings += day.readings.length;
@@ -162,11 +168,24 @@ export function inspectSchema(catalog, allowEmpty) {
       if (!fields(plan, path, PLAN, [], context)) return;
       id(plan.id, path + '/id', planIds, context);
       if (!positive(plan.revision)) add('REVISION', path + '/revision', context);
-      if (plan.kind !== 'thematic' && plan.kind !== 'sequential') add('KIND', path + '/kind', context);
+      if (plan.kind !== 'thematic' && plan.kind !== 'sequential' && plan.kind !== 'cyclic') add('KIND', path + '/kind', context);
       string(plan.title, path + '/title', 'title', context);
       string(plan.description, path + '/description', 'description', context);
       if (size(plan) > LIMITS.planBytes) add('LIMIT', path, context);
       if (!array(plan.days, path + '/days', LIMITS.days, 'DAYS', context)) return;
+      if (plan.days.every(day => day?.rest)) add('READINGS', path + '/days', context);
+      if (plan.kind === 'cyclic') {
+        const counts = Array(8).fill(0);
+        for (const day of plan.days) {
+          const match = /^g([1-8])-p([0-9]{4})$/u.exec(day?.id);
+          if (!match || ++counts[Number(match[1])-1] !== Number(match[2]) ||
+              day.readings?.length !== 1 || day.rest || day.groups) {
+            add('READINGS', path + '/days', context);
+            break;
+          }
+        }
+        if (counts.includes(0)) add('READINGS', path + '/days', context);
+      }
       const dayIds = new Set();
       plan.days.forEach((day, dayIndex) => {
         const dayContext = isId(day?.id) ? { ...context, dayId: day.id } : context;

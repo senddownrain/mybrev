@@ -1,0 +1,123 @@
+import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { loadCorpus, VERIFIED_GAPS } from '../../../shared/bible-plans/edition.mjs';
+import { resolvePlan } from '../../../shared/bible-plans/references.mjs';
+import { canonical, utf8, VERSIONS } from '../../../shared/bible-plans/profile.mjs';
+import {reviewFor,tidyPlan} from '../../../src/utils/biblePlans/editor.mjs';
+import {inspectCatalog,prepareCatalogExport} from '../../../shared/bible-plans/index.mjs';
+
+const file = path => new URL(path, import.meta.url);
+const source = JSON.parse(readFileSync(file('sources.json')));
+const base = JSON.parse(readFileSync(file('../../../shared/bible-plans/bundled-catalog.json')));
+const corpus = await loadCorpus();
+assert.equal(corpus.corpusSha256,source.corpusSha256);
+const psalms = base.plans.find(p => p.id==='bible-365-malitounik').days.flatMap(d => d.readings).filter(r => r.book==='ps');
+assert.equal(psalms.length,150);
+
+// Invert r3's Psalm partition. Intersections stop at the part boundary,
+// including the two different splits of Russian Psalm 9.
+function translate(r) {
+  if (r.book!=='ps' || r.chapter===151) return [r];
+  const parts=[];
+  for (const ps of psalms) {
+    let offset=0;
+    for (const address of ps.byVersion?.ru ?? [ps]) {
+      const start=address.firstVerse??1;
+      const end=address.lastVerse??corpus.index.ru.books.ps[address.chapter-1].numbers.at(-1);
+      if (address.chapter===r.chapter) {
+        const first=Math.max(start,r.firstVerse??start);
+        const last=Math.min(end,r.lastVerse??end);
+        if(first<=last) {
+          const whole=first===start && last===end;
+          const range=(a,b)=>({firstVerse:a,lastVerse:b});
+          const ru={book:'ps',chapter:r.chapter,...(whole && !address.firstVerse?{}:range(first,last))};
+          const bel={book:'ps',chapter:ps.chapter,...(whole && (ps.byVersion?.ru.length??1)===1?{}:range(offset+first-start+1,offset+last-start+1))};
+          if(canonical(bel)!==canonical(ru)) bel.byVersion={ru:[ru]};
+          parts.push(bel);
+        }
+      }
+      offset+=end-start+1;
+    }
+  }
+  assert(parts.length);
+  return parts;
+}
+const results=[];
+const ready=[];
+for (const {id,title,description,revision,positions} of source.plans) {
+  const days=positions.map(d=>({...d,readings:d.readings.flatMap(translate)}));
+  if(id==='legacy-bible-beginners') days[223].readings=[{book:'2kgs',chapter:25}];
+  if(id==='legacy-bible-year-classic'){
+    days[349].readings[1]={book:'jl',chapter:2,firstVerse:1,lastVerse:27};
+    days[350].readings.splice(0,2,{book:'jl',chapter:2,firstVerse:28,lastVerse:32},{book:'jl',chapter:3});
+  }
+  if(id==='legacy-eight-bookmarks') {
+    const index=days.findIndex(d=>d.id==='g5-p0151');
+    assert.equal(days[index].readings[0].chapter,151);
+    days.splice(index,1);
+    for(const row of days.filter(d=>d.id.startsWith('g5-') && d.readings.length===2)){
+      const bel=row.readings.map(({book,chapter})=>({book,chapter}));
+      row.readings=[{...bel[0],byVersion:{bel,ru:[{book:'ps',chapter:Number(row.id.slice(4))}]}}];
+    }
+  }
+  if(id==='legacy-bible-two-years') {
+    // Mark 11:26 is an attested gap in bel, but is present in ru.
+    const mk=days[546].readings[1];
+    assert.equal(mk.lastVerse,26);
+    days[546].readings[1]={...mk,lastVerse:25,byVersion:{ru:[mk]}};
+  }
+  const plan={id,title,description,revision,kind:id==='legacy-eight-bookmarks'?'cyclic':'sequential',days};
+  const {issues,days:resolved}=resolvePlan(plan,corpus,'/plans/0');
+  const pending=issues.filter(i=>!(i.code==='NUMBER_GAP' && i.version==='bel' && i.firstVerse===i.lastVerse && VERIFIED_GAPS.includes([i.bookId,i.chapter,i.firstVerse].join('/'))));
+  const summary={id,positions:positions.length,retained:days.length,rest:days.filter(d=>d.rest).length,sourceRefs:positions.flatMap(d=>d.readings).length,
+    invalid:[...new Set(pending.map(i=>i.dayId))],coverage:{}};
+  const detail={};
+  for(const v of VERSIONS){
+    const hits=new Map();
+    for(const day of resolved) for(const reading of day.readings) for(const part of reading[v]){
+      if(!part) continue;
+      for(const n of part.numbers){
+        const key=[part.bookId,part.chapter,n].join('/');
+        if(!hits.has(key)) hits.set(key,[]);
+        hits.get(key).push(day.id);
+      }
+    }
+    const repeats=[...hits].filter(([,ids])=>ids.length>1);
+    const missing={};
+    for(const [book,chapters] of Object.entries(corpus.index[v].books)){
+      for(const [i,ch] of chapters.entries()) for(const n of ch.numbers){
+        if(!hits.has([book,i+1,n].join('/'))) (missing[book]??=[]).push([i+1,n]);
+      }
+    }
+    summary.coverage[v]={distinct:hits.size,repeated:repeats.length};
+    detail[v]={repeats,missing};
+    if(id.startsWith('legacy-nt')) {
+      assert.equal(hits.size,source.ntCoverage[v]);
+      assert.equal(repeats.length,54);
+    }
+  }
+  const check=await inspectCatalog(utf8(canonical({...base,plans:[plan]})),{corpus,requireCanonical:true});
+  summary.diagnostics=[...new Set(check.issues.map(i=>i.code))];
+  if (!pending.length){
+    assert.equal(canonical(tidyPlan(plan)),canonical(plan));
+    ready.push(plan);
+  }
+  results.push(summary);
+  console.log(id,summary.invalid.join(','),summary.coverage,summary.diagnostics);
+  if(process.argv[2]) {
+    const root=new URL(process.argv[2]);
+    writeFileSync(new URL(id+'.json',root),JSON.stringify({plan,pending,detail}));
+  }
+}
+// Dry run only. Computed review data is never saved as editorial sign-off.
+const candidate={...base,plans:[...base.plans,...ready]};
+const reviews={};
+for(const plan of candidate.plans) reviews[plan.id]=await reviewFor(plan,corpus);
+const output=await prepareCatalogExport(utf8(canonical(candidate)),{
+  corpus,history:[],reviews,requireCanonical:true,
+});
+assert(output.ok,JSON.stringify(output.issues.filter(i=>i.severity==='blocker').slice(0,4)));
+if(process.argv[2]) writeFileSync(new URL('catalog.json',process.argv[2]),output.bytes);
+console.log('Technical catalog',output.sha256,output.byteLength);
+assert.equal(results.reduce((n,r)=>n+r.positions,0),3969);
+writeFileSync(file('coverage.json'),JSON.stringify(results,null,2)+'\n');
