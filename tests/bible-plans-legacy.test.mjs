@@ -21,12 +21,18 @@ test('Legacy import preserves all six schedules and all rest IDs', () => {
   assert.equal(inspectSchema(catalog(plans), false).issues.length, 0);
 });
 
-test('All 92 New Testament days have five distinct editorial fields', () => {
-  const { days } = plans.find(plan => plan.id === 'legacy-nt-chronological-92');
-  for (const key of ['title', 'before', 'after', 'question', 'prayer']) {
-    const values = days.map(day => day[key].trim());
-    assert(values.every(Boolean), key);
-    assert.equal(new Set(values).size, 92, key);
+test('DEV selection pins complete editorial plans and their exact schedules', async () => {
+  const { sha256 } = await import('../scripts/content/publisher/canonical.mjs');
+  const selected = JSON.parse(readFileSync(new URL('../docs/bible-plans/08/dev-release.json', import.meta.url)));
+  assert.deepEqual(selected.map(item => item.id), ['legacy-nt-chronological-92', 'legacy-bible-beginners']);
+  for (const item of selected) {
+    const plan = plans.find(p => p.id === item.id);
+    assert.equal(item.sha256, sha256(Buffer.from(JSON.stringify(plan))));
+    for (const key of ['title', 'before', 'after', 'question', 'prayer']) {
+      const values = plan.days.map(day => day[key].trim());
+      assert(values.every(Boolean), key);
+      assert.equal(new Set(values).size, plan.days.length, key);
+    }
   }
 });
 
@@ -94,13 +100,29 @@ test('DEV channel accepts complete plans only, hashes every object and preserves
   await assert.rejects(buildDevPackages({...input,legacy:[incomplete]}),/Incomplete/);
   const old = await buildDevPackages(input);
   const previous = old[packagePointer];
-  const output = await buildDevPackages({...input, previous, legacy:[plans[0]]});
+  const output = await buildDevPackages({...input, previous, legacy:plans.slice(0,2)});
   assert(Object.keys(output).every(k=>k.startsWith('bible-plans/v2/')));
   const pointer = JSON.parse(output[packagePointer]);
   assert.equal(pointer.seq,2);
-  assert.equal(JSON.parse(output[packagePath(pointer.root)]).plans.length,3);
+  assert.equal(JSON.parse(output[packagePath(pointer.root)]).plans.length,4);
   for(const [path,bytes] of Object.entries(output)){
     if(path!==packagePointer) assert.equal(path,packagePath(sha256(bytes)));
   }
+  const { inspectDevChannel } = await import('../src/utils/biblePlans/devPackages.mjs');
+  const requests = [];
+  const request = async (url, options) => {
+    assert.equal(options.redirect, 'error');
+    assert.equal(new URL(url).origin, 'https://malitounik-dev.web.app');
+    const path = new URL(url).pathname.slice(1);
+    requests.push(path);
+    return new Response(output[path]);
+  };
+  const channel = await inspectDevChannel(request);
+  assert.equal(requests.length, 2);
+  assert.deepEqual(await channel.open(plans[1].id), plans[1]);
+  const last = requests.at(-1);
+  output[last] = Buffer.from('[]');
+  await assert.rejects(channel.open(plans[1].id), /Invalid DEV package/);
+  await assert.rejects(inspectDevChannel(async () => new Response(new Uint8Array(4097))));
   assert.deepEqual((await buildDevPackages({...input,previous}))[packagePointer], previous);
 });

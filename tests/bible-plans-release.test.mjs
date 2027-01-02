@@ -44,7 +44,10 @@ test('the plans of the app are imported byte for byte and their revisions stay u
   const second = await release(first.files, [await change(plan, { ...edited, revision: 2 })], first.reviews);
   assert.deepEqual([second.built.pointer.releaseSeq, second.built.parent.sha256], [2, first.built.pointer.sha256]);
   assert.deepEqual(second.built.catalog.plans[1], bundled.plans[1], 'the annual plan is untouched');
-  assert.equal(publishedPlans(second.files).history.length, 3);
+  const history = publishedPlans(second.files).history;
+  assert.deepEqual(history, [...BUNDLED_HISTORY, {
+    planId: plan.id, revision: 2, planSha256: await planSha(second.built.catalog.plans[0]),
+  }]);
 });
 
 test('order, season, archive, return and an empty catalog', async () => {

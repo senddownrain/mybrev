@@ -1,1 +1,10 @@
-[]
+[
+  {
+    "id": "legacy-nt-chronological-92",
+    "sha256": "044c27392f508335b5527dd57ed8b377432bb106a1ee1be1e399b3521453c0df"
+  },
+  {
+    "id": "legacy-bible-beginners",
+    "sha256": "58effdcb575bdc5885f9128644ad0bdfa2b308549abc1f2fd7e7b7ffc995073d"
+  }
+]

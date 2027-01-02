@@ -9,11 +9,21 @@
       <div class="actions">
         <v-btn color="primary" variant="flat" rounded="pill" class="text-none" prepend-icon="mdi-plus" :to="{ name: 'AdminBiblePlanEditor', params: { id: 'new' } }">Новы план</v-btn>
         <v-btn variant="tonal" rounded="pill" class="text-none" @click="fileInput.click()">Імпарт з файла</v-btn>
+        <v-btn v-if="legacyDev" :loading="checking" variant="tonal" @click="checkPackage()">Каталог DEV v2</v-btn>
         <v-btn v-if="legacyDev" variant="tonal" class="text-none" @click="previewLegacy">Чарнавікі BIBLE-08</v-btn>
         <v-btn v-if="missingBundled.length" variant="tonal" rounded="pill" class="text-none" :loading="busy" data-test="import-bundled" @click="importBundled">Узяць планы з праграмы ({{ missingBundled.length }})</v-btn>
         <v-btn v-if="rows.length" variant="text" class="text-none" @click="exportAll">Экспарт</v-btn>
         <input ref="fileInput" type="file" accept="application/json,.json" hidden data-test="import-file" @change="readFile">
       </div>
+
+      <section v-if="legacyDev && channel" class="panel" aria-label="DEV v2">
+        <h2>DEV v2 · {{ channel.seq }}</h2>
+        <div v-for="entry in channel.entries" :key="entry.id" class="row">
+          <span class="row__main">{{ entry.title }} · r{{ entry.revision }}</span>
+          <v-btn variant="text" :disabled="checking" @click="checkPackage(entry.id)">Праверыць пакет</v-btn>
+        </div>
+        <p v-if="verified" role="status">{{ verified.title }} · Правераны ўсе дні ({{ verified.days.length }}) і SHA-256 усіх частак.</p>
+      </section>
 
       <section v-if="incoming" class="panel" aria-label="Імпарт" data-test="import-diff">
         <h2>Што зменіць файл</h2>
@@ -183,6 +193,26 @@ const importBundled = () => run(async () => {
   'Планы падрыхтаваны. Апублікуйце іх у раздзеле «Змены на публікацыю».');
 
 const legacyDev = import.meta.env.MODE === 'malitounik-dev';
+const channel = shallowRef(null);
+const verified = shallowRef(null);
+const checking = ref(false);
+async function checkPackage(id) {
+  if (import.meta.env.MODE !== 'malitounik-dev' || checking.value) return;
+  checking.value = true;
+  verified.value = null;
+  message.value = null;
+  try {
+    if (id) verified.value = await channel.value.open(id);
+    else {
+      channel.value = null;
+      const { inspectDevChannel } = await import('@/utils/biblePlans/devPackages.mjs');
+      channel.value = await inspectDevChannel();
+    }
+  } catch {
+    message.value = { type: 'error', text: 'Не ўдалося загрузіць або праверыць дадзеныя DEV v2.' };
+  } finally { checking.value = false; }
+}
+
 async function previewLegacy() {
   if (import.meta.env.MODE === 'malitounik-dev') {
     const { default: plans } = await import('../../../docs/bible-plans/08/dev-plans.json');
