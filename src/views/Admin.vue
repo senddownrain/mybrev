@@ -36,7 +36,7 @@ const visibleEditors = computed(() => editors
   .map((item) => (item.feedback ? { ...item, title: feedbackTitle.value, description: auth.isSuperAdmin ? 'Усе паведамленні з Web, Android і iOS, катэгорыі, статусы.' : item.description } : item)));
 const editors = [
   ...(auth.devAccess ? [{
-    title: '����� �����������������', description: '������� ������� �������� ������ � ��������, ������� �������� � �����.',
+    title: 'Толькі суперадміністратар', description: 'Адкрыць закрыты рэдактар малітваў і зборнікаў, кіраваць профілямі і кодамі.',
     icon: 'mdi-lock-outline', to: { name: 'AdminAccessSets', query: { exclusive: 'prayers' } }, superAdmin: true,
   }] : []),
   { title: 'Змены на публікацыю', description: 'Падрыхтаваныя праўкі: праверыць, скасаваць або перадаць на публікацыю.', icon: 'mdi-send-check-outline', to: { name: 'AdminEditorialChanges' } },

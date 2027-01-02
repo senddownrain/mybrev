@@ -76,3 +76,9 @@ test('songbook is available to admins only in navigation and on both direct rout
   assert.match(drawer, /v-if="auth\.isAdmin"[^>]+title="Спеўнік"/);
   assert.match(drawer, /auth\.init\(\)/);
 });
+
+test('DEV owner card links to the private prayer editor with a readable Belarusian title', () => {
+  const view = readFileSync(new URL('../src/views/Admin.vue', import.meta.url), 'utf8');
+  assert.match(view, /auth\.devAccess \? \[\{\s+title: 'Толькі суперадміністратар'[^}]+name: 'AdminAccessSets', query: \{ exclusive: 'prayers' \} \}, superAdmin: true/);
+  assert.ok(!view.includes('\uFFFD'));
+});
