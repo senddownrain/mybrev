@@ -21,6 +21,15 @@ test('Legacy import preserves all six schedules and all rest IDs', () => {
   assert.equal(inspectSchema(catalog(plans), false).issues.length, 0);
 });
 
+test('All 92 New Testament days have five distinct editorial fields', () => {
+  const { days } = plans.find(plan => plan.id === 'legacy-nt-chronological-92');
+  for (const key of ['title', 'before', 'after', 'question', 'prayer']) {
+    const values = days.map(day => day[key].trim());
+    assert(values.every(Boolean), key);
+    assert.equal(new Set(values).size, 92, key);
+  }
+});
+
 test('Reject accidental empty readings, mixed rest days and broken tracks', () => {
   const rest = structuredClone(plans[4]);
   rest.days[0].rest = true;
