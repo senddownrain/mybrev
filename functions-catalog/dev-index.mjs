@@ -15,7 +15,9 @@ const projectId = 'malitounik-dev';
 const appId = '1:1014733316034:web:0870443100d3cf2b2ec05b';
 const adminRole = (_uid, record) => ['admin', 'superadmin'].includes(record?.role) ? record.role : null;
 
+let services;
 function connect() {
+  if (services) return services;
   const runtimeProject = JSON.parse(process.env.FIREBASE_CONFIG || '{}').projectId;
   if (runtimeProject !== projectId) throw new Error('Expected the DEV Firebase project');
   const app = getApps().find(item => item.name === 'canonical-catalog-dev')
@@ -23,7 +25,8 @@ function connect() {
   const db = getFirestore(app);
   db.settings({ useBigInt: true });
   setLogFunction(null);
-  return { db, auth: getAuth(app) };
+  services = { db, auth: getAuth(app) };
+  return services;
 }
 
 const options = {
