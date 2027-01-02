@@ -46,6 +46,13 @@ export async function buildPlanRelease({ files, changes, reviews = {} }) {
   const edited = new Map(changes.filter(({ documentId, plan }) => documentId !== PLAN_ORDER && plan).map((change) => [change.documentId, change]));
   const used = Object.fromEntries(next.plans.map(({ id }) => [id, edited.has(id) ? JSON.parse(edited.get(id).review ?? 'null') : reviews[id]])
     .filter(([, review]) => review));
+  // Legacy plans require v2. Never expose a draft to an old reader.
+  for(const id of edited.keys()) {
+    requireCondition(![
+      'legacy-nt-chronological-92','legacy-bible-beginners','legacy-bible-year-classic',
+      'legacy-bible-three-years','legacy-bible-two-years','legacy-eight-bookmarks',
+    ].includes(id), 'BIBLE-08 requires the v2 channel');
+  }
   const bytes = Buffer.from(planJson(next));
   // An empty catalog is only ever the result of archiving every plan by name.
   const archived = changes.some(({ action }) => action === 'delete');

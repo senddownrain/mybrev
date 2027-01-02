@@ -20,6 +20,7 @@ export function tidyPlan(plan) {
         const parts = Object.entries(reading.byVersion ?? {}).filter(([, rows]) => rows?.length).map(([version, rows]) => [version, rows.map(address)]);
         return { ...address(reading), ...(parts.length && { byVersion: Object.fromEntries(parts) }) };
       }) };
+      if (day.rest) next.rest = true;
       if (day.groups?.length) next.groups = day.groups.map(({ kind, count }) => ({ kind, count: Number(count) }));
       for (const field of PLAN_TEXTS) if (text(day[field])) next[field] = text(day[field]);
       return next;
@@ -72,7 +73,7 @@ export function generateDays(books, perDay, corpus, existing = []) {
     const readings = chapters.slice(start, start + perDay);
     const old = existing[days.length];
     if (old) {
-      const { groups: _groups, readings: _readings, ...kept } = old;
+      const { groups: _groups, readings: _readings, rest: _rest, ...kept } = old;
       days.push({ ...clone(kept), readings });
     } else days.push({ ...newDay([...existing, ...days]), readings });
   }
@@ -99,6 +100,7 @@ const daysCount = (count) => {
 };
 export { daysCount };
 export function diffText(before, after) {
+  if (!before && after.kind === 'cyclic') return 'Новы бестэрміновы план.';
   if (!before) return `Новы план, ${daysCount(after.days.length)}.`;
   const { fields, added, removed, changed, moved } = diffPlans(before, after);
   const parts = [fields.length && `змененыя агульныя звесткі: ${fields.map((field) => FIELDS[field]).join(', ')}`, changed.length && `выпраўлена: ${daysCount(changed.length)}`,

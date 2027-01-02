@@ -1,0 +1,18 @@
+name: BIBLE-08 offline
+on:
+  push:
+    branches: [codex/bible-08]
+permissions:
+  contents: read
+jobs:
+  legacy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node docs/bible-plans/08/audit.mjs
+      - run: git diff --exit-code -- docs/bible-plans/08
+      - run: node --test tests/bible-plans-legacy.test.mjs tests/bible-plans-editorial.test.mjs tests/bible-plans.test.mjs

@@ -7,6 +7,8 @@ import { manifestPath } from '../../src/utils/contentRelease/format.mjs';
 import { readPointer, verifyManifest } from '../../src/utils/contentRelease/verify.mjs';
 import { devOrigin, devProject, readDevFirebaseConfig } from './web-config.mjs';
 
+import { buildDevPackages, packagePointer, packagePrefix } from '../content/publisher/bible-packages.mjs';
+import { publishedPlans } from '../content/publisher/bible-plans.mjs';
 const root = '/content-release/v1/';
 const plans = '/bible-plans/v1/';
 const aliases = ['/public-prayers-v1.json', root + 'public-prayers-v1.json'];
@@ -43,7 +45,7 @@ async function contentFiles(version) {
   do {
     const page = await hosting(version + '/files?' + new URLSearchParams({ pageSize: '1000', pageToken: token }));
     for (const { path, hash } of page.files ?? []) {
-      if (!path.startsWith(root) && !path.startsWith(plans) && path !== aliases[0] && !path.startsWith(initRoot)) continue;
+      if (!path.startsWith(root) && !path.startsWith(plans) && !path.startsWith('/'+packagePrefix) && path !== aliases[0] && !path.startsWith(initRoot)) continue;
       assert(/^\/[a-zA-Z0-9._/-]+$/.test(path) && path.slice(1).split('/').every(part => part && part !== '.' && part !== '..'), 'Invalid DEV CDN path');
       assert(/^[a-f0-9]{64}$/.test(hash), 'Invalid Hosting file hash');
       files.set(path, hash);
@@ -72,6 +74,35 @@ async function preserveContent() {
       await writeFile(dest, bytes, { flag: 'wx' });
     }
   }));
+  // Only previously published plans and complete DEV schedules enter v2.
+  // Never publish the combined draft index from docs.
+  const v1 = {};
+  for (const path of files.keys()) if (path.startsWith(plans)) {
+    v1[path.slice(1)] = await readFile(stagedPath(path));
+  }
+  const catalog = publishedPlans(v1).catalog ??
+    JSON.parse(await readFile('shared/bible-plans/bundled-catalog.json','utf8'));
+  const drafts = JSON.parse(await readFile('docs/bible-plans/08/dev-plans.json','utf8'));
+  const selected = JSON.parse(await readFile('docs/bible-plans/08/dev-release.json','utf8'));
+  const legacy = selected.map(({id,sha256}) => {
+    const plan = drafts.find(p=>p.id===id);
+    assert(plan && digest(Buffer.from(JSON.stringify(plan)))===sha256,'DEV release content changed');
+    return plan;
+  });
+  const pointerPath = '/'+packagePointer;
+  const previous = files.has(pointerPath) ? await readFile(stagedPath(pointerPath)) : null;
+  const packages = await buildDevPackages({project:devProject,catalog,legacy,previous});
+  for (const [key,bytes] of Object.entries(packages)) {
+    const path='/'+key;
+    await mkdir(dirname(stagedPath(path)),{recursive:true});
+    if (files.has(path) && path!==pointerPath) {
+      assert(bytes.equals(await readFile(stagedPath(path))),'Immutable v2 conflict');
+      continue;
+    }
+    await writeFile(stagedPath(path),bytes);
+    // Always smoke-test additions and the mutable pointer against staged bytes.
+    files.set(path,null);
+  }
   const pointer = readPointer(await readFile(stagedPath(root + 'current.json')));
   const manifestUrl = root + manifestPath(pointer.releaseSeq, pointer.manifest.sha256);
   const { manifest } = await verifyManifest(await readFile(stagedPath(manifestUrl)), pointer);
