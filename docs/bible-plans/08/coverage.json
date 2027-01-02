@@ -49,7 +49,7 @@
   },
   {
     "id": "legacy-bible-year-classic",
-    "planBytes": 66284,
+    "planBytes": 66390,
     "editorialEntries": 7,
     "limits": [],
     "positions": 365,
@@ -59,12 +59,12 @@
     "invalid": [],
     "coverage": {
       "bel": {
-        "distinct": 35525,
-        "repeated": 4460
+        "distinct": 35621,
+        "repeated": 4428
       },
       "ru": {
-        "distinct": 35487,
-        "repeated": 4472
+        "distinct": 35583,
+        "repeated": 4440
       }
     },
     "diagnostics": [
@@ -73,7 +73,7 @@
   },
   {
     "id": "legacy-bible-three-years",
-    "planBytes": 110973,
+    "planBytes": 110334,
     "editorialEntries": 7,
     "limits": [
       {
@@ -201,12 +201,12 @@
     "invalid": [],
     "coverage": {
       "bel": {
-        "distinct": 35356,
-        "repeated": 806
+        "distinct": 35621,
+        "repeated": 10
       },
       "ru": {
-        "distinct": 35347,
-        "repeated": 808
+        "distinct": 35583,
+        "repeated": 10
       }
     },
     "diagnostics": [
@@ -215,7 +215,7 @@
   },
   {
     "id": "legacy-bible-two-years",
-    "planBytes": 115426,
+    "planBytes": 116513,
     "editorialEntries": 7,
     "limits": [
       {
@@ -370,12 +370,12 @@
     "invalid": [],
     "coverage": {
       "bel": {
-        "distinct": 32586,
-        "repeated": 192
+        "distinct": 33097,
+        "repeated": 127
       },
       "ru": {
-        "distinct": 32569,
-        "repeated": 189
+        "distinct": 33057,
+        "repeated": 124
       }
     },
     "diagnostics": [

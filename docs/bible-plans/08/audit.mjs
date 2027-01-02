@@ -44,6 +44,7 @@ function translate(r) {
   assert(parts.length);
   return parts;
 }
+const repairs=JSON.parse(readFileSync(file('repairs.json')));
 const results=[];
 const ready=[];
 for (const {id,title,description,revision,positions} of source.plans) {
@@ -97,6 +98,11 @@ for (const {id,title,description,revision,positions} of source.plans) {
       return bel.lastVerse===ru.lastVerse ? bel : {...bel,byVersion:{ru:[ru]}};
     });
   }
+  for(const [key,readings] of Object.entries(repairs[id]??{})){
+    const day=days.find(entry=>entry.id===key);
+    assert(day && !day.rest && readings.length);
+    day.readings=readings;
+  }
   const cycle=id==='legacy-eight-bookmarks';
   const plan={id,title,description:cycle?'Штодня чытай па адным урыўку з кожнай з васьмі груп. Калі скончыш адну з іх, пачні яе спачатку. Пасля перапынку працягвай з таго месца, дзе спыніўся.':description,revision,kind:cycle?'cyclic':'sequential',days};
   const copy=editorial[id]??{};
@@ -127,6 +133,14 @@ for (const {id,title,description,revision,positions} of source.plans) {
       for(const [i,ch] of chapters.entries()) for(const n of ch.numbers){
         if(!hits.has([book,i+1,n].join('/'))) (missing[book]??=[]).push([i+1,n]);
       }
+    }
+    assert(![...hits.keys()].some(k=>k.startsWith('ps/151/')));
+    if(!['legacy-nt-chronological-92','legacy-bible-beginners'].includes(id)){
+      for(const [book,numbers] of Object.entries(missing)){
+        if(book==='ps' && id==='legacy-bible-two-years') continue;
+        assert(book==='ps' && numbers.every(([ch])=>ch===151),id+' '+v+' '+book);
+      }
+      if(id==='legacy-bible-two-years') assert(![...hits.keys()].some(k=>k.startsWith('ps/')));
     }
     summary.coverage[v]={distinct:hits.size,repeated:repeats.length};
     detail[v]={repeats,missing};

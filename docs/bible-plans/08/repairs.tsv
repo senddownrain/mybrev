@@ -1,0 +1,110 @@
+plan	day	before	after
+legacy-bible-year-classic	d0016	gn32 gn32 ps16 [ru ps15] lk16	gn31 gn32 ps16 [ru ps15] lk16
+legacy-bible-year-classic	d0210	ne9 ne10 ml3 tit3	ne9 ne10 ml3 ml4 tit3
+legacy-bible-year-classic	d0342	dn13 dn14 ps149 jn14	dn13 dn14 ps149 ps150 jn14
+legacy-bible-year-classic	d0355	ob1 ps72 [ru ps71] jas3	am8 am9 ob1 ps72 [ru ps71] jas3
+legacy-bible-three-years	d0039	gn20:1-18 gn21:1-21	gn20:1-18 gn21
+legacy-bible-three-years	d0040	gn23	gn22 gn23
+legacy-bible-three-years	d0061	lk18:1-1 lk17	lk18:1-17
+legacy-bible-three-years	d0137	ex7:14-24 ex8 ex9 ex10:1-29	ex7:14-25 ex8 ex9 ex10:1-29
+legacy-bible-three-years	d0190	ps18:31-50 [ru ps17:31-50]	ps18:31-51 [ru ps17:31-51]
+legacy-bible-three-years	d0194	ps22:22-31 [ru ps21:22-31]	ps22:22-32 [ru ps21:22-32]
+legacy-bible-three-years	d0207	2th2:13-17 2th3:1-17	2th2:13-17 2th3
+legacy-bible-three-years	d0329	ps40:11-17 [ru ps39:11-17]	ps40:11-18 [ru ps39:11-18]
+legacy-bible-three-years	d0337	2co9:6-15 2co10:1-17	2co9:6-15 2co10
+legacy-bible-three-years	d0342	mi4:9-13 mi5:1-14	mi4:9-13 mi5
+legacy-bible-three-years	d0401	nm5:1-1 nm6:21-21	nm5 nm6:1-21
+legacy-bible-three-years	d0473	sir12:1-18 sir13:1-24	sir12 sir13:1-24
+legacy-bible-three-years	d0474	sir13:25-32 sir14 sir15:1-20	sir13:25-32 sir14 sir15
+legacy-bible-three-years	d0479	sir24:1-37 sir25:1-12	sir24 sir25:1-12
+legacy-bible-three-years	d0480	sir25:13-29 sir26:1-28 [ru sir26:1-27]	sir25:13-36 [ru sir25:13-29] sir26:1-27 [ru sir26:1-26]
+legacy-bible-three-years	d0481	sir26:27-27 sir27 sir28:1-26	sir26:28-28 [ru sir26:27-27] sir27 sir28
+legacy-bible-three-years	d0483	sir31:1-37 sir32:1-13	sir31 sir32:1-15 [ru sir32:1-13]
+legacy-bible-three-years	d0484	sir32:14-25 sir33:1-33	sir32:16-28 [ru sir32:14-25] sir33:1-33
+legacy-bible-three-years	d0489	sir41:14-28 [ru sir41:14-29] sir42 sir43:1-33	sir41:14-28 [ru sir41:14-29] sir42 sir43
+legacy-bible-three-years	d0596	ps68:19-35 [ru ps67:19-35]	ps68:19-36 [ru ps67:19-36]
+legacy-bible-three-years	d0614	jn1:11-11 jn2 jn3 jn4 jn5 jn6 jn7 jn8 jn9 jn10 jn11 jn12 jn13 jn14 jn15 jn16 jn17 jn18	jn1:1-18
+legacy-bible-three-years	d0662	jn16:16-23	jn16:16-33
+legacy-bible-three-years	d0671	jn21:15-25	jn21
+legacy-bible-three-years	d0707	is49:1-26 is50:1-3	is49:1-26 is50
+legacy-bible-three-years	d0708	is51:17-23 is52:1-12	is51 is52:1-12
+legacy-bible-three-years	d0717	is63:7-19 is64:1-11	is63:7-19 is64
+legacy-bible-three-years	d0756	jr2:1-19 jr3:1-5	jr2 jr3:1-5
+legacy-bible-three-years	d0760	jr8:8-22 jr9:1-25	jr8:8-22 jr9
+legacy-bible-three-years	d0787	mt28:1-1 mt20	mt28
+legacy-bible-three-years	d0850	ps89:38-52 [ru ps88:38-52]	ps89:38-53 [ru ps88:38-53]
+legacy-bible-three-years	d0955	ps122 [ru ps121] ps23 [ru ps22]	ps122 [ru ps121] ps123 [ru ps122]
+legacy-bible-three-years	d1091	rev22:1-5	rev21:9-27 rev22:1-5
+legacy-bible-two-years	d0013	gn23 gn25:1-28 gn26:1-33	gn24:25-67 gn25:1-28 gn26:1-33
+legacy-bible-two-years	d0015	gn25:29-34 gn26:34-34 gn27 gn28:1-9	gn25:29-34 gn26:34-35 gn27 gn28:1-9
+legacy-bible-two-years	d0030	ex2:23-23 ex3 ex4:1-18	ex2:23-25 ex3 ex4:1-18
+legacy-bible-two-years	d0032	ex6:2-12 ex6:28-30 ex7:1-7 ex6:14-27 ex7:8-13	ex6:2-13 ex6:28-30 ex7:1-7 ex6:14-27 ex7:8-13
+legacy-bible-two-years	d0033	ex7:14-24 ex8 ex9:1-12	ex7:14-25 ex8 ex9:1-12
+legacy-bible-two-years	d0036	ex11:1-3 ex12:35-36 ex11:4-10 ex12:14-14 ex12:43-51	ex11:1-3 ex12:35-36 ex11:4-10 ex12:1-14 ex12:43-51
+legacy-bible-two-years	d0045	ex25 ex27:20-21 ex26 ex27:1-8 ex29:38-46 ex30:1-10 ex30:17-37	ex25 ex27:20-21 ex26 ex27:1-8 ex29:38-46 ex30:1-10 ex30:17-38
+legacy-bible-two-years	d0093	dt12:1-28 dt16:21-21 dt17:1-1 dt14:1-21	dt12:1-28 dt16:21-22 dt17:1-1 dt14:1-21
+legacy-bible-two-years	d0096	dt19:1-13 dt19:15-21 dt16:18-20 dt17:8-13 dt21:1-9 dt21:22-23	dt19:1-14 dt19:15-21 dt16:18-20 dt17:8-13 dt21:1-9 dt21:22-23
+legacy-bible-two-years	d0138	lk16:1-15 lk16:19-30 lk17:1-4 lk17:7-10 lk16:16-18 lk17:5-6 lk17:11-19	lk16:1-15 lk16:19-31 lk17:1-4 lk17:7-10 lk16:16-18 lk17:5-6 lk17:11-19
+legacy-bible-two-years	d0152	acts2:42-46 acts4:32-37 acts5:1-11 acts6:1-7	acts2:42-47 acts4:32-37 acts5:1-11 acts6:1-7
+legacy-bible-two-years	d0191	1sm1 1sm2:11-11 1sm2:18-21	1sm1 1sm2:1-11 1sm2:18-21
+legacy-bible-two-years	d0201	1sm20 1sm22:1-5	1sm20 1sm21 1sm22:1-5
+legacy-bible-two-years	d0206	1sm30 2sm1 2sm2:1-7	1sm30 1sm31 2sm1 2sm2:1-7
+legacy-bible-two-years	d0209	2sm8 2sm21:15-22 2sm23:8-38 2sm20:23-26 2sm21:1-14 2sm9	2sm8 2sm21:15-22 2sm23:8-39 2sm20:23-26 2sm21:1-14 2sm9
+legacy-bible-two-years	d0236	2kgs11 2kgs12 2kgs13:3-3 2kgs13:7-7 2kgs13:4-6 2kgs13:8-11 2kgs13:14-25 2kgs13:12-13	2kgs11 2kgs12 2kgs13:1-3 2kgs13:7-7 2kgs13:4-6 2kgs13:8-11 2kgs13:14-25 2kgs13:12-13
+legacy-bible-two-years	d0240	2kgs18:17-37 2kgs19:1-28 2kgs19:32-34 2kgs19:29-31 2kgs19:35-37 2kgs20:20-20 2kgs21	2kgs18:17-37 2kgs19:1-28 2kgs19:32-34 2kgs19:29-31 2kgs19:35-37 2kgs20:20-21 2kgs21
+legacy-bible-two-years	d0247	am7:10-17 am8 am9:4-4 am9:7-15	am7:10-17 am8 am9:1-4 am9:7-15
+legacy-bible-two-years	d0250	ho1 ho2:4-23 ho3	ho1 ho2 ho3
+legacy-bible-two-years	d0267	is32 is30:8-26	is32 is33 is30:8-26
+legacy-bible-two-years	d0271	is21:11-17 is34 is23	is21:11-17 is34 is23 is36
+legacy-bible-two-years	d0272	2kgs20:1-19 is38:9-20 is21:1-10	2kgs20:1-19 is37 is38 is39 is21:1-10
+legacy-bible-two-years	d0276	mi4:1-5 mi2:12-13 mi4:6-13 mi5:1-14	mi4:1-5 mi2:12-13 mi4:6-13 mi5:1-15
+legacy-bible-two-years	d0307	jr10:23-25 jr49:7-39 jr9:24-25	jr10:23-25 jr49:7-39 jr9:24-26
+legacy-bible-two-years	d0321	jr51:1-10 jr51:15-19 jr51:11-14 jr51:20-58 jr51:64-64	jr51:1-10 jr51:15-19 jr51:11-14 jr51:20-58 jr51:64-64 jr52
+legacy-bible-two-years	d0324	prv3:13-35 prv4:1-27	prv3:13-35 prv4
+legacy-bible-two-years	d0325	prv5 prv6:20-35 prv7	prv5 prv6 prv7
+legacy-bible-two-years	d0334	prv22:17-29 prv23 prv24:1-24	prv22:17-29 prv23 prv24:1-34
+legacy-bible-two-years	d0370	rom7:7-23 rom7:25-25 rom7:24-24 rom8:2-39	rom7:7-23 rom7:25-25 rom7:24-24 rom8:1-39
+legacy-bible-two-years	d0380	col3:18-24 col4:1-1 col3:25-25 col4:2-4 col4:18-18 phm1	col3:18-24 col4:1-1 col3:25-25 col4:2-17 col4:18-18 phm1
+legacy-bible-two-years	d0400	1ch28:1-10 1ch28:21-21 1ch29 2ch1:1-13	1ch28:1-10 1ch28:21-21 1ch29 2ch1
+legacy-bible-two-years	d0408	2ch20:1-30 2ch20:35-37 2ch20:34-34 2ch21:5-7 2ch21:2-4 2ch21:8-20 2ch22:1-1	2ch20:1-30 2ch20:35-37 2ch20:34-34 2ch21:5-7 2ch21:1-4 2ch21:8-20 2ch22:1-1
+legacy-bible-two-years	d0409	2ch22 2ch23 2ch24:4-4 2ch24:7-7 2ch24:5-6 2ch24:9-9 2ch24:8-8 2ch24:10-27	2ch22 2ch23 2ch24:1-4 2ch24:7-7 2ch24:5-6 2ch24:9-9 2ch24:8-8 2ch24:10-27
+legacy-bible-two-years	d0414	2ch32:1-21 2ch33:1-20	2ch32 2ch33:1-20
+legacy-bible-two-years	d0442	ez40 ez41:1-21 ez41:23-25 ez41:21-22 ez43:13-27	ez40 ez41:1-21 ez41:23-26 ez41:21-22 ez43:13-27
+legacy-bible-two-years	d0444	ez44:4-31 ez45:13-17 ez45:9-12 ez45:18-25 ez46:4-7 ez46:11-11 ez46:13-15 ez44:1-3 ez44:12-12 ez44:8-10	ez44 ez45:13-17 ez45:9-12 ez45:18-25 ez46:1-15
+legacy-bible-two-years	d0487	is63:7-19 is64:1-11 is56:8-9 is57:14-21	is63:7-19 is64:1-12 is56:8-9 is57:14-21
+legacy-bible-two-years	d0489	is66:1-2 is66:5-6 is66:3-4 is57:3-13 is65:8-10 is65:16-16 is65:11-15 is61:3-4 is61:7-9	is66:1-2 is66:5-6 is66:3-4 is57:3-13 is65:1-10 is65:16-16 is65:11-15 is61:3-4 is61:7-9
+legacy-bible-two-years	d0513	job3 job5:6-7 job4:1-11 job5:3-5 job4:12-21 job5:1-2 job5:12-27	job3 job5:6-7 job4:1-11 job5:3-5 job4:12-21 job5:1-2 job5:8-27
+legacy-bible-two-years	d0524	job31:2-2 job31:4-8 job31:1-1 job31:9-15 job31:38-40 job31:16-37 job28:1-6 job28:9-21 job28:22-28 job28:7-8	job31:2-3 job31:4-8 job31:1-1 job31:9-15 job31:38-40 job31:16-37 job28:1-6 job28:9-21 job28:22-28 job28:7-8
+legacy-bible-two-years	d0530	job40:6-27 job41 job42:9-9 job42:11-11 job42:10-10 job42:12-17	job40:6-27 job41 job42:1-9 job42:11-11 job42:10-10 job42:12-17
+legacy-bible-two-years	d0559	mt9:36-36 mt10 mt11:1-1	mt9:36-38 mt10 mt11:1-1
+legacy-bible-two-years	d0571	mt22:34-45 mt23	mt22:34-46 mt23
+legacy-bible-two-years	d0583	jud1:1-19 2pe2 jud1:20-24	jud1:1-19 2pe2 jud1:20-25
+legacy-bible-two-years	d0592	heb9:1-14 heb9:24-27 heb9:15-23 heb10:1-4 heb10:11-14 heb10:5-10 heb10:15-25	heb9:1-14 heb9:24-28 heb9:15-23 heb10:1-4 heb10:11-14 heb10:5-10 heb10:15-25
+legacy-bible-two-years	d0608	wis19:13-17 wis18:5-25 wis19:12-12 wis19:18-22 [ru wis19:18-21]	wis19:13-17 wis18:5-25 wis19:1-12 wis19:18-22 [ru wis19:18-21]
+legacy-bible-two-years	d0613	sir7:18-39 sir8 sir9:1-16	sir7:18-40 [ru sir7:18-39] sir8 sir9:1-18 [ru sir9:1-16]
+legacy-bible-two-years	d0614	sir9:17-23 sir10 sir11:1-28	sir9:19-25 [ru sir9:17-23] sir10 sir11:1-30 [ru sir11:1-28]
+legacy-bible-two-years	d0615	sir11:29-34 sir12 sir13 sir14:1-2	sir11:31-36 [ru sir11:29-34] sir12 sir13 sir14:1-2
+legacy-bible-two-years	d0620	sir21 sir22:1-26	sir21 sir22:1-28 [ru sir22:1-26]
+legacy-bible-two-years	d0621	sir22:27-31 sir23 sir42:9-14 sir50:25-26 sir25:1-11	sir22:29-33 [ru sir22:27-31] sir23 sir42:9-14 sir50:25-26 sir25:1-16 [ru sir25:1-14]
+legacy-bible-two-years	d0622	sir25:15-29 sir26:1-23 sir36:20-28 [ru sir36:20-29] sir37:1-15	sir25:17-36 [ru sir25:15-29] sir26:1-24 [ru sir26:1-23] sir36:20-28 [ru sir36:20-29] sir37:1-15
+legacy-bible-two-years	d0624	sir26:27-27 sir27 sir28	sir26:25-28 [ru sir26:24-27] sir27 sir28
+legacy-bible-two-years	d0625	sir29 sir30 sir31:1-12	sir29 sir30 sir31:1-11 [ru sir31:1-12]
+legacy-bible-two-years	d0626	sir31:13-37 sir32 sir33:1-17	sir31:12-42 [ru sir31:13-37] sir32 sir33:1-17
+legacy-bible-two-years	d0628	sir41:14-28 [ru sir41:14-29] sir42:1-8 sir40:29-29 sir32 sir37:20-29 sir38:24-39 sir39:1-11	sir41:14-28 [ru sir41:14-29] sir42:1-8 sir40:29-32 sir32 sir37:16-29 sir38:24-39 sir39:1-15 [ru sir39:1-14]
+legacy-bible-two-years	d0629	sir40:18-28 sir37:30-34 sir38:1-23 sir40:1-10 sir41:1-16	sir40:18-28 sir37:30-34 sir38:1-23 sir40:1-11 sir41:1-16
+legacy-bible-two-years	d0631	sir24 sir39:15-41 [ru sir39:15-42]	sir24 sir39:16-41 [ru sir39:15-42]
+legacy-bible-two-years	d0633	sir44:15-26 sir45 sir48:1-11	sir44:15-27 sir45 sir48:1-11
+legacy-bible-two-years	d0634	sir46:13-23 sir47 sir48:1-15	sir46:1-23 sir47 sir48:1-15
+legacy-bible-two-years	d0635	sir48:16-28 sir49:1-12 sir50:1-23 sir49:13-15	sir48:16-28 sir49:1-12 sir50:1-23 sir49:13-19 [ru sir49:13-18]
+legacy-bible-two-years	d0636	sir50:24-26 sir36:1-19 sir51 sir50:29-31	sir50:24-28 sir36:1-19 sir51 sir50:29-31
+legacy-bible-two-years	d0646	2mac2:20-32 [ru 2mac2:20-33] 2mac3	2mac2:19-32 [ru 2mac2:19-33] 2mac3
+legacy-bible-two-years	d0657	2mac12:3-45 2mac10:24-38	2mac12:3-46 [ru 2mac12:3-45] 2mac10:24-38
+legacy-bible-two-years	d0662	2mac14:26-46 1mac15	2mac14:26-46 2mac15
+legacy-bible-two-years	d0664	1mac8:19-32 1mac9:1-33 1mac9:35-57	1mac8:19-32 1mac9:1-34 1mac9:35-57
+legacy-bible-two-years	d0669	1mac12:39-53 1mac13:1-42	1mac12:39-54 [ru 1mac12:39-53] 1mac13:1-42
+legacy-bible-two-years	d0670	1mac13:43-53 1mac14:4-19 1mac14:24-24 1mac15:15-24 1mac14:20-23 1mac14:25-29	1mac13:43-54 [ru 1mac13:43-53] 1mac14:4-19 1mac14:24-24 1mac15:15-24 1mac14:20-23 1mac14:25-49
+legacy-bible-two-years	d0688	so6:4-10 so6:12-12 so7:13-13 so6:11-11 so7:14-14 so8	so6:4-10 so6:11-12 so7 so8
+legacy-bible-two-years	d0706	jn12:37-50 jn13:17-17 jn13:20-20 jn13:18-19 jn13:21-30	jn12:37-50 jn13:1-17 jn13:20-20 jn13:18-19 jn13:21-30
+legacy-bible-two-years	d0708	jn13:31-33 jn13:36-36 jn13:36-38 jn14:1-12 jn16:16-23 jn14:18-20 jn14:27-29 jn14:15-17 jn14:21-25	jn13:31-33 jn13:36-36 jn13:36-38 jn14:1-12 jn16:16-23 jn14:18-20 jn14:27-29 jn14:15-17 jn14:21-26
+legacy-bible-two-years	d0716	rev2:12-28 rev3	rev2:12-29 rev3
+legacy-bible-two-years	d0722	rev12:1-10 rev12:12-17 rev13:1-8 rev13:11-18	rev12:1-10 rev12:12-18 [ru rev12:12-17] rev13:1-8 rev13:11-18
