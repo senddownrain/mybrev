@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { inspectCatalog } from '../../../shared/bible-plans/index.mjs';
+import { compatibleEditorialRevision } from '../../../shared/bible-plans/editorial-compatibility.mjs';
 import { buildCorpusIndex } from '../../../shared/bible-plans/build-corpus.mjs';
 import { BUNDLED_HISTORY, loadCorpus, VERIFIED_GAPS } from '../../../shared/bible-plans/edition.mjs';
 import { canonical, digest, LIMITS, utf8, VERSIONS } from '../../../shared/bible-plans/profile.mjs';
@@ -69,7 +70,22 @@ assert.equal(plan.days.length, 365);
 if (mode === 'release') {
   assert.equal(plan.revision, 3);
   assert.deepEqual(plan, read('candidate.json'));
+  // Reconstruct the historical snapshot from its sparse day texts. The
+  // original catalog digest protects every other field, including book maps.
+  const previous = structuredClone(catalog);
+  const old = previous.plans.find(p => p.id === plan.id);
+  const texts = read('annual-r2-texts.json');
+  old.revision = 2;
+  for (const day of old.days) {
+    for (const key of fields) delete day[key];
+    Object.assign(day, texts[day.id]);
+  }
+  assert.equal(await digest(utf8(canonical(previous))), catalogSha256);
   const ref = read('reference.json');
+  assert(compatibleEditorialRevision(
+    { catalog: previous, corpusSha256: ref.corpusSha256 },
+    { catalog, corpusSha256: corpus.corpusSha256 }, plan.id,
+  ), 'BIBLE-07 incompatible editorial update');
   assert.equal(ref.corpusSha256, corpus.corpusSha256);
   assert.equal(plan.days.flatMap(d => d.readings).length, 1433);
   plan.days.forEach((day, i) => {
