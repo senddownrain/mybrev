@@ -82,3 +82,25 @@ test('v2 packages round-trip a large schedule without relaxing v1 limits', async
   large.days[1].after = '<script>bad</script>';
   await assert.rejects(buildPlanPackages(catalog([large]), corpus));
 });
+
+test('DEV channel accepts complete plans only, hashes every object and preserves the v1 channel', async () => {
+  const { buildDevPackages, packagePointer, packagePath } = await import('../scripts/content/publisher/bible-packages.mjs');
+  const { sha256 } = await import('../scripts/content/publisher/canonical.mjs');
+  const base = JSON.parse(readFileSync(new URL('../shared/bible-plans/bundled-catalog.json', import.meta.url)));
+  const input = {project:'malitounik-dev', catalog:base};
+  await assert.rejects(buildDevPackages({...input, project:'other'}));
+  const incomplete = structuredClone(plans[0]);
+  delete incomplete.days[91].prayer;
+  await assert.rejects(buildDevPackages({...input,legacy:[incomplete]}),/Incomplete/);
+  const old = await buildDevPackages(input);
+  const previous = old[packagePointer];
+  const output = await buildDevPackages({...input, previous, legacy:[plans[0]]});
+  assert(Object.keys(output).every(k=>k.startsWith('bible-plans/v2/')));
+  const pointer = JSON.parse(output[packagePointer]);
+  assert.equal(pointer.seq,2);
+  assert.equal(JSON.parse(output[packagePath(pointer.root)]).plans.length,3);
+  for(const [path,bytes] of Object.entries(output)){
+    if(path!==packagePointer) assert.equal(path,packagePath(sha256(bytes)));
+  }
+  assert.deepEqual((await buildDevPackages({...input,previous}))[packagePointer], previous);
+});
