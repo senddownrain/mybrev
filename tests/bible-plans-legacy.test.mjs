@@ -56,3 +56,29 @@ test('BIBLE-07 permits only editorial changes in the six new plans', () => {
     assert(!compatibleEditorialRevision(current,proposed,plan.id));
   }
 });
+
+test('v2 packages round-trip a large schedule without relaxing v1 limits', async () => {
+  const { buildPlanPackages } = await import('../shared/bible-plans/packages.mjs');
+  const { loadCorpus } = await import('../shared/bible-plans/edition.mjs');
+  const { digest } = await import('../shared/bible-plans/profile.mjs');
+  const corpus = await loadCorpus();
+  const large = structuredClone(plans[3]);
+  for (const day of large.days) day.after = 'x'.repeat(900);
+  assert(check(large).some(issue => issue.code === 'LIMIT'));
+  const {root, objects, index} = await buildPlanPackages(catalog([large]), corpus);
+  for (const [key, data] of objects) assert.equal(await digest(data), key);
+  const read = key => JSON.parse(new TextDecoder().decode(objects.get(key)));
+  assert.deepEqual(read(root), index);
+  const manifest = read(index.plans[0].manifest);
+  assert(manifest.parts.length > 1);
+  const schedule = read(manifest.schedule);
+  const rows = manifest.parts.flatMap(key => {
+    assert(objects.get(key).length <= 65536);
+    return read(key);
+  });
+  assert.equal(rows.length, 1092);
+  schedule.days.forEach((day,i) => Object.assign(day, rows[i]));
+  assert.deepEqual(schedule, large);
+  large.days[1].after = '<script>bad</script>';
+  await assert.rejects(buildPlanPackages(catalog([large]), corpus));
+});
